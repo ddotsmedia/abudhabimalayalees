@@ -11,6 +11,7 @@ const NAV_LINKS = [
   { label: 'Directory', href: '/directory' },
   { label: 'Businesses', href: '/business-directory' },
   { label: 'Jobs', href: '/jobs' },
+  { label: 'Gallery', href: '/gallery' },
   { label: 'Events', href: '/events' },
   { label: 'News', href: '/news' },
   { label: 'More', href: '/more' },

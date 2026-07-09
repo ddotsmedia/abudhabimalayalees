@@ -14,9 +14,11 @@
     "db:promote-seed-admin": "tsx src/server/db/promote-seed-admin.ts",
     "db:migrate-members-mongo": "tsx src/server/db/migrate-members-from-mongo.ts",
     "db:seed:businesses": "tsx src/server/db/seed-businesses.ts",
-    "db:seed:jobs": "tsx src/server/db/seed-jobs.ts"
+    "db:seed:jobs": "tsx src/server/db/seed-jobs.ts",
+    "db:migrate-gallery-mongo": "tsx src/server/db/migrate-gallery-from-mongo.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1083.0",
     "@base-ui/react": "^1.6.0",
     "@tanstack/react-query": "^5.101.2",
     "@trpc/client": "^11.18.0",
