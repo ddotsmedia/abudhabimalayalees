@@ -1,8 +1,11 @@
+import Link from 'next/link';
 import { Building2, CalendarHeart, Stethoscope } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { formatEventDate } from '@/components/events/event-card';
+import { getServerCaller } from '@/lib/trpc/server';
 
-const LISTINGS = [
+const STATIC_LISTINGS = [
   {
     icon: Stethoscope,
     title: 'Community Health Directory',
@@ -13,14 +16,30 @@ const LISTINGS = [
     title: 'Business Directory',
     description: 'Restaurants, services and shops run by the community — verified and rated.',
   },
-  {
-    icon: CalendarHeart,
-    title: 'Upcoming Events',
-    description: 'Onam, cultural nights and community gatherings happening near you.',
-  },
 ];
 
-export function FeaturedListings() {
+// The "Upcoming Events" card was static/placeholder text through Phase 1
+// (see BLOCKERS.md) — now pulls the soonest real published upcoming event
+// via events.list, same tRPC call the /events page itself makes.
+export async function FeaturedListings() {
+  const caller = await getServerCaller();
+  const upcoming = await caller.events.list({ page: 1, when: 'upcoming' });
+  const next = upcoming.items[0];
+
+  const eventsCard = next
+    ? {
+        title: 'Upcoming Events',
+        description: `${next.title} — ${formatEventDate(next.startDate)}${
+          upcoming.total > 1 ? ` (+${upcoming.total - 1} more upcoming)` : ''
+        }`,
+        href: `/events/${next.id}`,
+      }
+    : {
+        title: 'Upcoming Events',
+        description: 'No upcoming events scheduled right now — check back soon.',
+        href: '/events',
+      };
+
   return (
     <section className="bg-muted/50 px-4 py-14 sm:px-6">
       <div className="mx-auto max-w-6xl">
@@ -28,7 +47,7 @@ export function FeaturedListings() {
           Featured Listings
         </h2>
         <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {LISTINGS.map(({ icon: Icon, title, description }) => (
+          {STATIC_LISTINGS.map(({ icon: Icon, title, description }) => (
             <Card key={title} className="rounded-lg shadow-sm ring-border">
               <CardHeader>
                 <span className="mb-2 flex size-11 items-center justify-center rounded-full bg-gold/10 text-gold">
@@ -44,6 +63,21 @@ export function FeaturedListings() {
               </CardContent>
             </Card>
           ))}
+
+          <Card className="rounded-lg shadow-sm ring-border">
+            <CardHeader>
+              <span className="mb-2 flex size-11 items-center justify-center rounded-full bg-gold/10 text-gold">
+                <CalendarHeart className="size-5" strokeWidth={1.75} />
+              </span>
+              <CardTitle className="font-heading text-lg">{eventsCard.title}</CardTitle>
+              <CardDescription>{eventsCard.description}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button variant="link" render={<Link href={eventsCard.href} />} className="h-auto p-0 text-gold">
+                View Details &rarr;
+              </Button>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </section>

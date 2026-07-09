@@ -5,6 +5,7 @@ import { businessesRouter } from '@/server/trpc/routers/businesses';
 import { jobsRouter } from '@/server/trpc/routers/jobs';
 import { galleryRouter } from '@/server/trpc/routers/gallery';
 import { adminRouter } from '@/server/trpc/routers/admin';
+import { eventsRouter } from '@/server/trpc/routers/events';
 
 export const appRouter = createTRPCRouter({
   health: healthRouter,
@@ -13,6 +14,7 @@ export const appRouter = createTRPCRouter({
   jobs: jobsRouter,
   gallery: galleryRouter,
   admin: adminRouter,
+  events: eventsRouter,
 });
 
 export type AppRouter = typeof appRouter;

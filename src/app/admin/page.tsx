@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Users, Building2, Briefcase, Images } from 'lucide-react';
+import { Users, Building2, Briefcase, Images, CalendarDays } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { getServerCaller } from '@/lib/trpc/server';
 
@@ -10,6 +10,7 @@ const TILES = [
   { key: 'businesses' as const, label: 'Businesses', icon: Building2, href: '/admin/businesses' },
   { key: 'jobs' as const, label: 'Jobs', icon: Briefcase, href: '/admin/jobs' },
   { key: 'galleryImages' as const, label: 'Gallery Images', icon: Images, href: '/admin/gallery' },
+  { key: 'events' as const, label: 'Events', icon: CalendarDays, href: '/admin/events' },
 ];
 
 export default async function AdminDashboardPage() {
@@ -21,7 +22,7 @@ export default async function AdminDashboardPage() {
       <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Dashboard</h1>
       <p className="mt-1 text-sm text-text-secondary">Overview of community content.</p>
 
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
         {TILES.map(({ key, label, icon: Icon }) => (
           <Card key={key} className="rounded-lg shadow-sm ring-border">
             <CardContent className="flex flex-col gap-2 py-5">

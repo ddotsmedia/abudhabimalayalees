@@ -1,0 +1,132 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { TRPCError } from '@trpc/server';
+import { CalendarDays, MapPin, Wallet, Users, Mail, Phone, Lock, Globe } from 'lucide-react';
+import { SiteHeader } from '@/components/site-header';
+import { SiteFooter } from '@/components/site-footer';
+import { Button } from '@/components/ui/button';
+import { EVENT_CATEGORY_LABELS, formatEventDate, formatEventPrice } from '@/components/events/event-card';
+import { getServerCaller } from '@/lib/trpc/server';
+
+export default async function EventDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const caller = await getServerCaller();
+
+  const event = await caller.events.getById({ id }).catch((err) => {
+    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    throw err;
+  });
+
+  if (!event) notFound();
+
+  return (
+    <>
+      <SiteHeader />
+      <main className="flex flex-1 flex-col bg-background">
+        <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
+          <Link href="/events" className="text-sm text-gold hover:underline">
+            &larr; Back to events
+          </Link>
+
+          <div className="mt-6 overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+            {event.featuredImage ? (
+              // eslint-disable-next-line @next/next/no-img-element -- local/hotlinked source, no configured image domain to optimize against
+              <img src={event.featuredImage} alt={event.title} className="aspect-video w-full object-cover" />
+            ) : (
+              <div className="flex aspect-video w-full items-center justify-center bg-gold/10 text-gold">
+                <CalendarDays className="size-10" strokeWidth={1.5} />
+              </div>
+            )}
+
+            <div className="flex flex-col gap-4 p-8">
+              <span className="w-fit rounded-full bg-muted px-2.5 py-1 text-xs text-text-secondary">
+                {EVENT_CATEGORY_LABELS[event.category] ?? event.category}
+              </span>
+              <h1 className="font-heading text-2xl font-semibold text-foreground">{event.title}</h1>
+
+              <div className="flex flex-wrap items-center gap-4 text-sm text-text-secondary">
+                <span className="flex items-center gap-1.5">
+                  <CalendarDays className="size-4" />
+                  {formatEventDate(event.startDate)}
+                </span>
+                {(event.venue || event.city) && (
+                  <span className="flex items-center gap-1.5">
+                    <MapPin className="size-4" />
+                    {[event.venue, event.city].filter(Boolean).join(', ')}
+                  </span>
+                )}
+                {event.capacity && (
+                  <span className="flex items-center gap-1.5">
+                    <Users className="size-4" />
+                    Capacity {event.capacity}
+                  </span>
+                )}
+                <span className="flex items-center gap-1.5 font-medium text-gold">
+                  <Wallet className="size-4" />
+                  {formatEventPrice(event)}
+                </span>
+              </div>
+
+              {event.eventType !== 'offline' && event.virtualLink && (
+                <p className="flex items-center gap-1.5 text-sm text-text-secondary">
+                  <Globe className="size-4" />
+                  {event.eventType === 'hybrid' ? 'Hybrid event — ' : 'Online event — '}
+                  <a href={event.virtualLink} target="_blank" rel="noopener noreferrer" className="text-gold hover:underline">
+                    join link
+                  </a>
+                </p>
+              )}
+
+              <p className="whitespace-pre-line text-sm text-foreground/90">{event.description}</p>
+
+              {event.tags && event.tags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {event.tags.map((tag) => (
+                    <span key={tag} className="rounded-full border border-gold/30 px-2 py-0.5 text-xs text-gold">
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {(event.contactEmail || event.contactPhone || !event.contactInfoVisible) && (
+                <div className="border-t border-border pt-4">
+                  {event.contactInfoVisible ? (
+                    <div className="flex flex-col gap-2 text-sm">
+                      {event.contactEmail && (
+                        <a href={`mailto:${event.contactEmail}`} className="flex items-center gap-1.5 text-gold hover:underline">
+                          <Mail className="size-4" />
+                          {event.contactEmail}
+                        </a>
+                      )}
+                      {event.contactPhone && (
+                        <a href={`tel:${event.contactPhone}`} className="flex items-center gap-1.5 text-gold hover:underline">
+                          <Phone className="size-4" />
+                          {event.contactPhone}
+                        </a>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center gap-2 text-sm text-text-secondary">
+                      <span className="flex items-center gap-1.5">
+                        <Lock className="size-4" />
+                        Sign in to view organizer contact details
+                      </span>
+                      <Button
+                        render={<Link href={`/login?redirect=/events/${event.id}`} />}
+                        className="bg-gold text-foreground hover:bg-gold/85"
+                      >
+                        Sign in
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}
