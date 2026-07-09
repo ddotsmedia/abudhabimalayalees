@@ -55,3 +55,30 @@ export async function uploadRemoteImageToR2(sourceUrl: string, key: string): Pro
 
   return `${R2_PUBLIC_URL!.replace(/\/$/, '')}/${key}`;
 }
+
+// Uploads raw bytes (e.g. an admin's browser upload) directly to R2 under
+// `key`. Mirrors uploadBufferToLocal's signature (see @/lib/local-storage)
+// so @/lib/storage can dispatch to either without callers caring. Added in
+// Phase 7 alongside the local-disk buffer path — untouched otherwise since
+// the Phase 6 storage-driver quick fix, still dormant until STORAGE_DRIVER=r2
+// and real credentials are set.
+export async function uploadBufferToR2(
+  buffer: Buffer,
+  key: string,
+  contentType: string
+): Promise<string> {
+  if (!isR2Configured()) {
+    throw new Error('uploadBufferToR2 called without R2 credentials configured');
+  }
+
+  await getClient().send(
+    new PutObjectCommand({
+      Bucket: R2_BUCKET_NAME,
+      Key: key,
+      Body: new Uint8Array(buffer),
+      ContentType: contentType,
+    })
+  );
+
+  return `${R2_PUBLIC_URL!.replace(/\/$/, '')}/${key}`;
+}

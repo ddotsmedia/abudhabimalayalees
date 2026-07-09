@@ -41,3 +41,15 @@ export const protectedProcedure = publicProcedure.use(({ ctx, next }) => {
   }
   return next({ ctx: { ...ctx, userId: ctx.userId, session: ctx.session } });
 });
+
+// The real security boundary for every /admin mutation (Phase 7 task 7) —
+// the page-level role check in src/app/admin/layout.tsx is UX only, not
+// enforcement. Layered on protectedProcedure so an unauthenticated caller
+// still gets UNAUTHORIZED rather than FORBIDDEN (doesn't leak whether
+// admin-only resources exist to signed-out callers).
+export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
+  if (ctx.session.user.role !== 'admin') {
+    throw new TRPCError({ code: 'FORBIDDEN' });
+  }
+  return next({ ctx });
+});

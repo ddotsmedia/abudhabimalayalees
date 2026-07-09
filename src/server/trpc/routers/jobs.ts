@@ -1,15 +1,19 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, count, desc, eq, gte, ilike, isNull, or, sql } from 'drizzle-orm';
-import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
+import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { jobs } from '@/server/db/schema';
 import {
   JOB_TYPE_VALUES,
   JOB_REMOTE_VALUES,
   JOB_EXPERIENCE_LEVEL_VALUES,
+  jobSalaryPeriodEnum,
+  jobApplyMethodEnum,
+  jobStatusEnum,
 } from '@/server/db/schema/enums';
 
 const PAGE_SIZE = 12;
+const ADMIN_PAGE_SIZE = 30;
 
 // Same contactInfoVisible pattern as Phase 3/4 (members/businesses) — the
 // contact-sensitive field here is applyEmail (legacy Job.js has no
@@ -150,5 +154,94 @@ export const jobsRouter = createTRPCRouter({
         .returning({ id: jobs.id });
 
       return created;
+    }),
+
+  // Admin-only — role==='admin' enforced by adminProcedure itself (Phase 7
+  // task 7). Sees every status, not just published + not-expired.
+  //
+  // No separate approve/reject moderation queue: checked the legacy Job.js
+  // model directly — its `status` enum is exactly ['draft', 'published',
+  // 'closed', 'expired'], matching what was already ported here, no
+  // pending/rejected state. adminUpdate exposes `status` as a normal field
+  // edit (Phase 7 task 6, BLOCKERS.md) — same call as businesses.
+  adminList: adminProcedure
+    .input(
+      z.object({
+        page: z.number().int().min(1).default(1),
+        search: z.string().trim().max(100).optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const where = input.search
+        ? or(ilike(jobs.title, `%${input.search}%`), ilike(jobs.company, `%${input.search}%`))
+        : undefined;
+
+      const [rows, totalRows] = await Promise.all([
+        ctx.db
+          .select()
+          .from(jobs)
+          .where(where)
+          .orderBy(desc(jobs.createdAt))
+          .limit(ADMIN_PAGE_SIZE)
+          .offset((input.page - 1) * ADMIN_PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(jobs).where(where),
+      ]);
+
+      const total = totalRows[0]?.total ?? 0;
+      return {
+        items: rows,
+        page: input.page,
+        pageSize: ADMIN_PAGE_SIZE,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)),
+      };
+    }),
+
+  adminUpdate: adminProcedure
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        title: z.string().trim().min(2).max(200).optional(),
+        company: z.string().trim().min(2).max(200).optional(),
+        area: z.string().trim().min(1).max(120).optional(),
+        employmentType: z.enum(JOB_TYPE_VALUES).optional(),
+        remoteType: z.enum(JOB_REMOTE_VALUES).optional(),
+        industry: z.string().trim().max(80).nullable().optional(),
+        experienceLevel: z.enum(JOB_EXPERIENCE_LEVEL_VALUES).optional(),
+        skills: z.array(z.string().trim().min(1).max(40)).max(20).nullable().optional(),
+        description: z.string().trim().min(20).max(8000).optional(),
+        salaryMin: z.number().int().min(0).nullable().optional(),
+        salaryMax: z.number().int().min(0).nullable().optional(),
+        salaryCurrency: z.enum(['AED', 'USD', 'INR']).optional(),
+        salaryPeriod: z.enum(jobSalaryPeriodEnum.enumValues).optional(),
+        salaryVisible: z.boolean().optional(),
+        applyMethod: z.enum(jobApplyMethodEnum.enumValues).optional(),
+        applyEmail: z.string().trim().email().nullable().optional(),
+        applyUrl: z.string().trim().url().nullable().optional(),
+        status: z.enum(jobStatusEnum.enumValues).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { id, ...patch } = input;
+      const [updated] = await ctx.db
+        .update(jobs)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(eq(jobs.id, id))
+        .returning();
+
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
+      return updated;
+    }),
+
+  adminDelete: adminProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [deleted] = await ctx.db
+        .delete(jobs)
+        .where(eq(jobs.id, input.id))
+        .returning({ id: jobs.id });
+
+      if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
+      return deleted;
     }),
 });

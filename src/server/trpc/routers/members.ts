@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, ilike, or } from 'drizzle-orm';
-import { createTRPCRouter, publicProcedure } from '@/server/trpc/trpc';
+import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { members } from '@/server/db/schema';
-import { UAE_AREA_VALUES } from '@/server/db/schema/enums';
+import { UAE_AREA_VALUES, membershipTypeEnum, membershipStatusEnum } from '@/server/db/schema/enums';
 
 const PAGE_SIZE = 12;
+const ADMIN_PAGE_SIZE = 30;
 
 // Contact fields are only included for signed-in users (Phase 3 task 5).
 // The list/card view never needed them in the first place — matches the
@@ -83,5 +84,88 @@ export const membersRouter = createTRPCRouter({
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
 
       return toDetail(row, !!ctx.session?.user);
+    }),
+
+  // Admin-only — role==='admin' enforced by adminProcedure itself (Phase 7
+  // task 7). Unlike the public list, sees every member regardless of
+  // showOnDirectory/isPubliclyVisible, and returns full rows (no
+  // contact-hiding — an admin is always "authed" for this purpose).
+  adminList: adminProcedure
+    .input(
+      z.object({
+        page: z.number().int().min(1).default(1),
+        search: z.string().trim().max(100).optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const where = input.search
+        ? or(ilike(members.name, `%${input.search}%`), ilike(members.email, `%${input.search}%`))
+        : undefined;
+
+      const [rows, totalRows] = await Promise.all([
+        ctx.db
+          .select()
+          .from(members)
+          .where(where)
+          .orderBy(desc(members.createdAt))
+          .limit(ADMIN_PAGE_SIZE)
+          .offset((input.page - 1) * ADMIN_PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(members).where(where),
+      ]);
+
+      const total = totalRows[0]?.total ?? 0;
+      return {
+        items: rows,
+        page: input.page,
+        pageSize: ADMIN_PAGE_SIZE,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)),
+      };
+    }),
+
+  // No adminCreate — members self-register via Phase 2 auth (Phase 7 task 4).
+  adminUpdate: adminProcedure
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        name: z.string().trim().min(1).max(255).optional(),
+        photo: z.string().trim().max(2000).nullable().optional(),
+        email: z.string().trim().email().nullable().optional(),
+        phone: z.string().trim().max(30).nullable().optional(),
+        whatsapp: z.string().trim().max(30).nullable().optional(),
+        occupation: z.string().trim().max(500).nullable().optional(),
+        company: z.string().trim().max(500).nullable().optional(),
+        uaeArea: z.enum(UAE_AREA_VALUES).nullable().optional(),
+        keralaDistrict: z.string().trim().max(50).nullable().optional(),
+        membershipType: z.enum(membershipTypeEnum.enumValues).optional(),
+        membershipStatus: z.enum(membershipStatusEnum.enumValues).optional(),
+        bio: z.string().trim().max(4000).nullable().optional(),
+        isPubliclyVisible: z.boolean().optional(),
+        showOnDirectory: z.boolean().optional(),
+        isFeatured: z.boolean().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { id, ...patch } = input;
+      const [updated] = await ctx.db
+        .update(members)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(eq(members.id, id))
+        .returning();
+
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
+      return updated;
+    }),
+
+  adminDelete: adminProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [deleted] = await ctx.db
+        .delete(members)
+        .where(eq(members.id, input.id))
+        .returning({ id: members.id });
+
+      if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
+      return deleted;
     }),
 });

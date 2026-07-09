@@ -1,5 +1,10 @@
-import { isR2Configured, uploadRemoteImageToR2 } from '@/lib/r2';
-import { isLocalStorageConfigured, uploadRemoteImageToLocal } from '@/lib/local-storage';
+import { isR2Configured, uploadRemoteImageToR2, uploadBufferToR2 } from '@/lib/r2';
+import {
+  isLocalStorageConfigured,
+  uploadRemoteImageToLocal,
+  uploadBufferToLocal,
+  deleteLocalFileIfOwned,
+} from '@/lib/local-storage';
 
 // Selects the file-storage backend via STORAGE_DRIVER ('local' | 'r2').
 // Defaults to 'local' — no Cloudflare payment method is on the account
@@ -26,4 +31,23 @@ export async function uploadRemoteImage(sourceUrl: string, key: string): Promise
     return uploadRemoteImageToR2(sourceUrl, key);
   }
   return uploadRemoteImageToLocal(sourceUrl, key);
+}
+
+// For admin browser uploads (Phase 7) — raw bytes rather than a remote URL.
+export async function uploadBuffer(buffer: Buffer, key: string, contentType: string): Promise<string> {
+  const driver = getDriver();
+  if (driver === 'r2') {
+    if (!isR2Configured()) {
+      throw new Error('STORAGE_DRIVER=r2 but R2 credentials are not configured');
+    }
+    return uploadBufferToR2(buffer, key, contentType);
+  }
+  return uploadBufferToLocal(buffer, key);
+}
+
+// Best-effort cleanup when an admin deletes a record — only the local
+// driver currently supports this (see @/lib/local-storage); a no-op for
+// R2/hotlink URLs is intentional, not a gap to close here.
+export async function deleteStoredFile(url: string): Promise<void> {
+  await deleteLocalFileIfOwned(url);
 }

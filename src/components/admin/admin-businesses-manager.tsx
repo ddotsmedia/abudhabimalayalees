@@ -1,0 +1,285 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Search, Pencil, Trash2, Building2 } from 'lucide-react';
+import { trpc } from '@/lib/trpc/client';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
+
+const STATUS_VALUES = ['draft', 'published'] as const;
+
+type Business = {
+  id: string;
+  name: string;
+  category: (typeof BUSINESS_CATEGORY_VALUES)[number];
+  description: string | null;
+  logoUrl: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  email: string | null;
+  website: string | null;
+  area: string | null;
+  address: string | null;
+  emirate: string;
+  isFeatured: boolean;
+  status: (typeof STATUS_VALUES)[number];
+};
+
+export function AdminBusinessesManager() {
+  const utils = trpc.useUtils();
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [editing, setEditing] = useState<Business | null>(null);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setSearch(searchInput);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [searchInput]);
+
+  const { data, isLoading } = trpc.businesses.adminList.useQuery({ page, search: search || undefined });
+
+  const updateBusiness = trpc.businesses.adminUpdate.useMutation({
+    onSuccess: () => {
+      utils.businesses.adminList.invalidate();
+      setEditing(null);
+    },
+  });
+  const deleteBusiness = trpc.businesses.adminDelete.useMutation({
+    onSuccess: () => utils.businesses.adminList.invalidate(),
+  });
+
+  return (
+    <div className="px-4 py-8 sm:px-6 sm:py-10">
+      <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Businesses</h1>
+      <p className="mt-1 text-sm text-text-secondary">
+        {data ? `${data.total} total` : 'Loading...'} — draft listings aren&apos;t shown on the public directory.
+      </p>
+
+      <div className="relative mt-6 max-w-sm">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-secondary" />
+        <Input
+          type="search"
+          placeholder="Search name or area..."
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          className="h-10 rounded-lg bg-card pl-9 text-sm"
+        />
+      </div>
+
+      {isLoading ? (
+        <div className="mt-6 flex flex-col gap-2">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-16 rounded-lg" />
+          ))}
+        </div>
+      ) : !data || data.items.length === 0 ? (
+        <div className="mt-16 flex flex-col items-center gap-3 text-center">
+          <Building2 className="size-10 text-text-secondary" strokeWidth={1.5} />
+          <p className="text-text-secondary">No businesses match.</p>
+        </div>
+      ) : (
+        <div className="mt-6 flex flex-col gap-2">
+          {data.items.map((b) => (
+            <div
+              key={b.id}
+              className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="min-w-0">
+                <p className="truncate font-medium text-foreground">{b.name}</p>
+                <p className="truncate text-sm text-text-secondary">
+                  {b.category} · {b.area ?? 'no area'} ·{' '}
+                  <span className={b.status === 'published' ? 'text-gold' : ''}>{b.status}</span>
+                </p>
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <Button variant="outline" size="sm" onClick={() => setEditing(b)}>
+                  <Pencil className="size-3.5" />
+                  Edit
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => {
+                    if (confirm(`Delete business "${b.name}"? This cannot be undone.`)) {
+                      deleteBusiness.mutate({ id: b.id });
+                    }
+                  }}
+                >
+                  <Trash2 className="size-3.5" />
+                  Delete
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {data && data.totalPages > 1 && (
+        <div className="mt-6 flex items-center justify-center gap-3">
+          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+            Previous
+          </Button>
+          <span className="text-sm text-text-secondary">
+            Page {data.page} of {data.totalPages}
+          </span>
+          <Button
+            variant="outline"
+            disabled={page >= data.totalPages}
+            onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
+          >
+            Next
+          </Button>
+        </div>
+      )}
+
+      <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
+        {editing && (
+          <DialogContent className="max-h-[85vh] w-[92vw] max-w-lg overflow-y-auto rounded-xl bg-card p-6">
+            <DialogTitle>Edit {editing.name}</DialogTitle>
+            <form
+              className="mt-4 flex flex-col gap-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                updateBusiness.mutate({
+                  id: editing.id,
+                  name: editing.name,
+                  category: editing.category,
+                  description: editing.description,
+                  phone: editing.phone,
+                  whatsapp: editing.whatsapp,
+                  email: editing.email,
+                  website: editing.website,
+                  area: editing.area,
+                  address: editing.address,
+                  emirate: editing.emirate,
+                  isFeatured: editing.isFeatured,
+                  status: editing.status,
+                });
+              }}
+            >
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="edit-name">Name</Label>
+                <Input
+                  id="edit-name"
+                  value={editing.name}
+                  onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label>Category</Label>
+                  <Select
+                    value={editing.category}
+                    onValueChange={(v) => v && setEditing({ ...editing, category: v as Business['category'] })}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {BUSINESS_CATEGORY_VALUES.map((c) => (
+                        <SelectItem key={c} value={c}>
+                          {c}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label>Status</Label>
+                  <Select
+                    value={editing.status}
+                    onValueChange={(v) => v && setEditing({ ...editing, status: v as Business['status'] })}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STATUS_VALUES.map((s) => (
+                        <SelectItem key={s} value={s}>
+                          {s}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="edit-phone">Phone</Label>
+                  <Input
+                    id="edit-phone"
+                    value={editing.phone ?? ''}
+                    onChange={(e) => setEditing({ ...editing, phone: e.target.value || null })}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="edit-email">Email</Label>
+                  <Input
+                    id="edit-email"
+                    value={editing.email ?? ''}
+                    onChange={(e) => setEditing({ ...editing, email: e.target.value || null })}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="edit-area">Area</Label>
+                  <Input
+                    id="edit-area"
+                    value={editing.area ?? ''}
+                    onChange={(e) => setEditing({ ...editing, area: e.target.value || null })}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="edit-website">Website</Label>
+                  <Input
+                    id="edit-website"
+                    value={editing.website ?? ''}
+                    onChange={(e) => setEditing({ ...editing, website: e.target.value || null })}
+                  />
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="edit-description">Description</Label>
+                <Textarea
+                  id="edit-description"
+                  value={editing.description ?? ''}
+                  onChange={(e) => setEditing({ ...editing, description: e.target.value || null })}
+                  rows={3}
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="edit-featured"
+                  checked={editing.isFeatured}
+                  onCheckedChange={(c) => setEditing({ ...editing, isFeatured: c === true })}
+                />
+                <Label htmlFor="edit-featured" className="font-normal">
+                  Featured
+                </Label>
+              </div>
+
+              {updateBusiness.error && <p className="text-sm text-error">{updateBusiness.error.message}</p>}
+
+              <Button type="submit" disabled={updateBusiness.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+                {updateBusiness.isPending ? 'Saving...' : 'Save changes'}
+              </Button>
+            </form>
+          </DialogContent>
+        )}
+      </Dialog>
+    </div>
+  );
+}
