@@ -464,3 +464,49 @@ instruction and may need revisiting.
     never did). Added the "Gallery" nav link only, consistent with every
     other real page being in the header nav. Revisit if the homepage gets
     a dedicated "Recent Photos" section instead.
+
+## Quick fix — R2 → local disk storage (2026-07-09)
+
+51. **R2 deferred indefinitely, not just "until credentials exist"** — the
+    stated reason is no Cloudflare payment method on the account, a
+    business/billing decision, not a technical gap. Built a
+    driver-selecting abstraction (`@/lib/storage`, `STORAGE_DRIVER=local
+    | r2`) rather than hardcoding local-only, so switching back to R2
+    later needs zero code changes — just credentials + flipping one env
+    var. `@/lib/r2.ts` itself was left completely untouched, per the
+    task's explicit instruction.
+
+52. **Verification caught a real gap that would have shipped broken:**
+    Next.js's production server (`next start`, non-standalone output)
+    only serves `public/` files that existed at boot — a test file
+    written through the local-storage adapter while the server was
+    already running 404'd, and only started returning 200 after a PM2
+    restart. That's unworkable for actual uploads (an admin uploading a
+    gallery photo shouldn't need someone to restart PM2 for it to show
+    up). Added a route handler at `/uploads/[...path]`
+    (`src/app/uploads/[...path]/route.ts`) that reads straight off disk
+    per-request instead of relying on Next's boot-time public-asset
+    snapshot — App Router routes take precedence over the public-folder
+    fallback, so it transparently shadows the same URL prefix. Re-ran the
+    adapter test after this fix, this time with *no* restart in between
+    writing the file and requesting it: immediate 200. Also added basic
+    path-traversal rejection (`../` resolving outside the uploads dir →
+    404), since the handler reads paths from the URL directly.
+
+53. **Files still physically live under `public/uploads/`** (not moved to
+    a private, non-public directory) — the route handler makes this safe
+    (it's the only thing actually serving `/uploads/*` now, in practice),
+    and keeping the physical location matches the task's literal
+    instruction (`public/uploads/`, `.gitignore` entry for that exact
+    path). If `public/uploads/` ever needs to be double-served correctly
+    by both Next and a future nginx config, revisit whether files should
+    move to a non-public directory instead.
+
+54. **Did not backfill the 5 existing `gallery_images` rows onto local
+    storage** — they still point at their original Unsplash hotlinks from
+    the Phase 6 migration. The task's verification step asked for a
+    *test* file through the adapter, not a re-run against production
+    data, so left the existing rows as-is. A future prompt could clear
+    those 5 rows and re-run `pnpm db:migrate-gallery-mongo` (now that a
+    storage driver is always configured, it would actually download and
+    re-host them under `/uploads/gallery/...` instead of skipping).

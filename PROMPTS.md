@@ -457,3 +457,53 @@ Verified end-to-end:
 No rebuild was strictly required (data-only change, no code path
 touching build output), but restarted PM2 `adm-web` per the task's
 explicit ask.
+
+## Quick fix — R2 → local disk storage (2026-07-09)
+
+Cloudflare R2 needs a payment method not on the account; deferring R2
+indefinitely rather than blocking on it further.
+
+Shipped:
+- `src/lib/local-storage.ts`: local-disk adapter, writes into
+  `public/uploads/`, mirrors `r2.ts`'s `uploadRemoteImageToR2` signature.
+- `src/lib/storage.ts`: driver-selecting wrapper, `STORAGE_DRIVER=local |
+  r2` (default `local`). `r2.ts` itself untouched, per the task.
+- `.env.example` / VPS `.env`: added `STORAGE_DRIVER=local`.
+- `.gitignore`: `/public/uploads/` (uploaded content shouldn't be
+  committed).
+- Repointed `migrate-gallery-from-mongo.ts` at `@/lib/storage` instead of
+  `@/lib/r2` directly, so it now actually downloads/re-hosts photos
+  (previously always skipped, since R2 was never configured).
+
+Verification caught a real bug before it shipped (BLOCKERS.md #52):
+first pass, a test file written through the adapter while the server was
+already running 404'd — Next's production server only serves `public/`
+files present at boot. Fixed with a route handler at
+`/uploads/[...path]` (`src/app/uploads/[...path]/route.ts`) that reads
+off disk per-request; app routes take precedence over the public-folder
+fallback so it transparently covers the same URL prefix. Re-verified with
+a *second* fresh test file, no restart between writing it and requesting
+it: immediate 200. Also confirmed path-traversal attempts on the new
+route handler 404 rather than escaping the uploads directory.
+
+Verified end-to-end:
+- `isStorageConfigured()` → `true` by default (no env vars needed).
+- Test upload via the adapter → file present on disk at the expected
+  path → immediately retrievable at its returned URL, before this fix
+  (needed a restart) and after (didn't).
+- Cleaned up both throwaway test files/scripts — nothing left in
+  `public/uploads/` or the repo root, `git status` clean before pushing.
+- `tsc --noEmit` and `eslint` clean, production build succeeds
+  (`/uploads/[...path]` shows up as a new dynamic route), PM2 `adm-web`
+  restarted and serving 200.
+- Old site (port 5060) and homepage still 200.
+
+Next candidate prompts:
+- Backfill the 5 existing `gallery_images` rows onto local storage —
+  BLOCKERS.md #54
+- Real R2 bucket/credentials + payment method, then flip
+  `STORAGE_DRIVER=r2` — BLOCKERS.md #51
+- Phase 7: admin-only gallery upload UI (now has a working storage
+  backend to build against)
+- `/profile` page — still doesn't exist
+- Events/News pages (still 404, nav links point at them)
