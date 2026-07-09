@@ -1,5 +1,7 @@
 import { pgEnum } from 'drizzle-orm/pg-core';
 
+export const userRoleEnum = pgEnum('user_role', ['member', 'admin']);
+
 export const postCategoryEnum = pgEnum('post_category', ['news', 'events', 'announcements', 'general']);
 export const postStatusEnum = pgEnum('post_status', ['draft', 'published', 'archived']);
 

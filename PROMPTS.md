@@ -107,3 +107,58 @@ Next candidate prompts:
 - `/profile` page (linked from the user dropdown, doesn't exist yet)
 - Directory/Events/News pages (still 404 from Phase 1)
 - Wire the real logo asset once provided
+
+## Phase 2b — Close auth gaps: reset-password + admin role (2026-07-09)
+
+Still port 3120 only, nginx not enabled, old site untouched.
+
+Shipped:
+- `/reset-password` page: reads `?token=`, `zod.safeParse()`-validated new
+  password + confirm, calls `authClient.resetPassword({ newPassword, token })`
+  (verified the exact method name against the official docs before wiring —
+  it's `resetPassword`, distinct from `requestPasswordReset` used in
+  `/forgot-password`). No token in the URL → shows an "invalid link" state
+  with a link back to `/forgot-password` instead of a broken form.
+- Additive migration: `role` enum column (`member` | `admin`, default
+  `member`, not null) on `user`. Confirmed the migration file was pure
+  `CREATE TYPE` + `ADD COLUMN` before applying, and confirmed the existing
+  seeded row kept its data with the new column defaulted.
+- `role` wired into Better Auth via `user.additionalFields` (`input: false`
+  — see BLOCKERS.md #19) so `session.user.role` is available anywhere a
+  session is read, fully typed (no `any`).
+- `pnpm db:promote-seed-admin`: idempotent one-off script promoting the
+  `pnpm db:seed:demo` account to `role: 'admin'` — not a raw SQL command,
+  a reviewable file in the repo.
+- `middleware.ts`: lightweight cookie-presence check for `/dashboard/*` and
+  `/admin/*` — redirects to `/login?redirect=...` if signed out. The real
+  signed-in-AND-`role==='admin'` check lives in a new
+  `src/app/admin/layout.tsx` Server Component instead, which redirects to
+  `/?error=forbidden` for non-admins. This split exists because
+  `auth.api.getSession()` inside middleware turned out to be unreliable with
+  this stack (three approaches tried, all verified with curl, not assumed —
+  see BLOCKERS.md #17 for the full story, including why the Next
+  16-documented `proxy.ts` rename doesn't work on this installed version).
+  Added a placeholder `src/app/admin/page.tsx` so the gate has a route to
+  actually test against.
+- `ForbiddenBanner` on the homepage renders the `?error=forbidden` message
+  (dismissible).
+
+Verified end-to-end, not just build/lint:
+- Requested a password reset, pulled the token straight from the
+  `sendResetPassword` console-log fallback (Resend still stubbed), reset the
+  password via the real page, confirmed the **old password now fails** to
+  sign in and the **new one succeeds**.
+- Signed in as the promoted admin → `/admin` returns 200. Registered a fresh
+  `role: 'member'` account → `/admin` redirects to `/?error=forbidden`.
+  Signed-out requests to both `/admin` and `/dashboard` redirect to
+  `/login?redirect=...`. All four checked live with curl, not inferred from
+  the code.
+- `tsc --noEmit` and `eslint` clean, production build succeeds, PM2
+  `adm-web` restarted and serving 200.
+
+Next candidate prompts:
+- Build real content for `/admin` (the gate + placeholder page exist, nothing behind it yet)
+- `/profile` page (linked from the user dropdown since Phase 2, still doesn't exist)
+- Directory/Events/News pages (still 404 from Phase 1)
+- Wire the real logo asset once provided
+- A real toast/notification system to replace the static ForbiddenBanner

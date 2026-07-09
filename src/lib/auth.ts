@@ -11,6 +11,15 @@ export const auth = betterAuth({
     provider: 'pg',
     schema: { user, session, account, verification },
   }),
+  user: {
+    additionalFields: {
+      role: {
+        type: ['member', 'admin'],
+        input: false, // server-owned — never settable via signUp/updateUser
+        defaultValue: 'member',
+      },
+    },
+  },
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
@@ -20,7 +29,7 @@ export const auth = betterAuth({
           from: 'Abu Dhabi Malayalees <no-reply@abudhabimalayalees.com>',
           to: user.email,
           subject: 'Reset your password',
-          html: `<p>Click the link below to reset your password:</p><p><a href=\"${url}\">${url}</a></p>`,
+          html: `<p>Click the link below to reset your password:</p><p><a href="${url}">${url}</a></p>`,
         });
       } else {
         // Resend stub — no API key yet (see BLOCKERS.md). Log the reset

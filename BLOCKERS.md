@@ -119,3 +119,52 @@ instruction and may need revisiting.
     instead (gitignored, confirmed not staged) and only referenced that
     filename here — see that file on the VPS for the real credentials after
     running `pnpm db:seed:demo`.
+
+## Phase 2b additions (2026-07-09)
+
+17. **`auth.api.getSession()` does not work reliably inside Next.js
+    middleware with this stack — three things were tried before landing on
+    a working architecture, each verified with curl rather than assumed:**
+    (a) Renamed `middleware.ts` → `proxy.ts` per Next 16's current docs
+    (Node.js-runtime-by-default). Result: `/admin`/`/dashboard` 404'd,
+    `.next/server/middleware-manifest.json` was empty — `proxy.ts` was
+    silently never registered by this installed version (16.2.10), no build
+    warning either. (b) Reverted to `middleware.ts`, added an explicit
+    `runtime: 'nodejs'` config field. Result: same silent non-registration.
+    (c) `middleware.ts` with no `runtime` field: this registers correctly
+    (confirmed via the manifest), and a session-cookie-absent check works
+    fine — but once a *real* session existed, `auth.api.getSession()` inside
+    it threw `FAILED_TO_GET_SESSION` on every request. Root cause: Next's
+    middleware bundler pulls in Better Auth's `db/adapter-kysely` build
+    (visible in the manifest's chunk list) instead of our configured
+    Drizzle/postgres.js adapter — a package-export condition mismatch, not
+    something under this app's control. **Final architecture:** `middleware.ts`
+    does the lightweight cookie-presence check only (redirect to `/login` if
+    absent) for both `/dashboard/*` and `/admin/*`. The real
+    signed-in-AND-`role==='admin'` check lives in `src/app/admin/layout.tsx`,
+    a genuine Server Component where `auth.api.getSession()` runs in a normal
+    Node.js request context and works correctly. Added a placeholder
+    `src/app/admin/page.tsx` so this layout has a reachable route to
+    actually test against — otherwise task 5's "verify a non-admin gets
+    bounced" would have nothing to hit. All four cases (admin passes,
+    non-admin → `/?error=forbidden`, signed-out → `/login`, on both
+    `/admin` and `/dashboard`) verified live with curl before shipping.
+
+18. **"Redirect to `/` with a message"** — interpreted literally: `middleware.ts`
+    redirects to `/?error=forbidden`, and a small dismissible `ForbiddenBanner`
+    client component on the homepage reads that query param and renders an
+    inline message. No toast/notification system exists yet, so this is a
+    static banner, not a proper toast — revisit if a toast library gets
+    added later.
+
+19. **Better Auth's `user.additionalFields.role` has `input: false`** —
+    meaning `role` can never be set via public `signUp`/`updateUser` calls,
+    only by direct DB writes (like the promote script). This was a
+    deliberate security default, not asked for explicitly: without it,
+    anyone could set `role: "admin"` in the register form's request body.
+
+20. **Seed-admin promotion is a manual step, not automatic** — `pnpm
+    db:seed:demo` still creates a `role: 'member'` account by default;
+    `pnpm db:promote-seed-admin` is a separate, idempotent one-off script
+    that promotes that specific seeded email to `role: 'admin'`. Kept as two
+    steps deliberately so seeding never silently grants admin.

@@ -1,8 +1,13 @@
 import { pgTable, text, timestamp, boolean } from 'drizzle-orm/pg-core';
+import { userRoleEnum } from './enums';
 
 // Better Auth core tables — field names/shapes follow Better Auth's Drizzle
 // adapter conventions exactly (text ids, camelCase-to-snake_case columns).
 // See: https://www.better-auth.com/docs/adapters/drizzle
+//
+// `role` is a custom additional field (Phase 2b) — declared here as an
+// additive column and wired into Better Auth via `user.additionalFields`
+// in src/lib/auth.ts so it round-trips through signUp/session/etc.
 
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
@@ -10,6 +15,7 @@ export const user = pgTable('user', {
   email: text('email').notNull().unique(),
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),
+  role: userRoleEnum('role').notNull().default('member'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

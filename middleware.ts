@@ -1,17 +1,22 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSessionCookie } from 'better-auth/cookies';
 
-// Lightweight cookie presence check only — middleware runs on the edge and
-// can't hit Postgres. Protected pages/routers still verify the real session
-// server-side; this just keeps signed-out users from loading the shell.
+// Cookie-presence check only — deliberately NOT calling auth.api.getSession()
+// here. Tried that (see BLOCKERS.md #17): Next's middleware bundler pulls in
+// Better Auth's edge/kysely adapter build instead of our Drizzle/postgres.js
+// setup, and every session lookup 500'd once a real session existed. This
+// is an optimistic redirect for signed-out users; the real role check for
+// /admin/* lives in src/app/admin/layout.tsx, a genuine Server Component
+// where the normal Drizzle adapter works correctly.
 const PROTECTED_PREFIXES = ['/dashboard', '/admin'];
+
+function matchesPrefix(pathname: string, prefixes: string[]) {
+  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const isProtected = PROTECTED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
-  if (!isProtected) return NextResponse.next();
+  if (!matchesPrefix(pathname, PROTECTED_PREFIXES)) return NextResponse.next();
 
   const sessionCookie = getSessionCookie(request);
   if (!sessionCookie) {
