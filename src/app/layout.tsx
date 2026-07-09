@@ -1,21 +1,21 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Playfair_Display, Inter } from 'next/font/google';
 import { TRPCProvider } from '@/lib/trpc/client';
 import './globals.css';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
+const playfair = Playfair_Display({
+  variable: '--font-playfair',
   subsets: ['latin'],
 });
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
+const inter = Inter({
+  variable: '--font-inter',
   subsets: ['latin'],
 });
 
 export const metadata: Metadata = {
   title: 'Abu Dhabi Malayalees Community',
-  description: 'Community platform for the Malayalee diaspora in Abu Dhabi.',
+  description: 'Find everything Malayalees need in Abu Dhabi.',
 };
 
 export default function RootLayout({
@@ -26,9 +26,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${playfair.variable} ${inter.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-brand-ivory">
+      <body className="min-h-full flex flex-col bg-background">
         <TRPCProvider>{children}</TRPCProvider>
       </body>
     </html>

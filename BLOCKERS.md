@@ -50,3 +50,19 @@ instruction and may need revisiting.
    (Business, CommitteeMember, Connection, Conversation, Follow, Job, Message,
    Notification, SiteSettings) are intentionally not yet ported — listed as
    candidate future prompts in PROMPTS.md.
+
+## Phase 1 additions (2026-07-09)
+
+9. **Canva mockup link unreachable** — `https://www.canva.com/d/fJ6ZU9Kv2tK6zKz`
+   does not resolve (Canva MCP `resolve-shortlink` returned an unexpected
+   redirect / invalid design). Built the homepage from the written section
+   spec (6 sections, exact copy/content given in the prompt) and the explicit
+   design tokens instead of the visual mockup. If the link is fixed later,
+   worth a visual diff pass against the real mockup.
+
+10. **Logo is a placeholder** — user confirmed (asked directly) to proceed
+    without the real brand asset for now. Built a lucide `Heart` glyph in a
+    gold circular badge + "ABU DHABI MALAYALEES" wordmark
+    (`src/components/logo.tsx`), used in both Nav and Footer. Swap the icon
+    mark for the real gold heart-family emblem file once provided — should be
+    a single-component change.
