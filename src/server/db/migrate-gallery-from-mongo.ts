@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { db } from './index';
 import { galleryImages, user } from './schema';
-import { isR2Configured, uploadRemoteImageToR2 } from '@/lib/r2';
+import { isStorageConfigured, uploadRemoteImage } from '@/lib/storage';
 
 // One-off: port legacy MongoDB `galleries` (album docs with an embedded
 // `photos[]` array) into the flat `gallery_images` table, one row per
@@ -12,19 +12,16 @@ import { isR2Configured, uploadRemoteImageToR2 } from '@/lib/r2';
 // --eval find()`, no writes. Idempotent: skips any photo whose url already
 // exists in gallery_images, safe to re-run.
 //
-// R2: as of Phase 6 no Cloudflare R2 bucket/credentials are provisioned
-// (confirmed — no env vars, no SDK in the project). The 3 legacy gallery
-// docs / 7 photos found are themselves seed-time placeholders hotlinking
-// images.unsplash.com, not real uploaded files (confirmed: the bind-mounted
-// /root/abudhabi-malayalees/uploads volume is empty, 0 files). So there is
-// nothing physically on the VPS to move. Per user decision (BLOCKERS.md
-// Phase 6): keep the legacy hotlink URLs as-is for now, but exercise the R2
-// upload path automatically the moment real credentials are added to
-// .env — no code changes needed, just set the 5 R2_* vars.
+// Storage: uses @/lib/storage, which defaults to the local-disk driver (no
+// Cloudflare payment method on the account — R2 stays deferred, see
+// BLOCKERS.md). Every legacy photo gets downloaded and re-hosted under
+// public/uploads/ rather than left as an external hotlink. Set
+// STORAGE_DRIVER=r2 with real R2 credentials later and this script uses R2
+// instead — no code changes needed.
 //
 // Batches in groups of BATCH_SIZE and logs progress after each batch, per
-// the task's "don't hammer R2 / don't attempt everything at once" rule —
-// matters once this runs against a real, much larger photo set.
+// the task's "don't hammer storage / don't attempt everything at once"
+// rule — matters once this runs against a real, much larger photo set.
 const MONGO_CONTAINER = 'abudhabi-malayalees-mongodb-1';
 const MONGO_DB = 'abudhabi-community';
 const BATCH_SIZE = 5;
@@ -105,11 +102,11 @@ async function main() {
   });
   console.log(`Flattened to ${flat.length} individual photos across ${galleries.length} galleries.`);
 
-  if (isR2Configured()) {
-    console.log('R2 credentials detected — will upload each photo to R2.');
-  } else {
-    console.log('No R2 credentials configured — keeping legacy hotlink URLs as-is (see BLOCKERS.md Phase 6).');
-  }
+  console.log(
+    isStorageConfigured()
+      ? `Storage driver "${process.env.STORAGE_DRIVER ?? 'local'}" configured — will download and re-host each photo.`
+      : 'No storage driver configured — keeping legacy hotlink URLs as-is (see BLOCKERS.md).'
+  );
 
   let inserted = 0;
   let skipped = 0;
@@ -133,13 +130,13 @@ async function main() {
       }
 
       let finalUrl = photo.url;
-      if (isR2Configured()) {
+      if (isStorageConfigured()) {
         try {
           const ext = photo.url.split('?')[0].split('.').pop() || 'jpg';
           const key = `gallery/${photo.legacyPhotoId}-${randomUUID()}.${ext}`;
-          finalUrl = await uploadRemoteImageToR2(photo.url, key);
+          finalUrl = await uploadRemoteImage(photo.url, key);
         } catch (err) {
-          console.error(`  Failed to upload photo ${photo.legacyPhotoId} to R2:`, err);
+          console.error(`  Failed to store photo ${photo.legacyPhotoId}:`, err);
           failed++;
           continue;
         }

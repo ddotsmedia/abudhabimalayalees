@@ -20,6 +20,9 @@
 # production
 /build
 
+# uploaded content (local storage driver — see @/lib/local-storage)
+/public/uploads/
+
 # misc
 .DS_Store
 *.pem
