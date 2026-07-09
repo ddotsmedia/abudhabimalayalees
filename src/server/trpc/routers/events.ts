@@ -5,7 +5,7 @@ import { and, asc, count, desc, eq, gte, ilike, lt, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { events } from '@/server/db/schema';
 import { eventCategoryEnum, eventTypeEnum, eventStatusEnum } from '@/server/db/schema/enums';
-import { uploadBuffer, guessImageExtension } from '@/lib/storage';
+import { uploadBuffer, guessImageExtension, deleteStoredFile } from '@/lib/storage';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -288,7 +288,14 @@ export const eventsRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const { id, coverImage, startDate, endDate, priceAmount, ...rest } = input;
-      const featuredImage = coverImage ? await uploadCoverImage(coverImage) : undefined;
+
+      let featuredImage: string | undefined;
+      let oldFeaturedImage: string | null = null;
+      if (coverImage) {
+        const [current] = await ctx.db.select({ featuredImage: events.featuredImage }).from(events).where(eq(events.id, id)).limit(1);
+        oldFeaturedImage = current?.featuredImage ?? null;
+        featuredImage = await uploadCoverImage(coverImage);
+      }
 
       const [updated] = await ctx.db
         .update(events)
@@ -304,15 +311,22 @@ export const eventsRouter = createTRPCRouter({
         .returning();
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found' });
+      // Best-effort — replacing a cover image shouldn't leave the old file
+      // orphaned on disk (same reasoning as gallery.adminDelete, Phase 7).
+      if (oldFeaturedImage) await deleteStoredFile(oldFeaturedImage);
       return updated;
     }),
 
   adminDelete: adminProcedure
     .input(z.object({ id: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
-      const [deleted] = await ctx.db.delete(events).where(eq(events.id, input.id)).returning({ id: events.id });
+      const [deleted] = await ctx.db
+        .delete(events)
+        .where(eq(events.id, input.id))
+        .returning({ id: events.id, featuredImage: events.featuredImage });
 
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found' });
-      return deleted;
+      if (deleted.featuredImage) await deleteStoredFile(deleted.featuredImage);
+      return { id: deleted.id };
     }),
 });
