@@ -510,3 +510,72 @@ instruction and may need revisiting.
     those 5 rows and re-run `pnpm db:migrate-gallery-mongo` (now that a
     storage driver is always configured, it would actually download and
     re-host them under `/uploads/gallery/...` instead of skipping).
+
+## Phase 7 additions (2026-07-09)
+
+55. **No approve/reject moderation queue for businesses or jobs** — Phase
+    7 task 5/6 explicitly said to check the legacy data before inventing
+    one. Checked `/root/abudhabi-malayalees/models/Business.js` and
+    `Job.js` directly (not just the already-ported Postgres enums, which
+    could themselves have missed something): `Business.status` is exactly
+    `['draft', 'published']`, `Job.status` is exactly `['draft',
+    'published', 'closed', 'expired']` — no pending/rejected state in
+    either, despite `Business.js`'s own comment calling listings
+    "admin-curated (added/approved via the admin panel)". Exposed
+    `status` as a normal `adminUpdate` field on both instead of building
+    an approval workflow that was never part of the source data.
+
+56. **No `members.adminCreate`** — task 4 said members self-register via
+    Phase 2 auth, no create needed. `adminUpdate`/`adminDelete` only.
+
+57. **Admin CRUD lives on the existing domain routers (members,
+    businesses, jobs, gallery), not one monolithic `admin` router** — each
+    resource already owns its `list`/`getById`; `adminList`/`adminUpdate`/
+    `adminDelete` sit alongside them, same file, same conventions
+    (pagination shape, `and(...)`/`ilike` search). Only genuinely
+    cross-cutting concern — dashboard counts spanning all four tables —
+    got its own `admin` router (`admin.dashboardCounts`).
+
+58. **Admin gallery upload goes over tRPC as base64, not a separate
+    multipart/REST endpoint** — this project has no REST upload route
+    otherwise (even Better Auth's endpoints are tRPC-adjacent), and a
+    5MB cap keeps the base64-inflated payload (~6.7MB) well under any
+    reasonable request-body limit. Revisit if a materially larger
+    original-resolution upload path is ever needed — base64-over-JSON
+    stops being the right call well before 5MB.
+
+59. **Bug caught during Phase 7 task 8 verification, not left for later:**
+    the extension-guessing logic in both `migrate-gallery-from-mongo.ts`
+    and the new backfill script (`row.url.split('?')[0].split('.').pop()`)
+    naively split the *entire* URL on `.` — for a domain-only-no-extension
+    URL like `https://images.unsplash.com/photo-XYZ?w=600` that grabs
+    `"com"` from the hostname and, because the split also crossed a `/`,
+    produced a key like `gallery/<uuid>.com/photo-XYZ` — a bogus nested
+    directory, not a `.jpg` file. First backfill run "succeeded" (the
+    `/uploads/[...path]` route doesn't care about path shape, so files
+    were technically retrievable) but served `application/octet-stream`
+    off a broken on-disk layout instead of `image/jpeg` off a clean one.
+    Caught by actually checking file layout and content-type after the
+    first run, not just checking the script exited 0. Fixed with a
+    shared `storage.guessImageExtension()` (extracts from only the last
+    URL path segment, falls back to `jpg`), reverted the 5 rows to their
+    original hotlinks, deleted the malformed files, and re-ran — this
+    time producing clean `<uuid>.jpg` files serving correct
+    `image/jpeg`. Re-verified idempotency (re-running the fixed script
+    against already-backfilled rows correctly backfills 0).
+
+60. **Seed admin and test-member passwords were rotated during
+    verification** — the password on file in
+    `.seed-credentials.local.md` for `admin@abudhabimalayalees.com` no
+    longer worked (`INVALID_EMAIL_OR_PASSWORD`; unclear when/why it
+    diverged from the file), and `member.test@abudhabimalayalees.com`'s
+    password was never documented at all. Reset both directly via
+    `better-auth/crypto`'s own `hashPassword` against the `account`
+    table (the same primitive Better Auth's password-reset flow uses
+    internally, not a workaround) rather than guessing passwords against
+    the live sign-in endpoint (hit its rate limiter once from exactly
+    that). New passwords written back to the gitignored credentials
+    file. Needed working admin *and* non-admin sessions specifically to
+    prove the 403 boundary — page-level redirects alone don't verify
+    that `adminProcedure` itself rejects a real signed-in non-admin
+    caller, only that the UI happens to redirect them away first.

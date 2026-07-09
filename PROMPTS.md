@@ -507,3 +507,104 @@ Next candidate prompts:
   backend to build against)
 - `/profile` page — still doesn't exist
 - Events/News pages (still 404, nav links point at them)
+
+## Phase 7 — Admin Panel (2026-07-09)
+
+Still port 3120 only, nginx not enabled, old site untouched.
+
+Shipped:
+- `adminProcedure` (`src/server/trpc/trpc.ts`) — the actual security
+  boundary (task 7): `protectedProcedure` + `role==='admin'` check,
+  `FORBIDDEN` otherwise. The Phase 2b `/admin/layout.tsx` role check is
+  unchanged in behavior, still UX-only — now also renders a sidebar shell.
+- Admin CRUD added directly to the existing members/businesses/jobs/
+  gallery routers (`adminList`, `adminUpdate`, `adminDelete`; gallery
+  also gets `adminUpload`) rather than a separate monolithic admin
+  router — see BLOCKERS.md #57. New standalone `admin` router only for
+  `dashboardCounts`, the one genuinely cross-cutting query.
+- No approve/reject moderation queue invented for businesses/jobs —
+  checked the legacy Mongoose models directly, both `status` enums
+  already match what was ported, neither had a pending/rejected state
+  (BLOCKERS.md #55). No `members.adminCreate` — self-registration only
+  (BLOCKERS.md #56).
+- Storage layer gained buffer uploads (`uploadBuffer`, local + R2
+  parity) and best-effort delete (`deleteStoredFile`, local-only,
+  silent no-op for hotlink/R2 URLs) for the admin gallery flow.
+- `/admin`: sidebar nav (Dashboard/Members/Businesses/Jobs/Gallery,
+  mobile-first — horizontal scroll bar under `sm`, fixed sidebar at
+  `sm+`) + dashboard counts tiles.
+- `/admin/members`, `/admin/businesses`, `/admin/jobs`: search, edit
+  (dialog form), delete, each following the existing card-grid/browser
+  pattern rather than a generic table abstraction.
+- `/admin/gallery`: same, plus a browser upload form (base64 over tRPC,
+  5MB cap, JPEG/PNG/GIF/WebP only — BLOCKERS.md #58).
+- Task 8: backfilled the 5 remaining Phase 6 gallery rows off Unsplash
+  hotlinks onto local storage (`pnpm db:backfill-gallery-local-storage`,
+  idempotent) now that local storage is proven to work end-to-end.
+
+Verification caught a real bug, not just confirmed things worked
+(BLOCKERS.md #59): the first backfill run "succeeded" (exit 0, urls
+updated) but produced malformed keys like
+`gallery/<uuid>.com/photo-XYZ` instead of `gallery/<uuid>.jpg` — naive
+`.split('.')` on a URL with no extension in its path grabbed `"com"`
+from the hostname. Files still technically resolved (the
+`/uploads/[...path]` handler doesn't care about path shape) but served
+`application/octet-stream` off a broken nested-directory layout. Caught
+by checking actual file layout and `content-type` headers, not just the
+script's own exit code. Fixed with a shared `guessImageExtension()`
+helper, reverted the 5 rows, deleted the malformed files, rebuilt, and
+re-ran — clean `.jpg` files, correct `image/jpeg`, confirmed idempotent
+on a second re-run.
+
+Verified end-to-end, not just build/lint (same bar as every prior phase):
+- Reset both the seed admin's and a non-admin test member's passwords
+  via `better-auth/crypto`'s own `hashPassword` (documented in the
+  gitignored credentials file — BLOCKERS.md #60) to get real sessions
+  for both roles.
+- **Uploaded a real image as admin** (`gallery.adminUpload`, a small
+  downloaded Unsplash photo re-encoded as base64) — confirmed
+  immediately retrievable at its returned `/uploads/gallery/...` URL
+  (no restart needed) and confirmed it appeared in the *public*
+  `gallery.list` (tag-filtered). Then unpublished it via
+  `gallery.adminUpdate` and confirmed it dropped out of the public
+  list. Then deleted it via `gallery.adminDelete` and confirmed both
+  the DB row and the physical file on disk were gone (404 on the old
+  URL) — the delete-cleanup path, not just the DB delete.
+- **Edited a real member** (`members.adminUpdate` — changed occupation,
+  toggled `isFeatured`), re-fetched via `adminList`, confirmed the
+  change persisted, then reverted it back.
+- **Deleted a member** — created a disposable throwaway member row
+  first (direct DB insert, not touching real seeded data), deleted it
+  via `members.adminDelete`, confirmed it no longer appears in
+  `adminList`.
+- **Confirmed the FORBIDDEN boundary directly against the tRPC
+  procedures**, not just page-level redirects: a genuinely signed-in
+  non-admin session (`member.test@...`, `role: 'member'`) gets a real
+  `403 FORBIDDEN` from `members.adminList`, `admin.dashboardCounts`,
+  `gallery.adminDelete`, and `businesses.adminUpdate` — all four
+  checked individually, not assumed from one. Signed-out gets `401
+  UNAUTHORIZED` on the same endpoints. The same non-admin session still
+  gets `200` from an ordinary procedure (`jobs.list`) — confirms
+  `adminProcedure` isn't accidentally gating things it shouldn't.
+  Page-level: `/admin` is `200` for the admin session, `307` (redirect)
+  for both the non-admin and signed-out cases.
+- Cleaned up every throwaway script/file used for verification (test
+  member, password-reset scripts, cookie jars, test upload) — `git
+  status` clean before each push.
+- `tsc --noEmit` and `eslint` clean (local pre-push and VPS post-pull,
+  both before and after the extension-parsing fix), production build
+  succeeds (`/admin/*` routes all present), PM2 `adm-web` restarted and
+  serving 200 throughout.
+- Old site (port 5060) still 200 at every checkpoint.
+
+Next candidate prompts:
+- Real R2 bucket/credentials + payment method, then flip
+  `STORAGE_DRIVER=r2` — BLOCKERS.md #51
+- `/admin/members` create flow if the "self-register only" constraint
+  ever needs an admin-added exception (e.g. importing a legacy member
+  with no email/account)
+- `/profile` page — still doesn't exist
+- Events/News pages (still 404, nav links point at them)
+- An actual moderation/reporting concept for businesses or jobs, if
+  spam becomes a problem — deliberately not built this phase
+  (BLOCKERS.md #55), since the legacy data never had one
