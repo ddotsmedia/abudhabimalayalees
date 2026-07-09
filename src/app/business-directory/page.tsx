@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessDirectoryBrowser } from '@/components/business-directory/business-directory-browser';
@@ -21,7 +22,9 @@ export default function BusinessDirectoryPage() {
             Discover Malayalee-owned businesses and services across Abu Dhabi.
           </p>
         </div>
-        <BusinessDirectoryBrowser />
+        <Suspense fallback={null}>
+          <BusinessDirectoryBrowser />
+        </Suspense>
       </main>
       <SiteFooter />
     </>

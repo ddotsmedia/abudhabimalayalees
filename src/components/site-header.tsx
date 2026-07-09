@@ -9,6 +9,7 @@ import { UserMenu } from '@/components/auth/user-menu';
 const NAV_LINKS = [
   { label: 'Home', href: '/' },
   { label: 'Directory', href: '/directory' },
+  { label: 'Businesses', href: '/business-directory' },
   { label: 'Events', href: '/events' },
   { label: 'News', href: '/news' },
   { label: 'More', href: '/more' },

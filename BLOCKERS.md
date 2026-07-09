@@ -294,3 +294,40 @@ instruction and may need revisiting.
     scope (schema/router/pages for business directory), and touching the
     nav/homepage felt like a distinct follow-up prompt rather than scope
     creep onto this one. Flagged as a next candidate in PROMPTS.md.
+
+## Quick Fix additions (2026-07-09)
+
+33. **"Doctors" has no clean mapping on the members side, so it points at
+    the business directory instead.** Checked both schemas per this task's
+    instruction: `members` has no category/profession filter at all (only
+    free-text `occupation` and an `area` filter — Phase 3's router doesn't
+    accept a category param), so `/directory?category=doctors` as literally
+    suggested would be a silently-ignored query string. `businesses` does
+    have a real `category` enum with `medical` as the closest match, and a
+    real seeded business (`Dr. Thomas Family Clinic`) is already in it. Wired
+    Doctors → `/business-directory?category=medical` instead. Applied the
+    same schema-check logic to "Restaurants" (not explicitly named in the
+    task, but an exact enum match — `category: 'restaurant'`) since leaving
+    an exact match disabled while wiring an approximate one (Doctors) felt
+    inconsistent; wired Restaurants → `/business-directory?category=restaurant`.
+    For this deep link to actually filter anything (not just resolve to
+    200), added URL `?category=` reading to `BusinessDirectoryBrowser`'s
+    initial state (validated against the real enum values, ignored if
+    invalid) — a small, self-contained addition, not scope creep onto a
+    different page's filter logic.
+
+34. **Jobs, Events, Classifieds, News have no backing table or page at
+    all** (unlike Doctors/Restaurants, which at least map onto the business
+    directory) — no schema exists to filter by, so these four cards got a
+    "Coming soon" badge and no `href`, per the task's explicit fallback
+    instruction.
+
+35. **Pre-existing, out-of-scope gap found while doing this:** the nav's
+    `Events`, `News`, and `More` links (added back in Phase 1) already
+    point at routes that 404 — `curl` confirmed all three return 404
+    before this task touched anything. This task's explicit scope was only
+    "Directory, Businesses" for the nav, so left those three alone rather
+    than silently fixing or silently ignoring them without a note. Same
+    "don't link to a 404" principle this task is about — worth a dedicated
+    quick-fix pass (either build the pages or apply the same Coming-Soon
+    treatment used on the homepage cards).

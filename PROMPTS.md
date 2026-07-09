@@ -261,3 +261,50 @@ Next candidate prompts:
 - Events/News pages (still 404 from Phase 1)
 - Let signed-in business owners claim/edit their listing (`ownerId` link exists, no UI yet)
 - Wire the real logo asset once provided
+
+## Quick Fix — Wire homepage category cards + nav (2026-07-09)
+
+Still port 3120 only, nginx not enabled, old site untouched.
+
+Shipped:
+- Nav: added a "Businesses" link → `/business-directory` (Directory already worked since Phase 1/3).
+- Homepage `PopularCategories`: Doctors → `/business-directory?category=medical`,
+  Businesses → `/business-directory`, Restaurants →
+  `/business-directory?category=restaurant` — all checked against the real
+  schema first (see BLOCKERS.md #33). Jobs/Events/Classifieds/News have no
+  backing data at all, so they're unlinked with a "Coming soon" badge
+  instead of pointing at a 404 (BLOCKERS.md #34).
+- `BusinessDirectoryBrowser` now reads an initial `?category=` from the URL
+  (validated against the real enum, ignored if invalid) so the Doctors/
+  Restaurants deep links actually pre-filter the grid, not just resolve to
+  a 200 with an ignored query string.
+
+Verified end-to-end, not by visual inspection — with one honest limitation:
+- Curled every homepage link target directly: `/business-directory` → 200,
+  `/business-directory?category=medical` → 200, `/business-directory?category=restaurant`
+  → 200, `/directory` → 200.
+- **Could not curl-verify that the query param actually filters the
+  rendered grid** — both directory pages load their data client-side via
+  React Query (confirmed: the raw SSR HTML for `/business-directory`
+  contains zero business names even unfiltered, so grepping the HTML for
+  "does the filtered page only show X" is not a meaningful test here, and
+  no browser-automation tool was available this session to check the
+  post-hydration DOM). What *is* verified: the underlying `businesses.list`
+  category filter itself was proven correct via raw tRPC calls in Phase 4,
+  and the new `?category=` initial-state code is a small, direct read of
+  `useSearchParams()` validated against the real enum — reviewed, not
+  blindly trusted, but not click-tested in an actual browser either.
+  Worth a manual check before treating this as fully confirmed.
+- Homepage `PopularCategories` renders server-side (no client fetch needed,
+  it's a hardcoded array), so this one *is* fully curl-verifiable: grepped
+  the raw SSR HTML and confirmed exactly the three expected `<a href>`
+  tags (`/business-directory`, `?category=medical`, `?category=restaurant`)
+  and the "Coming soon" badge present for the 4 unlinked cards.
+- `tsc --noEmit` and `eslint` clean, production build succeeds, PM2
+  `adm-web` restarted and serving 200.
+
+Next candidate prompts:
+- Build `/events` and `/news` (or apply Coming-Soon treatment to the nav links pointing at them — BLOCKERS.md #35)
+- `/profile` page — still doesn't exist
+- Kerala-district filter on `/directory` (flagged since Phase 3)
+- Wire the real logo asset once provided

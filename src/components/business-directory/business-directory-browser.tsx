@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Search, Store } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
@@ -16,9 +17,15 @@ import {
 import { BusinessCard, CATEGORY_LABELS, CATEGORY_VALUES } from '@/components/business-directory/business-card';
 
 export function BusinessDirectoryBrowser() {
+  const searchParams = useSearchParams();
+  const initialCategory = searchParams.get('category');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-  const [category, setCategory] = useState<string | undefined>(undefined);
+  const [category, setCategory] = useState<string | undefined>(
+    initialCategory && (CATEGORY_VALUES as readonly string[]).includes(initialCategory)
+      ? initialCategory
+      : undefined
+  );
   const [page, setPage] = useState(1);
 
   // Debounce the search box — same UX as /directory.
