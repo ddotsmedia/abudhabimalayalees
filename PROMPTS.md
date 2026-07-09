@@ -213,3 +213,51 @@ Next candidate prompts:
 - Events/News pages (still 404 from Phase 1)
 - Let signed-in users edit/claim their own member profile (`userId` link exists, no UI yet)
 - Wire the real logo asset once provided
+
+## Phase 4 — Business Directory (2026-07-09)
+
+Still port 3120 only, nginx not enabled, old site untouched.
+
+Shipped:
+- New `businesses` table (genuinely new, additive — confirmed `ads`/
+  `adsPageContent` serve a different domain before building anything, see
+  BLOCKERS.md #26), `business_category` enum (14 values from the live
+  legacy `business-directory.html`, not guessed) and `business_status` enum.
+- `businesses` tRPC router: `list` (paginated, category filter,
+  name/description/area search, only `status='published'`, featured →
+  alphabetical) and `getById`, reusing Phase 3's exact `contactInfoVisible`
+  pattern (explicit flag, not inferred from field truthiness) rather than
+  reinventing it, per task 6.
+- `/business-directory`: search + category `Select`, responsive card grid
+  with category icons, loading skeleton, empty state, pagination — same
+  component shapes as `/directory`.
+- `/business-directory/[id]`: full profile (description, area/emirate,
+  website), phone/whatsapp/email gated behind sign-in using the same
+  Server Component pattern as `/directory/[id]`.
+- `pnpm db:seed:businesses`: legacy MongoDB's `businesses` collection is
+  genuinely empty (0 docs, confirmed read-only, not a connectivity issue —
+  BLOCKERS.md #31), so seeded 6 clearly-fictional placeholder businesses
+  instead of porting real data. Idempotent by name, verified by running
+  twice (second run: 0 inserted, 6 skipped).
+
+Verified end-to-end, not just build/lint:
+- `businesses.list` via raw tRPC calls: default returns all 6, category
+  filter and search both confirmed against the actual seeded set.
+- `businesses.getById` signed-out: `contactInfoVisible: false`. Signed-in
+  (same admin session from Phase 2b/3): real phone/whatsapp/email for
+  businesses that have them on file.
+- Rendered `/business-directory/[id]` HTML confirmed to show the "Sign in
+  to view contact information" prompt when signed out.
+- Old site (port 5060) still 200; legacy MongoDB `businesses` collection
+  confirmed still empty (read-only respected — nothing to accidentally
+  touch, since there was nothing there to begin with).
+- `tsc --noEmit` and `eslint` clean, production build succeeds, PM2
+  `adm-web` restarted and serving 200.
+
+Next candidate prompts:
+- Wire Phase 1's homepage "Businesses" category card and the nav to `/business-directory` (see BLOCKERS.md #32)
+- Kerala-district filter on `/directory` (flagged in Phase 3, still open)
+- `/profile` page — still doesn't exist
+- Events/News pages (still 404 from Phase 1)
+- Let signed-in business owners claim/edit their listing (`ownerId` link exists, no UI yet)
+- Wire the real logo asset once provided

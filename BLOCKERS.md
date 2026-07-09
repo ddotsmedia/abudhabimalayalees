@@ -232,3 +232,65 @@ instruction and may need revisiting.
     set, so the directory currently has no contact info to actually gate —
     the gating logic is verified correct by code path, not by a live
     example with real phone data on file yet.
+
+## Phase 4 additions (2026-07-09)
+
+26. **`ads`/`adsPageContent` are NOT a reusable home for business listings —
+    confirmed by reading the schema, not assumed.** `ads` models paid
+    advertising campaigns (ad type, placement, package, impressions,
+    clicks, date ranges) for the `/advertise` page's sponsorship system —
+    a fundamentally different domain from a public, browsable business
+    directory. Reusing it would have conflated "paid campaign" fields with
+    "business profile" fields (impressions/clicks/package make no sense on
+    a directory card). Built a new, genuinely-needed `businesses` table
+    instead (purely additive migration — `CREATE TYPE`/`CREATE TABLE` only,
+    verified before applying).
+
+27. **Business `area` is free text, not the Phase 3 `uaeAreaEnum`.** Checked
+    the legacy `Business.js` model before assuming reuse (per this task's
+    own instruction): it stores `area` as free text with the comment
+    "e.g. Mussafah, Khalifa City" — note the double-s spelling, which
+    doesn't even match the member model's enum value "Musaffah" (single s).
+    That real inconsistency in the legacy data is exactly why forcing
+    business `area` into the closed member-directory enum would have been
+    wrong — it stayed a plain `varchar`, matching the source.
+
+28. **Category filter UI is a `Select` dropdown, not the legacy chip/pill
+    row.** The old `business-directory.html` uses clickable category chips
+    (`renderChips()`); task 4 asked for design-token consistency with
+    `/directory`, which already established a `Select` dropdown for
+    filtering. Used the same component for both directories rather than
+    introducing a second filter pattern.
+
+29. **No separate area text input** — the legacy page has three inputs
+    (name/description search, a free-text area box, and category chips).
+    Task 4's spec only asks for "search + category filter," so area
+    matching was folded into the main search box (`search` matches name OR
+    description OR area) instead of adding a third control. The old
+    site's own Mongo text index already covered name/description/area
+    together, so this doesn't lose search capability, just UI surface.
+
+30. **No `listed_at` column** — same reconciliation as Phase 3's
+    `joined_at`/`joinedYear`. The legacy model only has Mongoose
+    `timestamps` (`createdAt`/`updatedAt`), no distinct "listed" date;
+    `createdAt` already serves that purpose, so no redundant column added.
+
+31. **Legacy MongoDB `businesses` collection is genuinely empty (0
+    documents)** — confirmed via the same read-only `docker exec
+    ... mongosh --eval countDocuments()` used successfully for Phase 3's
+    12 real member records, so this isn't a connectivity problem, just no
+    data to port. Seeded 6 clearly-fictional placeholder businesses instead
+    (`pnpm db:seed:businesses` — not `db:seed`, idempotent by name, verified
+    by running twice), spanning 6 of the 14 real categories and 4 of the
+    real areas, with realistic-but-obviously-fake contact info
+    (`*.example.com`, `+971-50-100-100x`). No real business data exists
+    anywhere to accidentally have used instead.
+
+32. **Homepage "Businesses" category card and nav still aren't wired to
+    `/business-directory`.** Phase 1's `PopularCategories` cards
+    (`src/components/home/popular-categories.tsx`) have never had `href`s,
+    and the nav only links to `/directory` (members), not
+    `/business-directory`. Left both alone — out of this task's explicit
+    scope (schema/router/pages for business directory), and touching the
+    nav/homepage felt like a distinct follow-up prompt rather than scope
+    creep onto this one. Flagged as a next candidate in PROMPTS.md.

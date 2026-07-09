@@ -1,0 +1,119 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Search, Store } from 'lucide-react';
+import { trpc } from '@/lib/trpc/client';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { BusinessCard, CATEGORY_LABELS, CATEGORY_VALUES } from '@/components/business-directory/business-card';
+
+export function BusinessDirectoryBrowser() {
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState<string | undefined>(undefined);
+  const [page, setPage] = useState(1);
+
+  // Debounce the search box — same UX as /directory.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setSearch(searchInput);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [searchInput]);
+
+  const { data, isLoading, isFetching } = trpc.businesses.list.useQuery({
+    page,
+    search: search || undefined,
+    category: category as (typeof CATEGORY_VALUES)[number] | undefined,
+  });
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div className="mb-8 flex flex-col gap-3 sm:flex-row">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-secondary" />
+          <Input
+            type="search"
+            placeholder="Search businesses, services, areas..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className="h-11 rounded-lg bg-card pl-9 text-sm"
+          />
+        </div>
+        <Select
+          value={category ?? 'all'}
+          onValueChange={(value) => {
+            setCategory(!value || value === 'all' ? undefined : value);
+            setPage(1);
+          }}
+        >
+          <SelectTrigger className="h-11 w-full rounded-lg bg-card sm:w-56">
+            <SelectValue placeholder="All categories" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All categories</SelectItem>
+            {CATEGORY_VALUES.map((c) => (
+              <SelectItem key={c} value={c}>
+                {CATEGORY_LABELS[c]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {isLoading ? (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <Skeleton key={i} className="h-44 rounded-lg" />
+          ))}
+        </div>
+      ) : !data || data.items.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 py-20 text-center">
+          <Store className="size-10 text-text-secondary" strokeWidth={1.5} />
+          <p className="text-text-secondary">No businesses match your search.</p>
+        </div>
+      ) : (
+        <>
+          <div
+            className={`grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 ${isFetching ? 'opacity-60' : ''}`}
+          >
+            {data.items.map((business) => (
+              <BusinessCard key={business.id} business={business} />
+            ))}
+          </div>
+
+          {data.totalPages > 1 && (
+            <div className="mt-8 flex items-center justify-center gap-3">
+              <Button
+                variant="outline"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </Button>
+              <span className="text-sm text-text-secondary">
+                Page {data.page} of {data.totalPages}
+              </span>
+              <Button
+                variant="outline"
+                disabled={page >= data.totalPages}
+                onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
+              >
+                Next
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

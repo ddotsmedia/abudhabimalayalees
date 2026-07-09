@@ -1,0 +1,121 @@
+import Link from 'next/link';
+import {
+  Banknote,
+  Building2,
+  Car,
+  GraduationCap,
+  Keyboard,
+  MapPin,
+  Plane,
+  Scissors,
+  ShoppingBag,
+  ShoppingBasket,
+  Soup,
+  Star,
+  Stethoscope,
+  Store,
+  Utensils,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
+
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
+  restaurant: Utensils,
+  grocery: ShoppingBasket,
+  medical: Stethoscope,
+  travel: Plane,
+  catering: Soup,
+  typing: Keyboard,
+  salon: Scissors,
+  retail: ShoppingBag,
+  services: Wrench,
+  education: GraduationCap,
+  realestate: Building2,
+  automotive: Car,
+  finance: Banknote,
+  other: Store,
+};
+
+export const CATEGORY_VALUES = [
+  'restaurant',
+  'grocery',
+  'medical',
+  'travel',
+  'catering',
+  'typing',
+  'salon',
+  'retail',
+  'services',
+  'education',
+  'realestate',
+  'automotive',
+  'finance',
+  'other',
+] as const;
+
+export const CATEGORY_LABELS: Record<string, string> = {
+  restaurant: 'Restaurants',
+  grocery: 'Grocery',
+  medical: 'Medical',
+  travel: 'Travel',
+  catering: 'Catering',
+  typing: 'Typing',
+  salon: 'Salon & Beauty',
+  retail: 'Retail',
+  services: 'Services',
+  education: 'Education',
+  realestate: 'Real Estate',
+  automotive: 'Automotive',
+  finance: 'Finance',
+  other: 'Other',
+};
+
+type BusinessCardData = {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+  category: string;
+  area: string | null;
+  isFeatured: boolean;
+};
+
+export function BusinessCard({ business }: { business: BusinessCardData }) {
+  const Icon = CATEGORY_ICONS[business.category] ?? Store;
+
+  return (
+    <Link href={`/business-directory/${business.id}`}>
+      <Card className="rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
+        <CardContent className="flex flex-col items-center gap-3 py-6 text-center">
+          <div className="relative">
+            <div className="flex size-16 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
+              {business.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={business.logoUrl} alt={business.name} className="size-full object-cover" />
+              ) : (
+                <Icon className="size-7" strokeWidth={1.75} />
+              )}
+            </div>
+            {business.isFeatured && (
+              <span className="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full bg-gold text-foreground">
+                <Star className="size-3" fill="currentColor" strokeWidth={0} />
+              </span>
+            )}
+          </div>
+          <div>
+            <p className="font-heading text-base font-semibold text-foreground">{business.name}</p>
+            <p className="text-sm text-text-secondary">
+              {CATEGORY_LABELS[business.category] ?? business.category}
+            </p>
+          </div>
+          {business.area && (
+            <span className="flex items-center gap-1 text-xs text-text-secondary">
+              <MapPin className="size-3.5" />
+              {business.area}
+            </span>
+          )}
+        </CardContent>
+      </Card>
+    </Link>
+  );
+}

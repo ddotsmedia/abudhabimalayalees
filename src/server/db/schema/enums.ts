@@ -32,3 +32,25 @@ export const adPackageEnum = pgEnum('ad_package', ['bronze', 'silver', 'gold', '
 export const adStatusEnum = pgEnum('ad_status', ['pending', 'active', 'paused', 'expired', 'rejected']);
 
 export const contentSectionEnum = pgEnum('content_section', ['home', 'about', 'contact']);
+
+// Matches the legacy Business.js Mongoose enum + business-directory.html's
+// CAT_LABELS exactly (verified against the live source, not guessed — see
+// BLOCKERS.md Phase 4).
+export const BUSINESS_CATEGORY_VALUES = [
+  'restaurant',
+  'grocery',
+  'medical',
+  'travel',
+  'catering',
+  'typing',
+  'salon',
+  'retail',
+  'services',
+  'education',
+  'realestate',
+  'automotive',
+  'finance',
+  'other',
+] as const;
+export const businessCategoryEnum = pgEnum('business_category', BUSINESS_CATEGORY_VALUES);
+export const businessStatusEnum = pgEnum('business_status', ['draft', 'published']);

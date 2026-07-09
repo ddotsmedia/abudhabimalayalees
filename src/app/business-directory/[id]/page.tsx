@@ -1,0 +1,126 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { TRPCError } from '@trpc/server';
+import { Globe, Lock, MapPin, MessageCircle, Phone, Star, Store, Tag } from 'lucide-react';
+import { SiteHeader } from '@/components/site-header';
+import { SiteFooter } from '@/components/site-footer';
+import { Button } from '@/components/ui/button';
+import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
+import { getServerCaller } from '@/lib/trpc/server';
+
+export default async function BusinessDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const caller = await getServerCaller();
+
+  const business = await caller.businesses.getById({ id }).catch((err) => {
+    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    throw err;
+  });
+
+  if (!business) notFound();
+
+  return (
+    <>
+      <SiteHeader />
+      <main className="flex flex-1 flex-col bg-background">
+        <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
+          <Link href="/business-directory" className="text-sm text-gold hover:underline">
+            &larr; Back to business directory
+          </Link>
+
+          <div className="mt-6 flex flex-col items-center gap-4 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
+            <div className="relative">
+              <div className="flex size-24 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
+                {business.logoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={business.logoUrl} alt={business.name} className="size-full object-cover" />
+                ) : (
+                  <Store className="size-10" strokeWidth={1.5} />
+                )}
+              </div>
+              {business.isFeatured && (
+                <span className="absolute -top-1 -right-1 flex size-6 items-center justify-center rounded-full bg-gold text-foreground">
+                  <Star className="size-3.5" fill="currentColor" strokeWidth={0} />
+                </span>
+              )}
+            </div>
+
+            <div>
+              <h1 className="font-heading text-2xl font-semibold text-foreground">{business.name}</h1>
+              <p className="mt-1 flex items-center justify-center gap-1.5 text-text-secondary">
+                <Tag className="size-4" />
+                {CATEGORY_LABELS[business.category] ?? business.category}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-3 text-sm text-text-secondary">
+              {business.area && (
+                <span className="flex items-center gap-1">
+                  <MapPin className="size-4" />
+                  {business.area}, {business.emirate}
+                </span>
+              )}
+              {business.website && (
+                <a
+                  href={business.website}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1 text-gold hover:underline"
+                >
+                  <Globe className="size-4" />
+                  Website
+                </a>
+              )}
+            </div>
+
+            {business.description && (
+              <p className="max-w-md text-sm text-foreground/90">{business.description}</p>
+            )}
+
+            <div className="w-full border-t border-border pt-4">
+              {business.contactInfoVisible ? (
+                business.phone || business.whatsapp || business.email ? (
+                  <div className="flex flex-col items-center gap-1 text-sm">
+                    {business.phone && (
+                      <span className="flex items-center gap-1.5 text-foreground">
+                        <Phone className="size-4 text-gold" />
+                        {business.phone}
+                      </span>
+                    )}
+                    {business.whatsapp && (
+                      <span className="flex items-center gap-1.5 text-foreground">
+                        <MessageCircle className="size-4 text-gold" />
+                        {business.whatsapp}
+                      </span>
+                    )}
+                    {business.email && <span className="text-text-secondary">{business.email}</span>}
+                  </div>
+                ) : (
+                  <p className="text-sm text-text-secondary">No contact information on file.</p>
+                )
+              ) : (
+                <div className="flex flex-col items-center gap-2 text-sm text-text-secondary">
+                  <span className="flex items-center gap-1.5">
+                    <Lock className="size-4" />
+                    Sign in to view contact information
+                  </span>
+                  <Button
+                    render={<Link href={`/login?redirect=/business-directory/${business.id}`} />}
+                    className="bg-gold text-foreground hover:bg-gold/85"
+                  >
+                    Sign in
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}

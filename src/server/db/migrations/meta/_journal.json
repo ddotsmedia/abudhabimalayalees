@@ -22,6 +22,13 @@
       "when": 1783578073073,
       "tag": "0002_gorgeous_lethal_legion",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1783580626600,
+      "tag": "0003_loose_arclight",
+      "breakpoints": true
     }
   ]
 }
