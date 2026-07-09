@@ -66,3 +66,56 @@ instruction and may need revisiting.
     (`src/components/logo.tsx`), used in both Nav and Footer. Swap the icon
     mark for the real gold heart-family emblem file once provided — should be
     a single-component change.
+
+## Phase 2 additions (2026-07-09)
+
+11. **`@hookform/resolvers` dropped, not used** — the installed `zod@4.4.3`
+    is structurally incompatible with `@hookform/resolvers@5.4.0`'s zod
+    resolver (its bundled v4 type shape expects `_zod.version.minor === 0`;
+    ours is `4`). No newer `@hookform/resolvers` release exists yet (5.4.0 is
+    latest on npm as of this session) and downgrading zod app-wide felt like
+    the wrong tradeoff for a form-validation nicety. All three auth forms
+    validate manually — `schema.safeParse()` in the submit handler, errors
+    pushed via `setError()` — instead of wiring `zodResolver` into
+    `useForm()`. Revisit if `@hookform/resolvers` ships a zod-4.4-compatible
+    release.
+
+12. **shadcn's `form` component is not implemented in the Base UI registry**
+    — `pnpm dlx shadcn add form` reports success but writes no file (the
+    registry entry for `form` under the `base-nova`/Base UI preset is an
+    empty stub, unlike the Radix-based default shadcn registry). Built the
+    three auth forms directly with `react-hook-form` + the existing
+    `Label`/`Input`/`Button` primitives instead of shadcn's `Form`/
+    `FormField` wrapper. Re-check if/when the Base UI registry adds real
+    `form` support.
+
+13. **`requestPasswordReset` vs `forgetPassword`** — Better Auth's client
+    method for triggering the reset email is `authClient.requestPasswordReset
+    ({ email, redirectTo })`, not `forgetPassword` (that name doesn't exist
+    on this version's client; confirmed against the official docs). Wired
+    correctly now, but worth noting since it's easy to get wrong from memory/
+    training data.
+
+14. **`/reset-password` page doesn't exist yet** — `requestPasswordReset` is
+    configured with `redirectTo: '/reset-password'`, and the emailed link
+    will land there, but building that page (extracting the `?token=`,
+    calling `authClient.resetPassword()`) was out of this task's scope
+    (only `/login`, `/register`, `/forgot-password` were listed). Clicking a
+    real reset link right now 404s. Should be the very next auth prompt.
+
+15. **No role/admin-flag column on `user` yet** — the task asked to seed "one
+    test admin user," but there's no privilege system built (the `user`
+    table only has Better Auth's default fields: id/name/email/etc). The
+    seeded account (`pnpm db:seed:demo`) is a plain authenticated user, not
+    privilege-gated — the `/dashboard` and `/admin` middleware only checks
+    for *any* signed-in session, not a role. A `role` column + real
+    authorization checks need an additive migration in a future phase before
+    "admin" means anything.
+
+16. **Seed credentials location** — task said "log credentials to
+    BLOCKERS.md, not committed to git," which is contradictory since
+    BLOCKERS.md itself is a tracked file. Wrote the actual generated
+    email/password to `.seed-credentials.local.md` at the project root
+    instead (gitignored, confirmed not staged) and only referenced that
+    filename here — see that file on the VPS for the real credentials after
+    running `pnpm db:seed:demo`.

@@ -50,17 +50,60 @@ Shipped:
   working mobile menu), `Hero`, `PopularCategories` (7 cards),
   `FeaturedListings` (3 cards), `TrustStrip` (5 points), `SiteFooter`.
 - Placeholder `Logo` component (gold circular mark + wordmark) used in nav
-  and footer &mdash; real brand asset not yet provided, see BLOCKERS.md.
+  and footer — real brand asset not yet provided, see BLOCKERS.md.
 - Added shadcn `Card` and `Input` components.
 
 Verified: `tsc --noEmit` and `eslint` clean, production build succeeds
 (homepage is now fully static), PM2 `adm-web` restarted and serving 200,
 rendered HTML spot-checked for all section headings/content over curl (no
-browser screenshot taken in this session &mdash; worth a manual look at
-:3120 before the next phase).
+browser screenshot taken in this session — worth a manual look at :3120
+before the next phase).
 
 Next candidate prompts:
 - Wire the real logo asset once provided
 - Directory/Events/News pages (currently 404 — nav links point to routes that don't exist yet)
 - Auth UI (sign-in/sign-up) wired to `authClient`
 - Replace static Popular Categories / Featured Listings with live data via tRPC once posts/events/members data exists
+
+## Phase 2 — Auth / Better Auth (2026-07-09)
+
+Full auth UI and session wiring on top of Phase 0's Better Auth scaffold.
+Still port 3120 only, nginx not enabled, old site untouched.
+
+Shipped:
+- `src/lib/auth.ts`: `sendResetPassword` callback wired — sends via Resend
+  if `RESEND_API_KEY` is set, otherwise logs the reset link to the server
+  console (Resend is still a stub, see Phase 0 BLOCKERS).
+- Confirmed the Phase 0 Drizzle schema (`user`/`session`/`account`/
+  `verification`) already matches Better Auth's requirements exactly —
+  `drizzle-kit generate` produced no new migration.
+- `/login`, `/register`, `/forgot-password` pages under a `(auth)` route
+  group with a minimal shared layout (logo only, no header/footer) and a
+  reusable `AuthCard` shell. Mobile-first, styled with the Phase 1 tokens.
+  Forms validate with `zod.safeParse()` manually (not `zodResolver` — see
+  BLOCKERS.md #11) using `react-hook-form` + the existing `Label`/`Input`/
+  `Button` primitives (shadcn's `Form` component doesn't exist in this
+  registry — BLOCKERS.md #12).
+- `UserMenu` client component (`authClient.useSession()`): renders the gold
+  Login button when signed out, an avatar dropdown (Profile, Logout) when
+  signed in. Wired into both the desktop and mobile nav in `SiteHeader`.
+  Added shadcn `Avatar` and `DropdownMenu` components.
+- `middleware.ts`: redirects signed-out requests away from `/dashboard/*`
+  and `/admin/*` to `/login?redirect=...`, via Better Auth's lightweight
+  `getSessionCookie` (cookie presence only — real session verification
+  still happens server-side). Neither route tree exists yet; this just
+  wires the pattern per the task.
+- `pnpm db:seed:demo` (added script, never `db:seed`): creates one test
+  account via `auth.api.signUpEmail` so the password hash matches real
+  signups. Credentials written to `.seed-credentials.local.md`
+  (gitignored, not committed — see BLOCKERS.md #16).
+
+Verified: `tsc --noEmit` and `eslint` clean, production build succeeds,
+PM2 `adm-web` restarted and serving 200.
+
+Next candidate prompts:
+- `/reset-password` page (token from the emailed link + `authClient.resetPassword()`) — see BLOCKERS.md #14
+- `role` column on `user` + real authorization in the middleware/dashboard (currently any signed-in session passes) — see BLOCKERS.md #15
+- `/profile` page (linked from the user dropdown, doesn't exist yet)
+- Directory/Events/News pages (still 404 from Phase 1)
+- Wire the real logo asset once provided

@@ -1,0 +1,81 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { authClient } from '@/lib/auth-client';
+import { AuthCard } from '@/components/auth/auth-card';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+
+const loginSchema = z.object({
+  email: z.string().email('Enter a valid email address'),
+  password: z.string().min(1, 'Password is required'),
+});
+
+type LoginValues = z.infer<typeof loginSchema>;
+
+export function LoginForm() {
+  const router = useRouter();
+  const [formError, setFormError] = useState<string | null>(null);
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginValues>();
+
+  const onSubmit = handleSubmit(async (values) => {
+    setFormError(null);
+    const parsed = loginSchema.safeParse(values);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        setError(issue.path[0] as keyof LoginValues, { message: issue.message });
+      }
+      return;
+    }
+
+    const { error } = await authClient.signIn.email(parsed.data);
+    if (error) {
+      setFormError(error.message ?? 'Could not sign in. Check your credentials.');
+      return;
+    }
+    router.push('/');
+    router.refresh();
+  });
+
+  return (
+    <AuthCard title="Welcome back" description="Sign in to your Abu Dhabi Malayalees account.">
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="email">Email</Label>
+          <Input id="email" type="email" autoComplete="email" {...register('email')} />
+          {errors.email && <p className="text-xs text-error">{errors.email.message}</p>}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="password">Password</Label>
+            <Link href="/forgot-password" className="text-xs text-gold hover:underline">
+              Forgot password?
+            </Link>
+          </div>
+          <Input id="password" type="password" autoComplete="current-password" {...register('password')} />
+          {errors.password && <p className="text-xs text-error">{errors.password.message}</p>}
+        </div>
+        {formError && <p className="text-sm text-error">{formError}</p>}
+        <Button type="submit" disabled={isSubmitting} className="w-full bg-gold text-foreground hover:bg-gold/85">
+          {isSubmitting ? 'Signing in...' : 'Sign in'}
+        </Button>
+      </form>
+      <p className="text-center text-sm text-text-secondary">
+        Don&apos;t have an account?{' '}
+        <Link href="/register" className="font-medium text-gold hover:underline">
+          Register
+        </Link>
+      </p>
+    </AuthCard>
+  );
+}

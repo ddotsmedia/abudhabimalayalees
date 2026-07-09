@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Menu, Search, X } from 'lucide-react';
 import { Logo } from '@/components/logo';
-import { Button } from '@/components/ui/button';
+import { UserMenu } from '@/components/auth/user-menu';
 
 const NAV_LINKS = [
   { label: 'Home', href: '/' },
@@ -44,7 +44,7 @@ export function SiteHeader() {
           >
             <Search className="size-4.5" />
           </button>
-          <Button className="bg-gold text-foreground hover:bg-gold/85">Login</Button>
+          <UserMenu />
         </div>
 
         <button
@@ -80,7 +80,7 @@ export function SiteHeader() {
             >
               <Search className="size-4.5" />
             </button>
-            <Button className="flex-1 bg-gold text-foreground hover:bg-gold/85">Login</Button>
+            <UserMenu />
           </div>
         </div>
       )}

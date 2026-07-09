@@ -1,7 +1,10 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { Resend } from 'resend';
 import { db } from '@/server/db';
 import { user, session, account, verification } from '@/server/db/schema';
+
+const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -10,6 +13,21 @@ export const auth = betterAuth({
   }),
   emailAndPassword: {
     enabled: true,
+    requireEmailVerification: false,
+    sendResetPassword: async ({ user, url }) => {
+      if (resend) {
+        await resend.emails.send({
+          from: 'Abu Dhabi Malayalees <no-reply@abudhabimalayalees.com>',
+          to: user.email,
+          subject: 'Reset your password',
+          html: `<p>Click the link below to reset your password:</p><p><a href=\"${url}\">${url}</a></p>`,
+        });
+      } else {
+        // Resend stub — no API key yet (see BLOCKERS.md). Log the reset
+        // link so the forgot-password flow is still testable locally.
+        console.log(`[auth] Password reset requested for ${user.email}: ${url}`);
+      }
+    },
   },
   // Google OAuth stub — no API credentials yet. Wire GOOGLE_CLIENT_ID/SECRET
   // in .env once Google Cloud console credentials are issued.
