@@ -1,0 +1,28 @@
+import { pgTable, uuid, varchar, text, timestamp, integer, boolean, jsonb } from 'drizzle-orm/pg-core';
+import { user } from './auth';
+import { membershipTypeEnum, membershipStatusEnum } from './enums';
+
+export const members = pgTable('members', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: text('user_id').unique().references(() => user.id, { onDelete: 'set null' }),
+  membershipId: varchar('membership_id', { length: 50 }).unique(),
+  name: varchar('name', { length: 255 }).notNull(),
+  photo: text('photo'),
+  email: varchar('email', { length: 255 }),
+  phone: varchar('phone', { length: 30 }),
+  whatsapp: varchar('whatsapp', { length: 30 }),
+  occupation: text('occupation'),
+  company: text('company'),
+  uaeArea: varchar('uae_area', { length: 50 }),
+  keralaDistrict: varchar('kerala_district', { length: 50 }),
+  membershipType: membershipTypeEnum('membership_type').notNull().default('general'),
+  membershipStatus: membershipStatusEnum('membership_status').notNull().default('active'),
+  joinedYear: integer('joined_year'),
+  bio: text('bio'),
+  socialLinks: jsonb('social_links'),
+  isPubliclyVisible: boolean('is_publicly_visible').notNull().default(true),
+  showOnDirectory: boolean('show_on_directory').notNull().default(true),
+  isFeatured: boolean('is_featured').notNull().default(false),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});

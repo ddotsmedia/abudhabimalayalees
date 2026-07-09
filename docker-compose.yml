@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: adm_postgres
+    ports:
+      - "5438:5432"
+    environment:
+      POSTGRES_USER: adm_user
+      POSTGRES_PASSWORD: changeme
+      POSTGRES_DB: abudhabimalayalees
+    volumes:
+      - adm_pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U adm_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: adm_redis
+    ports:
+      - "6390:6379"
+    volumes:
+      - adm_redisdata:/data
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+
+volumes:
+  adm_pgdata:
+  adm_redisdata:

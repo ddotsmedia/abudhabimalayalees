@@ -1,0 +1,18 @@
+import { pgEnum } from 'drizzle-orm/pg-core';
+
+export const postCategoryEnum = pgEnum('post_category', ['news', 'events', 'announcements', 'general']);
+export const postStatusEnum = pgEnum('post_status', ['draft', 'published', 'archived']);
+
+export const eventCategoryEnum = pgEnum('event_category', ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'other']);
+export const eventTypeEnum = pgEnum('event_type', ['online', 'offline', 'hybrid']);
+export const eventStatusEnum = pgEnum('event_status', ['draft', 'published', 'cancelled', 'completed']);
+
+export const membershipTypeEnum = pgEnum('membership_type', ['general', 'life', 'honorary']);
+export const membershipStatusEnum = pgEnum('membership_status', ['active', 'inactive', 'pending']);
+
+export const adTypeEnum = pgEnum('ad_type', ['banner_top', 'banner_bottom', 'sidebar', 'sponsored_post', 'event_sponsor', 'newsletter']);
+export const adPlacementEnum = pgEnum('ad_placement', ['homepage', 'events', 'news', 'gallery', 'members', 'all_pages']);
+export const adPackageEnum = pgEnum('ad_package', ['bronze', 'silver', 'gold', 'platinum', 'custom']);
+export const adStatusEnum = pgEnum('ad_status', ['pending', 'active', 'paused', 'expired', 'rejected']);
+
+export const contentSectionEnum = pgEnum('content_section', ['home', 'about', 'contact']);
