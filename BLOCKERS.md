@@ -331,3 +331,83 @@ instruction and may need revisiting.
     "don't link to a 404" principle this task is about — worth a dedicated
     quick-fix pass (either build the pages or apply the same Coming-Soon
     treatment used on the homepage cards).
+
+## Phase 5 additions (2026-07-09)
+
+36. **No existing table fit jobs — confirmed by checking, not assumed.**
+    `posts` has a title/content/category shape that superficially looks
+    reusable, but has no employment-specific fields (type, experience
+    level, salary, apply method) and conflating blog posts with structured
+    job listings would have been wrong. Built a new, genuinely-needed
+    `jobs` table (purely additive migration).
+
+37. **Task's suggested `contact_method (phone/whatsapp/email)` doesn't
+    match the real legacy data model.** The actual `Job.js` schema has no
+    phone/whatsapp field on jobs at all — candidates apply via
+    `applyMethod`: `internal` (in-app), `email` (gated `applyEmail`), or
+    `external_url` (a public application link, not "contact info" to
+    protect). Built the real legacy shape instead of the task's assumed
+    one, applying the Phase 3/4 `contactInfoVisible` pattern specifically
+    to `applyEmail` — the one field that's actually contact-sensitive.
+
+38. **`remote` (onsite/hybrid/remote) and `experienceLevel` are real,
+    actively-filterable fields in the legacy UI** (`fRemote`, `fLevel`
+    selects) that task 3's explicit filter list ("category + area + type")
+    doesn't mention. Captured both as real columns (and display them on
+    the card/detail page) but did not add them to the `jobs.list` filter
+    API surface, matching the same scope-discipline call made for Kerala
+    district in Phase 3 — logged as a next candidate rather than silently
+    expanding the filter API beyond what was asked.
+
+39. **Salary is a real, legacy-native feature with its own visibility
+    gate** (`salary.visible`, separate from our sign-in-based
+    `contactInfoVisible`) — not mentioned in task 2's field list, but cheap
+    to add and meaningfully enriches listings, so it's in the schema and
+    post-job form (min/max, AED/month by default, a "show salary publicly"
+    checkbox). Simplified away the legacy's currency/period pickers in the
+    form UI (server still supports them, just defaults to AED/month) to
+    keep the mobile form from getting overloaded — see #41.
+
+40. **`area` is free text, not the Phase 3/4 enum** — same reasoning as
+    Phase 4 businesses: legacy `Job.js`'s `location` field is free text
+    (default `'Abu Dhabi'`), not restricted to the members-directory area
+    list.
+
+41. **Deliberately did not build:** the `applicants[]` in-app application
+    tracking system (cover letters, hire status) or `savedBy` bookmarking —
+    both real legacy features, but full sub-systems of their own, well
+    outside task 3's explicit endpoint list (`list`/`getById`/`create`
+    only). For `applyMethod: 'internal'` jobs, the detail page currently
+    shows "In-app applications aren't available yet" rather than a
+    non-functional button. Flagged as a follow-up in PROMPTS.md.
+
+42. **No moderation/approval queue** — `jobs.create` sets `status:
+    'published'` immediately (matching the legacy schema's own default,
+    not a step backward). Anyone signed in can post; there's no admin
+    review step. Reasonable for a community board at this stage, worth
+    revisiting if spam becomes a problem.
+
+43. **Legacy MongoDB `jobs` collection is genuinely empty (0 documents)**
+    — confirmed via the same read-only `docker exec ... mongosh --eval
+    countDocuments()` used for Phase 3/4, third time this has come up (see
+    also BLOCKERS.md #31 for businesses). Seeded 6 clearly-fictional
+    placeholder jobs (`pnpm db:seed:jobs`, idempotent by title+company,
+    verified by running twice) spanning all three `applyMethod` values so
+    the contact-gating logic has real examples of every code path to test
+    against, posted by the Phase 2 seeded admin account.
+
+44. **`/jobs/new` is protected via `middleware.ts`'s existing lightweight
+    cookie-presence check** (added to `PROTECTED_PREFIXES`), not a
+    DB-backed check — consistent with the Phase 2b finding that
+    `auth.api.getSession()` inside middleware is unreliable with this
+    stack (BLOCKERS.md #17). The real enforcement is the `jobs.create`
+    tRPC mutation itself being a `protectedProcedure` — middleware here is
+    just the same "optimistic redirect" UX layer already used for
+    `/dashboard`, not the security boundary.
+
+45. **Wired the homepage "Jobs" category card (was "Coming soon" as of the
+    last quick-fix) to `/jobs`, and added a "Jobs" nav link** — both
+    directly follow from this phase actually building the page; leaving
+    them stale/unlinked after building the real page would have been
+    inconsistent with the precedent set wiring Businesses in the previous
+    quick-fix.

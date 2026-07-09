@@ -1,0 +1,154 @@
+import { z } from 'zod';
+import { TRPCError } from '@trpc/server';
+import { and, count, desc, eq, gte, ilike, isNull, or, sql } from 'drizzle-orm';
+import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
+import { jobs } from '@/server/db/schema';
+import {
+  JOB_TYPE_VALUES,
+  JOB_REMOTE_VALUES,
+  JOB_EXPERIENCE_LEVEL_VALUES,
+} from '@/server/db/schema/enums';
+
+const PAGE_SIZE = 12;
+
+// Same contactInfoVisible pattern as Phase 3/4 (members/businesses) — the
+// contact-sensitive field here is applyEmail (legacy Job.js has no
+// phone/whatsapp field at all; see BLOCKERS.md Phase 5).
+function toDetail(row: typeof jobs.$inferSelect, isAuthed: boolean) {
+  if (isAuthed) return { ...row, contactInfoVisible: true as const };
+  return { ...row, applyEmail: null, contactInfoVisible: false as const };
+}
+
+const notExpired = or(isNull(jobs.expiresAt), gte(jobs.expiresAt, new Date()));
+
+export const jobsRouter = createTRPCRouter({
+  list: publicProcedure
+    .input(
+      z.object({
+        page: z.number().int().min(1).default(1),
+        search: z.string().trim().max(100).optional(),
+        industry: z.string().trim().max(80).optional(),
+        area: z.string().trim().max(120).optional(),
+        employmentType: z.enum(JOB_TYPE_VALUES).optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const conditions = [eq(jobs.status, 'published'), notExpired!];
+      if (input.employmentType) conditions.push(eq(jobs.employmentType, input.employmentType));
+      if (input.industry) conditions.push(ilike(jobs.industry, `%${input.industry}%`));
+      if (input.area) conditions.push(ilike(jobs.area, `%${input.area}%`));
+      if (input.search) {
+        const term = `%${input.search}%`;
+        conditions.push(
+          or(ilike(jobs.title, term), ilike(jobs.company, term), ilike(jobs.description, term))!
+        );
+      }
+      const where = and(...conditions);
+
+      const [rows, totalRows] = await Promise.all([
+        ctx.db
+          .select({
+            id: jobs.id,
+            title: jobs.title,
+            company: jobs.company,
+            area: jobs.area,
+            employmentType: jobs.employmentType,
+            remoteType: jobs.remoteType,
+            industry: jobs.industry,
+            salaryMin: jobs.salaryMin,
+            salaryMax: jobs.salaryMax,
+            salaryCurrency: jobs.salaryCurrency,
+            salaryPeriod: jobs.salaryPeriod,
+            salaryVisible: jobs.salaryVisible,
+            createdAt: jobs.createdAt,
+          })
+          .from(jobs)
+          .where(where)
+          .orderBy(desc(jobs.createdAt))
+          .limit(PAGE_SIZE)
+          .offset((input.page - 1) * PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(jobs).where(where),
+      ]);
+
+      const total = totalRows[0]?.total ?? 0;
+      return {
+        items: rows,
+        page: input.page,
+        pageSize: PAGE_SIZE,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+      };
+    }),
+
+  getById: publicProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select()
+        .from(jobs)
+        .where(and(eq(jobs.id, input.id), eq(jobs.status, 'published'), notExpired))
+        .limit(1);
+
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
+
+      // views is display-only, no dedup/rate-limit — matches legacy's plain counter.
+      await ctx.db
+        .update(jobs)
+        .set({ views: sql`${jobs.views} + 1` })
+        .where(eq(jobs.id, input.id));
+
+      return toDetail(row, !!ctx.session?.user);
+    }),
+
+  create: protectedProcedure
+    .input(
+      z.object({
+        title: z.string().trim().min(2).max(200),
+        company: z.string().trim().min(2).max(200),
+        area: z.string().trim().min(1).max(120).default('Abu Dhabi'),
+        employmentType: z.enum(JOB_TYPE_VALUES).default('full_time'),
+        remoteType: z.enum(JOB_REMOTE_VALUES).default('onsite'),
+        industry: z.string().trim().max(80).optional(),
+        experienceLevel: z.enum(JOB_EXPERIENCE_LEVEL_VALUES).default('any'),
+        skills: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+        description: z.string().trim().min(20).max(8000),
+        salaryMin: z.number().int().min(0).optional(),
+        salaryMax: z.number().int().min(0).optional(),
+        salaryCurrency: z.enum(['AED', 'USD', 'INR']).default('AED'),
+        salaryPeriod: z.enum(['hour', 'month', 'year']).default('month'),
+        salaryVisible: z.boolean().default(false),
+        applyMethod: z.enum(['internal', 'email', 'external_url']).default('internal'),
+        applyEmail: z.string().trim().email().optional(),
+        applyUrl: z.string().trim().url().optional(),
+        expiresAt: z.string().datetime().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [created] = await ctx.db
+        .insert(jobs)
+        .values({
+          posterId: ctx.userId,
+          title: input.title,
+          company: input.company,
+          area: input.area,
+          employmentType: input.employmentType,
+          remoteType: input.remoteType,
+          industry: input.industry ?? null,
+          experienceLevel: input.experienceLevel,
+          skills: input.skills ?? null,
+          description: input.description,
+          salaryMin: input.salaryMin ?? null,
+          salaryMax: input.salaryMax ?? null,
+          salaryCurrency: input.salaryCurrency,
+          salaryPeriod: input.salaryPeriod,
+          salaryVisible: input.salaryVisible,
+          applyMethod: input.applyMethod,
+          applyEmail: input.applyEmail ?? null,
+          applyUrl: input.applyUrl ?? null,
+          expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+        })
+        .returning({ id: jobs.id });
+
+      return created;
+    }),
+});

@@ -308,3 +308,63 @@ Next candidate prompts:
 - `/profile` page — still doesn't exist
 - Kerala-district filter on `/directory` (flagged since Phase 3)
 - Wire the real logo asset once provided
+
+## Phase 5 — Jobs Board (2026-07-09)
+
+Still port 3120 only, nginx not enabled, old site untouched.
+
+Shipped:
+- New `jobs` table (confirmed genuinely needed, not a fit for any existing
+  table — BLOCKERS.md #36), sourced from the real legacy `Job.js` model and
+  `jobs.html` filter/post-job form, not the task's assumed field shapes
+  (BLOCKERS.md #37, #40).
+- `jobs` tRPC router: `list` (paginated, filter by industry/area/employment
+  type, search title/company/description, published + not-expired only),
+  `getById` (increments a view counter, same `contactInfoVisible` pattern
+  applied to `applyEmail` specifically — the one real contact-sensitive
+  field), `create` (`protectedProcedure`, publishes immediately).
+- `/jobs`: search + industry/area/type filters, responsive card grid with
+  salary display (when the poster opted to show it), "Post a Job" CTA that
+  prompts login when signed out.
+- `/jobs/[id]`: full listing — skills, salary, apply flow branches on
+  `applyMethod` (external URL always visible, email gated behind sign-in,
+  internal shows an honest "not available yet" note — BLOCKERS.md #41).
+- `/jobs/new`: full post-job form (type/setting/level selects, skills,
+  salary with a public-visibility checkbox, apply method), protected by
+  adding `/jobs/new` to `middleware.ts`'s existing cookie-presence check.
+- `pnpm db:seed:jobs`: legacy MongoDB's `jobs` collection is genuinely
+  empty (BLOCKERS.md #43, same as businesses), so seeded 6 placeholder
+  jobs covering all three apply methods, idempotent by title+company.
+- Wired the homepage "Jobs" card (was "Coming soon") and added a nav link,
+  now that the page is real (BLOCKERS.md #45).
+
+Verified end-to-end, not just build/lint:
+- `jobs.list` via raw tRPC calls: default returns all 6 (newest first),
+  `employmentType=internship` correctly returns only the Marketing Intern
+  role, `industry=Healthcare` correctly returns only the nurse role,
+  `search=React` correctly returns only the frontend engineer role.
+- `jobs.getById` on the `applyMethod: 'email'` job: signed-out →
+  `contactInfoVisible: false`, `applyEmail: null`; signed-in (same admin
+  session used across Phase 2b/3/4) → real email returned. View counter
+  confirmed incrementing across repeated calls.
+- Created a real job via `jobs.create` while signed in, confirmed it
+  appears in `jobs.list` and its `posterId` matches the signed-in user;
+  confirmed `jobs.create` rejects when called signed-out (`UNAUTHORIZED`).
+- Confirmed `/jobs/new` redirects signed-out requests to
+  `/login?redirect=/jobs/new` (middleware) and loads normally when signed in.
+- Homepage "Jobs" card and nav link confirmed via curl on the SSR'd
+  homepage HTML (same caveat as the last quick-fix: the `/jobs` grid itself
+  is client-rendered via React Query, so its content isn't curl-visible —
+  verified through the tRPC API directly instead, as above).
+- `tsc --noEmit` and `eslint` clean, production build succeeds, PM2
+  `adm-web` restarted and serving 200.
+- Old site (port 5060) still 200; legacy MongoDB `jobs` collection
+  confirmed still empty (read-only respected).
+
+Next candidate prompts:
+- In-app "internal" apply flow (`applicants[]` tracking) — deferred, see BLOCKERS.md #41
+- Job bookmarking/save-for-later (`savedBy`) — deferred, same note
+- Remote-setting and experience-level filters on `/jobs` (columns exist, not exposed as filters yet — BLOCKERS.md #38)
+- `/profile` page — still doesn't exist
+- Events/News pages (still 404, nav links point at them)
+- Wire the real logo asset once provided

@@ -7,3 +7,4 @@ export * from './members';
 export * from './content-blocks';
 export * from './ads';
 export * from './businesses';
+export * from './jobs';

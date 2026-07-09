@@ -54,3 +54,26 @@ export const BUSINESS_CATEGORY_VALUES = [
 ] as const;
 export const businessCategoryEnum = pgEnum('business_category', BUSINESS_CATEGORY_VALUES);
 export const businessStatusEnum = pgEnum('business_status', ['draft', 'published']);
+
+// Matches the legacy Job.js Mongoose enums + jobs.html's filter/post-job
+// form <select> options exactly (verified against the live source, not
+// guessed — see BLOCKERS.md Phase 5).
+export const JOB_TYPE_VALUES = [
+  'full_time',
+  'part_time',
+  'contract',
+  'internship',
+  'freelance',
+  'other',
+] as const;
+export const jobTypeEnum = pgEnum('job_type', JOB_TYPE_VALUES);
+
+export const JOB_REMOTE_VALUES = ['onsite', 'hybrid', 'remote'] as const;
+export const jobRemoteEnum = pgEnum('job_remote', JOB_REMOTE_VALUES);
+
+export const JOB_EXPERIENCE_LEVEL_VALUES = ['entry', 'mid', 'senior', 'executive', 'any'] as const;
+export const jobExperienceLevelEnum = pgEnum('job_experience_level', JOB_EXPERIENCE_LEVEL_VALUES);
+
+export const jobSalaryPeriodEnum = pgEnum('job_salary_period', ['hour', 'month', 'year']);
+export const jobApplyMethodEnum = pgEnum('job_apply_method', ['internal', 'email', 'external_url']);
+export const jobStatusEnum = pgEnum('job_status', ['draft', 'published', 'closed', 'expired']);

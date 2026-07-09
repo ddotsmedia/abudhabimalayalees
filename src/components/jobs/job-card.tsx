@@ -1,0 +1,97 @@
+import Link from 'next/link';
+import { Briefcase, MapPin, Wallet } from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
+
+export const JOB_TYPE_VALUES = [
+  'full_time',
+  'part_time',
+  'contract',
+  'internship',
+  'freelance',
+  'other',
+] as const;
+
+export const JOB_TYPE_LABELS: Record<string, string> = {
+  full_time: 'Full time',
+  part_time: 'Part time',
+  contract: 'Contract',
+  internship: 'Internship',
+  freelance: 'Freelance',
+  other: 'Other',
+};
+
+export const JOB_REMOTE_LABELS: Record<string, string> = {
+  onsite: 'On-site',
+  hybrid: 'Hybrid',
+  remote: 'Remote',
+};
+
+export function formatSalary(job: {
+  salaryMin: number | null;
+  salaryMax: number | null;
+  salaryCurrency: string;
+  salaryPeriod: string;
+  salaryVisible: boolean;
+}) {
+  if (!job.salaryVisible || (!job.salaryMin && !job.salaryMax)) return null;
+  const range =
+    job.salaryMin && job.salaryMax
+      ? `${job.salaryMin.toLocaleString()}–${job.salaryMax.toLocaleString()}`
+      : (job.salaryMin ?? job.salaryMax)!.toLocaleString();
+  return `${job.salaryCurrency} ${range}/${job.salaryPeriod}`;
+}
+
+type JobCardData = {
+  id: string;
+  title: string;
+  company: string;
+  area: string;
+  employmentType: string;
+  remoteType: string;
+  industry: string | null;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  salaryCurrency: string;
+  salaryPeriod: string;
+  salaryVisible: boolean;
+};
+
+export function JobCard({ job }: { job: JobCardData }) {
+  const salary = formatSalary(job);
+
+  return (
+    <Link href={`/jobs/${job.id}`}>
+      <Card className="h-full rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
+        <CardContent className="flex flex-col gap-2 py-5">
+          <div className="flex items-start gap-3">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-gold/10 text-gold">
+              <Briefcase className="size-5" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate font-heading text-base font-semibold text-foreground">{job.title}</p>
+              <p className="truncate text-sm text-text-secondary">{job.company}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5 text-xs">
+            <span className="rounded-full bg-muted px-2 py-0.5 text-text-secondary">
+              {JOB_TYPE_LABELS[job.employmentType] ?? job.employmentType}
+            </span>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-text-secondary">
+              {JOB_REMOTE_LABELS[job.remoteType] ?? job.remoteType}
+            </span>
+          </div>
+          <span className="flex items-center gap-1 text-xs text-text-secondary">
+            <MapPin className="size-3.5" />
+            {job.area}
+          </span>
+          {salary && (
+            <span className="flex items-center gap-1 text-xs font-medium text-gold">
+              <Wallet className="size-3.5" />
+              {salary}
+            </span>
+          )}
+        </CardContent>
+      </Card>
+    </Link>
+  );
+}

@@ -13,7 +13,8 @@
     "db:seed:demo": "tsx src/server/db/seed-demo.ts",
     "db:promote-seed-admin": "tsx src/server/db/promote-seed-admin.ts",
     "db:migrate-members-mongo": "tsx src/server/db/migrate-members-from-mongo.ts",
-    "db:seed:businesses": "tsx src/server/db/seed-businesses.ts"
+    "db:seed:businesses": "tsx src/server/db/seed-businesses.ts",
+    "db:seed:jobs": "tsx src/server/db/seed-jobs.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

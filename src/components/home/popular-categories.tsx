@@ -11,15 +11,15 @@ import {
 import { Card } from '@/components/ui/card';
 
 // Only link a category where a real page + a genuinely matching filter
-// exists — checked the members/businesses schema before wiring these, per
-// the quick-fix brief. Doctors and Restaurants map onto the business
-// directory's category enum ('medical', 'restaurant'); Jobs/Events/
-// Classifieds/News have no backing table or page yet, so they stay
+// exists — checked the members/businesses/jobs schema before wiring these.
+// Doctors and Restaurants map onto the business directory's category enum
+// ('medical', 'restaurant'); Jobs now has its own board (Phase 5).
+// Events/Classifieds/News have no backing table or page yet, so they stay
 // unlinked with a "Coming soon" badge instead of pointing at a 404 — see
 // BLOCKERS.md.
 const CATEGORIES = [
   { label: 'Doctors', icon: Stethoscope, href: '/business-directory?category=medical' },
-  { label: 'Jobs', icon: Briefcase, href: null },
+  { label: 'Jobs', icon: Briefcase, href: '/jobs' },
   { label: 'Businesses', icon: Building2, href: '/business-directory' },
   { label: 'Events', icon: CalendarDays, href: null },
   { label: 'Restaurants', icon: UtensilsCrossed, href: '/business-directory?category=restaurant' },
