@@ -608,3 +608,91 @@ Next candidate prompts:
 - An actual moderation/reporting concept for businesses or jobs, if
   spam becomes a problem — deliberately not built this phase
   (BLOCKERS.md #55), since the legacy data never had one
+
+## Phase 8 — Events (2026-07-09)
+
+Still port 3120 only, nginx not enabled, old site untouched.
+
+Shipped:
+- Verified `events` was already a live, migrated Phase 0 table (`\d
+  events` on Postgres, all 29 columns) before writing anything — matched
+  field-by-field against the legacy `Event.js` model, confirmed correct.
+  No schema change this phase (BLOCKERS.md #61).
+- `pnpm db:migrate-events-mongo`: read-only Mongo migration, idempotent
+  by slug. Legacy `events` has 4 real docs (not empty, not placeholders)
+  — migrated, not seeded (BLOCKERS.md #62). Resolves `organizer` → new
+  `user.id` via the same legacy-email round-trip as Phase 6/7's
+  `createdBy`/`posterId` resolution.
+- `events` tRPC router: `list` (upcoming/past via `startDate`, published-
+  only, paginated), `getById` (views counter + `contactInfoVisible`
+  gating — same pattern as members/businesses/jobs), `create`
+  (`protectedProcedure` — verified against `routes/events.js` that any
+  signed-in member can create, not just admins — BLOCKERS.md #66).
+  `adminList`/`adminCreate`/`adminUpdate`/`adminDelete` all enforce
+  `role==='admin'` server-side via `adminProcedure` (Phase 7 pattern).
+  `adminCreate`/`adminUpdate` support an optional cover-image upload
+  through `@/lib/storage` (reused `featuredImage`, not a new column —
+  BLOCKERS.md #64).
+- `/events`: upcoming/past toggle, category-tagged card grid.
+- `/events/[id]`: full detail page, contact-gated organizer info.
+- `/admin/events`: create form (title through cover image in one step)
+  + search/edit/delete, wired into the sidebar and dashboard counts.
+- Homepage: `PopularCategories`' Events tile now links to `/events`
+  (was "Coming soon" since Phase 1); `FeaturedListings`' "Upcoming
+  Events" card converted to an async Server Component pulling the real
+  soonest published event via `events.list` — not static placeholder
+  text.
+- Deliberately not built: RSVP/registration tracking (BLOCKERS.md #63),
+  a UAE-area enum for event location (BLOCKERS.md #65), a public
+  `/events/new` page (task list only asked for admin CRUD + the two
+  display pages).
+
+Verification caught a real bug, not just confirmed things worked
+(BLOCKERS.md #67): `events.adminDelete` removed the DB row but left the
+event's cover image file on disk — curled the image URL after deleting
+the event and got `200` instead of `404`. `gallery.adminDelete` already
+does this cleanup correctly (Phase 7); `events.adminDelete` simply never
+called it. Fixed both `adminDelete` and the same latent gap in
+`adminUpdate` (replacing a cover image now deletes the old file).
+Re-verified with a fresh event: `200` before delete, `404` after.
+
+Verified end-to-end, same bar as Phase 7:
+- Signed in as both the admin and the non-admin test member (existing
+  Phase 7 sessions, re-authenticated).
+- **`events.create` as the non-admin member succeeded** (matches the
+  verified legacy access control — any signed-in member can create),
+  confirming this isn't accidentally admin-gated.
+- **`events.adminCreate` as admin, with a real downloaded image
+  base64-encoded as the cover** — event appeared in the public
+  `events.list` immediately, cover image URL returned `200` with
+  `image/jpeg` (no restart needed, per the Phase 6 route-handler fix
+  still holding). Edited via `adminUpdate` (renamed, set
+  `status: 'draft'`) — re-fetched via `adminList` and confirmed the
+  rename persisted, confirmed it dropped out of the public
+  `events.list` once unpublished. Deleted via `adminDelete` — confirmed
+  gone from `adminList` *and* its cover image file gone from disk (the
+  bug above, now fixed and re-verified).
+- **Confirmed the FORBIDDEN boundary directly against events'
+  admin procedures**: the non-admin member session gets real `403` from
+  `events.adminList`, `events.adminCreate`, and `events.adminDelete`.
+  Signed-out gets `401` from `events.create`.
+- **Confirmed the homepage actually reflects live data**: grepped the
+  raw homepage HTML for the real event title/date string
+  ("Community General Body Meeting — Wed, 15 Jul 2026 (+1 more
+  upcoming)") and for the Events tile's `href="/events"` (no longer
+  "Coming soon").
+- Cleaned up every throwaway test event/file/cookie jar — `git status`
+  clean before each push.
+- `tsc --noEmit` and `eslint` clean (local pre-push and VPS post-pull,
+  before and after the cover-image-cleanup fix), production build
+  succeeds (`/events`, `/events/[id]`, `/admin/events` all present),
+  PM2 `adm-web` restarted and serving 200 throughout.
+- Old site (port 5060) still 200 at every checkpoint.
+
+Next candidate prompts:
+- RSVP/registration tracking for events — deferred, see BLOCKERS.md #63
+- Real R2 bucket/credentials + payment method, then flip
+  `STORAGE_DRIVER=r2` — BLOCKERS.md #51
+- `/profile` page — still doesn't exist
+- News/Classifieds — still no backing table or page, homepage/nav
+  entries still unlinked ("Coming soon")

@@ -579,3 +579,73 @@ instruction and may need revisiting.
     prove the 403 boundary — page-level redirects alone don't verify
     that `adminProcedure` itself rejects a real signed-in non-admin
     caller, only that the UI happens to redirect them away first.
+
+## Phase 8 additions (2026-07-09)
+
+61. **The `events` table already existed** — Phase 0 scaffolded it (see
+    `CLAUDE.md`'s schema-scope list), and it was already migrated on the
+    live Postgres DB (`\d events` on the VPS confirmed all 29 columns
+    present before writing a line of Phase 8 code). Verified it against
+    the legacy `Event.js` model field-by-field rather than assuming the
+    Phase 0 author got it right: `category`/`eventType`/`status` enums
+    match exactly, `location.{venue,address,city,country}` flattened the
+    same way, `price.{amount,currency}` → `priceAmount`/`priceCurrency`,
+    `seo.{metaTitle,metaDescription,slug}` flattened with `slug` unique —
+    a genuine match, not a coincidence. No migration needed this phase.
+
+62. **Legacy `events` collection has 4 real, non-placeholder docs**
+    (Vishu Celebration, a general body meeting, a movie night, a
+    Malayalam class) — unlike jobs/businesses (empty) or gallery
+    (Unsplash-hotlink placeholders). Migrated via
+    `pnpm db:migrate-events-mongo`, not seeded, same standard as Phase
+    3's members. One of the 4 (`Malayalam class`) has legacy
+    `status: 'draft'` — ported as-is rather than force-publishing it.
+
+63. **`registeredUsers[]`/RSVP tracking deliberately not built** — the
+    legacy `Event.js` model has a full registration subsystem
+    (`registeredUsers[]` with per-user status, `POST /:id/register`,
+    `analytics.registrations`, a `/my-rsvps` endpoint) that the Phase 0
+    Postgres schema never ported (only a plain `views` counter exists).
+    Same category of omission as Phase 5's job `applicants[]` — a real
+    legacy feature, but a full sub-system of its own, outside this
+    phase's explicit task list (list/getById/create + admin CRUD only).
+
+64. **No new schema field for "cover image"** — task 2 asked for
+    `cover_image_url`, but the existing `featuredImage` column (ported
+    from legacy `Event.js`'s own `featuredImage` field) already serves
+    exactly that purpose. Reused it rather than adding a redundant
+    column, wired to the local storage adapter for admin uploads (base64
+    over tRPC, same pattern as gallery's `adminUpload`, Phase 7).
+
+65. **No UAE-area enum for event location** — task 2 suggested "reuse
+    area enum if applicable." Checked: legacy `Event.js`'s `location` has
+    no area/district concept at all, just free-text `venue`/`address`/
+    `city`/`country` (all 4 real docs use `city: "Abu Dhabi"` only, no
+    finer area). Forcing the Phase 3 `uaeAreaEnum` (Musaffah/Khalifa
+    City/etc.) onto data that was never structured that way would lose
+    fidelity to the source — same reasoning as Phase 4/5's free-text
+    `area` columns on businesses/jobs.
+
+66. **`events.create` is signed-in-only (any member), not admin-only** —
+    verified directly against the legacy `routes/events.js`, not
+    assumed: `POST /` used `authenticate` with no role check (comment:
+    `@access Private (Admin/Member)`), while `PUT`/`DELETE` required
+    being the organizer or an admin. Matches the same access pattern
+    already established for jobs (Phase 5). No public `/events/new` page
+    was built this phase (not in the task list, unlike Phase 5's
+    `/jobs/new`) — `create` exists as a real, tested API capability with
+    no UI calling it yet. `adminCreate` (full-field, cover-image upload
+    included) is the actual path event creation goes through today, via
+    `/admin/events`.
+
+67. **Bug caught during verification, fixed before calling this phase
+    done:** `events.adminDelete` deleted the DB row but never cleaned up
+    the event's `featuredImage` file on disk — unlike
+    `gallery.adminDelete` (Phase 7), which does this correctly. Caught by
+    curling the cover-image URL *after* deleting the event it belonged
+    to and getting a `200` instead of the expected `404`. Fixed both
+    `adminDelete` (now deletes the file via `deleteStoredFile`) and the
+    same latent gap in `adminUpdate` (replacing a cover image now
+    deletes the *old* file instead of leaving it orphaned). Re-verified
+    with a fresh test event: cover image `200` before delete, `404`
+    after.
