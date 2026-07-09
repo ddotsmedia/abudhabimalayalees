@@ -1,0 +1,131 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Search, Users } from 'lucide-react';
+import { trpc } from '@/lib/trpc/client';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { MemberCard } from '@/components/directory/member-card';
+
+const UAE_AREAS = [
+  'Abu Dhabi City',
+  'Al Ain',
+  'Al Dhafra',
+  'Musaffah',
+  'Khalifa City',
+  'Mohammed Bin Zayed City',
+  'Ruwais',
+  'Other',
+] as const;
+
+export function DirectoryBrowser() {
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [area, setArea] = useState<string | undefined>(undefined);
+  const [page, setPage] = useState(1);
+
+  // Debounce the search box — matches the old site's live-filter feel
+  // without firing a query on every keystroke.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setSearch(searchInput);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [searchInput]);
+
+  const { data, isLoading, isFetching } = trpc.members.list.useQuery({
+    page,
+    search: search || undefined,
+    area: area as (typeof UAE_AREAS)[number] | undefined,
+  });
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div className="mb-8 flex flex-col gap-3 sm:flex-row">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-secondary" />
+          <Input
+            type="search"
+            placeholder="Search by name or profession..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className="h-11 rounded-lg bg-card pl-9 text-sm"
+          />
+        </div>
+        <Select
+          value={area ?? 'all'}
+          onValueChange={(value) => {
+            setArea(!value || value === 'all' ? undefined : value);
+            setPage(1);
+          }}
+        >
+          <SelectTrigger className="h-11 w-full rounded-lg bg-card sm:w-56">
+            <SelectValue placeholder="All Abu Dhabi areas" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Abu Dhabi areas</SelectItem>
+            {UAE_AREAS.map((a) => (
+              <SelectItem key={a} value={a}>
+                {a}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {isLoading ? (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <Skeleton key={i} className="h-44 rounded-lg" />
+          ))}
+        </div>
+      ) : !data || data.items.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 py-20 text-center">
+          <Users className="size-10 text-text-secondary" strokeWidth={1.5} />
+          <p className="text-text-secondary">No members match your search.</p>
+        </div>
+      ) : (
+        <>
+          <div
+            className={`grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 ${isFetching ? 'opacity-60' : ''}`}
+          >
+            {data.items.map((member) => (
+              <MemberCard key={member.id} member={member} />
+            ))}
+          </div>
+
+          {data.totalPages > 1 && (
+            <div className="mt-8 flex items-center justify-center gap-3">
+              <Button
+                variant="outline"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </Button>
+              <span className="text-sm text-text-secondary">
+                Page {data.page} of {data.totalPages}
+              </span>
+              <Button
+                variant="outline"
+                disabled={page >= data.totalPages}
+                onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
+              >
+                Next
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

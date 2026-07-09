@@ -1,6 +1,6 @@
 import { pgTable, uuid, varchar, text, timestamp, integer, boolean, jsonb } from 'drizzle-orm/pg-core';
 import { user } from './auth';
-import { membershipTypeEnum, membershipStatusEnum } from './enums';
+import { membershipTypeEnum, membershipStatusEnum, uaeAreaEnum } from './enums';
 
 export const members = pgTable('members', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -13,7 +13,7 @@ export const members = pgTable('members', {
   whatsapp: varchar('whatsapp', { length: 30 }),
   occupation: text('occupation'),
   company: text('company'),
-  uaeArea: varchar('uae_area', { length: 50 }),
+  uaeArea: uaeAreaEnum('uae_area'),
   keralaDistrict: varchar('kerala_district', { length: 50 }),
   membershipType: membershipTypeEnum('membership_type').notNull().default('general'),
   membershipStatus: membershipStatusEnum('membership_status').notNull().default('active'),

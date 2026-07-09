@@ -168,3 +168,67 @@ instruction and may need revisiting.
     `pnpm db:promote-seed-admin` is a separate, idempotent one-off script
     that promotes that specific seeded email to `role: 'admin'`. Kept as two
     steps deliberately so seeding never silently grants admin.
+
+## Phase 3 additions (2026-07-09)
+
+21. **Reused the Phase 0 `members` table instead of creating new/duplicate
+    columns.** Task 1 asked for `user_id, full_name, photo_url, area,
+    profession, phone, bio, joined_at` — the `members` table built in Phase
+    0 already covers this (as `userId, name, photo, uaeArea, occupation,
+    phone, bio, joinedYear`), plus more (membershipType/Status, company,
+    keralaDistrict, socialLinks, isFeatured, visibility flags). Creating a
+    second, differently-named table would have fragmented member data for
+    no benefit. Field mapping: `full_name`→`name`, `photo_url`→`photo`,
+    `area`→`uaeArea`, `profession`→`occupation`. No `joined_at` timestamp
+    was added — the existing `joinedYear` (int) already matches what the
+    real legacy data actually has (a year, not a date) and is what
+    directory.html displays ("Member since 2015").
+
+22. **`uaeArea` converted from `varchar` to a real `pgEnum`** (task 1 asked
+    for "an enum or lookup"). This is technically an `ALTER COLUMN TYPE`,
+    not a pure additive `ADD COLUMN` — verified the `members` table was
+    still empty (0 rows) immediately before running it, so there was no
+    data to lose. The 8 enum values were pulled directly from the legacy
+    site's live `directory.html` filter dropdown (`grep`'d the actual HTML,
+    not guessed from the task's example neighborhoods "Khalifa City, Al
+    Reem, Al Khalidiyah" — those don't appear anywhere in the real site or
+    data): Abu Dhabi City, Al Ain, Al Dhafra, Musaffah, Khalifa City,
+    Mohammed Bin Zayed City, Ruwais, Other.
+
+23. **Kerala-district filter not built this phase.** The task's Context
+    paragraph says the old site has "area/district filters," but the
+    numbered task list (task 3) only specifies a search bar + area filter
+    for `/directory`. Went with the more specific numbered spec to avoid
+    scope creep beyond one prompt's worth of work; the `keralaDistrict`
+    column already exists and is returned by `getById`, so adding a second
+    filter dropdown to the list page later is a small, isolated follow-up.
+
+24. **Contact-info gating scope: phone/email/whatsapp only, not the whole
+    profile.** Task 5 literally says "signed-out sees name/area/profession
+    only," which read maximally strictly would also hide photo and bio —
+    but task 3's own card-grid spec explicitly includes photo, and hiding
+    bio from a public "browse the community" directory would undercut the
+    site's stated purpose. Interpreted "full contact info (phone)" as the
+    operative scope: phone/email/whatsapp are gated behind sign-in (on the
+    detail page — the list view never showed them to begin with, matching
+    the legacy site), everything else (photo, name, area, profession,
+    company, bio, Kerala district, membership year) is public. The tRPC
+    `getById` response includes an explicit `contactInfoVisible: boolean`
+    rather than letting the page infer auth state from whether phone/email
+    happen to be truthy — a signed-in viewer looking at a member with no
+    phone on file must not look identical to a signed-out viewer who's
+    simply not allowed to see it (caught this as a real bug while building
+    the detail page, not a hypothetical).
+
+25. **Real legacy member data was migrated, not seeded placeholders.** The
+    old MongoDB was reachable read-only via `docker exec
+    abudhabi-malayalees-mongodb-1 mongosh --eval find()` — a pure query, no
+    writes, no network/docker-compose changes to the old site. All 12 real
+    member documents ported via `pnpm db:migrate-members-mongo`, keyed on
+    `membershipId` (idempotent — verified by running it twice, second run
+    inserted 0). This script shells out to `docker`, so it's tied to this
+    VPS's local Docker setup by design, not a portable general-purpose
+    tool. None of the 12 legacy documents had photo/phone/email/whatsapp
+    set, so the directory currently has no contact info to actually gate —
+    the gating logic is verified correct by code path, not by a live
+    example with real phone data on file yet.

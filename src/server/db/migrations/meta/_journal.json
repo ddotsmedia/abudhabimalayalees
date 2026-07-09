@@ -15,6 +15,13 @@
       "when": 1783575652222,
       "tag": "0001_confused_quentin_quire",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1783578073073,
+      "tag": "0002_gorgeous_lethal_legion",
+      "breakpoints": true
     }
   ]
 }

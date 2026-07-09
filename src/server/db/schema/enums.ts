@@ -9,6 +9,20 @@ export const eventCategoryEnum = pgEnum('event_category', ['cultural', 'religiou
 export const eventTypeEnum = pgEnum('event_type', ['online', 'offline', 'hybrid']);
 export const eventStatusEnum = pgEnum('event_status', ['draft', 'published', 'cancelled', 'completed']);
 
+// Matches the legacy site's directory.html area filter exactly (verified
+// against the live options, not guessed — see BLOCKERS.md Phase 3).
+export const UAE_AREA_VALUES = [
+  'Abu Dhabi City',
+  'Al Ain',
+  'Al Dhafra',
+  'Musaffah',
+  'Khalifa City',
+  'Mohammed Bin Zayed City',
+  'Ruwais',
+  'Other',
+] as const;
+export const uaeAreaEnum = pgEnum('uae_area', UAE_AREA_VALUES);
+
 export const membershipTypeEnum = pgEnum('membership_type', ['general', 'life', 'honorary']);
 export const membershipStatusEnum = pgEnum('membership_status', ['active', 'inactive', 'pending']);
 

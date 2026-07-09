@@ -162,3 +162,54 @@ Next candidate prompts:
 - Directory/Events/News pages (still 404 from Phase 1)
 - Wire the real logo asset once provided
 - A real toast/notification system to replace the static ForbiddenBanner
+
+## Phase 3 — Members Directory (2026-07-09)
+
+Still port 3120 only, nginx not enabled, old site untouched.
+
+Shipped:
+- `uaeArea` converted from `varchar` to a real `pgEnum` (8 values pulled
+  from the legacy `directory.html`'s actual filter dropdown, not guessed —
+  see BLOCKERS.md #22). Reused the Phase 0 `members` table rather than
+  creating a parallel one (BLOCKERS.md #21).
+- `members` tRPC router: `list` (paginated, area filter, name/profession
+  search, only `showOnDirectory && isPubliclyVisible` rows, sorted featured
+  → alphabetical) and `getById` (full profile, `contactInfoVisible: true`
+  only when signed in — an explicit flag, not inferred from field
+  truthiness, see BLOCKERS.md #24).
+- `/directory`: debounced search + area `Select`, responsive card grid
+  (photo/name/area/profession), loading skeleton, empty state, pagination.
+  Client Component using the existing `trpc` React Query hooks.
+- `/directory/[id]`: Server Component profile page using `getServerCaller()`
+  (the same server-side tRPC pattern proven safe in Phase 2b's
+  `admin/layout.tsx` — a real Node.js request context, not middleware).
+  Shows phone/email when `contactInfoVisible`, otherwise a "Sign in to view
+  contact information" prompt with a link back through `/login?redirect=...`.
+- `pnpm db:migrate-members-mongo`: one-off, idempotent script that shells
+  out to `docker exec ... mongosh --eval find()` (pure read query, old
+  site/DB never touched) and ported all 12 real legacy member records,
+  keyed on `membershipId`. Verified idempotent by running it twice.
+
+Verified end-to-end, not just build/lint:
+- `members.list` via raw tRPC calls: default returns all 12 (featured
+  first), `area=Khalifa City` correctly returns exactly the 2 matching
+  members, `search=Doctor` correctly returns exactly Priya Nair.
+- `members.getById` signed-out: `contactInfoVisible: false`, phone/email
+  null even though the row itself has none set.
+- Temporarily set a real phone/email on one member via SQL, confirmed
+  signed-out still sees `null`/hidden while a signed-in session sees the
+  real values — then reverted the test data, leaving the directory exactly
+  as migrated from legacy Mongo, no invented contact info left behind.
+- Confirmed the rendered `/directory/[id]` HTML (not just the API) shows
+  the "Sign in to view contact information" copy when signed out.
+- Old site (port 5060) still 200, legacy MongoDB still exactly 12 documents
+  (read-only respected).
+- `tsc --noEmit` and `eslint` clean, production build succeeds, PM2
+  `adm-web` restarted and serving 200.
+
+Next candidate prompts:
+- Kerala-district filter on `/directory` (column already exists — see BLOCKERS.md #23)
+- `/profile` page — still doesn't exist (linked from the user dropdown since Phase 2)
+- Events/News pages (still 404 from Phase 1)
+- Let signed-in users edit/claim their own member profile (`userId` link exists, no UI yet)
+- Wire the real logo asset once provided
