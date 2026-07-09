@@ -411,3 +411,56 @@ instruction and may need revisiting.
     them stale/unlinked after building the real page would have been
     inconsistent with the precedent set wiring Businesses in the previous
     quick-fix.
+
+## Phase 6 additions (2026-07-09)
+
+46. **No Cloudflare R2 bucket/credentials exist anywhere in this
+    infrastructure** — checked `.env`/`.env.example` on both this project
+    and the legacy site, `package.json`, and the whole `src/` tree before
+    assuming otherwise. Confirmed via user decision (asked directly rather
+    than guessing on a real external-account dependency): skip actual R2
+    upload for Phase 6, keep legacy hotlink URLs in `gallery_images.url`
+    for now. Built the upload path anyway (`@/lib/r2.ts`,
+    `uploadRemoteImageToR2` / `isR2Configured`) and wired the migration
+    script to use it automatically the moment the 5 `R2_*` env vars are
+    set — no code changes needed later, just credentials + a `pnpm
+    db:migrate-gallery-mongo` re-run (idempotent, only touches new rows).
+
+47. **The legacy `galleries` collection is not empty like `jobs`/
+    `businesses` were (Phase 3-5), but its data is equally fictional** — 3
+    gallery docs / 7 photos, all hotlinking `images.unsplash.com` stock
+    photos with identical to-the-millisecond `uploadedAt` timestamps
+    (clearly a seed-time batch insert, not real uploads). Confirmed there
+    is nothing physically on the VPS to migrate: the bind-mounted
+    `/root/abudhabi-malayalees/uploads` volume is empty (0 files, `docker
+    inspect` mount confirmed the actual host path first). So "migrate the
+    files" reduces to "migrate the rows, keep the URLs" for this data —
+    logged rather than silently treated as equivalent to a real migration.
+
+48. **2 of the 7 legacy hotlink URLs are already dead (404) as of this
+    migration** — confirmed by curling every migrated `url` individually,
+    not just checking the DB rows landed. This is the real, current state
+    of the placeholder data, not a hypothetical edge case: the
+    `GalleryLightbox`/`GalleryBrowser` broken-image fallback
+    (`GalleryImagePlaceholder`, swaps in on `<img onError>`) is load-
+    bearing today, not speculative defensive code.
+
+49. **Legacy `Gallery.photos[].uploadedBy` doesn't exist in this data**
+    (no photo-level uploader was ever set), but `Gallery.createdBy` does —
+    resolved it to a new-schema `user.id` by round-tripping through the
+    legacy `users` collection to get the email, then matching that email
+    against the new Postgres `user` table (same account across both:
+    `admin@abudhabimalayalees.com`, the Phase 2 seed admin). No
+    legacy-Mongo-id column exists on `events` to resolve `eventRef`
+    the same way, but it's moot here — none of the 3 legacy galleries set
+    `eventRef`, so `eventId` is `null` on every migrated row; left
+    unresolved rather than building an unused mapping layer.
+
+50. **Did not add a "Gallery" tile to the homepage `PopularCategories`
+    grid** — that grid is curated around business-directory-style
+    categories (Doctors, Restaurants, Jobs, Businesses, Events,
+    Classifieds, News), and Gallery doesn't fit that framing the way Jobs
+    did (Jobs already had an unlinked placeholder tile there; Gallery
+    never did). Added the "Gallery" nav link only, consistent with every
+    other real page being in the header nav. Revisit if the homepage gets
+    a dedicated "Recent Photos" section instead.

@@ -368,3 +368,68 @@ Next candidate prompts:
 - `/profile` page — still doesn't exist
 - Events/News pages (still 404, nav links point at them)
 - Wire the real logo asset once provided
+
+## Phase 6 — Community Gallery (2026-07-09)
+
+Still port 3120 only, nginx not enabled, old site untouched.
+
+Shipped:
+- Confirmed Phase 0's `gallery_images` schema already matched the task's
+  required shape (title, caption, url, uploadedBy, isPublished, tags,
+  takenAt) — no migration needed, reused as-is.
+- Checked for R2 credentials/SDK across `.env`, `.env.example`,
+  `package.json`, `src/` — none exist. Asked the user directly rather than
+  guessing on a real third-party-account dependency (BLOCKERS.md #46);
+  decision: skip actual R2 upload this phase, keep legacy hotlink URLs,
+  build the upload path gated on env vars so it activates automatically
+  once credentials exist.
+- `src/lib/r2.ts`: `isR2Configured()` / `uploadRemoteImageToR2()`, no-op
+  unless all 5 `R2_*` env vars are set (`@aws-sdk/client-s3`, S3-compatible
+  R2 endpoint).
+- `pnpm db:migrate-gallery-mongo`: read-only Mongo migration, flattens the
+  3 legacy `galleries` album docs (embedded `photos[]`) into 7
+  `gallery_images` rows (one per photo). Verified the actual legacy
+  `uploads` volume mount first (`docker inspect`) — confirmed empty, so
+  nothing physical to move (BLOCKERS.md #47). Batches in groups of 5,
+  logs progress per batch. Idempotent by `url` — verified by running
+  twice (7 inserted, then 0 inserted / 7 skipped on the re-run).
+  Resolves legacy `createdBy` → new `user.id` via email round-trip
+  (BLOCKERS.md #49).
+- `gallery` tRPC router: `list` (paginated, published-only, optional
+  `tag` filter via Postgres array `@>`), `getById` (published-only,
+  404s otherwise).
+- `/gallery`: masonry grid (CSS columns, no extra dependency), lightbox
+  (new `Dialog` primitive in `components/ui/dialog.tsx`, Base UI-backed,
+  first dialog component in the project) with prev/next navigation,
+  tag search input, broken-image fallback tile per photo.
+- View-only, as scoped — no upload UI; that's Phase 7 admin-only.
+- Added "Gallery" to the site nav. Deliberately did not add a homepage
+  `PopularCategories` tile (BLOCKERS.md #50).
+
+Verified end-to-end, not just build/lint:
+- `gallery.list` via raw tRPC calls: default returns all 7 (newest
+  `takenAt` first), `tag=onam` correctly returns only the 3 Onam photos.
+- `gallery.getById` on a real id → 200 with full row; on a random UUID →
+  404 (`NOT_FOUND`).
+- **Curled all 7 individual image URLs directly** (not just checking the
+  DB rows landed) — 5 return 200, 2 return 404. This is the real, current
+  state of the legacy placeholder data (dead Unsplash hotlinks), not a
+  migration bug — confirms the broken-image fallback in
+  `GalleryBrowser`/`GalleryLightbox` is load-bearing today (BLOCKERS.md
+  #48).
+- Ran the migration script twice to confirm idempotency: 7 inserted the
+  first time, 0 inserted / 7 skipped the second.
+- `tsc --noEmit` and `eslint` clean (both run locally pre-push and again
+  on the VPS post-pull), production build succeeds, PM2 `adm-web`
+  restarted and serving 200.
+- Old site (port 5060) still 200; legacy MongoDB untouched (read-only
+  throughout — only `find()`/`countDocuments()` calls, no writes).
+
+Next candidate prompts:
+- Real R2 bucket/credentials, then re-run `pnpm db:migrate-gallery-mongo`
+  to actually copy images off Unsplash once they're provisioned — see
+  BLOCKERS.md #46
+- Phase 7: admin-only gallery upload UI
+- `/profile` page — still doesn't exist
+- Events/News pages (still 404, nav links point at them)
+- Wire the real logo asset once provided
