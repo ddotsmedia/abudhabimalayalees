@@ -15,7 +15,8 @@
     "db:migrate-members-mongo": "tsx src/server/db/migrate-members-from-mongo.ts",
     "db:seed:businesses": "tsx src/server/db/seed-businesses.ts",
     "db:seed:jobs": "tsx src/server/db/seed-jobs.ts",
-    "db:migrate-gallery-mongo": "tsx src/server/db/migrate-gallery-from-mongo.ts"
+    "db:migrate-gallery-mongo": "tsx src/server/db/migrate-gallery-from-mongo.ts",
+    "db:remove-dead-gallery-images": "tsx src/server/db/remove-dead-gallery-images.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1083.0",
