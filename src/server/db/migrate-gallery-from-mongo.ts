@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { db } from './index';
 import { galleryImages, user } from './schema';
-import { isStorageConfigured, uploadRemoteImage } from '@/lib/storage';
+import { isStorageConfigured, uploadRemoteImage, guessImageExtension } from '@/lib/storage';
 
 // One-off: port legacy MongoDB `galleries` (album docs with an embedded
 // `photos[]` array) into the flat `gallery_images` table, one row per
@@ -132,8 +132,7 @@ async function main() {
       let finalUrl = photo.url;
       if (isStorageConfigured()) {
         try {
-          const ext = photo.url.split('?')[0].split('.').pop() || 'jpg';
-          const key = `gallery/${photo.legacyPhotoId}-${randomUUID()}.${ext}`;
+          const key = `gallery/${photo.legacyPhotoId}-${randomUUID()}.${guessImageExtension(photo.url)}`;
           finalUrl = await uploadRemoteImage(photo.url, key);
         } catch (err) {
           console.error(`  Failed to store photo ${photo.legacyPhotoId}:`, err);

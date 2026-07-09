@@ -51,3 +51,19 @@ export async function uploadBuffer(buffer: Buffer, key: string, contentType: str
 export async function deleteStoredFile(url: string): Promise<void> {
   await deleteLocalFileIfOwned(url);
 }
+
+// Extracts a file extension from just the last path segment of a URL, not
+// naively splitting the whole string on "." — a source URL like
+// https://images.unsplash.com/photo-XYZ?w=600 has a "." in the domain but
+// no extension in the path at all, so blindly taking text after the last
+// "." in the full string can grab "com" and even swallow a "/" from the
+// path (produces a broken nested-directory key). Falls back to "jpg".
+export function guessImageExtension(url: string): string {
+  try {
+    const last = new URL(url).pathname.split('/').pop() ?? '';
+    const match = /\.([a-zA-Z0-9]+)$/.exec(last);
+    return match ? match[1].toLowerCase() : 'jpg';
+  } catch {
+    return 'jpg';
+  }
+}

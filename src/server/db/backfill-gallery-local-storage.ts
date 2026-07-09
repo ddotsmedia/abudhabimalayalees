@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db } from './index';
 import { galleryImages } from './schema';
-import { uploadRemoteImage } from '@/lib/storage';
+import { uploadRemoteImage, guessImageExtension } from '@/lib/storage';
 
 // One-off: the 5 gallery_images rows left over from the Phase 6 migration
 // still hotlink images.unsplash.com (R2 was unconfigured at the time, so
@@ -26,8 +26,7 @@ async function main() {
 
   for (const row of toBackfill) {
     try {
-      const ext = row.url.split('?')[0].split('.').pop() || 'jpg';
-      const key = `gallery/${randomUUID()}.${ext}`;
+      const key = `gallery/${randomUUID()}.${guessImageExtension(row.url)}`;
       const newUrl = await uploadRemoteImage(row.url, key);
 
       await db.update(galleryImages).set({ url: newUrl, updatedAt: new Date() }).where(eq(galleryImages.id, row.id));
