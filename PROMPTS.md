@@ -433,3 +433,27 @@ Next candidate prompts:
 - `/profile` page — still doesn't exist
 - Events/News pages (still 404, nav links point at them)
 - Wire the real logo asset once provided
+
+## Quick fix — remove dead gallery image rows (2026-07-09)
+
+BLOCKERS.md #48 flagged 2 of the 7 Phase 6 gallery rows as dead Unsplash
+hotlinks. Rather than trust that prior finding, re-verified live: fetched
+the current `gallery_images` rows via `gallery.list` and curled all 7
+URLs fresh — same 2 (`0868057c...`/"Pookalam Competition" and
+`79ff0351...`/"Community Gathering") were still 404, confirming it wasn't
+a transient blip.
+
+Shipped `pnpm db:remove-dead-gallery-images` — checks every row's `url`
+live (HEAD, falling back to GET) rather than deleting a hardcoded id
+list, so it stays correct if run again later against different dead
+rows. Ran it: removed exactly those 2, left the other 5 untouched.
+
+Verified end-to-end:
+- `gallery.list` now returns `total: 5`, the expected 5 remaining rows.
+- Curled all 5 remaining URLs individually — all 200.
+- `/gallery` still 200; old site (port 5060) still 200.
+- `tsc --noEmit` and `eslint` clean on the new script before it ran.
+
+No rebuild was strictly required (data-only change, no code path
+touching build output), but restarted PM2 `adm-web` per the task's
+explicit ask.
