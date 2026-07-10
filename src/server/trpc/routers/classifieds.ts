@@ -198,6 +198,65 @@ export const classifiedsRouter = createTRPCRouter({
       return updated;
     }),
 
+  // Dashboard-backing (Phase: User Dashboard) — every status, not just
+  // active, so the owner sees their sold/expired listings too. Scoped to
+  // ctx.userId with no id input at all, so there's no id-guessing
+  // surface here the way there is on markSold/update/delete.
+  myListings: protectedProcedure.query(async ({ ctx }) => {
+    return ctx.db
+      .select()
+      .from(classifieds)
+      .where(eq(classifieds.posterId, ctx.userId))
+      .orderBy(desc(classifieds.createdAt))
+      .limit(50);
+  }),
+
+  // Owner-editable content fields — same ownership WHERE-clause pattern
+  // as markSold (id AND posterId=ctx.userId, NOT_FOUND on mismatch, not
+  // FORBIDDEN). Status changes go through markSold specifically, not
+  // this — keeps "mark as sold" as one deliberate action rather than a
+  // side effect of a general edit.
+  update: protectedProcedure
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        title: z.string().trim().min(2).max(200).optional(),
+        category: z.enum(CLASSIFIED_CATEGORY_VALUES).optional(),
+        price: z.number().int().min(0).nullable().optional(),
+        description: z.string().trim().min(10).max(4000).optional(),
+        uaeArea: z.enum(UAE_AREA_VALUES).optional(),
+        contactPhone: z.string().trim().min(6).max(30).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { id, ...patch } = input;
+      const [updated] = await ctx.db
+        .update(classifieds)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(and(eq(classifieds.id, id), eq(classifieds.posterId, ctx.userId)))
+        .returning();
+
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
+      return updated;
+    }),
+
+  // Owner-only delete — same photo cleanup as adminDelete.
+  delete: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [deleted] = await ctx.db
+        .delete(classifieds)
+        .where(and(eq(classifieds.id, input.id), eq(classifieds.posterId, ctx.userId)))
+        .returning({ id: classifieds.id, photoUrls: classifieds.photoUrls });
+
+      if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
+
+      for (const url of deleted.photoUrls ?? []) {
+        await deleteStoredFile(url);
+      }
+      return { id: deleted.id };
+    }),
+
   // Admin-only from here — role==='admin' enforced by adminProcedure
   // itself (Phase 7 pattern), not just hidden behind the /admin UI. Sees
   // every status and expired listings, not just active ones.

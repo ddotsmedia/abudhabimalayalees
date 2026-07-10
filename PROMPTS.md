@@ -1292,3 +1292,73 @@ Next candidate prompts:
 - Revisit whether `metaTitle`/`metaDescription` (existing `posts`
   columns, unused by this pass) are worth exposing in the admin form
   once SEO for `/news` actually matters
+
+## New feature — User Dashboard (2026-07-10)
+
+Signed-in-only page consolidating a user's own Classifieds and Job
+Posts, which until now had no owner-facing edit/delete surface at all
+— only `adminUpdate`/`adminDelete` (admin-only) existed on either
+router. LLH registrations deliberately excluded per the brief (that
+form is public/no-login, no `user_id` link — matching by email/phone
+would be unreliable and risks cross-showing someone else's data).
+
+Shipped:
+- `myListings`/`update`/`delete` added to both `classifieds` and `jobs`
+  routers — all `protectedProcedure`, all scoped via `id AND posterId =
+  ctx.userId` in the `WHERE` clause (same pattern `markSold` already
+  established), `NOT_FOUND` on any ownership mismatch rather than a
+  distinguishing `FORBIDDEN`. `myListings` takes no id input at all —
+  scoped purely by `ctx.userId` — and returns every status (including
+  sold/expired/draft), not just what the public boards show, so the
+  owner sees their posts' real lifecycle.
+- `/dashboard`: three sections (My Classifieds, My Job Posts, My
+  Profile) behind a plain button-based switcher, not a new Tabs
+  primitive (none existed in `components/ui/` — didn't add one for a
+  single page). Each listing section has inline edit (Dialog + form,
+  same shape as the admin managers), delete, and — for classifieds
+  specifically — mark-sold, plus a derived "Expired" display state
+  computed from `expiresAt` client-side (neither router auto-flips its
+  DB `status` column on expiry — a known, already-logged gap, see
+  BLOCKERS.md #89/#90's PROMPTS entries).
+- Jobs' owner `update` excludes `status` — the brief only asked for
+  edit/delete on job posts, not a status-change action the way
+  Classifieds' `markSold` was explicitly asked for.
+- Added a "Dashboard" item to the nav dropdown (`user-menu.tsx`),
+  above the existing "Profile" link. `/profile` still 404s — pre-
+  existing (confirmed via `curl`, not something this task introduced)
+  and explicitly left alone per the brief's own instruction.
+
+Verified end-to-end against the live app:
+- Created a real classified and a real job post as the seeded
+  `member.test` account — confirmed `myListings` on both routers
+  returns exactly those two items and nothing else.
+- Signed up a fresh, genuinely separate second account specifically
+  for cross-user testing (not the seeded admin, which has a different
+  role and wouldn't exercise the same code path) — confirmed its
+  `myListings` on both routers returns empty.
+- As that second account, attempted `update`, `markSold`, and `delete`
+  on `member.test`'s classified, and `update`/`delete` on
+  `member.test`'s job — all five attempts returned `NOT_FOUND`, and a
+  direct DB check confirmed both items were completely untouched
+  (title/status unchanged) by any of the attempts.
+- As the real owner, confirmed edit/mark-sold/delete all round-tripped
+  correctly on the same items afterward.
+- Confirmed signed-out `/dashboard` access redirects to
+  `/login?redirect=%2Fdashboard` (existing middleware pattern —
+  `/dashboard` was already in `PROTECTED_PREFIXES` since the
+  Classifieds pass).
+- Confirmed the dashboard page itself renders (200, real domain,
+  signed-in session) with all three section labels present in the
+  HTML.
+- Deleted all test data (classified, job, throwaway second account)
+  after verification.
+- `tsc --noEmit` clean, `pnpm lint` clean, VPS build
+  (`rm -rf .next && pnpm build`) clean on the first pass, PM2 `adm-web`
+  restarted and verified healthy.
+
+Next candidate prompts:
+- Build an actual `/profile` edit page — flagged twice now (this pass
+  and implicitly by the pre-existing nav link), still not built
+- A cron/scheduled job to flip `classifieds`/`jobs` status to
+  expired automatically, closing the gap the dashboard's derived
+  `displayStatus()` currently works around client-side

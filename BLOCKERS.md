@@ -1278,3 +1278,85 @@ instruction and may need revisiting.
     DB error; confirmed every `news.admin*` endpoint returns `401`
     signed-out / `403` non-admin / `200` admin, same discipline as
     Classifieds (#89) and SECURITY_AUDIT.md §3.
+
+91. **User Dashboard — owner-scoped procedures added, /profile 404 left
+    alone as instructed** (2026-07-10). Neither `classifieds` nor `jobs`
+    had any owner-facing `update`/`delete` before this — only
+    `adminUpdate`/`adminDelete` (admin-only) existed, plus classifieds'
+    `markSold` (already owner-scoped). Added `myListings` (no id input
+    at all — scoped by `ctx.userId` alone, so there's no id-guessing
+    surface the way there is on the mutations), `update`, and `delete`
+    to both routers, all `protectedProcedure` with the same
+    ownership-in-`WHERE`-clause pattern `markSold` already established
+    (`id AND posterId = ctx.userId`, `NOT_FOUND` on any mismatch — not a
+    distinguishing `FORBIDDEN`, so a non-owner can't use the error type
+    to learn whether an id exists).
+
+    **Jobs' owner `update` deliberately excludes `status`** — the brief
+    asked for "edit/delete actions" on job posts specifically, unlike
+    classifieds' explicit "mark-sold" action. Adding an owner-facing
+    status change wasn't asked for, so status stays admin-only for jobs
+    (matches BLOCKERS.md #38's earlier note that `jobStatusEnum` has no
+    legacy precedent for owner self-service anyway). Classifieds keeps
+    its existing `markSold` as the one deliberate status action, not
+    folded into general `update`, so "mark sold" stays a distinct,
+    confirmable action rather than a side effect of an edit.
+
+    **`myListings` returns every status (including sold/expired/draft),
+    not just what the public board shows** — the whole point is letting
+    an owner see the full lifecycle of their own posts, same reasoning
+    as `classifieds.getById`'s owner exception (#89). No pagination —
+    capped at 50 rows per router, which is "a lot" for one person's own
+    postings; a real pagination UI wasn't worth building for a case this
+    is unlikely to actually hit.
+
+    **Derived "Expired" status on the dashboard, not trusted from the DB
+    column directly** — neither `classifieds.status` nor `jobs.status`
+    flips to `'expired'` on its own (no cron exists for either — flagged
+    as a follow-up in both #89 and #90's PROMPTS.md entries already).
+    Rather than have the dashboard show a stale `'active'`/`'published'`
+    for a listing that's actually timed out, both
+    `MyClassifiedsSection`/`MyJobsSection` compute `displayStatus()`
+    client-side by comparing `expiresAt` against the current time,
+    exactly mirroring the `notExpired` filter logic the public
+    `list`/`getById` queries already use server-side. The underlying DB
+    `status` column is untouched by this — it's a display-only
+    computation, not a write.
+
+    **No new Tabs UI primitive** — checked `components/ui/` first; no
+    Tabs component exists anywhere in this codebase. Built the
+    section-switcher in `DashboardView` as plain buttons + local state
+    instead of introducing a new Radix primitive for one page — "don't
+    over-engineer" territory, and it matches how filters/toggles are
+    already done everywhere else in this app (plain state, no
+    abstraction layer).
+
+    **`/profile` still 404s** — pre-existing gap (the nav dropdown
+    already linked there before this task touched anything; confirmed
+    with a direct `curl`, still 404 today). Per the brief's explicit
+    instruction, left it alone rather than building a profile-edit page
+    as a side effect of this task — the Dashboard's "My Profile" tab
+    links to `/profile` the same way the nav dropdown already does, so
+    this doesn't introduce a new broken link, just adds a second
+    pointer to an already-known gap.
+
+    **Cross-user isolation tested with a genuinely different second
+    account, not the seeded admin** — signed up a fresh throwaway member
+    account specifically for this (admin has an elevated role and
+    wouldn't exercise the same `ctx.userId`-scoping code path as two
+    ordinary members would), verified its dashboard is empty/different
+    from the seeded `member.test` account's, then deleted the throwaway
+    account afterward.
+
+    Verified end-to-end against the live app: as `member.test` (with a
+    real classified and a real job post created for this test),
+    confirmed `myListings` on both routers returns exactly those items
+    and nothing else; as the throwaway second account, confirmed both
+    `myListings` calls return empty, and confirmed attempting
+    `update`/`delete`/`markSold` on `member.test`'s ids as the throwaway
+    account returns `NOT_FOUND` (not the item, not a `FORBIDDEN` that
+    would confirm the id exists); confirmed signed-out access to
+    `/dashboard` redirects to `/login?redirect=%2Fdashboard` (existing
+    middleware pattern, `/dashboard` was already in `PROTECTED_PREFIXES`
+    since Classifieds' pass); confirmed edit/mark-sold/delete actions
+    all round-trip correctly against the real test data before cleanup.

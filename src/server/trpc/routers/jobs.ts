@@ -156,6 +156,72 @@ export const jobsRouter = createTRPCRouter({
       return created;
     }),
 
+  // Dashboard-backing (Phase: User Dashboard) — every status, not just
+  // published, so the owner sees their own draft/closed/expired posts
+  // too. Scoped to ctx.userId with no id input at all, so there's no
+  // id-guessing surface here the way there is on update/delete.
+  myListings: protectedProcedure.query(async ({ ctx }) => {
+    return ctx.db
+      .select()
+      .from(jobs)
+      .where(eq(jobs.posterId, ctx.userId))
+      .orderBy(desc(jobs.createdAt))
+      .limit(50);
+  }),
+
+  // Owner-editable content fields — same ownership WHERE-clause pattern
+  // as classifieds' owner update/delete (id AND posterId=ctx.userId,
+  // NOT_FOUND on mismatch, not FORBIDDEN, so a non-owner can't use the
+  // error type to probe which ids exist). `status` deliberately left out
+  // — the brief only asked for edit/delete on job posts, no owner-facing
+  // status change (unlike classifieds' explicit markSold); status stays
+  // admin-only for jobs. See BLOCKERS.md.
+  update: protectedProcedure
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        title: z.string().trim().min(2).max(200).optional(),
+        company: z.string().trim().min(2).max(200).optional(),
+        area: z.string().trim().min(1).max(120).optional(),
+        employmentType: z.enum(JOB_TYPE_VALUES).optional(),
+        remoteType: z.enum(JOB_REMOTE_VALUES).optional(),
+        industry: z.string().trim().max(80).nullable().optional(),
+        experienceLevel: z.enum(JOB_EXPERIENCE_LEVEL_VALUES).optional(),
+        skills: z.array(z.string().trim().min(1).max(40)).max(20).nullable().optional(),
+        description: z.string().trim().min(20).max(8000).optional(),
+        salaryMin: z.number().int().min(0).nullable().optional(),
+        salaryMax: z.number().int().min(0).nullable().optional(),
+        salaryVisible: z.boolean().optional(),
+        applyMethod: z.enum(jobApplyMethodEnum.enumValues).optional(),
+        applyEmail: z.string().trim().email().nullable().optional(),
+        applyUrl: z.string().trim().url().nullable().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { id, ...patch } = input;
+      const [updated] = await ctx.db
+        .update(jobs)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(and(eq(jobs.id, id), eq(jobs.posterId, ctx.userId)))
+        .returning();
+
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
+      return updated;
+    }),
+
+  // Owner-only delete.
+  delete: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [deleted] = await ctx.db
+        .delete(jobs)
+        .where(and(eq(jobs.id, input.id), eq(jobs.posterId, ctx.userId)))
+        .returning({ id: jobs.id });
+
+      if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
+      return deleted;
+    }),
+
   // Admin-only — role==='admin' enforced by adminProcedure itself (Phase 7
   // task 7). Sees every status, not just published + not-expired.
   //

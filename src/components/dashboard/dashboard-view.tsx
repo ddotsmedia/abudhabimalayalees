@@ -1,0 +1,62 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { Tag, Briefcase, User, ExternalLink } from 'lucide-react';
+import { authClient } from '@/lib/auth-client';
+import { Button } from '@/components/ui/button';
+import { MyClassifiedsSection } from '@/components/dashboard/my-classifieds-section';
+import { MyJobsSection } from '@/components/dashboard/my-jobs-section';
+
+const SECTIONS = [
+  { key: 'classifieds' as const, label: 'My Classifieds', icon: Tag },
+  { key: 'jobs' as const, label: 'My Job Posts', icon: Briefcase },
+  { key: 'profile' as const, label: 'My Profile', icon: User },
+];
+
+export function DashboardView() {
+  const { data: session } = authClient.useSession();
+  const [active, setActive] = useState<(typeof SECTIONS)[number]['key']>('classifieds');
+
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+      <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">My Dashboard</h1>
+      <p className="mt-1 text-text-secondary">
+        {session?.user?.name || session?.user?.email} — everything you&apos;ve posted, in one place.
+      </p>
+
+      <div className="mt-6 flex gap-1 overflow-x-auto border-b border-border">
+        {SECTIONS.map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setActive(key)}
+            className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors ${
+              active === key
+                ? 'border-gold text-gold'
+                : 'border-transparent text-text-secondary hover:text-foreground'
+            }`}
+          >
+            <Icon className="size-4" strokeWidth={1.75} />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-6">
+        {active === 'classifieds' && <MyClassifiedsSection />}
+        {active === 'jobs' && <MyJobsSection />}
+        {active === 'profile' && (
+          <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card py-16 text-center">
+            <User className="size-10 text-text-secondary" strokeWidth={1.5} />
+            <p className="text-text-secondary">Manage your member profile details.</p>
+            <Button render={<Link href="/profile" />} className="bg-gold text-foreground hover:bg-gold/85">
+              <ExternalLink className="size-4" />
+              Go to profile
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
