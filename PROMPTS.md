@@ -696,3 +696,63 @@ Next candidate prompts:
 - `/profile` page — still doesn't exist
 - News/Classifieds — still no backing table or page, homepage/nav
   entries still unlinked ("Coming soon")
+
+## Pre-cutover — domain config audit (2026-07-10)
+
+Preparing for Nginx to start proxying abudhabimalayalees.com at this
+app (still port 3120 only, Nginx not touched — that's an explicit
+separate manual step per the task).
+
+Shipped:
+- `src/lib/auth.ts`: added `trustedOrigins`, derived from
+  `BETTER_AUTH_URL` (no second hardcoded domain string).
+- Audited the whole codebase for hardcoded localhost/preview references
+  before assuming what needed fixing (BLOCKERS.md #68) — most of it was
+  already env-var-driven from earlier phases; the only real gap was the
+  missing `trustedOrigins`.
+- Confirmed there's no CORS config anywhere to update — this is a
+  same-origin app (checked both API route handlers directly).
+- VPS `.env`: `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` changed from
+  `http://localhost:3120` to `https://abudhabimalayalees.com`.
+  `.env.example` deliberately left as local-dev defaults (BLOCKERS.md
+  #69). Old `.env` backed up on the VPS before editing.
+- Logged two out-of-scope-but-related findings without fixing them:
+  `trpc/client.tsx`'s local-dev-only fallback URL (correct as-is,
+  BLOCKERS.md #68), and `.env`'s stale `NODE_ENV=development` (harmless
+  — PM2 already forces production — but misleading, BLOCKERS.md #70).
+
+Verified end-to-end (task 7's explicit bar — grep the build output
+*and* test a real login flow, not just "the env var is set"):
+- Grepped `.next/static/chunks/` directly: the new domain
+  (`abudhabimalayalees.com`) is baked into the client bundle where
+  `NEXT_PUBLIC_APP_URL` is consumed; no `localhost:3120` left in any
+  client chunk.
+- **Signed in via the preview URL** (direct `127.0.0.1:3120` access —
+  DNS/Nginx haven't changed, so this is genuinely how the app is still
+  reached) with the new `baseURL`/`trustedOrigins` config live: sign-in
+  succeeded, session lookup with the resulting cookie succeeded, and a
+  real admin tRPC call (`admin.dashboardCounts`) succeeded through that
+  session — the full auth+tRPC path, not just the sign-in endpoint in
+  isolation.
+- **Signed in again with `Origin: https://abudhabimalayalees.com`** set
+  explicitly (simulating what a real browser will send once Nginx
+  proxies the live domain) — `200`, confirming `trustedOrigins` accepts
+  the origin it's meant to once cutover actually happens, not just that
+  it doesn't break the current access path.
+- `tsc --noEmit` clean; local `eslint` run hit a corrupted
+  `node_modules` in the scratchpad clone unrelated to this change
+  (`pnpm install --force` didn't repair it) — relied on the VPS's
+  independent `node_modules` for the authoritative lint pass instead,
+  which was clean.
+- Production build succeeded post-`rm -rf .next`, PM2 `adm-web`
+  restarted, serving 200.
+- Old site (port 5060) still 200 throughout — untouched, as always.
+
+Next candidate prompts:
+- The actual Nginx cutover (separate manual step, explicitly out of
+  scope here)
+- Fix `.env`'s stale `NODE_ENV=development` — BLOCKERS.md #70
+- Add `metadataBase` to `src/app/layout.tsx` for correct OG/canonical
+  URL resolution — BLOCKERS.md #68
+- Repair the local scratchpad's corrupted `node_modules` (eslint-plugin-
+  react → array-includes → es-abstract chain) so local lint works again

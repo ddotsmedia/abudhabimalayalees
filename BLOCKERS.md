@@ -649,3 +649,62 @@ instruction and may need revisiting.
     deletes the *old* file instead of leaving it orphaned). Re-verified
     with a fresh test event: cover image `200` before delete, `404`
     after.
+
+## Pre-cutover — domain config audit (2026-07-10)
+
+68. **Full audit of hardcoded localhost/preview references before the
+    abudhabimalayalees.com Nginx cutover** — grepped the whole `src/`
+    tree plus `next.config.ts`/`ecosystem.config.js`/`package.json` for
+    `localhost`/`127.0.0.1`/`:3120`. Findings:
+    - `src/lib/auth.ts` (`baseURL`) and `src/lib/auth-client.ts`
+      (`baseURL`) already derived from `BETTER_AUTH_URL`/
+      `NEXT_PUBLIC_APP_URL` — no hardcoding, just needed the env vars
+      themselves updated (done, see #69).
+    - No `trustedOrigins` was configured at all — Better Auth defaults
+      to trusting only `baseURL`'s own origin, which was adequate
+      pre-cutover but is exactly the kind of thing that has to already
+      be correct the moment Nginx starts proxying the real domain.
+      Added, derived from `BETTER_AUTH_URL` (one source of truth, not a
+      second hardcoded domain string).
+    - tRPC route (`src/app/api/trpc/[trpc]/route.ts`) and the Better
+      Auth route (`src/app/api/auth/[...all]/route.ts`) have **no CORS
+      config at all** — no allow-list, no `Access-Control-*` headers.
+      Correct as-is: this is a same-origin app (API routes served from
+      the same Next.js process as the frontend), so there's nothing to
+      update for the domain change. Confirmed by reading both handlers,
+      not assumed from the task description's phrasing.
+    - `src/lib/trpc/client.tsx`'s `getBaseUrl()` has a fallback literal
+      `'http://localhost:3120'`, only used when `NEXT_PUBLIC_APP_URL` is
+      unset. Left as-is deliberately — it's a local-dev convenience
+      default (`pnpm dev` without a `.env`), not a production code path;
+      changing it to the production domain would make local dev
+      construct wrong URLs instead. Revisit only if local dev's default
+      port ever changes.
+    - `src/app/layout.tsx` has no `metadataBase` set (affects OG/
+      canonical URL resolution) — not a hardcoded-wrong-value bug (there's
+      nothing to be wrong, it's just absent), and out of this task's
+      explicit scope (auth config / CORS / env vars only). Flagged as a
+      candidate for a future SEO-focused prompt, not fixed here.
+
+69. **VPS `.env` updated directly** (not just `.env.example`, per the
+    task's explicit instruction) — `BETTER_AUTH_URL` and
+    `NEXT_PUBLIC_APP_URL` both changed from `http://localhost:3120` to
+    `https://abudhabimalayalees.com`. `.env.example` deliberately left
+    with `localhost:3120` defaults — that file is a template for a fresh
+    local-dev setup, not a mirror of the live `.env`; changing it to the
+    production domain would make local dev instructions wrong for future
+    contributors. `DATABASE_URL`/`REDIS_URL`'s `localhost` references
+    left untouched — those are internal-service addresses (Postgres/
+    Redis on the same VPS), a different kind of "localhost" than the
+    public-facing app URL the task was about. Old `.env` backed up to
+    `/opt/abudhabimalayalees/.env.bak-precutover-backup` on the VPS
+    (gitignored, not committed) before editing, in case of rollback.
+
+70. **`NODE_ENV=development` in `.env` is misleading but not a live bug**
+    — noticed while auditing, not asked to fix. `ecosystem.config.js`
+    sets `NODE_ENV: 'production'` directly in PM2's `env` block, which
+    takes effect before the process ever reads `.env`, so the running
+    app is genuinely in production mode regardless of what `.env` says.
+    Left as-is (out of this task's scope — auth config/CORS/env vars for
+    the domain, not a general env-var cleanup), but worth a dedicated
+    quick-fix pass so `.env` stops contradicting reality.
