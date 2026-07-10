@@ -1,9 +1,25 @@
 # Abu Dhabi Malayalees Community — Rebuild
 
 Greenfield rebuild of abudhabimalayalees.com. **Phase 0 (scaffold) is complete.**
-The old live site (Bootstrap + Express + Mongo, at `/root/abudhabi-malayalees`
-on this same VPS, PM2/Docker-run on port 5060) stays live and untouched until
-an explicit cutover decision is made. This project does not go live yet.
+
+**LIVE as of 2026-07-10.** Nginx now proxies `abudhabimalayalees.com`
+(apex + www) to this app on port 3120 — confirmed by curling the domain
+directly and by the Nginx config's `proxy_pass` target. This cutover was
+done outside of any recorded session (no session performed it — every
+session's standing rule is "do not touch Nginx"; discovered already-done
+during a pre-cutover confirmation pass — see BLOCKERS.md #71). Treat this
+as real production from now on: outages, data loss, and broken auth are
+real user-facing incidents, not preview-app inconveniences. The old site
+(Bootstrap + Express + Mongo, at `/root/abudhabi-malayalees`, PM2/Docker-run
+on port 5060) is still running but no longer publicly reachable via the
+main domain — still off-limits, per the standing "never touch other
+projects" rule.
+
+Two preview hostnames are also still live-routed to this same app
+(port 3120), not decommissioned: `preview.abudhabimalayalees.com` and
+`194-164-151-202.sslip.io` (an sslip.io host tied to the VPS's IP). Both
+need to stay in Better Auth's `trustedOrigins` (via the `EXTRA_TRUSTED_ORIGINS`
+env var, not hardcoded) as long as they're live — see BLOCKERS.md #72/#73.
 
 ## Stack
 
@@ -25,10 +41,10 @@ an explicit cutover decision is made. This project does not go live yet.
 | App port | 3120 (PM2 process `adm-web`) |
 | Postgres | Docker container `adm_postgres`, host port 5438, db `abudhabimalayalees`, user `adm_user` |
 | Redis | Docker container `adm_redis`, host port 6390 |
-| Nginx | Draft only at `/etc/nginx/sites-available/abudhabimalayalees-new.conf` — **not enabled** |
+| Nginx | `abudhabimalayalees.com` (apex + www) → this app, port 3120. Also: `preview.abudhabimalayalees.com` and `194-164-151-202.sslip.io`, both → port 3120 too. |
 
-Old live site (do not touch): `/root/abudhabi-malayalees`, PM2/Docker on port 5060,
-served via `/etc/nginx/sites-available/abudhabimalayalees.com` (enabled).
+Old site (do not touch, still running but no longer publicly routed):
+`/root/abudhabi-malayalees`, PM2/Docker on port 5060.
 
 ## Session rules (standing, apply to every prompt on this project)
 

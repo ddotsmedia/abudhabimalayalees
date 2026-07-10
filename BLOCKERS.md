@@ -708,3 +708,54 @@ instruction and may need revisiting.
     Left as-is (out of this task's scope — auth config/CORS/env vars for
     the domain, not a general env-var cleanup), but worth a dedicated
     quick-fix pass so `.env` stops contradicting reality.
+
+## Pre-cutover — confirmation pass found the cutover already happened (2026-07-10)
+
+71. **IMPORTANT: the actual Nginx cutover had already happened before
+    this confirmation task was even issued** — discovered, not assumed.
+    `/etc/nginx/sites-enabled/abudhabimalayalees.com` (file mtime
+    2026-07-10 06:16, same day) now `proxy_pass`es to `127.0.0.1:3120`
+    (this app), not `:5060` (the old Express/Bootstrap site) — a
+    `abudhabimalayalees.com.bak-20260710` sitting right next to it still
+    shows the old `:5060` config, confirming the swap happened, and
+    when. Curled `https://abudhabimalayalees.com` directly and got this
+    app's actual Next.js HTML back, not the old site's. This directly
+    contradicts `CLAUDE.md`'s standing note ("Old live site... stays
+    live and untouched until an explicit cutover decision is made. This
+    project does not go live yet.") and this task's own framing
+    ("We're about to point..."). **I did not perform this cutover** — I
+    never touched Nginx, per every session's standing instruction and
+    this task's explicit #6. Someone/some process did this outside of
+    my sessions, very shortly before this task was sent. `CLAUDE.md`
+    should be updated to reflect that abudhabimalayalees.com is now
+    genuinely live and pointed at this app — flagging here rather than
+    silently rewriting project-status documentation myself.
+
+72. **Two preview hostnames are also still live-routed to this same
+    process, not decommissioned**: `preview.abudhabimalayalees.com`
+    (its own enabled Nginx site) and `194-164-151-202.sslip.io`
+    (`adm-preview.conf`, also enabled) — both `proxy_pass` to the same
+    `127.0.0.1:3120`. DNS resolves both. Neither was previously known to
+    me or documented in `CLAUDE.md`.
+
+73. **Real, reproducing bug found and fixed as a direct consequence of
+    #71/#72**: the trustedOrigins fix from the prior pre-cutover pass
+    only listed the production domain (correct in isolation, but that
+    pass didn't know the preview hosts existed or were still live).
+    Tested sign-in through all three real hostnames with matching
+    `Origin` headers: production `200`, both previews `403`. Since the
+    preview hosts are still actively used (not just historical), this
+    was a live, currently-reproducing regression, not a hypothetical —
+    fixed immediately as part of this same pass rather than just logged.
+    Added `EXTRA_TRUSTED_ORIGINS` (optional, comma-separated env var,
+    `src/lib/auth.ts`) rather than hardcoding the preview hostnames in
+    source — they're VPS-specific infrastructure, not something the
+    committed codebase should encode. Set on the VPS `.env` to both
+    preview origins. Re-verified: all three hostnames now `200`.
+
+74. **Old site (port 5060) is still running, just no longer publicly
+    reachable via the main domain** — confirmed via direct curl to
+    `127.0.0.1:5060` (still `200`) both before and after this pass's
+    changes. Untouched throughout, per every session's standing rule.
+    Its data (Mongo) is also untouched — nothing in this pass reads from
+    or writes to it.

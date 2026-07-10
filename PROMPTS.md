@@ -756,3 +756,60 @@ Next candidate prompts:
   URL resolution — BLOCKERS.md #68
 - Repair the local scratchpad's corrupted `node_modules` (eslint-plugin-
   react → array-includes → es-abstract chain) so local lint works again
+
+## Pre-cutover — confirmation pass, cutover already happened (2026-07-10)
+
+This was a "confirm, don't assume" follow-up to the prior pre-cutover
+pass. Confirming turned up something the task itself didn't know:
+
+**The Nginx cutover already happened** — `abudhabimalayalees.com` now
+proxies to this app (port 3120), not the old site (port 5060). Verified
+by reading the live Nginx config (`proxy_pass http://127.0.0.1:3120`),
+comparing it against a same-day backup file still showing the old `:5060`
+target, and curling the domain directly and getting this app's actual
+HTML back. Nobody did this via a session — every session's standing rule
+is "do not touch Nginx" — so it happened some other way, shortly before
+this task was sent. Did not touch Nginx here either, per task #6. Updated
+`CLAUDE.md`'s stale "does not go live yet" status note to reflect reality
+(BLOCKERS.md #71) rather than leave a future session working from wrong
+assumptions about blast radius.
+
+Also discovered two previously-undocumented preview hostnames
+(`preview.abudhabimalayalees.com`, `194-164-151-202.sslip.io`) still
+live-routed to the same app, not decommissioned (BLOCKERS.md #72).
+
+Shipped (fixing a real bug this discovery exposed, not just logging it):
+- Confirmed `BETTER_AUTH_URL`/`NEXT_PUBLIC_APP_URL`/`trustedOrigins` were
+  already correctly set to the production domain from the prior pass —
+  task 1/2 already satisfied, nothing to redo there.
+- Confirmed (again, by reading the actual route handlers) there's still
+  no CORS config anywhere to fix — same-origin app.
+- **Tested sign-in through all three real, live hostnames** with
+  matching `Origin` headers: production `200`, both preview hosts `403`.
+  This was a live, currently-reproducing regression (not hypothetical)
+  caused by the prior pass's `trustedOrigins` fix combined with this
+  pass's discovery that the preview hosts are still active — fixed
+  immediately rather than deferred (BLOCKERS.md #73).
+- Added `EXTRA_TRUSTED_ORIGINS` (optional, comma-separated env var) to
+  `src/lib/auth.ts` — VPS-specific preview hostnames stay out of
+  committed source, set via the VPS `.env` instead.
+
+Verified end-to-end:
+- Re-tested all three hostnames post-fix: production, preview subdomain,
+  and sslip.io host all `200` for sign-in.
+- Confirmed the old site (port 5060) is still running and untouched,
+  both before and after this pass's changes.
+- `tsc --noEmit` clean; local `eslint` still blocked by the same
+  pre-existing scratchpad `node_modules` corruption (unrelated to this
+  change, noted last pass too) — VPS lint, the authoritative pass, was
+  clean.
+- Production build succeeded post-`rm -rf .next`, PM2 `adm-web`
+  restarted, serving 200 on all three hostnames.
+
+Next candidate prompts:
+- Confirm with whoever/whatever performed the Nginx cutover whether it
+  was intentional and whether the preview hosts should eventually be
+  decommissioned once confidence is established
+- Everything still open from the prior pre-cutover pass (BLOCKERS.md
+  #68/#70) — now more urgent since this is confirmed-live production,
+  not a preview
