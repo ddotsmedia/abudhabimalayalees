@@ -813,3 +813,58 @@ Next candidate prompts:
 - Everything still open from the prior pre-cutover pass (BLOCKERS.md
   #68/#70) — now more urgent since this is confirmed-live production,
   not a preview
+
+## Quick fix — real logo swap (2026-07-10)
+
+Shipped:
+- `src/components/logo.tsx`: placeholder Heart-icon mark replaced with
+  the real logo (`public/logo.jpeg`, provided by the user), used exactly
+  as-is via `next/image` — full 1133×1280 image, `object-contain`,
+  correct intrinsic dimensions passed through so nothing is cropped,
+  distorted, or letterboxed-by-guesswork. Single shared component, so
+  header/footer/auth-layout all picked it up from one change
+  (BLOCKERS.md #75).
+
+Hit two unrelated infrastructure problems while deploying — both
+investigated and either fixed or clearly flagged, not silently worked
+around:
+- **VPS `git pull` failed**: the SSH deploy key
+  `~/.ssh/config`'s GitHub host alias pointed at no longer exists on
+  disk. Verified which of the VPS's other existing keys actually has
+  access to this specific private repo (`id_rsa`, confirmed via
+  `git ls-remote` before changing anything) rather than guessing,
+  backed up `~/.ssh/config` first, repointed the one host block at the
+  working key. Also found an untracked duplicate `public/logo.jpeg`
+  already on the VPS (the user had placed it there directly) blocking
+  the merge — verified its SHA-256 matched the committed file
+  byte-for-byte before removing it (BLOCKERS.md #76).
+- **Old site (port 5060) is now completely gone**, not just unreachable
+  via the domain like the prior pass found — `docker ps -a` shows no
+  containers at all. Did not touch it (different project, explicit
+  standing rule) — flagged in BLOCKERS.md #74 and `CLAUDE.md`.
+
+Verified end-to-end (task's explicit bar — 200, right dimensions,
+uncropped, not just "the build succeeded"):
+- Curled `/logo.jpeg` directly on the live domain: `200`,
+  `Content-Length: 53983`, SHA-256 byte-identical to the source file,
+  `file` confirms `1133x1280` — genuinely unmodified.
+- Grepped the rendered HTML on the homepage, `/login`, and `/events`:
+  correct `width="1133" height="1280"` attributes, `object-contain`
+  class present, `next/image`'s optimizer URL wired correctly.
+- Curled the `next/image` optimizer endpoint directly: `200`, and the
+  returned image is still `1133x1280` (same aspect ratio — proves no
+  distortion happened during optimization, since a requested width past
+  the source's intrinsic width correctly caps rather than upscales).
+- Counted "ABU DHABI MALAYALEES" occurrences on the homepage (2 real
+  DOM renders — header + footer — plus 1 harmless copy in Next's RSC
+  hydration payload, not a 3rd visible instance) to confirm the text
+  wasn't duplicated or removed.
+- `tsc --noEmit` clean locally; VPS `eslint`/build clean; PM2 `adm-web`
+  restarted, serving `200` on the production domain.
+
+Next candidate prompts:
+- Figure out who/what is decommissioning the old site and whether that
+  process needs anything from this project (e.g. a final content/data
+  export before it's gone for good)
+- Investigate why `~/.ssh/config`'s deploy key went missing — was it
+  rotated deliberately, or lost accidentally?

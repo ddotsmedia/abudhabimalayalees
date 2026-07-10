@@ -43,8 +43,11 @@ env var, not hardcoded) as long as they're live — see BLOCKERS.md #72/#73.
 | Redis | Docker container `adm_redis`, host port 6390 |
 | Nginx | `abudhabimalayalees.com` (apex + www) → this app, port 3120. Also: `preview.abudhabimalayalees.com` and `194-164-151-202.sslip.io`, both → port 3120 too. |
 
-Old site (do not touch, still running but no longer publicly routed):
-`/root/abudhabi-malayalees`, PM2/Docker on port 5060.
+Old site (still do not touch): `/root/abudhabi-malayalees`, was PM2/Docker
+on port 5060. As of 2026-07-10 its Docker containers are gone entirely
+(`docker ps -a` shows nothing) and port 5060 refuses connections — someone/
+some process is decommissioning it outside of any recorded session, same
+as the Nginx cutover above. See BLOCKERS.md #74.
 
 ## Session rules (standing, apply to every prompt on this project)
 

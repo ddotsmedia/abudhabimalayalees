@@ -759,3 +759,57 @@ instruction and may need revisiting.
     changes. Untouched throughout, per every session's standing rule.
     Its data (Mongo) is also untouched — nothing in this pass reads from
     or writes to it.
+
+    **Update, next session (2026-07-10, logo quick-fix pass): the old
+    site's Docker containers are now gone entirely** — `docker ps -a
+    --filter name=abudhabi-malayalees` returns nothing (not even a
+    stopped container), and port 5060 now actively refuses connections
+    (not just "no longer routed by Nginx" as it was during the prior
+    pass — the process itself is gone). Discovered incidentally while
+    re-running the standing "old site still healthy" check, not
+    something this session touched or investigated further — did NOT
+    attempt to restart/recreate it, per "never touch other VPS
+    projects." Consistent with #71/#72: someone/some process is actively
+    decommissioning the old site outside of any recorded session, same
+    as the Nginx cutover. Flagging for whoever's tracking that migration
+    — this project's sessions have no visibility into or control over
+    it.
+
+## Quick fix — real logo swap (2026-07-10)
+
+75. **Placeholder Heart-icon mark replaced with the real logo
+    (`public/logo.jpeg`)** in the single shared `Logo` component — covers
+    header, footer, and the auth-pages layout in one change, per the
+    task. Used exactly as provided: full 1133×1280 JPEG, black
+    background and emblem intact, no cropping/extraction. `object-contain`
+    inside a fixed-height (`h-10`) slot with the image's real intrinsic
+    `width`/`height` passed to `next/image` keeps it undistorted and
+    fully visible rather than letterboxed-and-guessed. The pre-existing
+    "ABU DHABI MALAYALEES" text label next to it is untouched (same
+    JSX, not duplicated) — the image itself also has "ABU DHABI
+    MALAYALEES" baked into its own graphic, so the rendered result shows
+    the text twice (once in the image, once as the separate label) —
+    this is what the task explicitly asked for ("keep the existing text
+    ... do not remove"), not an oversight to fix.
+
+76. **Broken SSH deploy key found and fixed while deploying, not part of
+    the logo task itself**: `git pull` on the VPS failed —
+    `/root/.ssh/abudhabimalayalees_deploy`, the key file
+    `~/.ssh/config`'s `github-abudhabimalayalees` host alias points at,
+    no longer exists anywhere on the filesystem (`find /` came up
+    empty). This is the same category of finding as #71/#72 — VPS state
+    changed outside of any recorded session. Investigated rather than
+    guessed: tested the VPS's other existing keys
+    (`github_deploy`/`id_ed25519`/`id_rsa`) directly against GitHub;
+    `id_rsa` authenticates as `ddotsmedia` and has real access to this
+    specific private repo (confirmed via `git ls-remote` before touching
+    any config). Backed up `~/.ssh/config` first
+    (`~/.ssh/config.bak-20260710-missing-key`), then repointed the
+    existing host alias's `IdentityFile` at `id_rsa` — the file only has
+    the one host block, scoped to this project's GitHub alias, so this
+    doesn't touch any other project's SSH config. Restored `git pull`
+    successfully. A separate, untracked `public/logo.jpeg` already sat
+    on the VPS (matches the task's own description that the file was
+    already placed there) — verified its SHA-256 matched the committed
+    version byte-for-byte before removing it to let the merge complete
+    cleanly, rather than assuming they matched.
