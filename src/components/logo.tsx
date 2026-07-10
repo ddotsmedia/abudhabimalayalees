@@ -1,15 +1,22 @@
-import { Heart } from 'lucide-react';
+import Image from 'next/image';
 import { cn } from '@/lib/utils';
 
-// Placeholder mark — swap for the real gold heart-family emblem once
-// provided (see BLOCKERS.md #10). Keep the wordmark/layout API stable so
-// the swap is a one-file change.
+// Real logo (public/logo.jpeg), used exactly as provided — no cropping,
+// no removing the black background, no extracting just the emblem (see
+// the quick-fix task this replaced BLOCKERS.md #10's placeholder for).
+// Real intrinsic size 1133x1280; object-contain + a fixed display height
+// keeps the full, unmodified image visible in the nav-icon-sized slot.
 export function Logo({ className }: { className?: string }) {
   return (
     <span className={cn('flex items-center gap-2.5', className)}>
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-full border-2 border-gold bg-gold/10">
-        <Heart className="size-4.5 fill-gold text-gold" strokeWidth={1.75} />
-      </span>
+      <Image
+        src="/logo.jpeg"
+        alt="Abu Dhabi Malayalees"
+        width={1133}
+        height={1280}
+        className="h-10 w-auto shrink-0 object-contain"
+        priority
+      />
       <span className="font-heading text-sm font-semibold tracking-wide text-foreground sm:text-base">
         ABU DHABI MALAYALEES
       </span>
