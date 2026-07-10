@@ -3,9 +3,15 @@ import { TRPCError } from '@trpc/server';
 import { and, count, desc, eq, ilike, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { llhRegistrations } from '@/server/db/schema';
-import { llhGenderEnum, llhStatusEnum } from '@/server/db/schema/enums';
+import { llhStatusEnum } from '@/server/db/schema/enums';
+import { normalizeEmiratesId, normalizeUaeWhatsapp } from '@/lib/llh-validation';
 
 const ADMIN_PAGE_SIZE = 30;
+
+// Postgres unique_violation — see llh_registrations_emirates_id_number_unique
+// (schema-level constraint backstops the pre-check below against a race
+// between two concurrent submissions of the same Emirates ID).
+const UNIQUE_VIOLATION = '23505';
 
 export const llhRegistrationsRouter = createTRPCRouter({
   // Public — no login required, matches a lead-capture-style program
@@ -15,31 +21,57 @@ export const llhRegistrationsRouter = createTRPCRouter({
     .input(
       z.object({
         fullName: z.string().trim().min(2).max(200),
-        emiratesId: z.string().trim().min(5).max(40),
-        phone: z.string().trim().min(5).max(40),
-        email: z.string().trim().email().max(255).optional(),
-        dateOfBirth: z.string().date().optional(),
-        gender: z.enum(llhGenderEnum.enumValues).optional(),
-        area: z.string().trim().max(120).optional(),
-        notes: z.string().trim().max(2000).optional(),
+        whatsappNumber: z.string().trim().min(8).max(20),
+        emiratesIdNumber: z.string().trim().min(10).max(20),
+        uaeLocation: z.string().trim().min(2).max(120),
+        keralaLocation: z.string().trim().min(2).max(120),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const [created] = await ctx.db
-        .insert(llhRegistrations)
-        .values({
-          fullName: input.fullName,
-          emiratesId: input.emiratesId,
-          phone: input.phone,
-          email: input.email ?? null,
-          dateOfBirth: input.dateOfBirth ?? null,
-          gender: input.gender ?? null,
-          area: input.area ?? null,
-          notes: input.notes ?? null,
-        })
-        .returning({ id: llhRegistrations.id });
+      const emiratesIdNumber = normalizeEmiratesId(input.emiratesIdNumber);
+      if (!emiratesIdNumber) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Enter a valid Emirates ID in the format 784-YYYY-XXXXXXX-X.',
+        });
+      }
 
-      return created;
+      const whatsappNumber = normalizeUaeWhatsapp(input.whatsappNumber);
+      if (!whatsappNumber) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Enter a valid UAE mobile number, e.g. 050 1234567 or +971 50 1234567.',
+        });
+      }
+
+      const [existing] = await ctx.db
+        .select({ id: llhRegistrations.id })
+        .from(llhRegistrations)
+        .where(eq(llhRegistrations.emiratesIdNumber, emiratesIdNumber))
+        .limit(1);
+      if (existing) {
+        throw new TRPCError({ code: 'CONFLICT', message: 'This Emirates ID is already registered.' });
+      }
+
+      try {
+        const [created] = await ctx.db
+          .insert(llhRegistrations)
+          .values({
+            fullName: input.fullName,
+            whatsappNumber,
+            emiratesIdNumber,
+            uaeLocation: input.uaeLocation,
+            keralaLocation: input.keralaLocation,
+          })
+          .returning({ id: llhRegistrations.id });
+
+        return created;
+      } catch (err) {
+        if (err && typeof err === 'object' && 'code' in err && err.code === UNIQUE_VIOLATION) {
+          throw new TRPCError({ code: 'CONFLICT', message: 'This Emirates ID is already registered.' });
+        }
+        throw err;
+      }
     }),
 
   // Admin-only from here — role==='admin' enforced by adminProcedure
@@ -56,7 +88,9 @@ export const llhRegistrationsRouter = createTRPCRouter({
       const conditions = [];
       if (input.search) {
         const term = `%${input.search}%`;
-        conditions.push(or(ilike(llhRegistrations.fullName, term), ilike(llhRegistrations.emiratesId, term))!);
+        conditions.push(
+          or(ilike(llhRegistrations.fullName, term), ilike(llhRegistrations.emiratesIdNumber, term))!
+        );
       }
       if (input.status) conditions.push(eq(llhRegistrations.status, input.status));
       const where = conditions.length > 0 ? and(...conditions) : undefined;

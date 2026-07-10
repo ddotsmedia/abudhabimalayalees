@@ -83,5 +83,5 @@ export const jobStatusEnum = pgEnum('job_status', ['draft', 'published', 'closed
 // list confirmed directly with the user instead of guessed.
 export const LLH_STATUS_VALUES = ['pending', 'contacted', 'completed'] as const;
 export const llhStatusEnum = pgEnum('llh_status', LLH_STATUS_VALUES);
-export const LLH_GENDER_VALUES = ['male', 'female', 'other'] as const;
-export const llhGenderEnum = pgEnum('llh_gender', LLH_GENDER_VALUES);
+// llhGenderEnum removed 2026-07-10 — gender dropped from the corrected
+// 5-field requirement (see BLOCKERS.md).

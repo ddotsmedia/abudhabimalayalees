@@ -13,17 +13,14 @@ const STATUS_LABELS: Record<string, string> = { pending: 'Pending', contacted: '
 
 const CSV_COLUMNS = [
   'fullName',
-  'emiratesId',
-  'phone',
-  'email',
-  'dateOfBirth',
-  'gender',
-  'area',
-  'notes',
+  'whatsappNumber',
+  'emiratesIdNumber',
+  'uaeLocation',
+  'keralaLocation',
   'status',
   'createdAt',
 ] as const;
-const CSV_HEADERS = ['Full Name', 'Emirates ID', 'Phone', 'Email', 'Date of Birth', 'Gender', 'Area', 'Notes', 'Status', 'Submitted At'];
+const CSV_HEADERS = ['Full Name', 'WhatsApp Number', 'Emirates ID Number', 'UAE Location', 'Kerala Location', 'Status', 'Submitted At'];
 
 function csvEscape(value: unknown): string {
   const str = value == null ? '' : String(value);
@@ -149,8 +146,10 @@ export function AdminLlhRegistrationsManager() {
               <div className="min-w-0">
                 <p className="truncate font-medium text-foreground">{r.fullName}</p>
                 <p className="truncate text-sm text-text-secondary">
-                  {r.emiratesId} · {r.phone}
-                  {r.email ? ` · ${r.email}` : ''}
+                  {r.emiratesIdNumber} · {r.whatsappNumber}
+                </p>
+                <p className="truncate text-xs text-text-secondary">
+                  UAE: {r.uaeLocation} · Kerala: {r.keralaLocation}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
