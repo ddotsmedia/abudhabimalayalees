@@ -864,3 +864,66 @@ instruction and may need revisiting.
     not an admin's momentary search state. Built client-side (Blob +
     `URL.createObjectURL`, no new REST route), consistent with this
     project's existing no-REST-endpoints pattern (see BLOCKERS.md #58).
+
+## Correction — LLH field set fixed to the actual 5-field requirement (2026-07-10)
+
+82. **Table was confirmed empty before dropping any columns** —
+    `SELECT count(*) FROM llh_registrations` returned 0 (both prior
+    test registrations were already deleted during Phase 9's own
+    verification cleanup), so no real submitted data was lost by
+    dropping email/date_of_birth/gender/notes or splitting `area`.
+    Checked directly rather than assuming the task's own claim that
+    "they can be deleted" meant they still existed.
+
+83. **Migration generated in two passes (pure drop, then pure add)
+    instead of one `drizzle-kit generate` call** — the normal single-pass
+    generate hit drizzle-kit's interactive "is this a rename or a
+    drop+add?" prompt (ambiguous because `phone`→`whatsapp_number` and
+    `emirates_id`→`emirates_id_number` are structurally similar-looking
+    changes), which requires a real TTY not available in this
+    environment (`winpty` didn't help — the tool checks
+    `process.stdin.isTTY` directly, no piped-input fallback). Rather than
+    hand-write raw migration SQL and risk drizzle-kit's snapshot state
+    drifting from reality, split the schema change into two
+    unambiguous, single-direction diffs: first reduce `schema.ts` to
+    drop only the removed/renamed-away columns (nothing added in that
+    diff → no rename candidate → no prompt), generate, then restore the
+    real target schema (nothing removed in that diff → no prompt),
+    generate again. Both migrations applied cleanly on the VPS; `\d
+    llh_registrations` confirmed the final column set matches exactly.
+
+84. **Emirates ID format sourced from the official UAE Government
+    Design System** — <https://designsystem.gov.ae/docs/patterns/emirates-id-input>,
+    which shows the canonical example `784-1945-1234567-0` and states
+    users aren't required to type dashes. Implemented as: strip
+    non-digits, require exactly 15 digits starting with `784`, then
+    reformat to the canonical `784-YYYY-XXXXXXX-X` for storage —
+    accepts either dashed or plain-digit input, always stores the same
+    way. No official check-digit algorithm is publicly documented (per
+    the same research), so only structural format is validated, not a
+    checksum.
+
+85. **UAE WhatsApp/mobile format sourced from
+    <https://www.sent.dm/en/resources/tools/ae>** (UAE Phone Number
+    Format guide, itself citing TDRA-regulated prefixes) — valid mobile
+    prefixes are 050/052/053/054/055/056/057/058 (i.e. `5` followed by
+    a digit in `[0,2-8]` — `51` is not currently an issued prefix).
+    International form `+971 5[0,2-8] XXXXXXX` (9 digits after the
+    country code), local form `05[0,2-8] XXXXXXX` (10 digits). Local
+    numbers are normalized to the international `+971...` form on
+    submit (matches the source's own stated conversion rule: drop the
+    leading `0`, prepend `+971`) so the CSV export always has one
+    consistent format for the hospital partner, regardless of how the
+    registrant typed it in.
+
+86. **Duplicate Emirates ID rejected at two layers, not just app-level**
+    — a `SELECT`-then-check pre-query gives a fast, clean error for the
+    normal case, but a DB-level `UNIQUE` constraint on
+    `emirates_id_number` is the actual guarantee against a race between
+    two near-simultaneous submissions of the same ID (the pre-check
+    alone has a TOCTOU gap). The Postgres `unique_violation` error
+    (SQLSTATE `23505`) is caught and converted to the same friendly
+    "already registered" message rather than leaking a raw DB error.
+    Verified the duplicate check compares normalized values, not raw
+    input — submitted the same Emirates ID a second time with entirely
+    different spacing/dash placement and it was still correctly caught.

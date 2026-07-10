@@ -935,3 +935,73 @@ Next candidate prompts:
   strict `784-YYYY-XXXXXXX-X` pattern enforcement)
 - Everything still open from prior passes (BLOCKERS.md #68/#70/#72's
   eventual preview-host cleanup, the old-site decommission question)
+
+## Correction — LLH field set fixed to the actual 5-field requirement (2026-07-10)
+
+The previous pass's field list (name, Emirates ID, phone, email, DOB,
+gender, area, notes) turned out to be wrong — the real requirement is
+exactly 5 fields: full name, WhatsApp number, Emirates ID number, UAE
+location, Kerala location. Confirmed the table was genuinely empty
+(BLOCKERS.md #82) before making any destructive schema change.
+
+Shipped:
+- Two-pass migration (drop-only, then add-only) to work around
+  drizzle-kit's interactive rename prompt with no TTY available
+  (BLOCKERS.md #83) — `0006_llh_drop_old_fields.sql` drops
+  email/date_of_birth/gender/notes/phone/emirates_id/area and the now-
+  unused `llh_gender` enum; `0007_llh_add_corrected_fields.sql` adds
+  whatsapp_number/emirates_id_number/uae_location/kerala_location plus
+  a DB-level unique constraint on emirates_id_number.
+- `src/lib/llh-validation.ts`: shared Emirates ID and UAE WhatsApp
+  normalizers, used by both the router and (for consistent messaging)
+  documented for reuse client-side. Formats looked up from authoritative
+  sources rather than guessed — UAE Government Design System for
+  Emirates ID, a TDRA-prefix-sourced guide for mobile numbers (full
+  citations in BLOCKERS.md #84/#85).
+- `llhRegistrations.create`: validates and normalizes both formats,
+  rejects mismatches with a specific message per field, checks for a
+  duplicate Emirates ID (normalized comparison, not raw string) before
+  insert, and catches the DB unique-constraint violation as a race-
+  condition backstop — both paths return the same friendly "already
+  registered" error (BLOCKERS.md #86).
+- Public form (`/llh-registration`): exactly 5 inputs now, no email/
+  DOB/gender/notes fields anywhere in the UI.
+- Admin table + CSV export: columns and headers updated to the 5-field
+  set (Full Name, WhatsApp Number, Emirates ID Number, UAE Location,
+  Kerala Location, Status, Submitted At).
+
+Verified end-to-end against the live production domain:
+- **Submitted a valid registration using deliberately unnormalized
+  input** (spaces instead of dashes in both the Emirates ID and
+  WhatsApp number) specifically to exercise the normalization logic,
+  not just accept pre-formatted input — confirmed via admin view that
+  it was stored correctly normalized (`784-1990-1234567-1`,
+  `+971501234567`).
+- **Invalid Emirates ID rejected twice**, with two different failure
+  modes (wrong digit count, wrong 3-digit prefix) — both got the same
+  clear format-error message, not a generic 500 or an unhelpful zod
+  error dump.
+- **Invalid WhatsApp number rejected twice** (non-mobile prefix, too
+  few digits) — same clear message both times.
+- **Duplicate Emirates ID rejected** — resubmitted the same ID from the
+  first valid registration but with completely different spacing/dash
+  placement than either the original submission or the canonical
+  stored form, and it was still caught (proves the comparison is on
+  normalized values, not a raw string match that would've missed it).
+- **Confirmed the admin view and CSV-backing query return exactly the
+  5-field set** — no email/DOB/gender/notes anywhere in the response —
+  and ran the actual CSV column/escaping logic against the real
+  registration's data to confirm correct output (including a location
+  value containing a comma, quoted correctly).
+- **Re-confirmed the FORBIDDEN boundary still holds** after the router
+  rewrite: non-admin `403` on `adminList`, signed-out `401` on
+  `adminListAll`.
+- Deleted the test registration, confirmed `adminListAll` empty again.
+- `tsc --noEmit` clean locally; VPS `eslint`/build clean; PM2 `adm-web`
+  restarted, serving `200` throughout.
+
+Next candidate prompts:
+- Emirates ID check-digit validation, if a documented algorithm is ever
+  found (BLOCKERS.md #84 — none is publicly documented as of this pass)
+- Confirm with the user whether `create` should require sign-in
+  (BLOCKERS.md #80, still an open judgment call)
