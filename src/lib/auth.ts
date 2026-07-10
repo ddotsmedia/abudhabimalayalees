@@ -6,6 +6,19 @@ import { user, session, account, verification } from '@/server/db/schema';
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
+// Comma-separated, optional — for preview/staging hostnames that route to
+// this same process alongside the production domain (e.g. a preview
+// subdomain, an sslip.io host tied to the VPS's IP). Deliberately an env
+// var, not hardcoded here: these are VPS-specific infrastructure details,
+// not something the source code should know about. See BLOCKERS.md
+// (pre-cutover follow-up) for why this exists — sign-in via those hosts
+// started failing with 403 the moment trustedOrigins only listed the
+// production domain, because Nginx still actively routes them here too.
+const extraTrustedOrigins = (process.env.EXTRA_TRUSTED_ORIGINS ?? '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
     provider: 'pg',
@@ -48,11 +61,7 @@ export const auth = betterAuth({
   },
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL,
-  // Derived from the same env var as baseURL, not a second hardcoded
-  // domain string to keep in sync — set BETTER_AUTH_URL and both follow.
-  // Needed for the abudhabimalayalees.com cutover (pre-cutover task):
-  // without this, Better Auth only trusts baseURL's own origin by
-  // default, which is fine pre-cutover but becomes the thing that has to
-  // already be correct the moment Nginx starts proxying the real domain.
-  trustedOrigins: process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL] : [],
+  // baseURL's own origin (production domain) plus any EXTRA_TRUSTED_ORIGINS
+  // (preview/staging hosts still live-routed to this same process).
+  trustedOrigins: [...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL] : []), ...extraTrustedOrigins],
 });
