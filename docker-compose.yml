@@ -3,7 +3,12 @@ services:
     image: postgres:16-alpine
     container_name: adm_postgres
     ports:
-      - "5438:5432"
+      # Bound to loopback only — see SECURITY_AUDIT.md. The app connects
+      # via DATABASE_URL=...@localhost:5438/..., so this is a no-op for
+      # app connectivity; it just stops the port being reachable from
+      # outside this host instead of relying solely on an external
+      # cloud/VPS-provider firewall.
+      - "127.0.0.1:5438:5432"
     environment:
       POSTGRES_USER: adm_user
       POSTGRES_PASSWORD: changeme
@@ -21,7 +26,10 @@ services:
     image: redis:7-alpine
     container_name: adm_redis
     ports:
-      - "6390:6379"
+      # Bound to loopback only — see SECURITY_AUDIT.md (this instance also
+      # has no requirepass set). App connects via REDIS_URL=...@localhost:6390,
+      # so this is a no-op for app connectivity.
+      - "127.0.0.1:6390:6379"
     volumes:
       - adm_redisdata:/data
     restart: unless-stopped
