@@ -48,4 +48,11 @@ export const auth = betterAuth({
   },
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL,
+  // Derived from the same env var as baseURL, not a second hardcoded
+  // domain string to keep in sync — set BETTER_AUTH_URL and both follow.
+  // Needed for the abudhabimalayalees.com cutover (pre-cutover task):
+  // without this, Better Auth only trusts baseURL's own origin by
+  // default, which is fine pre-cutover but becomes the thing that has to
+  // already be correct the moment Nginx starts proxying the real domain.
+  trustedOrigins: process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL] : [],
 });
