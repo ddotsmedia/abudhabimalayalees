@@ -77,3 +77,11 @@ export const jobExperienceLevelEnum = pgEnum('job_experience_level', JOB_EXPERIE
 export const jobSalaryPeriodEnum = pgEnum('job_salary_period', ['hour', 'month', 'year']);
 export const jobApplyMethodEnum = pgEnum('job_apply_method', ['internal', 'email', 'external_url']);
 export const jobStatusEnum = pgEnum('job_status', ['draft', 'published', 'closed', 'expired']);
+
+// No legacy source exists for this one — the old site was fully removed
+// from the VPS before this feature was built (see BLOCKERS.md). Field
+// list confirmed directly with the user instead of guessed.
+export const LLH_STATUS_VALUES = ['pending', 'contacted', 'completed'] as const;
+export const llhStatusEnum = pgEnum('llh_status', LLH_STATUS_VALUES);
+export const LLH_GENDER_VALUES = ['male', 'female', 'other'] as const;
+export const llhGenderEnum = pgEnum('llh_gender', LLH_GENDER_VALUES);

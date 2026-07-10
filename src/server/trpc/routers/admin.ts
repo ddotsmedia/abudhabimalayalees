@@ -1,18 +1,20 @@
 import { count } from 'drizzle-orm';
 import { createTRPCRouter, adminProcedure } from '@/server/trpc/trpc';
-import { members, businesses, jobs, galleryImages, events } from '@/server/db/schema';
+import { members, businesses, jobs, galleryImages, events, llhRegistrations } from '@/server/db/schema';
 
 // Counts span every domain table, so this lives on its own router rather
 // than being bolted onto one of members/businesses/jobs/gallery/events.
 export const adminRouter = createTRPCRouter({
   dashboardCounts: adminProcedure.query(async ({ ctx }) => {
-    const [[membersTotal], [businessesTotal], [jobsTotal], [galleryTotal], [eventsTotal]] = await Promise.all([
-      ctx.db.select({ total: count() }).from(members),
-      ctx.db.select({ total: count() }).from(businesses),
-      ctx.db.select({ total: count() }).from(jobs),
-      ctx.db.select({ total: count() }).from(galleryImages),
-      ctx.db.select({ total: count() }).from(events),
-    ]);
+    const [[membersTotal], [businessesTotal], [jobsTotal], [galleryTotal], [eventsTotal], [llhTotal]] =
+      await Promise.all([
+        ctx.db.select({ total: count() }).from(members),
+        ctx.db.select({ total: count() }).from(businesses),
+        ctx.db.select({ total: count() }).from(jobs),
+        ctx.db.select({ total: count() }).from(galleryImages),
+        ctx.db.select({ total: count() }).from(events),
+        ctx.db.select({ total: count() }).from(llhRegistrations),
+      ]);
 
     return {
       members: membersTotal?.total ?? 0,
@@ -20,6 +22,7 @@ export const adminRouter = createTRPCRouter({
       jobs: jobsTotal?.total ?? 0,
       galleryImages: galleryTotal?.total ?? 0,
       events: eventsTotal?.total ?? 0,
+      llhRegistrations: llhTotal?.total ?? 0,
     };
   }),
 });
