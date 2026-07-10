@@ -1360,3 +1360,99 @@ instruction and may need revisiting.
     middleware pattern, `/dashboard` was already in `PROTECTED_PREFIXES`
     since Classifieds' pass); confirmed edit/mark-sold/delete actions
     all round-trip correctly against the real test data before cleanup.
+
+92. **Profile edit page — checked signup for an existing member-linking
+    flow before assuming one, found none** (2026-07-10). The members
+    router's old comment ("members self-register via Phase 2 auth")
+    turned out to be aspirational, not real — grepped the signup route
+    and `auth.ts` directly, no code anywhere creates a `members` row on
+    sign-up. So a signed-in user with no `members.userId` match is the
+    *normal* case for most accounts today, not a rare edge case — the
+    brief's "handle gracefully" instruction was load-bearing, not a
+    defensive afterthought.
+
+    **`updateOwnProfile` is a single atomic upsert
+    (`insert().onConflictDoUpdate({ target: members.userId })`), not a
+    SELECT-then-branch to decide insert vs. update.** A branch has a
+    real TOCTOU race: two rapid double-clicks on "Save profile" (a
+    first-time saver, mid network hiccup, clicking again) could both
+    see "no row yet" and both attempt an `insert`, and the second one
+    would hit `members.userId`'s existing unique constraint and 500
+    instead of just updating. The upsert makes that scenario a no-op
+    instead of an error. The mutation takes **no id input at all** —
+    the write always targets "the row whose `userId` is mine" via the
+    conflict target, so there's no id-guessing surface whatsoever, not
+    even the id-plus-ownership-check pattern the Dashboard used
+    (#91) — a strictly stronger guarantee for this one, not just equal
+    rigor.
+
+    **`showOnDirectory` and `isPubliclyVisible` collapsed into one
+    checkbox** ("Show my profile on the public directory") that sets
+    both DB columns together. Checked `members.list`'s actual query
+    before deciding: `where(eq(showOnDirectory, true),
+    eq(isPubliclyVisible, true))` — both columns gate the exact same
+    thing today, so two separate toggles would just be two controls for
+    one outcome, confusing rather than more precise. If they're ever
+    meant to diverge (e.g. "visible to signed-in members but not
+    guests" vs. "visible on the directory page specifically"), splitting
+    the UI is a small follow-up — noted here rather than guessed at.
+
+    **Profile photo is replaceable on every save**, unlike the
+    "cover image upload only at creation" precedent from News/Events
+    (#90) — deliberately different, not an inconsistency: a profile
+    photo is a persistent, long-lived thing a person reasonably wants
+    to update over time (new headshot, etc.), unlike a one-shot
+    classified/event listing's photos. The old file is cleaned up via
+    `deleteStoredFile` when a new one is uploaded, same as
+    `gallery.adminDelete`'s cleanup pattern, just triggered by replace
+    instead of delete.
+
+    **`membershipType`/`membershipStatus`/`isFeatured`/`membershipId`
+    stay admin-only** — deliberately absent from `updateOwnProfile`'s
+    input schema entirely (not just omitted from the form UI), so even
+    a crafted raw API call can't touch them through this endpoint. A
+    user "join year" and other member-provided facts are self-editable;
+    the community-admin-assigned membership status/tier/featured flag
+    is not something a member should be able to grant themselves.
+
+    **`/profile` added to `PROTECTED_PREFIXES` in `middleware.ts`** —
+    it wasn't there before (only `/dashboard`, `/admin`, `/jobs/new`,
+    `/classifieds/new` were), even though the nav dropdown has linked to
+    `/profile` since before this session's work started. That's why it
+    404'd rather than redirecting to login for a signed-out visitor —
+    the route plain didn't exist yet, so there was nothing for the
+    (already-correct) middleware entry to protect. Nav dropdown itself
+    needed no change — it already pointed at `/profile`.
+
+    Verified end-to-end against the live app, at the tRPC/API layer
+    directly (not a literal browser session — this environment doesn't
+    have one; the "create on save" notice and pre-fill-from-session
+    behavior are reviewed in the component code, not independently
+    screenshot-verified, since `getOwnProfile` only resolves client-side
+    after hydration and wouldn't appear in a `curl`'d SSR payload
+    anyway): confirmed `getOwnProfile` returns `null` for a real
+    signed-in account (`member.test`) with no `members` row yet;
+    called `updateOwnProfile` with a full payload including a photo —
+    confirmed the upsert created a new row with every field set
+    correctly and `membershipType`/`membershipStatus`/`isFeatured`/
+    `membershipId` all left at their untouched defaults (`general`/
+    `active`/`false`/`null`); confirmed `getOwnProfile` immediately
+    reflected the save; loaded `/directory/<id>` for the new member —
+    confirmed name/photo/occupation/area/district/bio all render
+    correctly, phone correctly hidden signed-out and correctly visible
+    signed-in (same `contactInfoVisible` gate as before). Replaced the
+    photo with a second upload — confirmed the new URL was returned and
+    the *old* photo file actually 404s afterward (deleted from disk, not
+    just orphaned). Adversarially: signed up a genuinely separate second
+    account, confirmed its own `getOwnProfile` was `null`, then had it
+    call `updateOwnProfile` with data deliberately mimicking the first
+    account's (same name, different email) — confirmed this created a
+    *new*, separate row keyed to the second account's own `userId`, and
+    a re-fetch of `member.test`'s `getOwnProfile` afterward showed it
+    completely unchanged (same id, same email, same occupation). No id
+    parameter exists on this endpoint at all, so there was no id to even
+    attempt targeting — the isolation is structural, not just enforced
+    by a check. Confirmed signed-out `/profile` access redirects to
+    `/login?redirect=%2Fprofile` instead of 404ing. Both test member
+    rows, the replaced photo file, and the throwaway second account
+    were deleted afterward.

@@ -1362,3 +1362,87 @@ Next candidate prompts:
 - A cron/scheduled job to flip `classifieds`/`jobs` status to
   expired automatically, closing the gap the dashboard's derived
   `displayStatus()` currently works around client-side
+
+## New feature — Profile edit page (2026-07-10)
+
+Closed the last "links to nothing" gap the Dashboard work surfaced —
+`/profile` was already linked from the nav dropdown and now from
+Dashboard's "My Profile" tab, but 404'd. Checked the signup flow before
+assuming members get auto-linked to a `members` row: they don't — a
+`members.userId` match is `null` for most accounts today, so "no
+profile yet" is the normal first-visit state, not a rare edge case.
+Full reasoning for every decision below is in BLOCKERS.md #92.
+
+Shipped:
+- `members.getOwnProfile` (returns the caller's own row or `null`, no
+  id input) and `members.updateOwnProfile` — a single atomic
+  `insert().onConflictDoUpdate({ target: members.userId })` upsert
+  rather than a SELECT-then-branch, which would have a real TOCTOU race
+  between two rapid double-clicks on Save. No id parameter at all on
+  the mutation — the write always targets "the row whose userId is
+  mine," so there's no id-guessing surface whatsoever, a stronger
+  guarantee than the Dashboard's id-plus-ownership-check pattern (#91).
+  `membershipType`/`membershipStatus`/`isFeatured`/`membershipId` are
+  absent from the input schema entirely — a member can't touch their
+  own admin-assigned membership tier even via a crafted raw call.
+- `/profile`: pre-fills from the existing `members` row if one exists,
+  falls back to the auth session's name/email if not (rather than a
+  blank form), shows a "create on save" notice when there's no
+  existing row. Photo upload via the same local-storage adapter
+  pattern as Gallery/Classifieds/News, but — unlike those, which only
+  allow photo upload at creation, not in edit — a profile photo is
+  replaceable on every save, since it's a persistent thing a person
+  reasonably updates over time; the old file is cleaned up via
+  `deleteStoredFile` when replaced.
+- `showOnDirectory`/`isPubliclyVisible` collapsed into one checkbox —
+  checked `members.list`'s actual query first and confirmed both
+  columns gate the exact same thing today, so two separate toggles
+  would just be two controls for one outcome.
+- Added `/profile` to `middleware.ts`'s `PROTECTED_PREFIXES` (it wasn't
+  there — that's *why* it 404'd instead of redirecting to login, the
+  route simply didn't exist yet for the already-correct middleware
+  entry pattern to protect). Nav dropdown needed no change, already
+  pointed at `/profile`.
+- Hit one real `pnpm lint` failure during this pass: the initial
+  `ProfileForm` implementation copied query data into local state via
+  a `useEffect`, which this codebase's `eslint-plugin-react-hooks`
+  config flags (`setState` synchronously in an effect causes a
+  cascading render). Restructured into an outer component (handles the
+  query + loading skeleton) and an inner one that only ever mounts
+  after data resolves, initializing its `useState` calls directly from
+  props at mount time instead — no effect needed at all, not just a
+  suppressed lint rule.
+
+Verified end-to-end against the live app (API-layer, not a literal
+browser session — see BLOCKERS.md #92 for why the "create on save"
+notice specifically is code-reviewed rather than screenshot-verified):
+- `member.test` (a real account with no `members` row) — confirmed
+  `getOwnProfile` was `null`, called `updateOwnProfile` with a full
+  payload including a photo, confirmed every field landed correctly
+  and the admin-only fields stayed at their untouched defaults.
+- Confirmed the new member shows correctly on `/directory/<id>` —
+  name/photo/occupation/area/district/bio, phone hidden signed-out and
+  visible signed-in via the existing `contactInfoVisible` gate.
+- Replaced the photo with a second upload — confirmed the *old* photo
+  file 404s afterward (actually deleted, not orphaned).
+- Adversarially: a genuinely separate second account (freshly signed
+  up for this) called `updateOwnProfile` with data deliberately
+  mimicking the first account's name — confirmed this created a
+  *separate* row keyed to its own `userId`, and the first account's row
+  was completely unchanged afterward. No id parameter exists on this
+  endpoint, so there wasn't even an id to attempt targeting.
+- Confirmed signed-out `/profile` now redirects to
+  `/login?redirect=%2Fprofile` instead of 404ing.
+- All test member rows, the replaced photo file, and the throwaway
+  second account deleted after verification.
+- `tsc --noEmit` clean; `pnpm lint` caught one real issue (the
+  useEffect pattern above), fixed, clean on re-run; VPS build
+  (`rm -rf .next && pnpm build`) clean; PM2 `adm-web` restarted and
+  verified healthy.
+
+Next candidate prompts:
+- A cron/scheduled job to flip `classifieds`/`jobs` status to expired
+  automatically (still open, carried over from the Dashboard pass)
+- Consider whether `members.email` (a separate field from the login
+  `user.email`) should sync from or validate against the account's
+  actual auth email, now that it's user-editable via this page
