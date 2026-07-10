@@ -1155,3 +1155,126 @@ instruction and may need revisiting.
     `adminList`/`adminUpdate`/`adminDelete` calls rejected at the API
     level (401 signed-out / 403 non-admin), same spot-check discipline
     as SECURITY_AUDIT.md §3.
+
+90. **News reuses the existing `posts` table wholesale — no new table,
+    confirmed by checking, not assumed** (2026-07-10). Entry #36 (Phase
+    5) already did this exact analysis for Jobs and concluded `posts`
+    *didn't* fit (no employment-specific fields) — same discipline
+    applied here, opposite conclusion: `posts` (`authorId`, `title`,
+    `slug` unique, `content`, `excerpt`, `category`, `featuredImage`,
+    `status`, `publishedAt`, plus bonus `tags`/`views`/`metaTitle`/
+    `metaDescription` nobody asked for but nothing hurts by having)
+    already covers every field the brief listed for `news_posts`
+    (`author_id`→`authorId`, `summary`→`excerpt`, `body`→`content`,
+    `cover_image_url`→`featuredImage`) with matching names differing
+    only by convention. Confirmed the table was genuinely dead scaffolding
+    before reusing it — zero rows, zero references anywhere in
+    `src/server/trpc` or `src/app` (grepped), not wired to any router.
+    Building a parallel `news_posts` table would have meant two
+    near-identical blog-post-shaped tables in the same schema for no
+    reason. Only actual migration: additively added `'partnership'` to
+    `postCategoryEnum` (`ALTER TYPE ... ADD VALUE`, one-line, verified
+    with `enum_range()` after applying) — the brief's suggested
+    categories (`announcement`/`event-recap`/`partnership`) mapped
+    cleanly onto the existing `announcements`/`events` values except
+    that one.
+
+    **Body format: Markdown, not rich text — `react-markdown` for
+    rendering, plain `<Textarea>` for authoring.** Checked
+    `package.json` first: no markdown or rich-text editor dependency
+    existed at all, so this was a real pick, not a default already made.
+    Rich text (a WYSIWYG editor producing HTML, e.g. Tiptap/Slate) would
+    mean either storing raw HTML (reintroducing an XSS surface via
+    `dangerouslySetInnerHTML` that SECURITY_AUDIT.md §6 confirmed is
+    currently *zero* uses in this whole codebase — not worth being the
+    first) or a heavier JSON-document editor library, either way a much
+    bigger dependency and integration surface than "don't over-engineer"
+    calls for. `react-markdown` renders straight to React elements with
+    no HTML string ever touching `dangerouslySetInnerHTML`, so admin
+    body content can't become a stored-XSS vector even if an admin
+    account were ever compromised. No `@tailwindcss/typography` plugin
+    either (not already installed) — styled the rendered markdown with
+    plain Tailwind arbitrary-child-selectors on a wrapper div instead of
+    adding a second new dependency for one page.
+
+    **Slug is admin-supplied and validated, not auto-random like
+    `events.slug`.** Events generates
+    `${title-slug}-${randomUUID().slice(0,8)}` specifically to guarantee
+    uniqueness without user input; News needs to "confirm slug
+    uniqueness is enforced" as an explicit, testable requirement, and a
+    random-suffixed slug makes a real collision nearly impossible to
+    trigger honestly. Went with an admin-typed, format-validated
+    (`^[a-z0-9]+(-[a-z0-9]+)*$`), pre-check-plus-DB-unique-constraint
+    slug instead — same two-layer duplicate-handling pattern as
+    `llhRegistrations`' Emirates ID (BLOCKERS.md #86): a `SELECT`
+    pre-check for a clean error message, the DB's `unique()` constraint
+    (already on `posts.slug` from Phase 1) as the race-condition
+    backstop, both paths surfacing the same friendly `CONFLICT` message.
+    The admin create form auto-suggests a slug from the title as the
+    admin types (matches the LLH WhatsApp field's "reduce the chance of
+    hitting the error at all" philosophy) but leaves it editable — clean
+    URLs like `/news/adm-llh-privilege-card-launch` matter for a
+    public-facing content type in a way they don't for an internal
+    record id.
+
+    **Cover image upload only at creation, not in the edit dialog** —
+    matched `admin-events-manager.tsx`'s existing precedent exactly
+    (its edit dialog has no file input either), not a new decision.
+    `adminProcedure`-gated either way, so no security difference; keeps
+    the edit form smaller for what's usually a text/status change.
+
+    **`publishedAt` only stamps once, on the actual publish transition**
+    — `adminCreate` sets it immediately if `status: 'published'` is
+    chosen at creation; `adminUpdate` only sets it if the post's
+    *current* `publishedAt` is still null when the admin flips status to
+    `'published'` (checked via a pre-update `SELECT`) — re-saving an
+    already-published post, or editing a draft without publishing it,
+    never touches the timestamp. `list`/`getBySlug` order and gate on
+    `publishedAt`/`status='published'` together, so a draft is genuinely
+    invisible publicly (verified — see below) regardless of `createdAt`.
+
+    **Homepage: `PopularCategories`' News card unlinked + "Coming soon"
+    removed** (now `/news`, matching how Classifieds got the same
+    treatment last pass) — simplified the component since every category
+    now links somewhere real, so the whole `href: null` / "Coming soon"
+    conditional branch was dead code, not just the News entry.
+
+    **Homepage: added a "Latest News" card to `FeaturedListings`,
+    changed rather than left alone — reasoning logged per the brief's
+    explicit ask.** That section already pulls one real dynamic card
+    ("Upcoming Events", added when Events shipped — see the component's
+    own comment) alongside two static directory-teaser cards; it's the
+    closest thing this app has to "the homepage's Events/News section"
+    the brief described, even though there was never a dedicated static
+    News card there before (checked directly — there wasn't one to
+    replace). Since Events already gets a real, live, homepage-visible
+    "here's the next one" card instead of just a category-icon link, and
+    News is the same *kind* of time-sensitive, content-driven feature,
+    leaving News as an icon-only link while Events gets front-page
+    visibility would read as an inconsistency in the homepage itself,
+    not a deliberate design choice. Added a fourth card ("Latest News")
+    using `caller.news.list({ page: 1 })`, same `getServerCaller`
+    server-side call the `/news` page itself makes, same
+    has-content/no-content fallback shape as the Events card. Grid
+    bumped `lg:grid-cols-3` → `lg:grid-cols-4` to fit it without wrapping
+    oddly.
+
+    **The LLH privilege card launch became a real first post, not a
+    disposable test row** — the brief suggested it as a natural example
+    of `partnership`-category content, and it's genuinely true (built
+    earlier this session, see the `/adm-llh-privilege-card` history).
+    Published it for real via the actual admin flow as part of
+    end-to-end verification, distinct from the throwaway create/delete
+    cycles used to verify slug-uniqueness enforcement.
+
+    Verified end-to-end against the live app: created a real draft
+    (`status: 'draft'`) — confirmed `adminList` (admin-only) shows it
+    but `list`/`getBySlug` (public) return nothing/`NOT_FOUND` for it;
+    edited it to `status: 'published'` — confirmed `publishedAt` got
+    stamped exactly once (re-saving it again afterward left the
+    timestamp unchanged) and it now appears in the public `/news` list
+    and at its `/news/<slug>` URL; attempted to create a second post
+    with the same slug — got the friendly `CONFLICT` message, not a raw
+    DB error; confirmed every `news.admin*` endpoint returns `401`
+    signed-out / `403` non-admin / `200` admin, same discipline as
+    Classifieds (#89) and SECURITY_AUDIT.md §3.

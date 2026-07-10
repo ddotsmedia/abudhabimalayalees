@@ -1209,3 +1209,86 @@ Next candidate prompts:
   itself never catches up on its own — out of scope for this pass)
 - Revisit the 5-posts/24h classifieds rate limit once the feature has
   been live long enough to see real posting patterns (BLOCKERS.md #89)
+
+## New feature — News (2026-07-10)
+
+Same "no legacy data, fresh build" situation as Classifieds — except the
+biggest decision here was realizing a fresh build *wasn't* needed for the
+schema. Checked whether an existing table fit before building anything
+new (same discipline BLOCKERS.md #36 used for Jobs, opposite conclusion):
+the `posts` table from Phase 1 — dead scaffolding, zero rows, zero
+references anywhere in the router/page tree — already had every field
+the brief asked for (`authorId`, unique `slug`, `content`, `excerpt`,
+`category`, `featuredImage`, `status`, `publishedAt`), just under
+slightly different names. Reused it wholesale instead of creating a
+redundant `news_posts` table. Full reasoning for this and every other
+judgment call (Markdown over rich text, admin-typed slugs vs. events'
+random-suffixed ones, cover-image-at-creation-only, the `publishedAt`
+stamp-once logic, and the homepage `FeaturedListings` decision) is in
+BLOCKERS.md #90.
+
+Shipped:
+- One real migration: additively added `'partnership'` to the existing
+  `postCategoryEnum` (`ALTER TYPE ... ADD VALUE`) — the brief's other
+  suggested categories already existed on the enum.
+- Added `react-markdown` (no markdown/rich-text lib existed at all
+  before this) — renders straight to React elements, never touches
+  `dangerouslySetInnerHTML`, so this doesn't introduce this codebase's
+  first XSS-shaped surface (SECURITY_AUDIT.md §6 confirmed zero uses).
+- `news` router on top of `posts`: `list`/`getBySlug` (public,
+  published-only), full `adminList`/`adminCreate`/`adminUpdate`/
+  `adminDelete` (drafts included, `adminProcedure`-gated). No rate
+  limiting — admin-curated, not public-submitted, per the brief.
+- `/news` (category filter, chronological cover-image cards),
+  `/news/[slug]` (Markdown body rendered via `react-markdown`, manual
+  Tailwind prose styling rather than adding `@tailwindcss/typography`
+  for one page), `/admin/news` (inline create form + list + edit
+  dialog, mirroring `admin-events-manager.tsx`'s established shape
+  exactly rather than inventing a new admin-panel layout).
+- Homepage: `PopularCategories`' News card now links to `/news`
+  ("Coming soon" removed, and since every category card now links
+  somewhere real, simplified the component — the whole
+  `href: null`/badge branch was dead code, not just the News case).
+  `FeaturedListings` gained a fourth "Latest News" card alongside the
+  existing "Upcoming Events" one, pulling the real latest published
+  post — reasoning for changing this section (rather than leaving it
+  Events-only) is in BLOCKERS.md #90.
+- Published a real first post: "Introducing the ADM-LLH Privilege
+  Card" (category `partnership`), not a disposable test row — the
+  brief's own suggested example, and genuinely true given this
+  session's earlier work on `/adm-llh-privilege-card`.
+
+Verified end-to-end against the live app:
+- Created the LLH post as a real `draft` first — confirmed `adminList`
+  (admin) shows it while public `list`/`getBySlug` return
+  nothing/`NOT_FOUND` for it, and a non-admin's `adminList` call gets
+  `403`.
+- Published it via `adminUpdate` — confirmed `publishedAt` got stamped
+  exactly once; re-saved it again afterward (editing the excerpt) and
+  confirmed the timestamp was untouched by the second save.
+- Confirmed it now appears in the public `/news` list and renders at
+  `/news/adm-llh-privilege-card-launch` — checked the actual HTML
+  output for the Markdown-rendered heading text, not just a 200.
+  Confirmed the homepage's "Latest News" card and the `newsPosts: 1`
+  dashboard count both picked it up.
+- Attempted a second post with the same slug — got the friendly
+  `CONFLICT` message ("choose a different one"), not a raw DB error,
+  confirming slug uniqueness is enforced end-to-end (pre-check + DB
+  constraint).
+- Confirmed `news.adminCreate`/`adminUpdate`/`adminDelete` all return
+  `401` signed-out / `403` non-admin — same spot-check discipline as
+  Classifieds (#89) and SECURITY_AUDIT.md §3. No junk test rows left
+  in `posts` afterward — the only unauthorized/duplicate-slug creation
+  attempts both correctly failed before insert.
+- `tsc --noEmit` clean, one `pnpm lint` warning (unused import) caught
+  and fixed before the clean re-run, VPS build
+  (`rm -rf .next && pnpm build`) clean, PM2 `adm-web` restarted and
+  verified healthy.
+
+Next candidate prompts:
+- A "related posts" or tag-based browsing view, if `posts.tags` (an
+  existing column nobody's populating yet) turns out to be worth
+  surfacing once there's more than one post
+- Revisit whether `metaTitle`/`metaDescription` (existing `posts`
+  columns, unused by this pass) are worth exposing in the admin form
+  once SEO for `/news` actually matters

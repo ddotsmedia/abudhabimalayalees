@@ -2,7 +2,12 @@ import { pgEnum } from 'drizzle-orm/pg-core';
 
 export const userRoleEnum = pgEnum('user_role', ['member', 'admin']);
 
-export const postCategoryEnum = pgEnum('post_category', ['news', 'events', 'announcements', 'general']);
+// 'partnership' added 2026-07-10 for the News feature (see BLOCKERS.md) —
+// additive enum value, existing 'news'/'events'/'announcements'/'general'
+// values already covered most of the News feature's suggested category
+// list ('announcement'→'announcements', 'event-recap'→'events'); only
+// 'partnership' had no real match.
+export const postCategoryEnum = pgEnum('post_category', ['news', 'events', 'announcements', 'general', 'partnership']);
 export const postStatusEnum = pgEnum('post_status', ['draft', 'published', 'archived']);
 
 export const eventCategoryEnum = pgEnum('event_category', ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'other']);
