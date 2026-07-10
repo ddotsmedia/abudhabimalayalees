@@ -15,10 +15,18 @@ export function LlhRegistrationForm() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const [fullName, setFullName] = useState('');
-  const [whatsappNumber, setWhatsappNumber] = useState('');
+  const [whatsappDigits, setWhatsappDigits] = useState('');
   const [emiratesIdNumber, setEmiratesIdNumber] = useState('');
   const [uaeLocation, setUaeLocation] = useState('');
   const [keralaLocation, setKeralaLocation] = useState('');
+
+  const onWhatsappChange = (raw: string) => {
+    const digits = raw.replace(/\D/g, '');
+    // If the user pastes a full number (with or without the +971), strip
+    // the country code back off — the prefix is fixed in the UI already.
+    const withoutCountryCode = digits.startsWith('971') ? digits.slice(3) : digits;
+    setWhatsappDigits(withoutCountryCode.slice(0, 9));
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -32,15 +40,16 @@ export function LlhRegistrationForm() {
       setFormError('Enter a valid Emirates ID in the format 784-YYYY-XXXXXXX-X.');
       return;
     }
+    const whatsappNumber = `+971${whatsappDigits}`;
     if (!normalizeUaeWhatsapp(whatsappNumber)) {
-      setFormError('Enter a valid UAE mobile number, e.g. 050 1234567 or +971 50 1234567.');
+      setFormError('Mobile number must be in a format +971501234567 — enter your 9-digit UAE mobile number after the +971 prefix.');
       return;
     }
 
     try {
       await submit.mutateAsync({
         fullName: fullName.trim(),
-        whatsappNumber: whatsappNumber.trim(),
+        whatsappNumber,
         emiratesIdNumber: emiratesIdNumber.trim(),
         uaeLocation: uaeLocation.trim(),
         keralaLocation: keralaLocation.trim(),
@@ -72,14 +81,24 @@ export function LlhRegistrationForm() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="whatsapp">WhatsApp number</Label>
-          <Input
-            id="whatsapp"
-            type="tel"
-            value={whatsappNumber}
-            onChange={(e) => setWhatsappNumber(e.target.value)}
-            placeholder="050 1234567"
-            required
-          />
+          <div className="flex items-center gap-2">
+            <span className="flex h-8 shrink-0 items-center rounded-lg border border-input bg-muted px-2.5 text-base text-foreground md:text-sm">
+              +971
+            </span>
+            <Input
+              id="whatsapp"
+              type="tel"
+              inputMode="numeric"
+              value={whatsappDigits}
+              onChange={(e) => onWhatsappChange(e.target.value)}
+              placeholder="501234567"
+              maxLength={9}
+              required
+            />
+          </div>
+          <p className="text-xs text-text-secondary">
+            Mobile number must be in a format +971501234567 — UAE mobile numbers only (05X local format is not accepted).
+          </p>
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="emiratesId">Emirates ID number</Label>

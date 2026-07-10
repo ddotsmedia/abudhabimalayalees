@@ -11,18 +11,16 @@ export function normalizeEmiratesId(raw: string): string | null {
   return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7, 14)}-${digits.slice(14)}`;
 }
 
-// UAE mobile numbers: prefixes 050/052/053/054/055/056/057/058 (all
-// digits 0/2-8 after the leading 5), 7 digits following — 10 digits
-// total locally, or +971 5X XXXXXXX (9 digits after the country code)
-// internationally. Confirmed against TDRA-sourced prefix list and
-// regex from https://www.sent.dm/en/resources/tools/ae (UAE Phone
-// Number Format guide, includes /^\+9715[02-8]\d{7}$/ for the
-// international form). See BLOCKERS.md.
+// UAE mobile numbers, +971 format only: prefixes 050/052/053/054/055/
+// 056/057/058 (all digits 0/2-8 after the leading 5), 9 digits total
+// after the country code. Local 05X input is rejected outright — the
+// LLH registration form requires +971 format explicitly, no normalizing
+// from local format anymore (2026-07-10 requirement change, see
+// BLOCKERS.md). Regex confirmed against TDRA-sourced prefix list from
+// https://www.sent.dm/en/resources/tools/ae (UAE Phone Number Format
+// guide).
 export function normalizeUaeWhatsapp(raw: string): string | null {
   const compact = raw.replace(/[\s-]/g, '');
-  const local = /^05[02-8]\d{7}$/;
   const intl = /^\+9715[02-8]\d{7}$/;
-  if (intl.test(compact)) return compact;
-  if (local.test(compact)) return `+971${compact.slice(1)}`;
-  return null;
+  return intl.test(compact) ? compact : null;
 }

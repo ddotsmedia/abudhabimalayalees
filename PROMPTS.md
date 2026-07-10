@@ -1005,3 +1005,47 @@ Next candidate prompts:
   found (BLOCKERS.md #84 — none is publicly documented as of this pass)
 - Confirm with the user whether `create` should require sign-in
   (BLOCKERS.md #80, still an open judgment call)
+
+## Quick fix — LLH WhatsApp field, strict +971 only (2026-07-10)
+
+The previous pass (above) normalized both local `05X` and international
+`+971` WhatsApp input to a stored `+971...` value. Corrected requirement:
+reject local `05X` input outright instead of normalizing it — only
+`+971` format is accepted, client and server.
+
+Shipped:
+- `src/lib/llh-validation.ts`: `normalizeUaeWhatsapp` no longer accepts
+  or converts the local `05[0,2-8]XXXXXXX` form — only matches
+  `/^\+9715[02-8]\d{7}$/` now, returns `null` for everything else
+  (BLOCKERS.md #87).
+- `src/components/llh/llh-registration-form.tsx`: WhatsApp input
+  redesigned around a fixed, non-editable `+971` prefix chip — the text
+  input itself only accepts the 9 digits after the country code (paste
+  of a full `+971...`/`971...` number is detected and the country code
+  stripped back off automatically). Explicit helper text under the
+  field states the required format. Reasoning for making the prefix
+  fixed rather than just adding helper text to a freeform field is in
+  BLOCKERS.md #87.
+- `llhRegistrations.create`: error message now explicitly states the
+  `+971...` format requirement instead of offering both formats as
+  examples.
+
+Verified against the live production domain (via direct tRPC batch
+calls, since the fixed-prefix UI makes it physically impossible to type
+a `05X` value through the browser):
+- `+971501234567` — accepted, record created.
+- `0501234568` — rejected with the new explicit "+971..." error
+  message, no normalization attempted.
+- Confirmed in Postgres that the accepted submission's `whatsapp_number`
+  column stores `+971501234567` verbatim — admin list/CSV export read
+  this column directly with no reformatting, so both are unaffected and
+  correct.
+- Deleted both test records after verification.
+- VPS build (`rm -rf .next && pnpm build`) clean, TypeScript clean, PM2
+  `adm-web` restarted and online.
+
+Next candidate prompts:
+- Emirates ID check-digit validation, if a documented algorithm is ever
+  found (BLOCKERS.md #84 — none is publicly documented as of this pass)
+- Confirm with the user whether `create` should require sign-in
+  (BLOCKERS.md #80, still an open judgment call)

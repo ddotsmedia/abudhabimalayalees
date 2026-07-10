@@ -927,3 +927,25 @@ instruction and may need revisiting.
     Verified the duplicate check compares normalized values, not raw
     input — submitted the same Emirates ID a second time with entirely
     different spacing/dash placement and it was still correctly caught.
+
+87. **LLH WhatsApp field tightened to +971-only, local 05X now rejected**
+    (2026-07-10) — corrected requirement: entry #85's local→international
+    normalization was reverted. `normalizeUaeWhatsapp` in
+    `src/lib/llh-validation.ts` now only accepts the full international
+    form (`/^\+9715[02-8]\d{7}$/`) and returns `null` for anything else,
+    including well-formed `05X` numbers; the server mutation
+    (`llhRegistrations.create`) throws a `BAD_REQUEST` with an explicit
+    "+971..." message rather than silently converting. Chose to also
+    pre-fill `+971` as a fixed, non-editable prefix chip in the form UI
+    (`llh-registration-form.tsx`) rather than leaving it a freeform text
+    field with just a helper-text instruction — a freeform field still
+    lets a user type `05X` and hit the rejection error, which is a worse
+    UX than making the wrong format physically unreachable. The input
+    itself only accepts the 9 digits after the country code (paste of a
+    full `+971...` or `971...` number is detected and the country code
+    stripped back off). Verified: `+971501234567` succeeds and is stored
+    verbatim; `0501234568` is rejected with the "+971..." error message;
+    confirmed the stored value for a successful submission is
+    `+971501234567` in Postgres, so the admin list and CSV export (which
+    read `whatsappNumber` straight off the DB row, no reformatting) are
+    unaffected and keep showing the correct +971 value.

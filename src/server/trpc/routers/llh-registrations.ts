@@ -40,7 +40,7 @@ export const llhRegistrationsRouter = createTRPCRouter({
       if (!whatsappNumber) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'Enter a valid UAE mobile number, e.g. 050 1234567 or +971 50 1234567.',
+          message: 'Mobile number must be in a format +971501234567 — local 05X format is not accepted.',
         });
       }
 
