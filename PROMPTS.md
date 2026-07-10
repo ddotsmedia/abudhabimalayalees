@@ -1446,3 +1446,50 @@ Next candidate prompts:
 - Consider whether `members.email` (a separate field from the login
   `user.email`) should sync from or validate against the account's
   actual auth email, now that it's user-editable via this page
+
+## New feature — Green API WhatsApp integration foundation (2026-07-11)
+
+Foundation-only pass, shipped with the live connectivity check
+explicitly still pending — the brief said `GREEN_API_INSTANCE_ID`/
+`GREEN_API_TOKEN` were "now in .env," but checking directly showed
+they weren't, and no admin test WhatsApp number exists anywhere in the
+repo either. Asked the user rather than fabricating either — confirmed
+answer was to ship the code as-is and pick up live verification once
+real credentials are actually in place. Full reasoning in
+BLOCKERS.md #93.
+
+Shipped:
+- `src/lib/whatsapp.ts` — `sendMessage(phone, text)`,
+  `sendToGroup(groupId, text)`, `getInstanceState()`,
+  `isWhatsAppConfigured()`. Endpoint format
+  (`{apiUrl}/waInstance{idInstance}/{method}/{token}`, fixed base
+  domain, `@c.us`/`@g.us` chat id suffixes) looked up against the real
+  GREEN-API docs, not guessed, per the brief's own instruction.
+- Every function fails gracefully — missing credentials or a failed
+  request both log and return `null`, never throw. Verified with a
+  standalone script (no credentials set): all three calls logged a
+  warning, returned `null`, script completed with no crash.
+- `GREEN_API_INSTANCE_ID`/`GREEN_API_TOKEN` added to `.env.example` as
+  documented, empty stubs (matching the existing R2-stub pattern) —
+  the real `.env` still has neither, deliberately not touched with
+  placeholder values.
+- Nothing calls `sendMessage`/`sendToGroup` from any route, procedure,
+  or UI yet — per the brief's explicit "don't build broadcast/
+  notification/auto-post features yet," this module is unused
+  foundation, same as the Redis client was before the LLH
+  rate-limiting task first wired it up.
+
+Verified: `tsc --noEmit`/`pnpm lint`/`pnpm build` all clean; the
+graceful-fallback behavior (task 3) confirmed directly, as above. **Not
+verified**: a real message actually arriving on WhatsApp (task 2) —
+blocked on real credentials + a real test number, both still pending
+from the user.
+
+Next candidate prompts:
+- Once `GREEN_API_INSTANCE_ID`/`GREEN_API_TOKEN` are real and an admin
+  test number is known: run `getInstanceState()`, confirm
+  `"authorized"`, send a real test message, visually confirm it
+  arrives — the live connectivity check this prompt asked for
+- The actual broadcast/notification/auto-post features this foundation
+  is for, once connectivity is confirmed (explicitly out of scope for
+  this pass per the brief)

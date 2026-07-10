@@ -1456,3 +1456,65 @@ instruction and may need revisiting.
     `/login?redirect=%2Fprofile` instead of 404ing. Both test member
     rows, the replaced photo file, and the throwaway second account
     were deleted afterward.
+
+93. **Green API WhatsApp foundation — credentials genuinely not in
+    .env, live connectivity verification blocked, confirmed with the
+    user rather than guessed around** (2026-07-11). The prompt stated
+    `GREEN_API_INSTANCE_ID`/`GREEN_API_TOKEN` were "now in .env" —
+    checked directly (`grep -i GREEN_API .env`, then the full file)
+    before writing a line of code, and they aren't there. Also checked
+    for any documented admin WhatsApp test number (grepped BLOCKERS.md
+    and `.seed-credentials.local.md`) — none exists either. Both are
+    real external data this session has no way to obtain or safely
+    guess (fabricating a "placeholder" instance ID/token would either
+    silently no-op against a nonexistent Green API instance or, worse,
+    risk hitting a real instance with wrong values), so rather than
+    stall silently or invent something, asked the user directly via
+    `AskUserQuestion`. Answer: skip the live send for now, ship the
+    foundation as-is — genuinely blocked pending real credentials being
+    placed in `.env`, not a "pick a sensible default" situation.
+
+    **Endpoint format looked up against the actual GREEN-API docs, not
+    guessed** (task 1's explicit instruction) —
+    `https://green-api.com/en/docs/api/sending/SendMessage/` and
+    `.../request-format/`: fixed base domain `https://api.greenapi.com`
+    (no per-instance subdomain, despite that being how some other
+    WhatsApp-API providers do it — checked rather than assumed),
+    `POST {apiUrl}/waInstance{idInstance}/sendMessage/{apiTokenInstance}`
+    with body `{chatId, message}`, individual chats suffixed `@c.us`,
+    groups `@g.us`. Connectivity check uses `getStateInstance`
+    (`GET .../getStateInstance/{token}` → `{stateInstance: "authorized"
+    | "notAuthorized" | "blocked" | "starting" | "yellowCard"}`) rather
+    than sending a real message just to test reachability — cheaper and
+    doesn't spam a chat every time someone checks the instance is alive.
+
+    **`src/lib/whatsapp.ts` never throws** — every exported function
+    (`sendMessage`, `sendToGroup`, `getInstanceState`) returns `null`
+    and `console.warn`/`console.error`s instead, both when credentials
+    are missing and when the Green API request itself fails (non-2xx or
+    a network error) — per task 3's "fail gracefully, log + skip, don't
+    crash" instruction. `isWhatsAppConfigured()` is exported separately
+    so a future call site can check upfront rather than relying on every
+    caller correctly handling a `null` return.
+
+    **Verified what could actually be verified without live
+    credentials**: ran a standalone script (`pnpm exec tsx`, deleted
+    after) calling all three exported functions with no
+    `GREEN_API_INSTANCE_ID`/`GREEN_API_TOKEN` set — confirmed
+    `isWhatsAppConfigured()` returns `false`, all three calls log a
+    warning and return `null`, and the script runs to completion with no
+    uncaught exception. `tsc --noEmit`/`pnpm lint`/`pnpm build` all
+    clean. **Not verified**: an actual message arriving on a real
+    WhatsApp number — that requires the real credentials and a real
+    test number, both still pending from the user. Task 4's "no
+    broadcast/notification/auto-post features yet" honored — nothing
+    calls `sendMessage`/`sendToGroup` from any route/procedure/UI in
+    this pass; the module is unused foundation, same category as the
+    Redis client before the LLH rate-limiting task first wired it up.
+
+    **Next step, not done here**: once real `GREEN_API_INSTANCE_ID`/
+    `GREEN_API_TOKEN` are in `.env` and a real admin test number is
+    known, run `getInstanceState()` to confirm `"authorized"`, then a
+    real `sendMessage()` to that number and visually confirm it arrives
+    on WhatsApp — the actual live-connectivity check this prompt asked
+    for, still outstanding.
