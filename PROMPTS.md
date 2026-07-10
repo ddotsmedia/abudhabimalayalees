@@ -1134,3 +1134,78 @@ Next candidate prompts:
   (SECURITY_AUDIT.md §9, both need a design decision first)
 - Revisit the 6/hour and 3/hour limits once the LLH program is live and
   there's real submission-pattern data to tune against (BLOCKERS.md #88)
+
+## New feature — Classifieds (2026-07-10)
+
+No legacy data to migrate (old MongoDB permanently deleted before this
+was built, confirmed by the user) — genuinely new domain from schema to
+UI, mirroring the Phase 5 (jobs)/Phase 7 (admin CRUD, contactInfoVisible,
+LLH rate-limiting) patterns throughout rather than inventing new ones.
+Every judgment call (category list, area enum choice, expiry length,
+photo limits, rate-limit identity) is logged with reasoning in
+BLOCKERS.md #89 rather than picked silently.
+
+Shipped:
+- Additive migration (`0008_blue_red_ghost.sql`): new `classifieds`
+  table + two new enums (`classified_category`, `classified_status`),
+  zero `ALTER`/`DROP` on any existing table.
+- `classifieds` router: `list` (paginated, category + area filter,
+  title/description search, active+not-expired only), `getById`
+  (contactInfoVisible-gated, owner/admin exception for viewing their own
+  sold/expired listing), `create` (protectedProcedure, rate-limited by
+  userId via `@/lib/rate-limit` — same lib as `llhRegistrations.create`,
+  not reinvented — folds photo upload into the same mutation so nothing
+  gets written to disk without a DB row attached), `markSold`
+  (owner-only, non-owner gets the same `NOT_FOUND` as a nonexistent id),
+  full admin CRUD (`adminList`/`adminUpdate`/`adminDelete`, the last one
+  cleaning up photo files same as `gallery.adminDelete`).
+- Public pages: `/classifieds` (search + category/area filters,
+  responsive card grid, photo thumbnail/price/area), `/classifieds/[id]`
+  (photo gallery with thumbnail strip, contact-gating, owner-only "Mark
+  as sold" button), `/classifieds/new` (protected via `middleware.ts`,
+  multi-photo upload with client-side preview/remove before submit).
+- Admin: `/admin/classifieds` (search, edit, delete — same Dialog-based
+  pattern as `admin-jobs-manager.tsx`), wired into the sidebar and
+  dashboard tile/count.
+- Homepage: `Classifieds` category card in `popular-categories.tsx` now
+  links to `/classifieds` and lost its "Coming soon" badge; `News`
+  (still no backing feature) is untouched.
+
+Verified end-to-end against the live production domain:
+- Posted a real listing (with an uploaded test photo) as the seeded
+  member account — confirmed the DB row's `expiresAt` is exactly
+  `createdAt + 30 days`, and the uploaded photo is servable at its
+  `/uploads/classifieds/...` URL.
+- Confirmed it appears in the unfiltered list, in a `category=for-sale`
+  filter, in a `uaeArea=Musaffah` filter, is correctly absent from a
+  `category=wanted` filter, and is found by a text search on its
+  description.
+- Confirmed contact-gating: `getById` signed-out returns
+  `contactPhone: null, contactInfoVisible: false`; signed-in returns the
+  real number and `contactInfoVisible: true`.
+- Confirmed `markSold`: a different signed-in user (not the poster) gets
+  `NOT_FOUND`, a signed-out caller gets `UNAUTHORIZED`, the actual owner
+  succeeds — and confirmed the sold listing then disappears from the
+  public list/getById for everyone except the owner (caught and fixed a
+  real rough edge here — see BLOCKERS.md #89's `getById` note).
+- Confirmed every `classifieds.admin*` endpoint returns `401`
+  signed-out / `403` non-admin / `200` admin, same spot-check discipline
+  as SECURITY_AUDIT.md §3.
+- Confirmed the rate limit: 5 `create` calls from the same user
+  succeeded, the 6th returned the friendly `TOO_MANY_REQUESTS` message;
+  checked the Redis key directly (`TTL`/`GET`) and confirmed a ~24h TTL
+  and a hit count matching the exact number of calls made.
+- Cleaned up every test listing via `adminDelete` (confirming the photo
+  file was actually removed from disk, not just the DB row) and flushed
+  the test rate-limit Redis key afterward.
+- `tsc --noEmit` clean, `pnpm lint` clean, VPS build
+  (`rm -rf .next && pnpm build`) clean on the first pass, PM2 `adm-web`
+  restarted and verified healthy.
+
+Next candidate prompts:
+- A cron/scheduled job to flip `status` from `active` to `expired` once
+  `expiresAt` passes (currently the `list`/`getById` `expiresAt` filter
+  hides stale listings from the public board regardless, but `status`
+  itself never catches up on its own — out of scope for this pass)
+- Revisit the 5-posts/24h classifieds rate limit once the feature has
+  been live long enough to see real posting patterns (BLOCKERS.md #89)

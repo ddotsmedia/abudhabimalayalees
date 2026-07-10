@@ -1,0 +1,106 @@
+import { headers } from 'next/headers';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { TRPCError } from '@trpc/server';
+import { MapPin, Lock, Phone, Tag } from 'lucide-react';
+import { SiteHeader } from '@/components/site-header';
+import { SiteFooter } from '@/components/site-footer';
+import { Button } from '@/components/ui/button';
+import { auth } from '@/lib/auth';
+import { getServerCaller } from '@/lib/trpc/server';
+import { CLASSIFIED_CATEGORY_LABELS, formatPrice } from '@/components/classifieds/classified-card';
+import { ClassifiedGallery } from '@/components/classifieds/classified-gallery';
+import { MarkSoldButton } from '@/components/classifieds/mark-sold-button';
+
+export default async function ClassifiedDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const caller = await getServerCaller();
+
+  const item = await caller.classifieds.getById({ id }).catch((err) => {
+    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    throw err;
+  });
+
+  if (!item) notFound();
+
+  const session = await auth.api.getSession({ headers: await headers() });
+  const isOwner = session?.user?.id === item.posterId;
+  const price = formatPrice(item.price);
+
+  return (
+    <>
+      <SiteHeader />
+      <main className="flex flex-1 flex-col bg-background">
+        <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
+          <Link href="/classifieds" className="text-sm text-gold hover:underline">
+            &larr; Back to classifieds
+          </Link>
+
+          <div className="mt-6 flex flex-col gap-4 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
+            <ClassifiedGallery photoUrls={item.photoUrls ?? []} title={item.title} />
+
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <span className="flex w-fit items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs text-text-secondary">
+                  <Tag className="size-3" />
+                  {CLASSIFIED_CATEGORY_LABELS[item.category] ?? item.category}
+                </span>
+                <h1 className="mt-2 font-heading text-2xl font-semibold text-foreground">{item.title}</h1>
+                <span className="mt-1 flex items-center gap-1 text-sm text-text-secondary">
+                  <MapPin className="size-4" />
+                  {item.uaeArea}
+                </span>
+              </div>
+              {price && <p className="font-heading text-xl font-semibold text-gold">{price}</p>}
+            </div>
+
+            {item.status === 'sold' && (
+              <span className="w-fit rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-text-secondary">
+                Sold
+              </span>
+            )}
+
+            <p className="whitespace-pre-line text-sm text-foreground/90">{item.description}</p>
+
+            <div className="border-t border-border pt-4">
+              {item.contactInfoVisible ? (
+                item.contactPhone ? (
+                  <Button render={<a href={`tel:${item.contactPhone}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+                    <Phone className="size-4" />
+                    {item.contactPhone}
+                  </Button>
+                ) : (
+                  <p className="text-sm text-text-secondary">No contact number on file.</p>
+                )
+              ) : (
+                <div className="flex flex-col items-center gap-2 text-sm text-text-secondary">
+                  <span className="flex items-center gap-1.5">
+                    <Lock className="size-4" />
+                    Sign in to view the contact number
+                  </span>
+                  <Button
+                    render={<Link href={`/login?redirect=/classifieds/${item.id}`} />}
+                    className="bg-gold text-foreground hover:bg-gold/85"
+                  >
+                    Sign in
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {isOwner && item.status === 'active' && (
+              <div className="border-t border-border pt-4">
+                <MarkSoldButton id={item.id} />
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}

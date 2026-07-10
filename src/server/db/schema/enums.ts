@@ -85,3 +85,17 @@ export const LLH_STATUS_VALUES = ['pending', 'contacted', 'completed'] as const;
 export const llhStatusEnum = pgEnum('llh_status', LLH_STATUS_VALUES);
 // llhGenderEnum removed 2026-07-10 — gender dropped from the corrected
 // 5-field requirement (see BLOCKERS.md).
+
+// No legacy source exists (old MongoDB permanently deleted) — genuinely
+// new domain, categories picked rather than ported. 'jobs-services' from
+// the original brief was split: dedicated job postings already have their
+// own structured board (/jobs, with company/salary/apply-method fields
+// classifieds doesn't have), so a full jobs category here would just
+// compete with it. 'services' alone still covers the classic classifieds
+// use case a structured job board doesn't fit — one-off gigs, tutoring,
+// domestic help, home services. See BLOCKERS.md.
+export const CLASSIFIED_CATEGORY_VALUES = ['for-sale', 'wanted', 'rent', 'services', 'other'] as const;
+export const classifiedCategoryEnum = pgEnum('classified_category', CLASSIFIED_CATEGORY_VALUES);
+
+export const CLASSIFIED_STATUS_VALUES = ['active', 'expired', 'sold'] as const;
+export const classifiedStatusEnum = pgEnum('classified_status', CLASSIFIED_STATUS_VALUES);

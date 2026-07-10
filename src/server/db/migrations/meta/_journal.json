@@ -57,6 +57,13 @@
       "when": 1783665532225,
       "tag": "0007_llh_add_corrected_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1783687418563,
+      "tag": "0008_blue_red_ghost",
+      "breakpoints": true
     }
   ]
 }

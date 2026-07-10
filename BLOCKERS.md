@@ -1035,3 +1035,123 @@ instruction and may need revisiting.
     Not done here (would need a follow-up prompt, not a silent
     default): tuning these numbers based on real submission patterns
     once the LLH program is actually live and has traffic to look at.
+
+89. **New Classifieds feature — schema/router/pages/admin, all judgment
+    calls in one place** (2026-07-10) — no legacy data exists (old
+    MongoDB permanently deleted before this was built, confirmed by the
+    user), so every decision below is a fresh pick, not a port:
+
+    - **Category enum trimmed from the brief's suggested list**:
+      `for-sale`, `wanted`, `rent`, `services`, `other` — dropped
+      `jobs-services` down to just `services`. Job postings already have
+      a dedicated, structured board at `/jobs` with fields classifieds
+      doesn't have (company, salary, apply method) — a full job category
+      here would just be a second, worse place to post the same thing.
+      `services` alone still covers what a structured job board doesn't
+      fit: one-off gigs, tutoring, domestic help, home services — the
+      classic classifieds "services" column.
+    - **Area uses the closed `uaeAreaEnum`** (same as `members`), not
+      free text like `businesses`/`jobs` went with. Those two chose free
+      text specifically to preserve legacy data whose spelling didn't
+      cleanly map onto the enum (e.g. "Mussafah" vs "Musaffah") — there's
+      no legacy data here to lose fidelity on, and a closed enum is what
+      makes an area *filter* (which the brief explicitly asked for)
+      actually reliable instead of matching against arbitrary free-text
+      spelling. Made required (not nullable, unlike `members.uaeArea`)
+      for the same reason — an unfilterable listing undercuts the filter
+      requirement outright.
+    - **"contact_method" field interpreted as a single required
+      `contactPhone` column** (`src/server/db/schema/classifieds.ts`),
+      gated behind sign-in via the same `contactInfoVisible`/`toDetail`
+      pattern as members/businesses/jobs — reused, not reinvented, per
+      the brief's own instruction. Went with a single phone/WhatsApp
+      number rather than a method-type selector (phone vs. email vs.
+      other) — a phone number is the near-universal classifieds contact
+      method in this market, and a selector would add form complexity
+      for a case that doesn't come up in practice.
+    - **`photoUrls` as a `text[]` array column**, not a separate table —
+      matches the existing `jobs.skills` array precedent in this same
+      schema, simpler than a join for something that's never queried
+      independently of its parent listing.
+    - **Expiry: 30 days, server-computed, not user-editable.** Unlike
+      `jobs.expiresAt` (optional, user-supplied), a classified's
+      `expiresAt` is always `createdAt + 30 days`, set inside the
+      `create` mutation — 30 days matches typical marketplace listing
+      lifespans and keeps the board from accumulating stale posts
+      without needing the poster to think about it. `list`/`getById`
+      filter on `status='active'` AND `expiresAt` not yet passed (same
+      `notExpired`-style guard as `jobs`) — there's no cron flipping
+      `status` to `'expired'` yet (out of scope for this pass; the
+      `expiresAt` check alone already hides stale listings from the
+      public board regardless of whether `status` has caught up).
+    - **`posted_at`/`createdAt` treated as the same field.** The brief
+      listed `posted_at` as a distinct column name, but every other
+      table in this schema uses `createdAt`/`updatedAt` as its audit
+      pair, and every router's `orderBy(desc(x.createdAt))` /
+      admin-list-sorting pattern depends on that name being consistent.
+      A classified's "posted at" time is its creation time — there's no
+      draft/scheduled-publish workflow requested that would need them to
+      differ — so `createdAt` alone covers it; introducing a
+      differently-named duplicate column would just be inconsistent
+      with the rest of the codebase for no behavioral gain.
+    - **Photo upload folded into `create` itself**, not a separate
+      `uploadPhoto` mutation — `create` accepts `photos: {filename,
+      contentType, dataBase64}[]` (max 4) and uploads each via the
+      existing `@/lib/storage` local-storage adapter (`uploadBuffer`,
+      same adapter gallery/events already use) only after rate-limit and
+      input validation pass, inside the same mutation that inserts the
+      DB row. A separate upload-then-create flow (like
+      `gallery.adminUpload`) would let any signed-in member write files
+      to disk that never end up attached to a real listing if they
+      abandon the form — gallery/events avoid this because their upload
+      endpoints are `adminProcedure` (trusted actors only); classifieds
+      opens uploading to every signed-in member, a much wider trust
+      boundary, so keeping upload+insert atomic closes that gap.
+    - **4 photos max, 2MB each** — checked Nginx's `client_max_body_size`
+      (16M, `/etc/nginx/sites-enabled/abudhabimalayalees.com`) before
+      picking these numbers: 4×2MB = 8MB raw, ~11MB after base64's
+      ~1.37x expansion, comfortably under 16M with room for the rest of
+      the form fields. The brief's own photo-size precedent
+      (gallery/events, 5MB/photo) would have blown through the Nginx
+      limit at more than 2-3 photos, so this isn't the same 5MB used
+      elsewhere — deliberately smaller because this is the first
+      multi-photo-per-request upload in the app.
+    - **`classifieds.create` rate-limited by `userId`, not IP** — unlike
+      `llhRegistrations.create` (BLOCKERS.md #88), which is anonymous
+      and has no better identity to key on than IP, `classifieds.create`
+      is `protectedProcedure` — the caller is already authenticated, so
+      keying on `ctx.userId` is strictly more precise than IP and avoids
+      the shared-network false-positive problem entirely (no need for
+      the LLH fix's generous-IP-limit reasoning here). 5 posts per 24
+      hours per user: generous for a real person listing a handful of
+      items, well below what a spam account posting programmatically
+      would need. Reuses `checkRateLimit`/`formatRetryAfter` from
+      `src/lib/rate-limit.ts` verbatim, per the brief's explicit "don't
+      reinvent" instruction — same atomic Lua-script fixed-window
+      counter, same friendly-message shape.
+    - **`markSold` returns `NOT_FOUND` for a non-owner's listing, not
+      `FORBIDDEN`** — the `WHERE` clause matches on `id AND posterId =
+      ctx.userId` together, so a non-owner attempting to mark someone
+      else's listing sold gets the same response as a nonexistent id.
+      Deliberate, matching the adminProcedure pattern elsewhere in this
+      codebase of not distinguishing "exists but you can't touch it"
+      from "doesn't exist" where doing so would let a caller enumerate
+      which ids are real.
+    - **`getById` lets the owner (or an admin) view their own
+      sold/expired listing**, unlike the public active-only filter.
+      Caught this while wiring up the "Mark as sold" button: without the
+      exception, `getById` (which only returns `status='active'` rows)
+      would 404 the owner's own listing the instant they marked it sold
+      — including on the very next `router.refresh()` after clicking the
+      button. Checked `ctx.userId === row.posterId` (or admin role)
+      before applying the status/expiry filter; everyone else still only
+      sees active, not-yet-expired listings.
+
+    Verified end-to-end against the live app (documented in this
+    session's transcript, not repeated here) — real listing posted and
+    confirmed visible in the list/search/category-filter/area-filter,
+    signed-out vs. signed-in contact-gating on the detail page, a
+    non-owner's `markSold` attempt rejected, and a non-admin's
+    `adminList`/`adminUpdate`/`adminDelete` calls rejected at the API
+    level (401 signed-out / 403 non-admin), same spot-check discipline
+    as SECURITY_AUDIT.md §3.

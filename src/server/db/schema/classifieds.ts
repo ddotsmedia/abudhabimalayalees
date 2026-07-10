@@ -1,0 +1,41 @@
+import { pgTable, uuid, varchar, text, integer, timestamp } from 'drizzle-orm/pg-core';
+import { user } from './auth';
+import { classifiedCategoryEnum, classifiedStatusEnum, uaeAreaEnum } from './enums';
+
+// Community classifieds board — no legacy data exists (old MongoDB was
+// permanently deleted before this feature was built, confirmed with the
+// user directly), genuinely new additive table. See BLOCKERS.md.
+//
+// `uaeArea` uses the closed `uaeAreaEnum` (same as `members`), not free
+// text like `businesses`/`jobs` — those two went free-text specifically
+// to preserve legacy data that didn't cleanly map onto the enum's
+// spelling; there's no legacy data here to lose fidelity on, and a closed
+// enum makes the area filter on /classifieds actually reliable. Required
+// (not nullable) for the same reason — an unfilterable listing undercuts
+// the area-filter requirement outright. See BLOCKERS.md.
+//
+// `contactPhone` is the single "contact_method" field from the brief —
+// required, gated behind sign-in via the same contactInfoVisible pattern
+// as members/businesses/jobs (see the router's `toDetail`), not stored
+// separately as a visibility flag.
+//
+// `expiresAt` is always server-computed (posting date + 30 days), not
+// user-editable — see BLOCKERS.md for why 30 days and why it's not an
+// optional input like jobs.expiresAt is.
+export const classifieds = pgTable('classifieds', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  posterId: text('poster_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  title: varchar('title', { length: 200 }).notNull(),
+  category: classifiedCategoryEnum('category').notNull().default('other'),
+  price: integer('price'),
+  description: text('description').notNull(),
+  uaeArea: uaeAreaEnum('uae_area').notNull(),
+  photoUrls: text('photo_urls').array(),
+  contactPhone: varchar('contact_phone', { length: 30 }).notNull(),
+  status: classifiedStatusEnum('status').notNull().default('active'),
+  expiresAt: timestamp('expires_at').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});

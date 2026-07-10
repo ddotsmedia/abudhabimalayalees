@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Users, Building2, Briefcase, Images, CalendarDays, ClipboardList } from 'lucide-react';
+import { Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { getServerCaller } from '@/lib/trpc/server';
 
@@ -12,6 +12,7 @@ const TILES = [
   { key: 'galleryImages' as const, label: 'Gallery Images', icon: Images, href: '/admin/gallery' },
   { key: 'events' as const, label: 'Events', icon: CalendarDays, href: '/admin/events' },
   { key: 'llhRegistrations' as const, label: 'LLH Registrations', icon: ClipboardList, href: '/admin/llh-registrations' },
+  { key: 'classifieds' as const, label: 'Classifieds', icon: Tag, href: '/admin/classifieds' },
 ];
 
 export default async function AdminDashboardPage() {

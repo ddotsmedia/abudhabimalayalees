@@ -14,16 +14,17 @@ import { Card } from '@/components/ui/card';
 // exists — checked the members/businesses/jobs/events schema before
 // wiring these. Doctors and Restaurants map onto the business directory's
 // category enum ('medical', 'restaurant'); Jobs has its own board (Phase
-// 5); Events now has its own page (Phase 8). Classifieds/News still have
-// no backing table or page, so they stay unlinked with a "Coming soon"
-// badge instead of pointing at a 404 — see BLOCKERS.md.
+// 5); Events now has its own page (Phase 8); Classifieds now has its own
+// board too (see BLOCKERS.md). News still has no backing table or page,
+// so it stays unlinked with a "Coming soon" badge instead of pointing at
+// a 404 — see BLOCKERS.md.
 const CATEGORIES = [
   { label: 'Doctors', icon: Stethoscope, href: '/business-directory?category=medical' },
   { label: 'Jobs', icon: Briefcase, href: '/jobs' },
   { label: 'Businesses', icon: Building2, href: '/business-directory' },
   { label: 'Events', icon: CalendarDays, href: '/events' },
   { label: 'Restaurants', icon: UtensilsCrossed, href: '/business-directory?category=restaurant' },
-  { label: 'Classifieds', icon: Tags, href: null },
+  { label: 'Classifieds', icon: Tags, href: '/classifieds' },
   { label: 'News', icon: Newspaper, href: null },
 ];
 

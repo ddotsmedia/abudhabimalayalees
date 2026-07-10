@@ -9,3 +9,4 @@ export * from './ads';
 export * from './businesses';
 export * from './jobs';
 export * from './llh-registrations';
+export * from './classifieds';
