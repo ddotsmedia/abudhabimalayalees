@@ -868,3 +868,70 @@ Next candidate prompts:
   export before it's gone for good)
 - Investigate why `~/.ssh/config`'s deploy key went missing — was it
   rotated deliberately, or lost accidentally?
+
+## New feature — LLH registrations (2026-07-10)
+
+The task described this as "add an admin view" for an existing public
+form/data from "Prompt 1." Neither existed — see BLOCKERS.md #77/#78.
+Confirmed the actual scope and field list with the user before building
+anything (BLOCKERS.md #79), then built the full vertical slice in one
+pass: schema, public submission, admin view.
+
+Shipped:
+- Additive migration (`0005_opposite_lady_vermin.sql`): `llh_registrations`
+  table + `llh_status`/`llh_gender` enums. Generated locally via
+  `drizzle-kit generate`, applied on the VPS via `pnpm db:migrate` before
+  building — confirmed the table exists with `\d llh_registrations`
+  before moving on.
+- `llhRegistrations` tRPC router: `create` (public, no login — a
+  lead-capture form, not user-generated content, BLOCKERS.md #80),
+  `adminList` (paginated, search by name/Emirates ID, status filter),
+  `adminListAll` (unpaginated, backs CSV export, always the full list
+  regardless of the table's current filter — BLOCKERS.md #81),
+  `adminUpdateStatus`, `adminDelete` — all four admin-only via
+  `adminProcedure` (Phase 7 pattern).
+- `/llh-registration`: minimal public submission form.
+- `/admin/llh-registrations`: search + status filter, inline per-row
+  status dropdown (pending → contacted → completed), CSV export button
+  (client-side Blob download, all fields, proper comma/quote escaping),
+  delete with a native confirm dialog.
+- Wired into the admin sidebar and dashboard counts alongside the other
+  five resources.
+
+Verified end-to-end, same bar as every admin-panel phase:
+- **Submitted a real registration through the actual live public
+  endpoint** (unauthenticated `llhRegistrations.create` call against the
+  production domain, not a direct DB insert) — full name, Emirates ID,
+  phone, email, DOB, gender, area, and notes all real values.
+- **Found it via the admin search** (by name), confirmed every field
+  round-tripped correctly, status defaulted to `pending` as designed.
+- **Walked the full status workflow**: `adminUpdateStatus` pending →
+  contacted → completed, re-fetching via `adminList` (filtered by each
+  status) after every step to confirm it actually persisted, not just
+  that the mutation returned success.
+- **Verified the CSV export data end-to-end**: pulled the real data via
+  `adminListAll` (what the export button actually calls), then ran the
+  exact same column-mapping/escaping logic used in the component against
+  it in isolation — confirmed correct headers, correct values, and
+  correct quoting/escaping behavior on a value containing both a comma
+  and a quote (not just the happy-path data).
+- **Confirmed the FORBIDDEN boundary directly against all four admin
+  procedures** individually (`adminList`, `adminListAll`,
+  `adminUpdateStatus`, `adminDelete`) with a genuinely signed-in
+  non-admin session — all `403`. Signed-out gets `401`. The same
+  non-admin session can still call the public `create` endpoint — `200`
+  — confirming the public/admin boundary is exactly where it should be,
+  not accidentally too broad or too narrow.
+- Deleted both test registrations via `adminDelete`, confirmed both gone
+  via `adminListAll` returning `[]`.
+- `tsc --noEmit` clean locally; VPS `eslint`/build clean; PM2 `adm-web`
+  restarted, serving `200` on the production domain throughout.
+
+Next candidate prompts:
+- Confirm with the user whether `create` should actually require
+  sign-in (BLOCKERS.md #80 was a judgment call, not a verified
+  requirement)
+- Emirates ID format validation (currently just a length check — no
+  strict `784-YYYY-XXXXXXX-X` pattern enforcement)
+- Everything still open from prior passes (BLOCKERS.md #68/#70/#72's
+  eventual preview-host cleanup, the old-site decommission question)

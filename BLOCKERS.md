@@ -813,3 +813,54 @@ instruction and may need revisiting.
     already placed there) — verified its SHA-256 matched the committed
     version byte-for-byte before removing it to let the merge complete
     cleanly, rather than assuming they matched.
+
+## New feature — LLH registrations (2026-07-10)
+
+77. **No "Prompt 1" work existed for this feature at all** — the task
+    described it as adding an admin view for an existing public
+    registration form/data. Checked thoroughly before assuming otherwise:
+    grepped the whole `src/` tree, all git branches and commit history,
+    `BLOCKERS.md`/`PROMPTS.md`/`CLAUDE.md`, and the live Postgres DB
+    directly (`\dt` — 13 tables, none LLH-related) — zero trace anywhere.
+    Asked the user directly rather than fabricating a plausible-looking
+    feature (see the conversation's clarifying questions).
+
+78. **The legacy old site turned out to be completely gone** while
+    checking whether it might hold an LLH reference (per the user's first
+    answer, "check a legacy source") — not just the Docker containers
+    (already known stopped, BLOCKERS.md #74's update), but the entire
+    `/root/abudhabi-malayalees` source directory no longer exists on the
+    VPS, and no Docker volume or backup survives it either. Only trace
+    left: an orphaned systemd unit file referencing the now-missing path.
+    This closed off the "verify against legacy" path this whole project
+    has used for every prior phase — confirmed and reported clearly
+    rather than silently falling back to guessing.
+
+79. **Field list confirmed directly with the user, not invented** — given
+    #78 closed the legacy-verification path and the data involved
+    (Emirates ID, DOB, health-program context) is sensitive enough that
+    getting it wrong matters, proposed a concrete draft (full name,
+    Emirates ID, phone, email, DOB, gender, area, notes, status,
+    submitted-at) grounded in what the task itself already implied
+    (name/Emirates-ID search, pending→contacted→completed status, "all
+    fields" CSV for the hospital partner) and had the user confirm it
+    explicitly before building, rather than treating a vague "yes go
+    ahead" as license to invent the rest silently.
+
+80. **`create` is `publicProcedure`, not `protectedProcedure`** — unlike
+    jobs/events/businesses (which all require a signed-in creator with an
+    owner/organizer FK), LLH registration has no legacy precedent to
+    check (per #78) and reads as a lead-capture form (community members
+    registering interest in a hospital partnership program), not
+    user-generated content needing accountability tied to an account. No
+    `userId` FK on the table for the same reason. Logged as a judgment
+    call, not a verified fact — revisit if the actual program requires
+    submitters to be logged-in members.
+
+81. **CSV export always returns the complete unfiltered list**
+    (`adminListAll`, no pagination/search/status params), not whatever
+    the admin currently has filtered in the table view — matches "for
+    sharing the list with the hospital partner," who'd want everything,
+    not an admin's momentary search state. Built client-side (Blob +
+    `URL.createObjectURL`, no new REST route), consistent with this
+    project's existing no-REST-endpoints pattern (see BLOCKERS.md #58).
