@@ -5,6 +5,7 @@ import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc
 import { llhRegistrations } from '@/server/db/schema';
 import { llhStatusEnum } from '@/server/db/schema/enums';
 import { normalizeEmiratesId, normalizeUaeWhatsapp } from '@/lib/llh-validation';
+import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 
 const ADMIN_PAGE_SIZE = 30;
 
@@ -12,6 +13,26 @@ const ADMIN_PAGE_SIZE = 30;
 // (schema-level constraint backstops the pre-check below against a race
 // between two concurrent submissions of the same Emirates ID).
 const UNIQUE_VIOLATION = '23505';
+
+// Rate limits for the public create mutation — see SECURITY_AUDIT.md §4
+// and BLOCKERS.md for the reasoning behind these specific numbers.
+// GENERAL caps total attempts per IP per hour (any outcome — invalid
+// input, duplicate, or success) against pure spam/mass-fake-submission.
+// DUPLICATE is a separate, stricter budget that only "already registered"
+// responses draw from, so a script enumerating Emirates ID numbers hits a
+// wall fast, well before it can gather many registered/not-registered
+// signals — while a legitimate user who mistypes their own ID once or
+// twice never notices it.
+const GENERAL_LIMIT = 6;
+const DUPLICATE_LIMIT = 3;
+const WINDOW_SECONDS = 60 * 60;
+
+function rateLimitedError(retryAfterSeconds: number) {
+  return new TRPCError({
+    code: 'TOO_MANY_REQUESTS',
+    message: `Too many attempts. Please try again in about ${formatRetryAfter(retryAfterSeconds)}.`,
+  });
+}
 
 export const llhRegistrationsRouter = createTRPCRouter({
   // Public — no login required, matches a lead-capture-style program
@@ -28,6 +49,14 @@ export const llhRegistrationsRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      // Checked first, before any validation/DB work, so a script
+      // fuzzing garbage payloads burns through the same budget as one
+      // sending well-formed requests.
+      const general = await checkRateLimit(`llh:create:ip:${ctx.clientIp}`, GENERAL_LIMIT, WINDOW_SECONDS);
+      if (!general.allowed) {
+        throw rateLimitedError(general.retryAfterSeconds);
+      }
+
       const emiratesIdNumber = normalizeEmiratesId(input.emiratesIdNumber);
       if (!emiratesIdNumber) {
         throw new TRPCError({
@@ -50,6 +79,15 @@ export const llhRegistrationsRouter = createTRPCRouter({
         .where(eq(llhRegistrations.emiratesIdNumber, emiratesIdNumber))
         .limit(1);
       if (existing) {
+        // Stricter, separate budget — once it's exhausted, further
+        // duplicate hits get the same generic rate-limit message instead
+        // of the informative "already registered" response, closing the
+        // enumeration oracle for a high-frequency caller without
+        // touching the general budget genuine users rely on.
+        const duplicate = await checkRateLimit(`llh:create:dup:${ctx.clientIp}`, DUPLICATE_LIMIT, WINDOW_SECONDS);
+        if (!duplicate.allowed) {
+          throw rateLimitedError(duplicate.retryAfterSeconds);
+        }
         throw new TRPCError({ code: 'CONFLICT', message: 'This Emirates ID is already registered.' });
       }
 

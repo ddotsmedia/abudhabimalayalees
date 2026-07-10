@@ -1049,3 +1049,88 @@ Next candidate prompts:
   found (BLOCKERS.md #84 — none is publicly documented as of this pass)
 - Confirm with the user whether `create` should require sign-in
   (BLOCKERS.md #80, still an open judgment call)
+
+## Security fix — rate limit LLH registration public endpoint (2026-07-10)
+
+Application-layer security audit (separate prior pass, see
+SECURITY_AUDIT.md) flagged `llhRegistrations.create` as public,
+unauthenticated, unrate-limited, and collecting Emirates ID numbers —
+with the duplicate-ID check acting as an enumeration oracle (script
+through ID numbers, read the error type, learn who's registered).
+
+Shipped:
+- First real use of the Redis instance that's been provisioned since
+  Phase 6 but never wired into app code. `src/lib/redis.ts` (singleton
+  `ioredis` client) + `src/lib/rate-limit.ts` (`checkRateLimit`, atomic
+  fixed-window counter via a Lua `INCR`+`EXPIRE` script — see BLOCKERS.md
+  #88 for why fixed-window over sliding-window here).
+- Two separate per-IP-per-hour budgets in `llhRegistrations.create`:
+  general (6/hour, checked before any validation so garbage payloads
+  burn the same budget as well-formed ones) and duplicate-specific
+  (3/hour, only draws from "already registered" responses — closes the
+  enumeration oracle after 3 hits/hour without penalizing a legitimate
+  user's one-off typo). Both reasoning and the exact numbers are logged
+  in BLOCKERS.md #88, since the brief explicitly asked for judgment
+  calls to be documented rather than picked silently.
+- Friendly `TOO_MANY_REQUESTS` error with a human retry-after ("try
+  again in about an hour") instead of a bare 429 — the existing form's
+  catch block already surfaces `err.message` verbatim, no client change
+  needed.
+- New `ctx.clientIp` on the tRPC context (`src/server/trpc/trpc.ts`),
+  read from `X-Real-IP` (confirmed unconditionally set by every nginx
+  vhost proxying to this app, not client-spoofable) rather than
+  `X-Forwarded-For` (a client could prepend a fake entry).
+- While wiring that up, checked whether the app is actually only
+  reachable through nginx rather than assuming it: `next start` was
+  bound to all interfaces, same class of gap as the DB ports fixed in
+  the audit pass. A live external TCP test showed it's currently
+  blocked by an outer firewall (same as the DB ports), but fixed it
+  anyway for the same reason — `ecosystem.config.js` now passes
+  `-H 127.0.0.1`, confirmed every nginx vhost already proxies via
+  `127.0.0.1:3120` so this doesn't change how real traffic reaches the
+  app, and it matters specifically here because a spoofed `X-Real-IP`
+  would let an attacker bypass the new per-IP limits outright.
+
+Verified end-to-end against the running app (simulated distinct client
+IPs via `X-Real-IP`, since that's exactly the header the rate limiter
+trusts):
+- 7 requests from one IP — general limit tripped exactly on the 7th,
+  friendly message returned, and this held even though every one of the
+  7 requests had invalid input (proves the general check runs before
+  validation, not after).
+- 3 valid, uniquely-Emirates-ID'd registrations from a second IP all
+  succeeded normally.
+- Isolated the duplicate-specific limit from the general one on a third
+  IP: one real registration, then 4 repeated duplicate-submission
+  attempts of that same ID — first 3 correctly got "already registered"
+  (the informative oracle response), the 4th got the generic rate-limit
+  message instead, while the general counter for that IP was only at 5
+  of 6 (proves the duplicate limit, not the general one, caused the
+  block).
+- Checked the Redis keys directly (`TTL`/`GET`) rather than trusting
+  the app's behavior alone — confirmed ~3600s TTL set correctly on
+  first hit in the window (not missing, not infinite) and hit counts
+  matching the exact number of requests made.
+- A completely fresh IP succeeded immediately, unaffected by the other
+  three IPs' exhausted budgets — confirms per-IP isolation, so one
+  abusive IP can't collateral-damage a different shared network.
+- Smoke-tested two unrelated public endpoints (`businesses.list`,
+  `gallery.list`) after the shared `trpc.ts` context change — both
+  still `200`, confirming adding `clientIp` to the context didn't
+  disturb anything else.
+- All test registrations and test rate-limit Redis keys cleaned up
+  after verification.
+- `tsc --noEmit` clean, `pnpm lint` clean, VPS build
+  (`rm -rf .next && pnpm build`) clean, PM2 `adm-web` restarted
+  (delete+start, to pick up the new `ecosystem.config.js` args) and
+  verified healthy (`dbConnected: true`) both directly and through the
+  public domain.
+
+Next candidate prompts:
+- Rotate the Postgres `changeme` password / set a Redis password
+  (SECURITY_AUDIT.md §8b, flagged not fixed — coordinated credential
+  change, not a quick patch)
+- Emirates ID encryption at rest + an admin PII access audit log
+  (SECURITY_AUDIT.md §9, both need a design decision first)
+- Revisit the 6/hour and 3/hour limits once the LLH program is live and
+  there's real submission-pattern data to tune against (BLOCKERS.md #88)

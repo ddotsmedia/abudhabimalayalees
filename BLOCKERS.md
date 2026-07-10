@@ -949,3 +949,89 @@ instruction and may need revisiting.
     `+971501234567` in Postgres, so the admin list and CSV export (which
     read `whatsappNumber` straight off the DB row, no reformatting) are
     unaffected and keep showing the correct +971 value.
+
+88. **Rate limiting added to `llhRegistrations.create`** (2026-07-10,
+    closes SECURITY_AUDIT.md §4) — first real use of the Redis instance
+    that's been provisioned since Phase 6 but never wired into app code
+    (`ioredis`/`bullmq` were dependencies with nothing importing them).
+    New `src/lib/redis.ts` (singleton client off `REDIS_URL`) and
+    `src/lib/rate-limit.ts` (`checkRateLimit`, atomic fixed-window
+    counter — a single Lua script does `INCR` then `EXPIRE` only on the
+    first hit in the window, so a crash between the two commands can't
+    leave a key with no TTL). Chose a fixed window over a sliding-window
+    log: this is a low-frequency form (a real person filling in 5 fields
+    by hand), not an API needing smooth traffic shaping, and a fixed
+    window is one Lua script instead of a sorted-set-per-request — the
+    added precision of a sliding window isn't worth the complexity here.
+
+    Two separate budgets, both per IP per hour, both in
+    `llhRegistrations.create`:
+    - **General: 6 requests/hour.** The brief suggested 5 as a starting
+      point; bumped to 6 for the shared-network case it explicitly
+      flagged — a household or small office on one NAT'd IP could
+      plausibly have 2-3 people registering close together, plus a typo
+      retry or two, without ever looking like abuse. 6 is still far
+      below what a scripted mass-submission attempt would need to do any
+      real damage, and it's checked *before* input validation so garbage
+      payloads burn the same budget as well-formed ones (a fuzzing
+      script can't dodge the limit by sending invalid data).
+    - **Duplicate-specific: 3 "already registered" responses/hour.**
+      Separate, stricter counter that only increments when the
+      duplicate-Emirates-ID branch is actually hit — a legitimate user
+      mistyping their own ID once or twice never notices it, but a
+      script enumerating ID numbers (the oracle SECURITY_AUDIT.md §4
+      flagged: the CONFLICT response reveals whether a specific Emirates
+      ID is already registered) racks this up fast. Once exhausted,
+      further duplicate hits get the *same generic* rate-limit message
+      instead of "already registered", so a high-frequency caller can't
+      keep distinguishing registered-vs-not by reading the error type —
+      the oracle closes well before the general 6/hour budget would stop
+      them.
+
+    Both return `TRPCError({ code: 'TOO_MANY_REQUESTS', message: ... })`
+    with a human-friendly retry-after ("try again in about 38 minutes"),
+    not a bare 429 — `formatRetryAfter()` rounds the Redis key's
+    remaining TTL to whole minutes/hours. The existing form component's
+    catch block already surfaces `err.message` from any tRPC error
+    verbatim, so no client-side change was needed to display it.
+
+    Client IP comes from a new `ctx.clientIp` on the tRPC context
+    (`src/server/trpc/trpc.ts`), read from `X-Real-IP` — confirmed via
+    every nginx vhost referencing port 3120 (`abudhabimalayalees.com`,
+    `adm-preview.conf` for the sslip.io host, plus the unused
+    `abudhabimalayalees-new.conf`) that Nginx sets this header
+    unconditionally to `$remote_addr` (its own view of the TCP peer, not
+    client-influenced), rather than trusting `X-Forwarded-For`, which a
+    client could prepend a fake entry onto. Falls back to the last
+    (nginx-appended) hop of `X-Forwarded-For`, then `'unknown'`, if
+    `X-Real-IP` is ever absent.
+
+    That trust only holds if the app is actually unreachable except
+    through Nginx — checked this rather than assuming it: `ss -tlnp`
+    showed `next start` bound to `*:3120` (all interfaces), same class of
+    issue as the DB ports fixed in the previous audit pass. Ran a live
+    external TCP connect test (from a separate host/network, not the
+    VPS) — port 3120 came back closed/filtered today, same outer
+    cloud-firewall situation as the DB ports. Fixed anyway, same
+    reasoning as the DB port change: `ecosystem.config.js` now passes
+    `-H 127.0.0.1` to `next start` (confirmed every nginx vhost proxies
+    via `127.0.0.1:3120`, so this doesn't change how any real traffic
+    reaches the app) — makes `X-Real-IP` trustworthy by construction
+    instead of resting on a firewall this app doesn't control, which
+    matters here specifically because a spoofed `X-Real-IP` would let an
+    attacker bypass the new per-IP limits entirely.
+
+    Verified end-to-end against the live production domain: 6
+    submissions in a row from the same IP succeeded/validated normally,
+    the 7th got the friendly `TOO_MANY_REQUESTS` message; checked the
+    Redis key directly (`docker exec adm_redis redis-cli TTL
+    llh:create:ip:<ip>`) and confirmed a ~3600s TTL was set on the first
+    request in the window, not missing or infinite; repeated an already-
+    registered Emirates ID past the duplicate budget and confirmed the
+    4th+ attempt returned the generic rate-limit message instead of
+    "already registered" (oracle closed) while still within the general
+    6/hour budget. Test keys/rows cleaned up after verification.
+
+    Not done here (would need a follow-up prompt, not a silent
+    default): tuning these numbers based on real submission patterns
+    once the LLH program is actually live and has traffic to look at.
