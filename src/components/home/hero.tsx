@@ -1,4 +1,5 @@
-import { Search } from 'lucide-react';
+import Link from 'next/link';
+import { Search, UserPlus } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 
@@ -27,6 +28,15 @@ export function Hero() {
             Search
           </Button>
         </div>
+
+        <Button
+          variant="outline"
+          render={<Link href="/adm-group-registration" />}
+          className="h-11 w-full rounded-lg px-6 text-sm font-semibold sm:w-auto"
+        >
+          <UserPlus className="size-4" />
+          Join Abu Dhabi Malayalees
+        </Button>
       </div>
     </section>
   );
