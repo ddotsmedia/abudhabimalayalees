@@ -1493,3 +1493,36 @@ Next candidate prompts:
 - The actual broadcast/notification/auto-post features this foundation
   is for, once connectivity is confirmed (explicitly out of scope for
   this pass per the brief)
+
+## Quick fix — "More" nav dropdown (2026-07-11)
+
+The header's "More" item linked to `/more`, a route that never existed
+(404 in production, reported via screenshot). Fixed in
+`src/components/site-header.tsx`:
+
+- Split the flat `NAV_LINKS` array into `PRIMARY_LINKS`
+  (Home/Directory/Businesses/Jobs) and `MORE_LINKS`
+  (Gallery/Events/News/Classifieds/ADM-LLH Privilege Card).
+- Desktop: "More" is now a real `DropdownMenu` trigger (existing
+  `@/components/ui/dropdown-menu` primitive, same one `UserMenu`
+  already uses) with a chevron, opening a menu of the five links.
+- Mobile: no nested dropdown inside the already-open slide-down panel;
+  "More" is a labeled section within the same flat list instead.
+- In the process, found `classifieds` and `adm-llh-privilege-card`
+  were real, working pages with *no* nav entry anywhere before this —
+  now reachable. Full reasoning in BLOCKERS.md #94.
+
+Verified against the live site with Playwright (clicked the actual
+trigger/hamburger, not just DOM inspection — Base UI's menu popup and
+the mobile panel are both absent from the DOM until opened, so a
+plain `curl`/headless dump-dom shows nothing there by design): all
+five "More" links resolve to the correct routes on both desktop
+(1280px) and mobile (390px) viewports, screenshots confirm correct
+styling. `tsc --noEmit`/`pnpm lint` clean. VPS build
+(`rm -rf .next && pnpm build`) clean, PM2 `adm-web` restarted and
+confirmed `online`/`0 unstable restarts`.
+
+Next candidate prompts:
+- `/about`, `/advertise`, `/contact`, `/membership` are linked from the
+  footer but weren't in the build's route list — worth checking
+  whether those pages exist yet or are themselves dead links

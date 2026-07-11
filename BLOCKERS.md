@@ -1518,3 +1518,39 @@ instruction and may need revisiting.
     real `sendMessage()` to that number and visually confirm it arrives
     on WhatsApp — the actual live-connectivity check this prompt asked
     for, still outstanding.
+
+94. **"More" nav item — dead `/more` link had no route at all; chose
+    what goes in the dropdown from what was NOT already in the primary
+    bar, plus surfaced two pages that had zero nav entry** (2026-07-11).
+    The brief said "if genuinely unclear what it should contain, use
+    judgment based on what's NOT already in the main visible nav" —
+    checked `src/app/*` route directories directly rather than
+    guessing: found `classifieds` and `adm-llh-privilege-card` both
+    exist as real, working pages but were linked from *nowhere* in
+    `site-header.tsx` before this pass (not even under the dead
+    `/more`). Kept Home/Directory/Businesses/Jobs as the primary bar
+    (matches the brief's own suggested split) and put
+    Gallery/Events/News/Classifieds/ADM-LLH Privilege Card under
+    "More" — five items was judged reasonable for a dropdown without
+    needing pagination or a nested sub-menu.
+
+    **Desktop vs. mobile implementation differs on purpose**: desktop
+    uses the existing `@/components/ui/dropdown-menu` (Base UI Menu,
+    same primitive already used by `UserMenu`) behind a trigger button
+    with a chevron. Mobile does NOT nest a second dropdown inside the
+    already-open slide-down panel — that's a bad interaction pattern
+    (dropdown-in-dropdown) — instead the "More" links are a labeled,
+    divided section within the same flat list, so opening the hamburger
+    once surfaces everything with no extra tap.
+
+    **Verification note**: Base UI's Menu popup and the mobile panel's
+    `{open && ...}` block are both absent from the DOM until actually
+    opened — `curl` and headless-Chrome `--dump-dom` (no interaction)
+    show none of the "More" links, which is expected, not a bug. Real
+    verification used Playwright to click the "More" trigger (desktop)
+    and the hamburger (mobile) against the live site, then asserted all
+    five links resolve to the correct `href`s — confirmed on both,
+    screenshots taken. `tsc --noEmit` and `pnpm lint` clean locally;
+    local `pnpm build` hit an unrelated Turbopack path-length limit
+    from the deep Windows scratchpad clone path (not a code issue) —
+    the real build ran clean on the VPS instead.
