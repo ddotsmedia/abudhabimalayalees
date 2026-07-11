@@ -1643,3 +1643,31 @@ instruction and may need revisiting.
     only asked for the page to exist and for a sidebar entry (task 6),
     not for it to be linked from the public nav or the dashboard
     overview. Both are natural, low-risk follow-ups — see PROMPTS.md.
+
+96. **Homepage hero CTA — placed below the search row rather than
+    beside it, "Join Abu Dhabi Malayalees" over "Become a Member",
+    outline variant not gold** (2026-07-11). The brief left both the
+    exact label and placement to judgment. Chose below rather than
+    "as a secondary button next to it": the search row already
+    stacks input+button vertically on mobile
+    (`flex-col sm:flex-row`), and a third element crammed into that
+    same row would either force a second wrap or shrink the search
+    input further on small screens — a new row underneath stays full-
+    width on mobile with no crowding, confirmed against a 390px
+    viewport screenshot. "Join Abu Dhabi Malayalees" over "Become a
+    Member" — the community's own name in the CTA reads more specific
+    and less generic-SaaS than "Become a Member" on a page that isn't
+    itself named "membership." Used `variant="outline"` (not the gold
+    fill the Search button uses) deliberately, so the new CTA reads as
+    a secondary action and doesn't compete with Search for the
+    visitor's first click.
+
+    **Verified against the live site with Playwright**: homepage loads,
+    the CTA is visible on both a 1280px desktop and 390px mobile
+    viewport, `href` resolves to `/adm-group-registration` on both,
+    and clicking it on mobile actually navigates there (not just a
+    static href check). Screenshots confirm the mobile layout doesn't
+    look cramped — the button sits as its own full-width row below
+    Search, not squeezed beside it. `tsc --noEmit`/`pnpm lint` clean;
+    VPS build (`rm -rf .next && pnpm build`) clean; PM2 `adm-web`
+    restarted, confirmed `online`/`0 unstable restarts`.

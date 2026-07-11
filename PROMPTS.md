@@ -1587,3 +1587,18 @@ Next candidate prompts:
   BLOCKERS.md #95 for why
 - `/about`, `/advertise`, `/contact`, `/membership` footer links still
   need checking (carried over from the More-nav-fix pass)
+
+## Quick fix — ADM Group Registration CTA on homepage hero (2026-07-11)
+
+`/adm-group-registration` had no entry point from the homepage. Added
+an outline-style "Join Abu Dhabi Malayalees" button to `Hero`
+(`src/components/home/hero.tsx`), placed as its own row below the
+search bar rather than beside it — the search row already stacks
+input+button vertically on mobile, and a third element there would've
+crowded it. Full reasoning in BLOCKERS.md #96.
+
+Verified against the live site with Playwright: CTA visible and links
+to `/adm-group-registration` on both a 1280px desktop and 390px mobile
+viewport, clicking it on mobile actually navigates there, screenshots
+confirm the mobile layout isn't cramped. `tsc --noEmit`/`pnpm lint`
+clean, VPS build clean, PM2 `adm-web` restarted and confirmed healthy.
