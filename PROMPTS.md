@@ -1526,3 +1526,64 @@ Next candidate prompts:
 - `/about`, `/advertise`, `/contact`, `/membership` are linked from the
   footer but weren't in the build's route list — worth checking
   whether those pages exist yet or are themselves dead links
+
+## New feature — ADM Group Membership Registration (2026-07-11)
+
+Public, no-login registration at `/adm-group-registration` — distinct
+from the existing LLH privilege-card registration. Fields: full name,
++971 WhatsApp number, UAE location, Kerala location, profession.
+
+Shipped:
+- `adm_group_registrations` table (additive migration
+  `0010_adm_group_registrations.sql`): the 5 fields + `submitted_at` +
+  `status`, reusing the existing `llh_status` pg enum
+  (pending/contacted/completed) rather than a near-duplicate new enum.
+- `admGroupRegistrations` tRPC router: public `create` (reuses LLH's
+  `normalizeUaeWhatsapp` validator and `checkRateLimit`, 6/hour per
+  IP, no dedupe field since none of the 5 fields is a safe uniqueness
+  key), plus `adminList`/`adminListAll`/`adminUpdateStatus`/
+  `adminDelete` behind `adminProcedure`.
+- Public form + success screen with a `wa.me` link to
+  `+971509379212`, pre-filled with the member's name and profession.
+- Admin view at `/admin/adm-group-registrations` — near-literal copy
+  of the LLH admin manager's search/status-filter/CSV-export/
+  delete-with-confirm pattern, added to the admin sidebar.
+- Full reasoning for the enum reuse, no-dedupe decision, and the
+  `wa.me`-vs-Green-API choice in BLOCKERS.md #95.
+
+Verified end-to-end against the live production site with Playwright
+(not just code review or a local dev server):
+- Submitted the real form 6 times with valid +971 test numbers — all
+  6 succeeded; the 1st submission's success screen `wa.me` link
+  resolved to exactly `https://wa.me/971509379212?text=Hi%2C%20I%20just%20registered...`
+  with the real name/profession correctly URL-encoded in.
+- A 7th submission (same IP, within the hour) correctly hit the rate
+  limit: "Too many attempts. Please try again in about 58 minutes."
+- Registered a genuine throwaway member account — confirmed calling
+  `admGroupRegistrations.adminList` directly returns FORBIDDEN (403),
+  and that signed-out access to `/admin/adm-group-registrations`
+  redirects (307) rather than rendering.
+- Promoting that throwaway account to admin required a raw SQL grant
+  against the production DB, which the harness correctly held for
+  explicit user sign-off before running (see BLOCKERS.md #95) — once
+  approved and promoted, signed in and drove the real admin UI: the
+  page loaded directly (no redirect), all 6 test rows visible, search
+  by name returned the exact match, the "Pending" status filter
+  correctly matched all 6 (none had been touched yet), changing one
+  row's status to "Contacted" persisted immediately, CSV export
+  downloaded with the right filename/columns, and deleting all 6 rows
+  via the confirm-guarded delete button left "No registrations match."
+- Cleaned up completely: all 6 test registrations deleted, the
+  throwaway account's session/account/user rows deleted directly in
+  Postgres. Confirmed both `adm_group_registrations` and any
+  `email LIKE 'e2e-%'` user rows are back to 0 afterward.
+- `tsc --noEmit`/`pnpm lint` clean; VPS build (`rm -rf .next && pnpm
+  build`) clean; `pnpm db:migrate` applied cleanly (additive-only);
+  PM2 `adm-web` restarted, confirmed `online`/`0 unstable restarts`.
+
+Next candidate prompts:
+- Add `/adm-group-registration` to the public nav ("More" menu) and a
+  dashboard tile on `/admin` — deliberately left out of this pass, see
+  BLOCKERS.md #95 for why
+- `/about`, `/advertise`, `/contact`, `/membership` footer links still
+  need checking (carried over from the More-nav-fix pass)

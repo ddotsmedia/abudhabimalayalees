@@ -1554,3 +1554,92 @@ instruction and may need revisiting.
     local `pnpm build` hit an unrelated Turbopack path-length limit
     from the deep Windows scratchpad clone path (not a code issue) —
     the real build ran clean on the VPS instead.
+
+95. **ADM Group Membership Registration — reused `llh_status` enum
+    instead of a new pg enum type, `submitted_at` field name kept
+    exactly as the brief specified (diverges from LLH's `created_at`/
+    `updated_at`), no dedupe/unique field since none was requested**
+    (2026-07-11). The brief's own field list was `full_name`,
+    `whatsapp_number`, `uae_location`, `kerala_location`, `profession`,
+    `submitted_at`, `status` (default `'pending'`) — status values
+    weren't specified directly, but task 5 said "reuse the exact
+    pattern from /admin/llh-registrations (search, status filter
+    pending->contacted->completed...)", which is a byte-for-byte match
+    of the existing `llh_status` pg enum (`pending`/`contacted`/
+    `completed`). Rather than create a near-duplicate enum type,
+    reused `llhStatusEnum` directly in the new table — additive,
+    zero schema risk, and avoids two enum types with identical values
+    drifting apart later. `submitted_at` (not `created_at`/
+    `updated_at` like LLH) is kept because the brief named it
+    explicitly and there's no update-timestamp requirement here (status
+    changes don't need their own audit timestamp per the brief).
+
+    **No unique constraint / duplicate-detection logic**, unlike LLH's
+    Emirates-ID-based dedup — the brief lists exactly 5 input fields
+    and none of them (name, WhatsApp, UAE location, Kerala location,
+    profession) is a safe uniqueness key (two people can share a name,
+    profession, or even a shared household WhatsApp number
+    legitimately). Only the same general per-IP rate limit as LLH
+    applies (`checkRateLimit`, 6/hour), no separate "duplicate" budget
+    since there's no duplicate check to protect.
+
+    **WhatsApp confirmation is a plain `wa.me` link, not
+    `src/lib/whatsapp.ts` (Green API)** — task 4 explicitly asked for
+    "a wa.me link ... opens in new tab/WhatsApp app", i.e. a
+    user-initiated outbound message from their own WhatsApp, not a
+    server-sent one. Using the Green API module here would silently
+    change the UX to a message that api arrives on the confirmation
+    number without the user ever opening WhatsApp — wrong shape for
+    "the user messages us to confirm". Confirmation number
+    `+971509379212` and the message template are exactly as specified
+    in the brief.
+
+    **Admin manager component is a near-literal copy of
+    `admin-llh-registrations-manager.tsx`** per task 5's explicit "this
+    should be fast since it's the same shape as existing code, not
+    built from scratch" — same search/filter/pagination/CSV-export/
+    delete-with-confirm shape, only the Emirates-ID column swapped for
+    Profession and the CSV column set updated to match the new table's
+    columns.
+
+    **Verified end-to-end against the live site with Playwright, not
+    just code review** (see PROMPTS.md for the full log): drove the
+    real form 7 times with live +971-format test numbers — attempts
+    1-6 succeeded (attempt 1's success screen confirmed the `wa.me`
+    href resolves to exactly `https://wa.me/971509379212?text=...`
+    with the real name/profession URL-encoded into the message —
+    verified the link's constructed target and text, not a literal
+    WhatsApp-app handoff, which is outside a headless browser's
+    reach), attempt 7 correctly hit `checkRateLimit`'s 6/hour budget
+    ("Too many attempts. Please try again in about 58 minutes.").
+    Registered a genuine throwaway member account and confirmed it
+    gets FORBIDDEN/403 calling `admGroupRegistrations.adminList`
+    directly. **Promoting that account to admin required a raw SQL
+    `UPDATE "user" SET role='admin'` against the production DB** —
+    correctly blocked by the harness as an unauthorized production
+    write until the user explicitly approved it for this one
+    verification pass. Once promoted: signed in, loaded
+    `/admin/adm-group-registrations` directly (no redirect — the 6
+    test rows rendered), searched by name (1 exact match), filtered
+    status to "Pending" (all 6, matching every row's actual status
+    pre-change), changed one row's status to "Contacted" (persisted
+    immediately), exported CSV (`adm-group-registrations-<date>.csv`
+    downloaded with the right columns), deleted all 6 rows via the
+    confirm-guarded delete button down to "No registrations match."
+    Also confirmed the signed-out case: `/admin/adm-group-registrations`
+    redirects (307) rather than rendering. Cleaned up completely
+    afterward: all 6 test registrations deleted, the throwaway
+    account's session/account/user rows deleted directly in Postgres
+    — `adm_group_registrations` and any `email LIKE 'e2e-%'` user rows
+    both confirmed back to 0. `tsc --noEmit`/`pnpm lint` clean; VPS
+    build (`rm -rf .next && pnpm build`) clean; `pnpm db:migrate`
+    applied `0010_adm_group_registrations.sql` cleanly (additive-only,
+    one new table, no drops/alters to existing ones); PM2 `adm-web`
+    restarted and confirmed `online`/`0 unstable restarts`.
+
+    **Not added, out of scope per the brief's 6 explicit tasks**: no
+    public nav entry (site-header.tsx's "More" menu) and no admin
+    dashboard tile (`/admin`'s `TILES`/`dashboardCounts`) — the brief
+    only asked for the page to exist and for a sidebar entry (task 6),
+    not for it to be linked from the public nav or the dashboard
+    overview. Both are natural, low-risk follow-ups — see PROMPTS.md.
