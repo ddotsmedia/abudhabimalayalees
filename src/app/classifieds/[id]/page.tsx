@@ -12,6 +12,7 @@ import { CLASSIFIED_CATEGORY_LABELS, formatPrice } from '@/components/classified
 import { ClassifiedGallery } from '@/components/classifieds/classified-gallery';
 import { MarkSoldButton } from '@/components/classifieds/mark-sold-button';
 import { ListingQrCode } from '@/components/classifieds/listing-qr-code';
+import { ClassifiedRating } from '@/components/classifieds/classified-rating';
 
 export default async function ClassifiedDetailPage({
   params,
@@ -113,6 +114,8 @@ export default async function ClassifiedDetailPage({
                 <MarkSoldButton id={item.id} />
               </div>
             )}
+
+            <ClassifiedRating listingId={item.id} isOwner={isOwner} />
           </div>
         </div>
       </main>

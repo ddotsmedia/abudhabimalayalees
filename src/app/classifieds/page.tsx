@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { ClassifiedsBrowser } from '@/components/classifieds/classifieds-browser';
+import { TrendingClassifieds } from '@/components/classifieds/trending-classifieds';
 
 export const metadata: Metadata = {
   title: 'Classifieds | Abu Dhabi Malayalees',
@@ -21,6 +22,7 @@ export default function ClassifiedsPage() {
             Buy, sell, and find services within the Abu Dhabi Malayalee community.
           </p>
         </div>
+        <TrendingClassifieds />
         <ClassifiedsBrowser />
       </main>
       <SiteFooter />

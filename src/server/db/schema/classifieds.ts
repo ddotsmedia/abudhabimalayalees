@@ -35,6 +35,9 @@ export const classifieds = pgTable('classifieds', {
   photoUrls: text('photo_urls').array(),
   contactPhone: varchar('contact_phone', { length: 30 }).notNull(),
   status: classifiedStatusEnum('status').notNull().default('active'),
+  // Incremented on every detail-page load (Classifieds Phase 2) — a raw
+  // load counter, not a unique-visitor count; see BLOCKERS.md.
+  viewCount: integer('view_count').notNull().default(0),
   expiresAt: timestamp('expires_at').notNull(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),

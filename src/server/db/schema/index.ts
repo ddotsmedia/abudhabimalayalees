@@ -11,3 +11,4 @@ export * from './jobs';
 export * from './llh-registrations';
 export * from './classifieds';
 export * from './adm-group-registrations';
+export * from './classified-ratings';

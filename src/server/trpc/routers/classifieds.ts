@@ -1,15 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, count, desc, eq, gte, ilike, or } from 'drizzle-orm';
+import { and, avg, count, desc, eq, gte, ilike, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { classifieds, members } from '@/server/db/schema';
+import { classifieds, classifiedRatings, members } from '@/server/db/schema';
 import { CLASSIFIED_CATEGORY_VALUES, classifiedStatusEnum, UAE_AREA_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
+// "Top 5 most-viewed" is the homepage section's actual size — kept as
+// this endpoint's page size too (not PAGE_SIZE) so page 1 alone is
+// exactly the trending section, with pagination available if a future
+// consumer wants to page further into the ranking. See BLOCKERS.md.
+const TRENDING_PAGE_SIZE = 5;
 
 // Nginx's client_max_body_size is 16M (see SECURITY_AUDIT.md-adjacent
 // infra notes) — 4 photos x 2MB stays well under that after base64's
@@ -117,7 +122,134 @@ export const classifiedsRouter = createTRPCRouter({
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
       }
 
+      // A raw per-load counter (Classifieds Phase 2's own wording: "increment
+      // on each detail-page load") — not deduplicated by visitor/session, so
+      // the owner refreshing their own listing counts too. Atomic
+      // `SET view_count = view_count + 1`, not read-then-write, so concurrent
+      // loads can't clobber each other's increment. See BLOCKERS.md.
+      await ctx.db
+        .update(classifieds)
+        .set({ viewCount: sql`${classifieds.viewCount} + 1` })
+        .where(eq(classifieds.id, input.id));
+
       return { ...toDetail(row.classified, !!ctx.session?.user), posterIsVerified: !!row.posterIsVerified };
+    }),
+
+  // Average + count for the star display, plus the caller's own existing
+  // rating (if any) so the "Add Review" form can show "you rated this
+  // X" instead of a blank form — a small addition beyond the brief's
+  // literal "average + count for display", made possible for free by
+  // addRating being an upsert (see addRating below). See BLOCKERS.md.
+  getListingRating: publicProcedure
+    .input(z.object({ listingId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [agg] = await ctx.db
+        .select({ average: avg(classifiedRatings.rating), count: count() })
+        .from(classifiedRatings)
+        .where(eq(classifiedRatings.listingId, input.listingId));
+
+      let myRating: { rating: number; reviewText: string | null } | null = null;
+      if (ctx.userId) {
+        const [mine] = await ctx.db
+          .select({ rating: classifiedRatings.rating, reviewText: classifiedRatings.reviewText })
+          .from(classifiedRatings)
+          .where(and(eq(classifiedRatings.listingId, input.listingId), eq(classifiedRatings.reviewerId, ctx.userId)))
+          .limit(1);
+        myRating = mine ?? null;
+      }
+
+      return {
+        average: agg?.average != null ? Number(agg.average) : null,
+        count: agg?.count ?? 0,
+        myRating,
+      };
+    }),
+
+  // Sign-in required, one rating per (listing, reviewer) — enforced at
+  // the DB level via classified_ratings' unique constraint, not just
+  // this pre-check. Implemented as an upsert (a user revisiting to
+  // change their star rating or review text updates their existing row
+  // rather than being rejected outright) — "one rating per user per
+  // listing" reads as an invariant on the data, not "you only ever get
+  // one submission attempt." See BLOCKERS.md.
+  addRating: protectedProcedure
+    .input(
+      z.object({
+        listingId: z.string().uuid(),
+        rating: z.number().int().min(1).max(5),
+        reviewText: z.string().trim().max(2000).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [listing] = await ctx.db
+        .select({ posterId: classifieds.posterId })
+        .from(classifieds)
+        .where(eq(classifieds.id, input.listingId))
+        .limit(1);
+      if (!listing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
+
+      // Sellers rating their own listing would be a meaningless trust
+      // signal — blocked outright rather than left to social norms.
+      if (listing.posterId === ctx.userId) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: "You can't rate your own listing." });
+      }
+
+      const [result] = await ctx.db
+        .insert(classifiedRatings)
+        .values({
+          listingId: input.listingId,
+          reviewerId: ctx.userId,
+          rating: input.rating,
+          reviewText: input.reviewText ?? null,
+        })
+        .onConflictDoUpdate({
+          target: [classifiedRatings.listingId, classifiedRatings.reviewerId],
+          set: { rating: input.rating, reviewText: input.reviewText ?? null },
+        })
+        .returning();
+
+      return result;
+    }),
+
+  // Top-viewed active, not-yet-expired listings — same shape as `list`
+  // (reuses ClassifiedCard on the client) plus viewCount for display.
+  // Ties broken by newest first, so two listings with the same view
+  // count don't jump around between requests.
+  getTrendingListings: publicProcedure
+    .input(z.object({ page: z.number().int().min(1).default(1) }))
+    .query(async ({ ctx, input }) => {
+      const where = and(eq(classifieds.status, 'active'), notExpired);
+
+      const [rows, totalRows] = await Promise.all([
+        ctx.db
+          .select({
+            id: classifieds.id,
+            title: classifieds.title,
+            category: classifieds.category,
+            price: classifieds.price,
+            uaeArea: classifieds.uaeArea,
+            photoUrls: classifieds.photoUrls,
+            createdAt: classifieds.createdAt,
+            viewCount: classifieds.viewCount,
+            posterIsVerified: members.isVerified,
+          })
+          .from(classifieds)
+          .leftJoin(members, eq(members.userId, classifieds.posterId))
+          .where(where)
+          .orderBy(desc(classifieds.viewCount), desc(classifieds.createdAt))
+          .limit(TRENDING_PAGE_SIZE)
+          .offset((input.page - 1) * TRENDING_PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(classifieds).where(where),
+      ]);
+
+      const total = totalRows[0]?.total ?? 0;
+      return {
+        items: rows,
+        page: input.page,
+        pageSize: TRENDING_PAGE_SIZE,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / TRENDING_PAGE_SIZE)),
+      };
     }),
 
   create: protectedProcedure
