@@ -1602,3 +1602,39 @@ to `/adm-group-registration` on both a 1280px desktop and 390px mobile
 viewport, clicking it on mobile actually navigates there, screenshots
 confirm the mobile layout isn't cramped. `tsc --noEmit`/`pnpm lint`
 clean, VPS build clean, PM2 `adm-web` restarted and confirmed healthy.
+
+## Classifieds Phase 1 — QR code sharing + Verified Seller badges (2026-07-13)
+
+Two quick-win enhancements to classifieds listings.
+
+Shipped:
+- QR code on `/classifieds/[id]` (`listing-qr-code.tsx`, `qrcode.react`)
+  encoding a `wa.me` link pre-filled with the listing title and its own
+  URL. The listing URL is built server-side from the request's `Host`
+  header (not `window.location`), so the component needs no client
+  effect and works correctly on every live-routed hostname, not just
+  the production domain. Includes a "Download QR" PNG button.
+- `members.isVerified` (additive migration
+  `0011_members_add_is_verified.sql`, default `false`). Surfaced as a
+  "Verified Seller" badge on classifieds browse cards and the detail
+  page via a left join from `classifieds.posterId` through
+  `members.userId` (added to `list`/`getById`/`adminList`). Toggled
+  from `/admin/classifieds` by adding `isVerified` to the existing
+  `members.adminUpdate` mutation's input — no new route.
+- Full reasoning for the FK interpretation, the Host-header choice,
+  and the best-effort wa.me number normalization in BLOCKERS.md #97.
+
+Verified end-to-end against the live production site with Playwright,
+including an actual QR scan/decode (not just checking the encoded
+value): registered a throwaway member, created its member profile,
+posted a real classified, then decoded the rendered QR canvas with
+`jsqr` — confirmed it resolves to the exact `wa.me` link with the
+correct number/title/listing URL. Confirmed no badge before
+verification, a non-admin gets 403 on the underlying mutation, and
+(after the user authorized promoting the test account to admin, same
+as the ADM Group Registration pass) clicked the actual "Verify
+seller" button in the admin UI and confirmed the badge then appears
+on the public listing page. All test data — listing, member row,
+account — deleted afterward, confirmed 0 rows left. `tsc --noEmit`/
+`pnpm lint` clean, VPS build clean, migration applied cleanly, PM2
+`adm-web` restarted and confirmed healthy.

@@ -1671,3 +1671,81 @@ instruction and may need revisiting.
     Search, not squeezed beside it. `tsc --noEmit`/`pnpm lint` clean;
     VPS build (`rm -rf .next && pnpm build`) clean; PM2 `adm-web`
     restarted, confirmed `online`/`0 unstable restarts`.
+
+97. **Classifieds Phase 1 — "reference poster via FK to members" read as
+    "join through the existing `members.userId` FK", not a new FK on
+    `classifieds` itself; listing URL built server-side from the Host
+    header, not `window.location`; wa.me number normalization is
+    best-effort since `contactPhone` isn't pre-validated like LLH/ADM-
+    group numbers are** (2026-07-13). `classifieds.posterId` already
+    references `user.id` (not `members.id` — there's no direct FK from
+    classifieds to members at all), and `members.userId` is a nullable
+    unique FK back to the same `user.id`. Adding a second, redundant FK
+    directly on `classifieds` pointing at `members` would either
+    duplicate data already reachable via a join or force a schema
+    change to `posterId` itself (out of scope, breaking, and
+    unnecessary) — so "reference poster via FK to members" was
+    implemented as `classifieds.posterId → user.id ← members.userId`,
+    a left join (not inner — not every poster has a `members` row),
+    added to `list`, `getById`, and `adminList`.
+
+    **No new API routes**, per the brief's task 3: the admin "Verify
+    seller" toggle in `/admin/classifieds` calls the existing
+    `members.adminUpdate` mutation (already `adminProcedure`-gated,
+    already a generic per-field patch) with `{id: posterMemberId,
+    isVerified}` — `isVerified` was just added to that mutation's Zod
+    input, no new router or procedure created for this.
+
+    **QR listing URL is computed server-side from the request's `Host`
+    header** (`classifieds/[id]/page.tsx`), not from `window.location`
+    inside the QR component — this app is still live-routed on
+    `preview.abudhabimalayalees.com` and an sslip.io host too (see
+    CLAUDE.md), and a client-only `window.location.origin` read would
+    either need a mount-gate `useEffect`+`setState` (which this
+    project's `eslint-plugin-react-hooks` config flags as a
+    cascading-render anti-pattern, same rule hit during the Profile
+    edit page pass) or risk an SSR/CSR hydration mismatch if computed
+    unguarded during render. Reading the already-available `Host`
+    header (Nginx passes it through unaltered via `proxy_set_header
+    Host $host` on every vhost pointing at this app) avoids both
+    problems and needs no client effect at all — `listing-qr-code.tsx`
+    ended up a pure function of props, no `useState`/`useEffect`.
+
+    **wa.me number normalization is best-effort, not validated** —
+    `contactPhone` on `classifieds` is free text ("Contact phone /
+    WhatsApp", min-length-6 only), unlike the LLH/ADM-group forms'
+    `normalizeUaeWhatsapp`-validated numbers. A local `05X` number is
+    rewritten to `971...`; anything else (a landline, a malformed
+    entry) is passed through digits-only and will simply fail to open
+    a WhatsApp chat rather than crash anything — documented in
+    `listing-qr-code.tsx` itself, not silently assumed correct.
+
+    **Verified end-to-end against the live site with Playwright,
+    including an actual QR scan** (not just checking the encoded
+    `value` prop): registered a throwaway member, created its
+    `members` row via `/profile` (create-on-save), posted a real
+    classified with contact number `0501234567`, then read the
+    rendered `<canvas>`'s pixel data via `getImageData` and decoded it
+    with `jsqr` — confirmed the decoded text is exactly
+    `https://wa.me/971501234567?text=...` with the real listing title
+    and the real `https://abudhabimalayalees.com/classifieds/<id>` URL
+    correctly encoded in, and confirmed no "Verified Seller" badge
+    shows before verification (default `false`). Confirmed a signed-in
+    non-admin gets FORBIDDEN/403 POSTing to `members.adminUpdate`
+    directly. Promoting the same test account to admin again required
+    explicit user sign-off for the SQL grant (same as the ADM Group
+    Registration pass) — once approved: clicked the actual "Verify
+    seller" button in `/admin/classifieds` (not a direct API call),
+    confirmed it flips to "Unverify seller" and an inline "Verified"
+    tag appears next to the seller's name in the admin list, then
+    confirmed the public listing detail page (loaded signed-out, in a
+    separate browser context) now shows the "Verified Seller" badge.
+    Cleaned up completely afterward: deleted the test listing via the
+    admin UI, deleted the test member/session/account/user rows
+    directly in Postgres — confirmed 0 rows left matching `E2E%`/
+    `e2e-%` across `classifieds`, `members`, and `user`. `tsc
+    --noEmit`/`pnpm lint` clean; VPS build (`rm -rf .next && pnpm
+    build`) clean; `pnpm db:migrate` applied
+    `0011_members_add_is_verified.sql` cleanly (additive-only, one new
+    column, no drops/alters); PM2 `adm-web` restarted, confirmed
+    `online`/`0 unstable restarts`.
