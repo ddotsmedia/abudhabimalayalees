@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Search, Pencil, Trash2, Tag } from 'lucide-react';
+import { Search, Pencil, Trash2, Tag, BadgeCheck } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,9 @@ type Classified = {
   description: string;
   uaeArea: string;
   status: (typeof STATUS_VALUES)[number];
+  posterMemberId: string | null;
+  posterName: string | null;
+  posterIsVerified: boolean;
 };
 
 export function AdminClassifiedsManager() {
@@ -48,6 +51,13 @@ export function AdminClassifiedsManager() {
     },
   });
   const deleteClassified = trpc.classifieds.adminDelete.useMutation({
+    onSuccess: () => utils.classifieds.adminList.invalidate(),
+  });
+  // Verified Seller status lives on `members`, not `classifieds` — this
+  // reuses the existing generic members.adminUpdate mutation (already
+  // adminProcedure-gated) rather than adding a new route, per the
+  // Classifieds Phase 1 brief's "no new API routes" instruction.
+  const toggleVerified = trpc.members.adminUpdate.useMutation({
     onSuccess: () => utils.classifieds.adminList.invalidate(),
   });
 
@@ -93,8 +103,28 @@ export function AdminClassifiedsManager() {
                   {c.uaeArea} · {c.category} ·{' '}
                   <span className={c.status === 'active' ? 'text-gold' : ''}>{c.status}</span>
                 </p>
+                <p className="truncate text-xs text-text-secondary">
+                  Seller: {c.posterName ?? 'No linked member profile'}
+                  {c.posterIsVerified && (
+                    <span className="ml-1.5 inline-flex items-center gap-0.5 text-gold">
+                      <BadgeCheck className="size-3" />
+                      Verified
+                    </span>
+                  )}
+                </p>
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex shrink-0 flex-wrap gap-2">
+                {c.posterMemberId && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={toggleVerified.isPending}
+                    onClick={() => toggleVerified.mutate({ id: c.posterMemberId!, isVerified: !c.posterIsVerified })}
+                  >
+                    <BadgeCheck className="size-3.5" />
+                    {c.posterIsVerified ? 'Unverify seller' : 'Verify seller'}
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" onClick={() => setEditing(c)}>
                   <Pencil className="size-3.5" />
                   Edit

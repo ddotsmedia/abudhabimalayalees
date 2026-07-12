@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, count, desc, eq, gte, ilike, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { classifieds } from '@/server/db/schema';
+import { classifieds, members } from '@/server/db/schema';
 import { CLASSIFIED_CATEGORY_VALUES, classifiedStatusEnum, UAE_AREA_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
@@ -77,8 +77,10 @@ export const classifiedsRouter = createTRPCRouter({
             uaeArea: classifieds.uaeArea,
             photoUrls: classifieds.photoUrls,
             createdAt: classifieds.createdAt,
+            posterIsVerified: members.isVerified,
           })
           .from(classifieds)
+          .leftJoin(members, eq(members.userId, classifieds.posterId))
           .where(where)
           .orderBy(desc(classifieds.createdAt))
           .limit(PAGE_SIZE)
@@ -99,18 +101,23 @@ export const classifiedsRouter = createTRPCRouter({
   getById: publicProcedure
     .input(z.object({ id: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
-      const [row] = await ctx.db.select().from(classifieds).where(eq(classifieds.id, input.id)).limit(1);
+      const [row] = await ctx.db
+        .select({ classified: classifieds, posterIsVerified: members.isVerified })
+        .from(classifieds)
+        .leftJoin(members, eq(members.userId, classifieds.posterId))
+        .where(eq(classifieds.id, input.id))
+        .limit(1);
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
 
       // The owner and admins can still open their own sold/expired listing
       // (e.g. right after clicking "Mark as sold") — everyone else only
       // sees active, not-yet-expired listings, same as `list`.
-      const isOwnerOrAdmin = ctx.userId === row.posterId || ctx.session?.user?.role === 'admin';
-      if (!isOwnerOrAdmin && (row.status !== 'active' || row.expiresAt < new Date())) {
+      const isOwnerOrAdmin = ctx.userId === row.classified.posterId || ctx.session?.user?.role === 'admin';
+      if (!isOwnerOrAdmin && (row.classified.status !== 'active' || row.classified.expiresAt < new Date())) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
       }
 
-      return toDetail(row, !!ctx.session?.user);
+      return { ...toDetail(row.classified, !!ctx.session?.user), posterIsVerified: !!row.posterIsVerified };
     }),
 
   create: protectedProcedure
@@ -274,8 +281,14 @@ export const classifiedsRouter = createTRPCRouter({
 
       const [rows, totalRows] = await Promise.all([
         ctx.db
-          .select()
+          .select({
+            classified: classifieds,
+            posterMemberId: members.id,
+            posterName: members.name,
+            posterIsVerified: members.isVerified,
+          })
           .from(classifieds)
+          .leftJoin(members, eq(members.userId, classifieds.posterId))
           .where(where)
           .orderBy(desc(classifieds.createdAt))
           .limit(ADMIN_PAGE_SIZE)
@@ -285,7 +298,12 @@ export const classifiedsRouter = createTRPCRouter({
 
       const total = totalRows[0]?.total ?? 0;
       return {
-        items: rows,
+        items: rows.map((r) => ({
+          ...r.classified,
+          posterMemberId: r.posterMemberId,
+          posterName: r.posterName,
+          posterIsVerified: !!r.posterIsVerified,
+        })),
         page: input.page,
         pageSize: ADMIN_PAGE_SIZE,
         total,

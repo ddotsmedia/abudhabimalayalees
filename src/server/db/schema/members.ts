@@ -23,6 +23,10 @@ export const members = pgTable('members', {
   isPubliclyVisible: boolean('is_publicly_visible').notNull().default(true),
   showOnDirectory: boolean('show_on_directory').notNull().default(true),
   isFeatured: boolean('is_featured').notNull().default(false),
+  // "Verified Seller" badge on this member's classifieds listings —
+  // admin-toggled from /admin/classifieds (Classifieds Phase 1), not a
+  // self-service field. See BLOCKERS.md.
+  isVerified: boolean('is_verified').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

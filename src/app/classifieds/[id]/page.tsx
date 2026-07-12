@@ -2,7 +2,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { TRPCError } from '@trpc/server';
-import { MapPin, Lock, Phone, Tag } from 'lucide-react';
+import { MapPin, Lock, Phone, Tag, BadgeCheck } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { getServerCaller } from '@/lib/trpc/server';
 import { CLASSIFIED_CATEGORY_LABELS, formatPrice } from '@/components/classifieds/classified-card';
 import { ClassifiedGallery } from '@/components/classifieds/classified-gallery';
 import { MarkSoldButton } from '@/components/classifieds/mark-sold-button';
+import { ListingQrCode } from '@/components/classifieds/listing-qr-code';
 
 export default async function ClassifiedDetailPage({
   params,
@@ -27,9 +28,15 @@ export default async function ClassifiedDetailPage({
 
   if (!item) notFound();
 
-  const session = await auth.api.getSession({ headers: await headers() });
+  const requestHeaders = await headers();
+  const session = await auth.api.getSession({ headers: requestHeaders });
   const isOwner = session?.user?.id === item.posterId;
   const price = formatPrice(item.price);
+  // Host, not a hardcoded domain — this app is still live-routed on
+  // preview.abudhabimalayalees.com and an sslip.io host too (see
+  // CLAUDE.md), and Nginx passes the original Host through unaltered
+  // (`proxy_set_header Host $host` on every vhost pointing at this app).
+  const listingUrl = `https://${requestHeaders.get('host') ?? 'abudhabimalayalees.com'}/classifieds/${item.id}`;
 
   return (
     <>
@@ -54,6 +61,12 @@ export default async function ClassifiedDetailPage({
                   <MapPin className="size-4" />
                   {item.uaeArea}
                 </span>
+                {item.posterIsVerified && (
+                  <span className="mt-1 flex w-fit items-center gap-1 text-sm font-medium text-gold">
+                    <BadgeCheck className="size-4" />
+                    Verified Seller
+                  </span>
+                )}
               </div>
               {price && <p className="font-heading text-xl font-semibold text-gold">{price}</p>}
             </div>
@@ -69,10 +82,13 @@ export default async function ClassifiedDetailPage({
             <div className="border-t border-border pt-4">
               {item.contactInfoVisible ? (
                 item.contactPhone ? (
-                  <Button render={<a href={`tel:${item.contactPhone}`} />} className="bg-gold text-foreground hover:bg-gold/85">
-                    <Phone className="size-4" />
-                    {item.contactPhone}
-                  </Button>
+                  <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <Button render={<a href={`tel:${item.contactPhone}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+                      <Phone className="size-4" />
+                      {item.contactPhone}
+                    </Button>
+                    <ListingQrCode listingUrl={listingUrl} title={item.title} contactPhone={item.contactPhone} />
+                  </div>
                 ) : (
                   <p className="text-sm text-text-secondary">No contact number on file.</p>
                 )

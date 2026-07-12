@@ -256,6 +256,7 @@ export const membersRouter = createTRPCRouter({
         isPubliclyVisible: z.boolean().optional(),
         showOnDirectory: z.boolean().optional(),
         isFeatured: z.boolean().optional(),
+        isVerified: z.boolean().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {

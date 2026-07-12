@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Tag, MapPin, ImageOff } from 'lucide-react';
+import { Tag, MapPin, ImageOff, BadgeCheck } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 
 export const CLASSIFIED_CATEGORY_VALUES = ['for-sale', 'wanted', 'rent', 'services', 'other'] as const;
@@ -24,6 +24,7 @@ type ClassifiedCardData = {
   price: number | null;
   uaeArea: string;
   photoUrls: string[] | null;
+  posterIsVerified?: boolean | null;
 };
 
 export function ClassifiedCard({ item }: { item: ClassifiedCardData }) {
@@ -49,6 +50,12 @@ export function ClassifiedCard({ item }: { item: ClassifiedCardData }) {
             {CLASSIFIED_CATEGORY_LABELS[item.category] ?? item.category}
           </span>
           <p className="truncate font-heading text-base font-semibold text-foreground">{item.title}</p>
+          {item.posterIsVerified && (
+            <span className="flex w-fit items-center gap-1 text-xs font-medium text-gold">
+              <BadgeCheck className="size-3.5" />
+              Verified Seller
+            </span>
+          )}
           {price && <p className="font-medium text-gold">{price}</p>}
           <span className="flex items-center gap-1 text-xs text-text-secondary">
             <MapPin className="size-3.5" />

@@ -78,6 +78,13 @@
       "when": 1783776596647,
       "tag": "0010_adm_group_registrations",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1783890895073,
+      "tag": "0011_members_add_is_verified",
+      "breakpoints": true
     }
   ]
 }
