@@ -1749,3 +1749,78 @@ instruction and may need revisiting.
     `0011_members_add_is_verified.sql` cleanly (additive-only, one new
     column, no drops/alters); PM2 `adm-web` restarted, confirmed
     `online`/`0 unstable restarts`.
+
+98. **Classifieds Phase 2 — ratings are an upsert (edit-in-place), not
+    reject-on-repeat; sellers blocked from rating their own listing;
+    view_count is a raw per-load counter, not deduplicated by
+    visitor** (2026-07-13). "One rating per user per listing" was
+    read as a data invariant (enforced via `classified_ratings`' DB
+    unique constraint on `(listing_id, reviewer_id)`, same backstop-a-
+    race pattern as `llh_registrations`' Emirates ID constraint), not
+    "you only get one submission attempt ever" — `addRating` is an
+    `onConflictDoUpdate` upsert, so a buyer revisiting to correct their
+    star rating or review text updates their existing row. Confirmed
+    end-to-end: rating a listing 4 stars showed "4.0 (1 review)",
+    re-rating the same listing 5 stars as the same account showed
+    "5.0 (1 review)" — average changed, count did NOT increment,
+    proving update-not-duplicate.
+
+    **Sellers can't rate their own listings** — not in the brief
+    explicitly, but a self-rating would be a meaningless trust signal
+    for a "seller ratings" feature, so `addRating` checks
+    `listing.posterId === ctx.userId` and throws `BAD_REQUEST` before
+    the insert. Confirmed live: the seller account's own attempt to
+    rate its own listing returned exactly that 400.
+
+    **`view_count` increments on every `getById` call, unconditionally**
+    — the brief's own wording was "increment on each detail-page
+    load," not "each unique visitor," so the owner refreshing their
+    own listing counts too; a real unique-view system would need
+    session/IP dedup, which wasn't asked for. The increment itself is
+    an atomic `SET view_count = view_count + 1` (not read-then-write),
+    so concurrent loads can't clobber each other.
+
+    **`getTrendingListings` page size is 5, not the board's usual 12**
+    — "top 5 most-viewed... paginated" read as: page 1 alone IS the
+    homepage's trending section (exactly 5), with pagination available
+    for a future consumer that wants to page further into the ranking,
+    rather than a 12-per-page list that happens to be sorted by views.
+
+    **`getListingRating` also returns the caller's own existing
+    rating** (`myRating`), beyond the brief's literal "average + count
+    for display" — free to add given `addRating`'s upsert semantics,
+    and lets the "Add Review" form pre-fill as "Update your review"
+    instead of silently overwriting a prior submission with a blank
+    form. The pre-fill itself required a small refactor to avoid this
+    repo's `eslint-plugin-react-hooks` config flagging a `useEffect`+
+    `setState` sync pattern (same rule hit on the Profile edit page,
+    BLOCKERS.md #92) — split into an outer `ClassifiedRating` (owns the
+    query, always-rendered stars/count) and an inner `ReviewForm` that
+    only ever mounts once `myRating` is already known, initializing its
+    state directly from that prop at mount time instead.
+
+    **Individual reviews are not listed anywhere** — the brief asked
+    for "5-star rating display (average + count)" and an "Add Review"
+    form specifically, not a reviews list. `reviewText` is collected
+    and stored but never rendered back out yet. Left as-is to match
+    the brief's literal UI scope rather than scope-creeping in a
+    reviews list — flagged as an obvious next candidate in PROMPTS.md.
+
+    **Verified end-to-end against the live production site** (full
+    log in PROMPTS.md): posted a real listing as a throwaway seller,
+    loaded its detail page 20+ times, confirmed `view_count` reached
+    24 and the listing ranked #1 in `getTrendingListings` (matching
+    the `ORDER BY view_count DESC` — verified via the API directly,
+    not just the UI's rendered order) and appeared correctly in the
+    "Trending Listings" grid on `/classifieds`. Rated it as a
+    different throwaway buyer, confirmed the star/average/count UI,
+    the self-rate 400, and the upsert behavior, all above. Cleaned up
+    completely: deleted the listing (confirmed its rating row cascade-
+    deleted along with it, not orphaned), deleted both throwaway
+    accounts and their `members` rows — confirmed 0 rows left matching
+    `E2E%`/`e2e-%` across `classifieds`, `classified_ratings`, and
+    `user`. `tsc --noEmit`/`pnpm lint` clean; VPS build (`rm -rf .next
+    && pnpm build`) clean; `pnpm db:migrate` applied
+    `0012_classifieds_ratings_view_count.sql` cleanly (additive-only,
+    one new table + one new column, no drops/alters); PM2 `adm-web`
+    restarted, confirmed `online`/`0 unstable restarts`.

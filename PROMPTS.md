@@ -1638,3 +1638,46 @@ on the public listing page. All test data — listing, member row,
 account — deleted afterward, confirmed 0 rows left. `tsc --noEmit`/
 `pnpm lint` clean, VPS build clean, migration applied cleanly, PM2
 `adm-web` restarted and confirmed healthy.
+
+## Classifieds Phase 2 — Ratings/reviews + trending listings (2026-07-13)
+
+Marketplace trust and engagement signals.
+
+Shipped:
+- Additive: `classified_ratings` (rating 1-5 with a DB CHECK constraint,
+  optional review text, one row per listing+reviewer via a unique
+  constraint) and `classifieds.view_count` (default 0).
+- `classifieds.addRating` (sign-in only, upsert so a repeat visitor
+  edits their prior rating, sellers blocked from rating their own
+  listing), `getListingRating` (average + count + the caller's own
+  rating), `getTrendingListings` (top 5 most-viewed active listings,
+  paginated). `getById` now atomically increments `view_count` on
+  every load.
+- UI: star rating + count on `/classifieds/[id]` with an "Add Review"
+  form for signed-in non-owners, and a "Trending Listings" grid (reuses
+  `ClassifiedCard`) on the classifieds homepage.
+- Full reasoning — upsert semantics, self-rating block, raw view
+  counter, trending page size, the `myRating` pre-fill and its
+  react-hooks-lint-safe implementation, and the deliberately-omitted
+  reviews list — in BLOCKERS.md #98.
+
+Verified end-to-end against the live production site: posted a real
+listing as a throwaway seller, loaded it 20+ times, confirmed
+`view_count` hit 24 and the listing ranked #1 via the
+`getTrendingListings` API directly (not just the UI's order) and shows
+correctly in the homepage's Trending section. Rated it as a different
+throwaway buyer — 4 stars showed "4.0 (1 review)", re-rating 5 stars
+as the same account showed "5.0 (1 review)" (average changed, count
+didn't — confirms upsert, not duplicate). Confirmed the seller's own
+attempt to rate their own listing gets a 400. Cleaned up completely:
+deleted the listing (confirmed its rating cascade-deleted, not
+orphaned), deleted both throwaway accounts — 0 rows left afterward.
+`tsc --noEmit`/`pnpm lint` clean, VPS build clean, migration applied
+cleanly, PM2 `adm-web` restarted and confirmed healthy.
+
+Next candidate prompts:
+- A reviews list on the detail page — `reviewText` is collected and
+  stored but never displayed anywhere yet (deliberately out of scope
+  for this pass, see BLOCKERS.md #98)
+- `/about`, `/advertise`, `/contact`, `/membership` footer links still
+  need checking (carried over from earlier passes)
