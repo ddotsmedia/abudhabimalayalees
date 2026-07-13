@@ -13,3 +13,5 @@ export * from './classifieds';
 export * from './adm-group-registrations';
 export * from './classified-ratings';
 export * from './favorites';
+export * from './saved-searches';
+export * from './search-alerts';

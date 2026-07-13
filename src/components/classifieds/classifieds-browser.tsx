@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ClassifiedCard } from '@/components/classifieds/classified-card';
+import { SaveSearchButton } from '@/components/classifieds/save-search-button';
 import {
   CLASSIFIED_CATEGORY_LABELS,
   CLASSIFIED_CATEGORY_VALUES,
@@ -97,9 +98,10 @@ export function ClassifiedsBrowser() {
   });
 
   const activeFilterCount = [condition, priceMin, priceMax, minRating4Plus, verifiedOnly].filter(Boolean).length;
+  const currentFilters = { q: search, category, area: uaeArea, condition, priceMin, priceMax, rating: minRating4Plus ? ('4plus' as const) : undefined, verified: verifiedOnly ? ('1' as const) : undefined };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div className="py-12">
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-secondary" />
@@ -161,21 +163,24 @@ export function ClassifiedsBrowser() {
       </div>
 
       <div className="mb-8">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setFiltersOpen((v) => !v)}
-          className="mb-3"
-        >
-          <SlidersHorizontal className="size-3.5" />
-          Advanced filters
-          {activeFilterCount > 0 && (
-            <span className="ml-1 flex size-4.5 items-center justify-center rounded-full bg-gold text-[0.65rem] font-semibold text-foreground">
-              {activeFilterCount}
-            </span>
-          )}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setFiltersOpen((v) => !v)}
+            className="mb-3"
+          >
+            <SlidersHorizontal className="size-3.5" />
+            Advanced filters
+            {activeFilterCount > 0 && (
+              <span className="ml-1 flex size-4.5 items-center justify-center rounded-full bg-gold text-[0.65rem] font-semibold text-foreground">
+                {activeFilterCount}
+              </span>
+            )}
+          </Button>
+          <SaveSearchButton filters={currentFilters} />
+        </div>
 
         {filtersOpen && (
           <div className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">

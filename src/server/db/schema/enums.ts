@@ -114,3 +114,7 @@ export const classifiedStatusEnum = pgEnum('classified_status', CLASSIFIED_STATU
 // anyway. See BLOCKERS.md.
 export const CLASSIFIED_CONDITION_VALUES = ['new', 'used', 'refurbished'] as const;
 export const classifiedConditionEnum = pgEnum('classified_condition', CLASSIFIED_CONDITION_VALUES);
+
+// Classifieds Phase 5 — saved-search alert cadence.
+export const ALERT_FREQUENCY_VALUES = ['daily', 'weekly'] as const;
+export const alertFrequencyEnum = pgEnum('alert_frequency', ALERT_FREQUENCY_VALUES);

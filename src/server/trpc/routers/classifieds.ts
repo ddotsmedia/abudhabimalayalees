@@ -3,8 +3,15 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, avg, count, desc, eq, gte, ilike, lte, ne, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { classifieds, classifiedRatings, favorites, members } from '@/server/db/schema';
-import { CLASSIFIED_CATEGORY_VALUES, CLASSIFIED_CONDITION_VALUES, classifiedStatusEnum, UAE_AREA_VALUES } from '@/server/db/schema/enums';
+import type { db as dbInstance } from '@/server/db';
+import { classifieds, classifiedRatings, favorites, members, savedSearches, searchAlerts } from '@/server/db/schema';
+import {
+  ALERT_FREQUENCY_VALUES,
+  CLASSIFIED_CATEGORY_VALUES,
+  CLASSIFIED_CONDITION_VALUES,
+  classifiedStatusEnum,
+  UAE_AREA_VALUES,
+} from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 
@@ -24,6 +31,75 @@ const TRENDING_PAGE_SIZE = 5;
 // separate query-building paths for signed-in vs signed-out callers.
 // See BLOCKERS.md.
 const NO_USER_SENTINEL = '';
+
+// Keys/shapes match ClassifiedsBrowser's URL query params exactly
+// (see saved-searches.ts) — validated on the way in (saveSearch) and
+// on the way back out of storage (getNewListingsForAlert, since jsonb
+// round-trips as `unknown`), so a hand-crafted or legacy-shaped
+// payload can't silently produce a broken query.
+const savedSearchFiltersSchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  category: z.enum(CLASSIFIED_CATEGORY_VALUES).optional(),
+  area: z.enum(UAE_AREA_VALUES).optional(),
+  condition: z.enum(CLASSIFIED_CONDITION_VALUES).optional(),
+  priceMin: z.number().int().min(0).optional(),
+  priceMax: z.number().int().min(0).optional(),
+  rating: z.literal('4plus').optional(),
+  verified: z.literal('1').optional(),
+});
+
+const MAX_SAVED_SEARCHES_PER_USER = 20;
+
+// Shared between `list` and `getNewListingsForAlert` so a saved
+// search's alert matches exactly what the browse page itself would
+// have shown for those filters — one set of filter-to-SQL rules, not
+// two that could drift apart.
+function buildActiveListingConditions(
+  db: typeof dbInstance,
+  input: {
+    search?: string;
+    category?: (typeof CLASSIFIED_CATEGORY_VALUES)[number];
+    uaeArea?: (typeof UAE_AREA_VALUES)[number];
+    condition?: (typeof CLASSIFIED_CONDITION_VALUES)[number];
+    priceMin?: number;
+    priceMax?: number;
+    minRating4Plus?: boolean;
+    verifiedOnly?: boolean;
+  }
+) {
+  const conditions = [eq(classifieds.status, 'active'), notExpired];
+  if (input.category) conditions.push(eq(classifieds.category, input.category));
+  if (input.uaeArea) conditions.push(eq(classifieds.uaeArea, input.uaeArea));
+  if (input.condition) conditions.push(eq(classifieds.condition, input.condition));
+  if (input.priceMin != null) conditions.push(gte(classifieds.price, input.priceMin));
+  if (input.priceMax != null) conditions.push(lte(classifieds.price, input.priceMax));
+  if (input.verifiedOnly) conditions.push(eq(members.isVerified, true));
+  if (input.search) {
+    const term = `%${input.search}%`;
+    conditions.push(or(ilike(classifieds.title, term), ilike(classifieds.description, term))!);
+  }
+  const ratingAgg = db
+    .select({ listingId: classifiedRatings.listingId, avgRating: avg(classifiedRatings.rating).as('avg_rating') })
+    .from(classifiedRatings)
+    .groupBy(classifiedRatings.listingId)
+    .as('rating_agg');
+  if (input.minRating4Plus) conditions.push(sql`${ratingAgg.avgRating} >= 4`);
+  return { conditions, ratingAgg };
+}
+
+function filtersFromSavedSearch(stored: unknown) {
+  const parsed = savedSearchFiltersSchema.parse(stored);
+  return {
+    search: parsed.q,
+    category: parsed.category,
+    uaeArea: parsed.area,
+    condition: parsed.condition,
+    priceMin: parsed.priceMin,
+    priceMax: parsed.priceMax,
+    minRating4Plus: parsed.rating === '4plus',
+    verifiedOnly: parsed.verified === '1',
+  };
+}
 
 // Nginx's client_max_body_size is 16M (see SECURITY_AUDIT.md-adjacent
 // infra notes) — 4 photos x 2MB stays well under that after base64's
@@ -79,27 +155,11 @@ export const classifiedsRouter = createTRPCRouter({
       })
     )
     .query(async ({ ctx, input }) => {
-      const conditions = [eq(classifieds.status, 'active'), notExpired];
-      if (input.category) conditions.push(eq(classifieds.category, input.category));
-      if (input.uaeArea) conditions.push(eq(classifieds.uaeArea, input.uaeArea));
-      if (input.condition) conditions.push(eq(classifieds.condition, input.condition));
-      if (input.priceMin != null) conditions.push(gte(classifieds.price, input.priceMin));
-      if (input.priceMax != null) conditions.push(lte(classifieds.price, input.priceMax));
-      if (input.verifiedOnly) conditions.push(eq(members.isVerified, true));
-      if (input.search) {
-        const term = `%${input.search}%`;
-        conditions.push(or(ilike(classifieds.title, term), ilike(classifieds.description, term))!);
-      }
       // Derived table, not a GROUP BY on the outer query — this keeps the
       // outer SELECT a plain per-row query (still joined to `members` and
       // `favorites` per-row) instead of forcing every selected column into
       // a GROUP BY just to compute one aggregate. See BLOCKERS.md.
-      const ratingAgg = ctx.db
-        .select({ listingId: classifiedRatings.listingId, avgRating: avg(classifiedRatings.rating).as('avg_rating') })
-        .from(classifiedRatings)
-        .groupBy(classifiedRatings.listingId)
-        .as('rating_agg');
-      if (input.minRating4Plus) conditions.push(sql`${ratingAgg.avgRating} >= 4`);
+      const { conditions, ratingAgg } = buildActiveListingConditions(ctx.db, input);
       const where = and(...conditions);
 
       const [rows, totalRows] = await Promise.all([
@@ -413,6 +473,154 @@ export const classifiedsRouter = createTRPCRouter({
         )
         .orderBy(desc(classifieds.createdAt))
         .limit(RELATED_LIMIT);
+    }),
+
+  // Filters mirror the URL query params 1:1 (see savedSearchFiltersSchema)
+  // — the client just hands over its current searchParams as-is. Capped
+  // per user against unbounded growth from someone saving every tweak
+  // of a filter as a new search; not rate-limited beyond that since
+  // it's a low-frequency, already-authenticated action.
+  saveSearch: protectedProcedure
+    .input(z.object({ title: z.string().trim().min(1).max(200), filters: savedSearchFiltersSchema }))
+    .mutation(async ({ ctx, input }) => {
+      const [{ total }] = await ctx.db
+        .select({ total: count() })
+        .from(savedSearches)
+        .where(eq(savedSearches.userId, ctx.userId));
+      if (total >= MAX_SAVED_SEARCHES_PER_USER) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: `You can save up to ${MAX_SAVED_SEARCHES_PER_USER} searches.` });
+      }
+
+      const [created] = await ctx.db
+        .insert(savedSearches)
+        .values({ userId: ctx.userId, title: input.title, queryFilters: input.filters })
+        .returning();
+      return created;
+    }),
+
+  // Left join to search_alerts (0-or-1 per saved search, enforced by
+  // search_alerts_saved_search_unique) so the sidebar can render the
+  // bell's on/off + frequency state in the same query, not a second
+  // round trip per saved search.
+  getSavedSearches: protectedProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db
+      .select({
+        id: savedSearches.id,
+        title: savedSearches.title,
+        queryFilters: savedSearches.queryFilters,
+        createdAt: savedSearches.createdAt,
+        alertIsActive: searchAlerts.isActive,
+        alertFrequency: searchAlerts.alertFrequency,
+      })
+      .from(savedSearches)
+      .leftJoin(searchAlerts, eq(searchAlerts.savedSearchId, savedSearches.id))
+      .where(eq(savedSearches.userId, ctx.userId))
+      .orderBy(desc(savedSearches.createdAt));
+
+    return rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      queryFilters: r.queryFilters,
+      createdAt: r.createdAt,
+      alert: r.alertFrequency ? { isActive: !!r.alertIsActive, alertFrequency: r.alertFrequency } : null,
+    }));
+  }),
+
+  deleteSavedSearch: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [deleted] = await ctx.db
+        .delete(savedSearches)
+        .where(and(eq(savedSearches.id, input.id), eq(savedSearches.userId, ctx.userId)))
+        .returning({ id: savedSearches.id });
+      if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Saved search not found' });
+      return { id: deleted.id };
+    }),
+
+  // Dual-purpose, matching the brief's single `toggleAlert` name rather
+  // than a separate on/off mutation plus a separate frequency setter:
+  // no alert row yet → create one (on, given frequency or 'daily').
+  // Alert exists and a frequency was given → just update the frequency
+  // (setting frequency shouldn't silently flip an active alert off).
+  // Alert exists and no frequency was given → flip isActive (the bell).
+  toggleAlert: protectedProcedure
+    .input(z.object({ savedSearchId: z.string().uuid(), alertFrequency: z.enum(ALERT_FREQUENCY_VALUES).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const [search] = await ctx.db
+        .select({ id: savedSearches.id })
+        .from(savedSearches)
+        .where(and(eq(savedSearches.id, input.savedSearchId), eq(savedSearches.userId, ctx.userId)))
+        .limit(1);
+      if (!search) throw new TRPCError({ code: 'NOT_FOUND', message: 'Saved search not found' });
+
+      const [existing] = await ctx.db
+        .select()
+        .from(searchAlerts)
+        .where(eq(searchAlerts.savedSearchId, input.savedSearchId))
+        .limit(1);
+
+      if (!existing) {
+        const [created] = await ctx.db
+          .insert(searchAlerts)
+          .values({
+            userId: ctx.userId,
+            savedSearchId: input.savedSearchId,
+            alertFrequency: input.alertFrequency ?? 'daily',
+            isActive: true,
+          })
+          .returning();
+        return created;
+      }
+
+      const [updated] = await ctx.db
+        .update(searchAlerts)
+        .set(input.alertFrequency ? { alertFrequency: input.alertFrequency } : { isActive: !existing.isActive })
+        .where(eq(searchAlerts.id, existing.id))
+        .returning();
+      return updated;
+    }),
+
+  // Listings posted since the alert's last_notified_at matching its
+  // saved search's filters — the read half of the alert system. The
+  // brief explicitly deferred the send/schedule half (task 4: "skip
+  // job execution"), so last_notified_at is never advanced by this
+  // query; it only moves when a real job (not built this pass) sends a
+  // notification. Owner-only, same NOT_FOUND-not-FORBIDDEN pattern as
+  // markSold/update/delete — an admin needing to run this for someone
+  // else's alert (task 4's "admin can trigger manually") does so via a
+  // server-side caller, not by impersonating the owner through this
+  // endpoint. See BLOCKERS.md.
+  getNewListingsForAlert: protectedProcedure
+    .input(z.object({ savedSearchId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select({ search: savedSearches, alert: searchAlerts })
+        .from(savedSearches)
+        .innerJoin(searchAlerts, eq(searchAlerts.savedSearchId, savedSearches.id))
+        .where(and(eq(savedSearches.id, input.savedSearchId), eq(savedSearches.userId, ctx.userId)))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Saved search or alert not found' });
+
+      const filters = filtersFromSavedSearch(row.search.queryFilters);
+      const { conditions } = buildActiveListingConditions(ctx.db, filters);
+      conditions.push(gte(classifieds.createdAt, row.alert.lastNotifiedAt));
+
+      return ctx.db
+        .select({
+          id: classifieds.id,
+          title: classifieds.title,
+          category: classifieds.category,
+          price: classifieds.price,
+          uaeArea: classifieds.uaeArea,
+          condition: classifieds.condition,
+          photoUrls: classifieds.photoUrls,
+          createdAt: classifieds.createdAt,
+        })
+        .from(classifieds)
+        .leftJoin(members, eq(members.userId, classifieds.posterId))
+        .where(and(...conditions))
+        .orderBy(desc(classifieds.createdAt))
+        .limit(50);
     }),
 
   create: protectedProcedure
