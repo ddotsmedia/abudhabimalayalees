@@ -118,6 +118,27 @@ const MIME_TO_EXT: Record<string, string> = {
 // why 30 (not user-configurable, unlike jobs.expiresAt).
 const LISTING_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 
+// Classifieds Phase 6 — bulk upload. Row shape is the brief's literal CSV
+// column list (title, category, price, description, area, condition);
+// `bulkCreate` itself validates each row against this individually rather
+// than taking `bulkRowSchema.array()` as the mutation input — see the
+// comment on `bulkCreate` for why. "10 per request" is enforced as the
+// outer array's max length; "50/day" via `checkRateLimit`'s new `amount`
+// param, keyed separately from `create`'s own 5/24h limit since bulk
+// upload is deliberately a higher-volume tool for prolific sellers, not
+// meant to share the single-post budget. See BLOCKERS.md.
+const bulkRowSchema = z.object({
+  title: z.string().trim().min(2).max(200),
+  category: z.enum(CLASSIFIED_CATEGORY_VALUES).default('other'),
+  price: z.number().int().min(0).optional(),
+  description: z.string().trim().min(10).max(4000),
+  area: z.enum(UAE_AREA_VALUES),
+  condition: z.enum(CLASSIFIED_CONDITION_VALUES).default('used'),
+});
+const MAX_BULK_ROWS_PER_REQUEST = 10;
+const BULK_DAILY_LIMIT = 50;
+const BULK_DAILY_WINDOW_SECONDS = 24 * 60 * 60;
+
 // Rate-limited by userId, not IP (unlike the LLH form's anonymous public
 // endpoint) — classifieds.create is protectedProcedure, so the caller is
 // already identified; keying on userId is more precise than IP and
@@ -693,6 +714,95 @@ export const classifiedsRouter = createTRPCRouter({
       return created;
     }),
 
+  // Classifieds Phase 6 — bulk upload for prolific sellers. Input is a
+  // loose `z.unknown()` array, NOT `bulkRowSchema.array()` — a strict
+  // array schema would reject the *entire* request on the first bad row,
+  // which defeats the brief's own "return status (success/error) per
+  // row" requirement. Each row is validated individually inside the loop
+  // instead, so one bad row doesn't sink the rest of a real seller's
+  // batch. See BLOCKERS.md.
+  //
+  // Row shape mirrors the brief's literal CSV columns (title, category,
+  // price, description, area, condition) — deliberately omits photos (a
+  // bulk CSV/JSON upload has no file attachments) and contactPhone (not
+  // in the brief's column list, but NOT NULL on the table) — resolved
+  // once from the caller's own member profile instead of forcing every
+  // row to repeat the same number. See BLOCKERS.md.
+  bulkCreate: protectedProcedure
+    .input(z.object({ rows: z.array(z.unknown()).min(1).max(MAX_BULK_ROWS_PER_REQUEST) }))
+    .mutation(async ({ ctx, input }) => {
+      const [member] = await ctx.db
+        .select({ phone: members.phone, whatsapp: members.whatsapp })
+        .from(members)
+        .where(eq(members.userId, ctx.userId))
+        .limit(1);
+      const contactPhone = member?.whatsapp || member?.phone;
+      if (!contactPhone) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Add a phone or WhatsApp number to your member profile before bulk uploading.',
+        });
+      }
+
+      // Checked before any row validation/insert work — same fail-fast
+      // reasoning as `create`'s own rate limit above (BLOCKERS.md #88): a
+      // batch that's going to be rejected shouldn't still touch the DB
+      // per row first. Consumes the full `rows.length` from the daily
+      // budget even if some rows go on to fail validation below — same
+      // "a script fuzzing garbage payloads burns the same budget as a
+      // well-formed request" reasoning as `create`, applied per-batch
+      // instead of per-call. See BLOCKERS.md.
+      const rateLimit = await checkRateLimit(
+        `classifieds:bulk:day:user:${ctx.userId}`,
+        BULK_DAILY_LIMIT,
+        BULK_DAILY_WINDOW_SECONDS,
+        input.rows.length
+      );
+      if (!rateLimit.allowed) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: `Daily bulk upload limit (${BULK_DAILY_LIMIT}/day) reached. Try again in about ${formatRetryAfter(rateLimit.retryAfterSeconds)}.`,
+        });
+      }
+
+      const now = new Date();
+      const results: Array<{ row: number; status: 'success' | 'error'; id?: string; message?: string }> = [];
+
+      for (let i = 0; i < input.rows.length; i++) {
+        const parsed = bulkRowSchema.safeParse(input.rows[i]);
+        if (!parsed.success) {
+          results.push({ row: i + 1, status: 'error', message: parsed.error.issues[0]?.message ?? 'Invalid row.' });
+          continue;
+        }
+        try {
+          const [created] = await ctx.db
+            .insert(classifieds)
+            .values({
+              posterId: ctx.userId,
+              title: parsed.data.title,
+              category: parsed.data.category,
+              condition: parsed.data.condition,
+              price: parsed.data.price ?? null,
+              description: parsed.data.description,
+              uaeArea: parsed.data.area,
+              contactPhone,
+              status: 'active',
+              expiresAt: new Date(now.getTime() + LISTING_LIFETIME_MS),
+            })
+            .returning({ id: classifieds.id });
+          results.push({ row: i + 1, status: 'success', id: created!.id });
+        } catch (err) {
+          results.push({ row: i + 1, status: 'error', message: err instanceof Error ? err.message : 'Could not create this listing.' });
+        }
+      }
+
+      return {
+        results,
+        created: results.filter((r) => r.status === 'success').length,
+        failed: results.filter((r) => r.status === 'error').length,
+      };
+    }),
+
   // Owner-only — checked against ctx.userId, not just "any signed-in
   // user." A non-owner gets the same NOT_FOUND as a nonexistent id
   // rather than a distinguishing FORBIDDEN, so this can't be used to
@@ -721,6 +831,111 @@ export const classifiedsRouter = createTRPCRouter({
       .where(eq(classifieds.posterId, ctx.userId))
       .orderBy(desc(classifieds.createdAt))
       .limit(50);
+  }),
+
+  // Classifieds Phase 6 — seller analytics dashboard. Same ctx.userId
+  // scoping as myListings, no id input, no cross-seller data exposure.
+  // Every aggregate here comes from columns that already exist
+  // (classifieds.viewCount/createdAt, favorites.createdAt,
+  // classifiedRatings.rating) — no new table, matching the brief's own
+  // "no migrations needed."
+  //
+  // One place that constrains what's real: viewCount (Classifieds Phase
+  // 2) is a lifetime running counter incremented on each detail-page
+  // load, not a timestamped per-view event — there is no log to derive a
+  // genuine "views per day" series from, and the brief's chart is
+  // explicitly optional. Rather than fabricate a daily breakdown of a
+  // number that isn't tracked by day, the chart below uses two series
+  // that ARE real per-day data (classifieds.createdAt and
+  // favorites.createdAt): new listings posted per day, and saves
+  // received per day. Lifetime totalViews is still surfaced as a
+  // top-line stat. See BLOCKERS.md.
+  getSellerAnalytics: protectedProcedure.query(async ({ ctx }) => {
+    const [totals] = await ctx.db
+      .select({
+        totalPosted: count(),
+        active: sql<number>`count(*) filter (where ${classifieds.status} = 'active' and ${classifieds.expiresAt} >= now())`,
+        postedToday: sql<number>`count(*) filter (where ${classifieds.createdAt} >= date_trunc('day', now()))`,
+        totalViews: sql<number>`coalesce(sum(${classifieds.viewCount}), 0)`,
+      })
+      .from(classifieds)
+      .where(eq(classifieds.posterId, ctx.userId));
+
+    const [savesRow] = await ctx.db
+      .select({ totalSaves: count() })
+      .from(favorites)
+      .innerJoin(classifieds, eq(classifieds.id, favorites.classifiedId))
+      .where(eq(classifieds.posterId, ctx.userId));
+
+    const [ratingRow] = await ctx.db
+      .select({ avgRating: avg(classifiedRatings.rating), ratingCount: count() })
+      .from(classifiedRatings)
+      .innerJoin(classifieds, eq(classifieds.id, classifiedRatings.listingId))
+      .where(eq(classifieds.posterId, ctx.userId));
+
+    const trending = await ctx.db
+      .select({
+        id: classifieds.id,
+        title: classifieds.title,
+        category: classifieds.category,
+        price: classifieds.price,
+        uaeArea: classifieds.uaeArea,
+        condition: classifieds.condition,
+        photoUrls: classifieds.photoUrls,
+        viewCount: classifieds.viewCount,
+        status: classifieds.status,
+      })
+      .from(classifieds)
+      .where(and(eq(classifieds.posterId, ctx.userId), eq(classifieds.status, 'active'), notExpired))
+      .orderBy(desc(classifieds.viewCount), desc(classifieds.createdAt))
+      .limit(3);
+
+    // Zero-filled 30-day date spine via generate_series — a day with no
+    // activity comes back as a real 0, not a missing point the chart
+    // would otherwise have to skip/interpolate. No query-builder
+    // equivalent to generate_series exists in Drizzle, hence the raw
+    // `sql` escape hatch (same one health.ts already uses for `select 1`)
+    // rather than the normal `.select()`/`.where()` builder. ctx.userId
+    // is interpolated as a plain value, not string-concatenated — Drizzle
+    // auto-parameterizes it, same safe pattern audited in
+    // SECURITY_AUDIT.md §5. See BLOCKERS.md.
+    const dailySeriesRows = await ctx.db.execute<{ day: string; listings_posted: number; saves: number }>(sql`
+      select
+        gs.day::date as day,
+        coalesce(l.cnt, 0)::int as listings_posted,
+        coalesce(f.cnt, 0)::int as saves
+      from generate_series(current_date - interval '29 days', current_date, interval '1 day') as gs(day)
+      left join (
+        select date_trunc('day', ${classifieds.createdAt})::date as day, count(*) as cnt
+        from ${classifieds}
+        where ${classifieds.posterId} = ${ctx.userId}
+        group by 1
+      ) l on l.day = gs.day
+      left join (
+        select date_trunc('day', ${favorites.createdAt})::date as day, count(*) as cnt
+        from ${favorites}
+        inner join ${classifieds} on ${classifieds.id} = ${favorites.classifiedId}
+        where ${classifieds.posterId} = ${ctx.userId}
+        group by 1
+      ) f on f.day = gs.day
+      order by gs.day
+    `);
+
+    return {
+      totalPosted: Number(totals?.totalPosted ?? 0),
+      active: Number(totals?.active ?? 0),
+      postedToday: Number(totals?.postedToday ?? 0),
+      totalViews: Number(totals?.totalViews ?? 0),
+      totalSaves: Number(savesRow?.totalSaves ?? 0),
+      avgRating: ratingRow?.avgRating != null ? Number(ratingRow.avgRating) : null,
+      ratingCount: Number(ratingRow?.ratingCount ?? 0),
+      trending,
+      dailySeries: dailySeriesRows.map((r) => ({
+        date: r.day,
+        listingsPosted: Number(r.listings_posted),
+        saves: Number(r.saves),
+      })),
+    };
   }),
 
   // Owner-editable content fields — same ownership WHERE-clause pattern

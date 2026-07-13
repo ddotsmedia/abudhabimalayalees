@@ -70,15 +70,25 @@ export function MyClassifiedsSection() {
       <div className="flex flex-col items-center gap-3 py-16 text-center">
         <Tag className="size-10 text-text-secondary" strokeWidth={1.5} />
         <p className="text-text-secondary">You haven&apos;t posted any classifieds yet.</p>
-        <Button render={<Link href="/classifieds/new" />} className="bg-gold text-foreground hover:bg-gold/85">
-          Post a classified
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button render={<Link href="/classifieds/new" />} className="bg-gold text-foreground hover:bg-gold/85">
+            Post a classified
+          </Button>
+          <Button variant="outline" render={<Link href="/classifieds/bulk" />}>
+            Bulk upload
+          </Button>
+        </div>
       </div>
     );
   }
 
   return (
     <>
+      <div className="mb-2 flex justify-end">
+        <Button variant="outline" size="sm" render={<Link href="/classifieds/bulk" />}>
+          Bulk upload
+        </Button>
+      </div>
       <div className="flex flex-col gap-2">
         {data.map((item) => {
           const status = displayStatus(item);
