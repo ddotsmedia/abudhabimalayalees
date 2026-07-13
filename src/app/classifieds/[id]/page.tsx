@@ -8,7 +8,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { Button } from '@/components/ui/button';
 import { auth } from '@/lib/auth';
 import { getServerCaller } from '@/lib/trpc/server';
-import { CLASSIFIED_CATEGORY_LABELS, CLASSIFIED_CONDITION_LABELS, formatPrice } from '@/components/classifieds/classified-card';
+import { CLASSIFIED_CATEGORY_LABELS, CLASSIFIED_CONDITION_LABELS, formatPrice } from '@/components/classifieds/classified-constants';
 import { ClassifiedGallery } from '@/components/classifieds/classified-gallery';
 import { MarkSoldButton } from '@/components/classifieds/mark-sold-button';
 import { ListingQrCode } from '@/components/classifieds/listing-qr-code';

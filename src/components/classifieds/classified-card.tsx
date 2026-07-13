@@ -6,27 +6,7 @@ import { Tag, MapPin, ImageOff, BadgeCheck, Heart } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { trpc } from '@/lib/trpc/client';
 import { authClient } from '@/lib/auth-client';
-
-export const CLASSIFIED_CATEGORY_VALUES = ['for-sale', 'wanted', 'rent', 'services', 'other'] as const;
-
-export const CLASSIFIED_CATEGORY_LABELS: Record<string, string> = {
-  'for-sale': 'For Sale',
-  wanted: 'Wanted',
-  rent: 'Rent',
-  services: 'Services',
-  other: 'Other',
-};
-
-export const CLASSIFIED_CONDITION_LABELS: Record<string, string> = {
-  new: 'New',
-  used: 'Used',
-  refurbished: 'Refurbished',
-};
-
-export function formatPrice(price: number | null) {
-  if (price == null) return null;
-  return `AED ${price.toLocaleString()}`;
-}
+import { CLASSIFIED_CATEGORY_LABELS, CLASSIFIED_CONDITION_LABELS, formatPrice } from '@/components/classifieds/classified-constants';
 
 type ClassifiedCardData = {
   id: string;

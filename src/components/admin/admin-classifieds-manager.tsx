@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CLASSIFIED_CATEGORY_VALUES } from '@/components/classifieds/classified-card';
+import { CLASSIFIED_CATEGORY_VALUES } from '@/components/classifieds/classified-constants';
 
 const STATUS_VALUES = ['active', 'expired', 'sold'] as const;
 

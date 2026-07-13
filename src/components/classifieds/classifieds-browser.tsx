@@ -18,12 +18,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { ClassifiedCard } from '@/components/classifieds/classified-card';
 import {
-  ClassifiedCard,
   CLASSIFIED_CATEGORY_LABELS,
   CLASSIFIED_CATEGORY_VALUES,
   CLASSIFIED_CONDITION_LABELS,
-} from '@/components/classifieds/classified-card';
+} from '@/components/classifieds/classified-constants';
 import { CLASSIFIED_CONDITION_VALUES, UAE_AREA_VALUES } from '@/server/db/schema/enums';
 
 // Filter state is read from the URL once at mount (via useSearchParams,
