@@ -1681,3 +1681,59 @@ Next candidate prompts:
   for this pass, see BLOCKERS.md #98)
 - `/about`, `/advertise`, `/contact`, `/membership` footer links still
   need checking (carried over from earlier passes)
+
+## Classifieds Phase 3 — Advanced filters + favorites + related listings (2026-07-13)
+
+Discovery and save-for-later features.
+
+Shipped:
+- Additive: `favorites` (unique per user+listing) and
+  `classifieds.condition` (new/used/refurbished, default 'used' — a
+  genuinely new column since the filter needs real data, also wired
+  into the post-listing form and create/update mutations).
+- Advanced filters on `/classifieds`: price min/max (two number
+  inputs, no slider component exists in this UI kit), condition,
+  "4+ stars only" (via a derived per-listing average-rating subquery),
+  verified-sellers-only — all synced to the URL query string.
+- `classifieds.favorite` (toggle), `getFavorites` (paginated, powers
+  the dashboard tab), `getRelated` (same category+area, excludes
+  self/sold/expired, fixed 5-item set, no pagination).
+- Heart toggle on every card (browse/trending/related/favorites all
+  reuse `ClassifiedCard`), a real "My Favorites" dashboard tab (the
+  brief said this already existed — it didn't, built fresh, see
+  BLOCKERS.md #99), a "Similar Listings" sidebar on the detail page.
+
+**Caught and fixed a real production bug during verification**:
+`classified-card.tsx` became a client component for the favorite
+button, which silently turned its other exports (`formatPrice`,
+label maps) into client references — the Server Component detail page
+calling `formatPrice()` started 500ing on every single listing view.
+Not caught by `tsc`/`lint`/the build; only surfaced when the e2e pass
+actually loaded a real listing page and hit "This page couldn't
+load." Fixed by extracting pure constants/functions into
+`classified-constants.ts` (no `'use client'`), redeployed, re-verified
+clean. Full story in BLOCKERS.md #99.
+
+Verified end-to-end against the live production site: created 3 real
+listings (two sharing category+area, one different) — confirmed
+price/condition/4+-stars/verified-seller filters each return the
+exact expected subset via the live API; confirmed a filtered URL
+applied via the UI reproduces the identical view opened fresh in a
+new signed-out browser context (search text + price inputs + "2
+active filters" badge all restored, results grid shows exactly the
+one match); confirmed "Similar Listings" shows only the related
+listing on both desktop and mobile; confirmed favorite/unfavorite via
+the real heart button and the real "My Favorites" tab; confirmed the
+verified-seller filter via the actual admin toggle (test account
+promotion re-authorized by the user, same pattern as prior phases —
+a raw SQL flip of the verified flag was correctly blocked first).
+All 3 listings + both throwaway accounts deleted afterward, 0 rows
+left. `tsc --noEmit`/`pnpm lint` clean, VPS build clean after the
+fix, migration applied cleanly, PM2 `adm-web` restarted and confirmed
+healthy after each deploy.
+
+Next candidate prompts:
+- A slider-based price range control, if the two-input version feels
+  insufficient in practice
+- `/about`, `/advertise`, `/contact`, `/membership` footer links still
+  need checking (carried over from earlier passes)

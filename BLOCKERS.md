@@ -1824,3 +1824,117 @@ instruction and may need revisiting.
     `0012_classifieds_ratings_view_count.sql` cleanly (additive-only,
     one new table + one new column, no drops/alters); PM2 `adm-web`
     restarted, confirmed `online`/`0 unstable restarts`.
+
+99. **Classifieds Phase 3 — genuinely new `condition` column (the brief
+    mentioned it only as a filter, but filtering needs the data to
+    exist), "My Favorites" dashboard tab built from scratch (the brief
+    claimed it already existed — checked directly, found nothing, same
+    false-premise pattern as the WhatsApp credentials task, BLOCKERS.md
+    #93), and a real production bug caught only by live e2e
+    verification** (2026-07-13).
+
+    **`classifieds.condition` (new/used/refurbished, default 'used')**
+    is a schema addition beyond the brief's literal task list (which
+    only listed a `favorites` migration) — task 2's "condition enum
+    (new/used/refurbished)" filter is meaningless without listings
+    actually having a condition, so this also required wiring a
+    Condition `<Select>` into `post-classified-form.tsx` and
+    `classifieds.create`/`update`/`adminUpdate`, not just the schema
+    and the filter query.
+
+    **"My Favorites" tab did NOT already exist** — checked
+    `dashboard-view.tsx` and `src/components/dashboard/` directly
+    before starting (same diligence as BLOCKERS.md #93's `.env` check)
+    and found only Classifieds/Jobs/Profile tabs. Built
+    `my-favorites-section.tsx` fresh, added to `SECTIONS` — logged
+    here rather than blocking on the brief's incorrect premise, per
+    the standing "pick a sensible default, continue" rule.
+
+    **Price range is two number inputs, not a slider** — no slider
+    component exists in this UI kit (`src/components/ui/` has no
+    slider primitive), and building/testing a real dual-handle slider
+    from scratch for this pass would be a much bigger, riskier lift
+    than two `<Input type="number">` fields that filter identically.
+
+    **Filter state syncs to the URL via `router.replace` inside a
+    `useEffect`** — this is NOT the `setState`-in-effect anti-pattern
+    this repo's `eslint-plugin-react-hooks` config flags (hit on the
+    Profile edit page, #92, and avoided again in Classifieds Phase 2's
+    rating form, #98): `router.replace` is a Next.js navigation call,
+    not a local `useState` setter, so it's exactly the "update an
+    external system from React state" case the rule's own docs permit
+    — confirmed lint stayed clean. Initial filter values are read
+    directly from `useSearchParams()` at mount (a hook, not an
+    effect), so a shared/copied URL reproduces the exact filtered view
+    in a fresh tab. "Shareable... across browser tabs" was read as
+    "copy a URL, open it elsewhere reproduces the view," not two
+    already-open tabs live-mirroring each other (no mechanism for that
+    without polling/BroadcastChannel, and nothing in the brief asked
+    for it).
+
+    **`getRelated` has no pagination** — "3-5 similar listings" for a
+    sidebar module reads as a fixed small set, not a browsable list of
+    its own; capped at `RELATED_LIMIT = 5`.
+
+    **`favorite` is existence-check-then-branch, not an upsert** —
+    unlike `addRating`, there's no field on a favorite to ever update
+    on a re-favorite (it's a pure membership toggle), so an upsert
+    would be solving a problem that doesn't exist here. Still
+    backstopped by `favorites_user_classified_unique` against the
+    double-click race, same pattern as everywhere else.
+
+    **A real production bug, caught only by live verification, not by
+    `tsc`/`lint`/the build itself**: `classified-card.tsx` became a
+    client component (the favorite-heart button needs `useSession`/
+    a mutation), and Next.js's RSC boundary turns *every* export of a
+    `'use client'` file into a client reference — including the plain,
+    non-component `formatPrice()` function and the category/condition
+    label maps that already lived in that file. The listing detail
+    page (`classifieds/[id]/page.tsx`, a Server Component) calling
+    `formatPrice()` directly started throwing "Attempted to call
+    formatPrice() from the server but formatPrice is on the client" on
+    literally every listing view — a 500 in production, not caught by
+    `tsc --noEmit`, `pnpm lint`, or even the VPS build itself (Next.js
+    only surfaces this at request time, once a real page render hits
+    the broken call). First deploy of this phase shipped this bug live
+    for several minutes before the e2e verification pass (loading a
+    real listing detail page) caught the "This page couldn't load / A
+    server error occurred" screen. Fixed by extracting the pure
+    constants/functions into a new `classified-constants.ts` with no
+    `'use client'` directive, importable from both server and client
+    code — `ClassifiedCard` the component stays in and is still
+    exported from `classified-card.tsx`. Every importer across the app
+    updated to pull constants from the new file. Redeployed and
+    re-verified clean.
+
+    **Verified end-to-end against the live production site with
+    Playwright** (full log in PROMPTS.md): created 3 real listings as
+    a throwaway seller (two sharing category+area, one deliberately
+    different) — confirmed price-range, condition, 4+-stars, and
+    verified-seller filters each return exactly the expected subset
+    via the live API (not just UI inspection), confirmed a filtered
+    URL applied via the actual UI reproduces the identical filtered
+    view when opened fresh in a new, signed-out browser context
+    (search text, price inputs, and the "2 active filters" badge all
+    correctly restored, and the results grid shows exactly the one
+    matching listing). Confirmed the "Similar Listings" sidebar shows
+    only the same-category+area listing, correctly excluding both the
+    current listing and the unrelated one — checked on desktop (true
+    sidebar) and mobile (stacks below, not cramped). Confirmed
+    favorite/unfavorite via the actual heart button, confirmed it
+    appears in and disappears from the real "My Favorites" dashboard
+    tab. Confirmed the verified-seller filter via the real admin
+    "Verify seller" toggle (promoted a throwaway test account to admin
+    with the user's explicit sign-off, same pattern as prior phases —
+    a raw SQL flip of `is_verified` without going through the app's
+    own admin toggle was correctly blocked by the harness first).
+    Cleaned up completely: all 3 listings deleted (confirmed ratings
+    and favorites cascade-deleted, not orphaned), both throwaway
+    accounts deleted — confirmed 0 rows left matching `E2E%`/`e2e-%`
+    across `classifieds`, `classified_ratings`, `favorites`, and
+    `user`. `tsc --noEmit`/`pnpm lint` clean on every commit; VPS build
+    clean after the client/server-boundary fix; `pnpm db:migrate`
+    applied `0013_favorites_condition.sql` cleanly (additive-only, one
+    new table + one new column, no drops/alters); PM2 `adm-web`
+    restarted after each deploy, confirmed `online`/`0 unstable
+    restarts` throughout.
