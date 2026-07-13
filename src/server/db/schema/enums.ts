@@ -104,3 +104,13 @@ export const classifiedCategoryEnum = pgEnum('classified_category', CLASSIFIED_C
 
 export const CLASSIFIED_STATUS_VALUES = ['active', 'expired', 'sold'] as const;
 export const classifiedStatusEnum = pgEnum('classified_status', CLASSIFIED_STATUS_VALUES);
+
+// Added for Classifieds Phase 3's "condition enum (new/used/refurbished)"
+// filter — the filter needs the data to actually exist on listings, so
+// this is a genuinely new column, not just new filter UI. Defaults to
+// 'used' (not nullable) since that's the common case for a secondhand
+// community classifieds board, and a nullable "unknown" condition would
+// just be a fourth de facto value the filter UI would have to handle
+// anyway. See BLOCKERS.md.
+export const CLASSIFIED_CONDITION_VALUES = ['new', 'used', 'refurbished'] as const;
+export const classifiedConditionEnum = pgEnum('classified_condition', CLASSIFIED_CONDITION_VALUES);

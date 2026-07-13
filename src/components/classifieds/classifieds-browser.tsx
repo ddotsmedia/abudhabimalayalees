@@ -2,12 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Tag, Search } from 'lucide-react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Tag, Search, SlidersHorizontal } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { authClient } from '@/lib/auth-client';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select,
   SelectContent,
@@ -15,16 +18,45 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { ClassifiedCard, CLASSIFIED_CATEGORY_LABELS, CLASSIFIED_CATEGORY_VALUES } from '@/components/classifieds/classified-card';
-import { UAE_AREA_VALUES } from '@/server/db/schema/enums';
+import {
+  ClassifiedCard,
+  CLASSIFIED_CATEGORY_LABELS,
+  CLASSIFIED_CATEGORY_VALUES,
+  CLASSIFIED_CONDITION_LABELS,
+} from '@/components/classifieds/classified-card';
+import { CLASSIFIED_CONDITION_VALUES, UAE_AREA_VALUES } from '@/server/db/schema/enums';
 
+// Filter state is read from the URL once at mount (via useSearchParams,
+// a hook — not an effect) and written back to the URL whenever it
+// changes, so a copied/shared link — or the same link opened fresh in
+// a second tab — reproduces the exact same filtered view. Not
+// live-synced *between* two already-open tabs (there's no mechanism
+// for that short of polling or BroadcastChannel, and the brief's
+// "shareable... across browser tabs" reads as "share a URL, open it
+// elsewhere," not "two open tabs mirror each other live"). See
+// BLOCKERS.md.
 export function ClassifiedsBrowser() {
   const { data: session } = authClient.useSession();
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState<string | undefined>(undefined);
-  const [uaeArea, setUaeArea] = useState<string | undefined>(undefined);
-  const [page, setPage] = useState(1);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const [searchInput, setSearchInput] = useState(searchParams.get('q') ?? '');
+  const [search, setSearch] = useState(searchParams.get('q') ?? '');
+  const [category, setCategory] = useState<string | undefined>(searchParams.get('category') ?? undefined);
+  const [uaeArea, setUaeArea] = useState<string | undefined>(searchParams.get('area') ?? undefined);
+  const [condition, setCondition] = useState<string | undefined>(searchParams.get('condition') ?? undefined);
+  const [priceMin, setPriceMin] = useState(searchParams.get('priceMin') ?? '');
+  const [priceMax, setPriceMax] = useState(searchParams.get('priceMax') ?? '');
+  const [minRating4Plus, setMinRating4Plus] = useState(searchParams.get('rating') === '4plus');
+  const [verifiedOnly, setVerifiedOnly] = useState(searchParams.get('verified') === '1');
+  const [page, setPage] = useState(Math.max(1, Number(searchParams.get('page')) || 1));
+  // Opens by default when a shared link already has advanced filters
+  // active, so whoever opens it can see why the results are filtered
+  // instead of the panel hiding the reason.
+  const [filtersOpen, setFiltersOpen] = useState(
+    !!(searchParams.get('condition') || searchParams.get('priceMin') || searchParams.get('priceMax') || searchParams.get('rating') || searchParams.get('verified'))
+  );
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -34,12 +66,37 @@ export function ClassifiedsBrowser() {
     return () => clearTimeout(id);
   }, [searchInput]);
 
+  // Pushes the current filter state into the URL — an external system
+  // (browser history/address bar), not local React state, so this is
+  // exactly what an effect is for (see the file-level comment above).
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (search) params.set('q', search);
+    if (category) params.set('category', category);
+    if (uaeArea) params.set('area', uaeArea);
+    if (condition) params.set('condition', condition);
+    if (priceMin) params.set('priceMin', priceMin);
+    if (priceMax) params.set('priceMax', priceMax);
+    if (minRating4Plus) params.set('rating', '4plus');
+    if (verifiedOnly) params.set('verified', '1');
+    if (page > 1) params.set('page', String(page));
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [search, category, uaeArea, condition, priceMin, priceMax, minRating4Plus, verifiedOnly, page, pathname, router]);
+
   const { data, isLoading, isFetching } = trpc.classifieds.list.useQuery({
     page,
     search: search || undefined,
     category: category as (typeof CLASSIFIED_CATEGORY_VALUES)[number] | undefined,
     uaeArea: uaeArea as (typeof UAE_AREA_VALUES)[number] | undefined,
+    condition: condition as (typeof CLASSIFIED_CONDITION_VALUES)[number] | undefined,
+    priceMin: priceMin ? Number(priceMin) : undefined,
+    priceMax: priceMax ? Number(priceMax) : undefined,
+    minRating4Plus: minRating4Plus || undefined,
+    verifiedOnly: verifiedOnly || undefined,
   });
+
+  const activeFilterCount = [condition, priceMin, priceMax, minRating4Plus, verifiedOnly].filter(Boolean).length;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
@@ -62,7 +119,7 @@ export function ClassifiedsBrowser() {
         </Button>
       </div>
 
-      <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Select
           value={category ?? 'all'}
           onValueChange={(value) => {
@@ -101,6 +158,99 @@ export function ClassifiedsBrowser() {
             ))}
           </SelectContent>
         </Select>
+      </div>
+
+      <div className="mb-8">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setFiltersOpen((v) => !v)}
+          className="mb-3"
+        >
+          <SlidersHorizontal className="size-3.5" />
+          Advanced filters
+          {activeFilterCount > 0 && (
+            <span className="ml-1 flex size-4.5 items-center justify-center rounded-full bg-gold text-[0.65rem] font-semibold text-foreground">
+              {activeFilterCount}
+            </span>
+          )}
+        </Button>
+
+        {filtersOpen && (
+          <div className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Condition</Label>
+              <Select
+                value={condition ?? 'all'}
+                onValueChange={(value) => {
+                  setCondition(!value || value === 'all' ? undefined : value);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger className="h-10 w-full">
+                  <SelectValue placeholder="Any condition" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Any condition</SelectItem>
+                  {CLASSIFIED_CONDITION_VALUES.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {CLASSIFIED_CONDITION_LABELS[c]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="priceMin">Min price (AED)</Label>
+              <Input
+                id="priceMin"
+                type="number"
+                min={0}
+                value={priceMin}
+                onChange={(e) => {
+                  setPriceMin(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="priceMax">Max price (AED)</Label>
+              <Input
+                id="priceMax"
+                type="number"
+                min={0}
+                value={priceMax}
+                onChange={(e) => {
+                  setPriceMax(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <div className="flex flex-col justify-end gap-2 pb-1.5">
+              <label className="flex items-center gap-2 text-sm text-foreground">
+                <Checkbox
+                  checked={minRating4Plus}
+                  onCheckedChange={(c) => {
+                    setMinRating4Plus(c === true);
+                    setPage(1);
+                  }}
+                />
+                4+ stars only
+              </label>
+              <label className="flex items-center gap-2 text-sm text-foreground">
+                <Checkbox
+                  checked={verifiedOnly}
+                  onCheckedChange={(c) => {
+                    setVerifiedOnly(c === true);
+                    setPage(1);
+                  }}
+                />
+                Verified sellers only
+              </label>
+            </div>
+          </div>
+        )}
       </div>
 
       <Button

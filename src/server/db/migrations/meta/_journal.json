@@ -92,6 +92,13 @@
       "when": 1783900044646,
       "tag": "0012_classifieds_ratings_view_count",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1783908200849,
+      "tag": "0013_favorites_condition",
+      "breakpoints": true
     }
   ]
 }

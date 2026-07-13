@@ -8,11 +8,12 @@ import { SiteFooter } from '@/components/site-footer';
 import { Button } from '@/components/ui/button';
 import { auth } from '@/lib/auth';
 import { getServerCaller } from '@/lib/trpc/server';
-import { CLASSIFIED_CATEGORY_LABELS, formatPrice } from '@/components/classifieds/classified-card';
+import { CLASSIFIED_CATEGORY_LABELS, CLASSIFIED_CONDITION_LABELS, formatPrice } from '@/components/classifieds/classified-card';
 import { ClassifiedGallery } from '@/components/classifieds/classified-gallery';
 import { MarkSoldButton } from '@/components/classifieds/mark-sold-button';
 import { ListingQrCode } from '@/components/classifieds/listing-qr-code';
 import { ClassifiedRating } from '@/components/classifieds/classified-rating';
+import { RelatedListings } from '@/components/classifieds/related-listings';
 
 export default async function ClassifiedDetailPage({
   params,
@@ -43,20 +44,26 @@ export default async function ClassifiedDetailPage({
     <>
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
-        <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
+        <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
           <Link href="/classifieds" className="text-sm text-gold hover:underline">
             &larr; Back to classifieds
           </Link>
 
-          <div className="mt-6 flex flex-col gap-4 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
+          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px] lg:items-start">
+          <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
             <ClassifiedGallery photoUrls={item.photoUrls ?? []} title={item.title} />
 
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <span className="flex w-fit items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs text-text-secondary">
-                  <Tag className="size-3" />
-                  {CLASSIFIED_CATEGORY_LABELS[item.category] ?? item.category}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="flex w-fit items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs text-text-secondary">
+                    <Tag className="size-3" />
+                    {CLASSIFIED_CATEGORY_LABELS[item.category] ?? item.category}
+                  </span>
+                  <span className="w-fit rounded-full bg-muted px-2.5 py-1 text-xs text-text-secondary">
+                    {CLASSIFIED_CONDITION_LABELS[item.condition] ?? item.condition}
+                  </span>
+                </div>
                 <h1 className="mt-2 font-heading text-2xl font-semibold text-foreground">{item.title}</h1>
                 <span className="mt-1 flex items-center gap-1 text-sm text-text-secondary">
                   <MapPin className="size-4" />
@@ -116,6 +123,11 @@ export default async function ClassifiedDetailPage({
             )}
 
             <ClassifiedRating listingId={item.id} isOwner={isOwner} />
+          </div>
+
+          <aside>
+            <RelatedListings listingId={item.id} />
+          </aside>
           </div>
         </div>
       </main>

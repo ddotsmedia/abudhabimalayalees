@@ -2,14 +2,16 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Tag, Briefcase, User, ExternalLink } from 'lucide-react';
+import { Tag, Briefcase, User, ExternalLink, Heart } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { MyClassifiedsSection } from '@/components/dashboard/my-classifieds-section';
 import { MyJobsSection } from '@/components/dashboard/my-jobs-section';
+import { MyFavoritesSection } from '@/components/dashboard/my-favorites-section';
 
 const SECTIONS = [
   { key: 'classifieds' as const, label: 'My Classifieds', icon: Tag },
+  { key: 'favorites' as const, label: 'My Favorites', icon: Heart },
   { key: 'jobs' as const, label: 'My Job Posts', icon: Briefcase },
   { key: 'profile' as const, label: 'My Profile', icon: User },
 ];
@@ -45,6 +47,7 @@ export function DashboardView() {
 
       <div className="mt-6">
         {active === 'classifieds' && <MyClassifiedsSection />}
+        {active === 'favorites' && <MyFavoritesSection />}
         {active === 'jobs' && <MyJobsSection />}
         {active === 'profile' && (
           <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card py-16 text-center">

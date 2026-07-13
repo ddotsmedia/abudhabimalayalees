@@ -1,20 +1,29 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, avg, count, desc, eq, gte, ilike, or, sql } from 'drizzle-orm';
+import { and, avg, count, desc, eq, gte, ilike, lte, ne, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { classifieds, classifiedRatings, members } from '@/server/db/schema';
-import { CLASSIFIED_CATEGORY_VALUES, classifiedStatusEnum, UAE_AREA_VALUES } from '@/server/db/schema/enums';
+import { classifieds, classifiedRatings, favorites, members } from '@/server/db/schema';
+import { CLASSIFIED_CATEGORY_VALUES, CLASSIFIED_CONDITION_VALUES, classifiedStatusEnum, UAE_AREA_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
+const FAVORITES_PAGE_SIZE = 12;
+const RELATED_LIMIT = 5;
 // "Top 5 most-viewed" is the homepage section's actual size — kept as
 // this endpoint's page size too (not PAGE_SIZE) so page 1 alone is
 // exactly the trending section, with pagination available if a future
 // consumer wants to page further into the ranking. See BLOCKERS.md.
 const TRENDING_PAGE_SIZE = 5;
+
+// No signed-in caller ever has an empty-string user id (Better Auth
+// generates real random ids) — used as a sentinel so the isFavorited
+// left join below can run unconditionally instead of needing two
+// separate query-building paths for signed-in vs signed-out callers.
+// See BLOCKERS.md.
+const NO_USER_SENTINEL = '';
 
 // Nginx's client_max_body_size is 16M (see SECURITY_AUDIT.md-adjacent
 // infra notes) — 4 photos x 2MB stays well under that after base64's
@@ -60,16 +69,37 @@ export const classifiedsRouter = createTRPCRouter({
         search: z.string().trim().max(100).optional(),
         category: z.enum(CLASSIFIED_CATEGORY_VALUES).optional(),
         uaeArea: z.enum(UAE_AREA_VALUES).optional(),
+        condition: z.enum(CLASSIFIED_CONDITION_VALUES).optional(),
+        priceMin: z.number().int().min(0).optional(),
+        priceMax: z.number().int().min(0).optional(),
+        // "4+ stars only" per the brief's own wording — a single toggle,
+        // not an arbitrary 1-5 threshold.
+        minRating4Plus: z.boolean().optional(),
+        verifiedOnly: z.boolean().optional(),
       })
     )
     .query(async ({ ctx, input }) => {
       const conditions = [eq(classifieds.status, 'active'), notExpired];
       if (input.category) conditions.push(eq(classifieds.category, input.category));
       if (input.uaeArea) conditions.push(eq(classifieds.uaeArea, input.uaeArea));
+      if (input.condition) conditions.push(eq(classifieds.condition, input.condition));
+      if (input.priceMin != null) conditions.push(gte(classifieds.price, input.priceMin));
+      if (input.priceMax != null) conditions.push(lte(classifieds.price, input.priceMax));
+      if (input.verifiedOnly) conditions.push(eq(members.isVerified, true));
       if (input.search) {
         const term = `%${input.search}%`;
         conditions.push(or(ilike(classifieds.title, term), ilike(classifieds.description, term))!);
       }
+      // Derived table, not a GROUP BY on the outer query — this keeps the
+      // outer SELECT a plain per-row query (still joined to `members` and
+      // `favorites` per-row) instead of forcing every selected column into
+      // a GROUP BY just to compute one aggregate. See BLOCKERS.md.
+      const ratingAgg = ctx.db
+        .select({ listingId: classifiedRatings.listingId, avgRating: avg(classifiedRatings.rating).as('avg_rating') })
+        .from(classifiedRatings)
+        .groupBy(classifiedRatings.listingId)
+        .as('rating_agg');
+      if (input.minRating4Plus) conditions.push(sql`${ratingAgg.avgRating} >= 4`);
       const where = and(...conditions);
 
       const [rows, totalRows] = await Promise.all([
@@ -80,17 +110,26 @@ export const classifiedsRouter = createTRPCRouter({
             category: classifieds.category,
             price: classifieds.price,
             uaeArea: classifieds.uaeArea,
+            condition: classifieds.condition,
             photoUrls: classifieds.photoUrls,
             createdAt: classifieds.createdAt,
             posterIsVerified: members.isVerified,
+            isFavorited: sql<boolean>`${favorites.id} is not null`,
           })
           .from(classifieds)
           .leftJoin(members, eq(members.userId, classifieds.posterId))
+          .leftJoin(ratingAgg, eq(ratingAgg.listingId, classifieds.id))
+          .leftJoin(favorites, and(eq(favorites.classifiedId, classifieds.id), eq(favorites.userId, ctx.userId ?? NO_USER_SENTINEL)))
           .where(where)
           .orderBy(desc(classifieds.createdAt))
           .limit(PAGE_SIZE)
           .offset((input.page - 1) * PAGE_SIZE),
-        ctx.db.select({ total: count() }).from(classifieds).where(where),
+        ctx.db
+          .select({ total: count() })
+          .from(classifieds)
+          .leftJoin(members, eq(members.userId, classifieds.posterId))
+          .leftJoin(ratingAgg, eq(ratingAgg.listingId, classifieds.id))
+          .where(where),
       ]);
 
       const total = totalRows[0]?.total ?? 0;
@@ -228,13 +267,16 @@ export const classifiedsRouter = createTRPCRouter({
             category: classifieds.category,
             price: classifieds.price,
             uaeArea: classifieds.uaeArea,
+            condition: classifieds.condition,
             photoUrls: classifieds.photoUrls,
             createdAt: classifieds.createdAt,
             viewCount: classifieds.viewCount,
             posterIsVerified: members.isVerified,
+            isFavorited: sql<boolean>`${favorites.id} is not null`,
           })
           .from(classifieds)
           .leftJoin(members, eq(members.userId, classifieds.posterId))
+          .leftJoin(favorites, and(eq(favorites.classifiedId, classifieds.id), eq(favorites.userId, ctx.userId ?? NO_USER_SENTINEL)))
           .where(where)
           .orderBy(desc(classifieds.viewCount), desc(classifieds.createdAt))
           .limit(TRENDING_PAGE_SIZE)
@@ -252,11 +294,133 @@ export const classifiedsRouter = createTRPCRouter({
       };
     }),
 
+  // Toggle, not separate add/remove mutations — the client always knows
+  // the current state (it just rendered the heart), so one round trip
+  // that flips it is simpler than two mutations plus client-side
+  // branching on which to call. Existence-check-then-branch, not an
+  // upsert, because favoriting is a pure membership toggle with no
+  // fields to update on a re-favorite — unlike addRating, there's
+  // nothing an upsert would ever need to overwrite.
+  favorite: protectedProcedure
+    .input(z.object({ classifiedId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db
+        .select({ id: favorites.id })
+        .from(favorites)
+        .where(and(eq(favorites.classifiedId, input.classifiedId), eq(favorites.userId, ctx.userId)))
+        .limit(1);
+
+      if (existing) {
+        await ctx.db.delete(favorites).where(eq(favorites.id, existing.id));
+        return { favorited: false };
+      }
+
+      // Race between two rapid double-clicks could both pass the SELECT
+      // above and both attempt an insert — backstopped by
+      // favorites_user_classified_unique, not just this check.
+      try {
+        await ctx.db.insert(favorites).values({ userId: ctx.userId, classifiedId: input.classifiedId });
+        return { favorited: true };
+      } catch (err) {
+        if (err && typeof err === 'object' && 'code' in err && err.code === '23505') {
+          return { favorited: true };
+        }
+        throw err;
+      }
+    }),
+
+  // Dashboard "My Favorites" tab — every status, same reasoning as
+  // myListings (a favorited listing that later sold or expired should
+  // still show up, not silently vanish from the list).
+  getFavorites: protectedProcedure
+    .input(z.object({ page: z.number().int().min(1).default(1) }))
+    .query(async ({ ctx, input }) => {
+      const where = eq(favorites.userId, ctx.userId);
+
+      const [rows, totalRows] = await Promise.all([
+        ctx.db
+          .select({
+            id: classifieds.id,
+            title: classifieds.title,
+            category: classifieds.category,
+            price: classifieds.price,
+            uaeArea: classifieds.uaeArea,
+            condition: classifieds.condition,
+            photoUrls: classifieds.photoUrls,
+            status: classifieds.status,
+            createdAt: classifieds.createdAt,
+            posterIsVerified: members.isVerified,
+            favoritedAt: favorites.createdAt,
+          })
+          .from(favorites)
+          .innerJoin(classifieds, eq(classifieds.id, favorites.classifiedId))
+          .leftJoin(members, eq(members.userId, classifieds.posterId))
+          .where(where)
+          .orderBy(desc(favorites.createdAt))
+          .limit(FAVORITES_PAGE_SIZE)
+          .offset((input.page - 1) * FAVORITES_PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(favorites).where(where),
+      ]);
+
+      const total = totalRows[0]?.total ?? 0;
+      return {
+        items: rows.map((r) => ({ ...r, isFavorited: true as const })),
+        page: input.page,
+        pageSize: FAVORITES_PAGE_SIZE,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / FAVORITES_PAGE_SIZE)),
+      };
+    }),
+
+  // "Similar listings" sidebar — same category AND same area, active
+  // and not expired, excluding the listing itself. No pagination (the
+  // brief asks for "3-5", a fixed small set for a sidebar, not a
+  // browsable list of its own).
+  getRelated: publicProcedure
+    .input(z.object({ listingId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [current] = await ctx.db
+        .select({ category: classifieds.category, uaeArea: classifieds.uaeArea })
+        .from(classifieds)
+        .where(eq(classifieds.id, input.listingId))
+        .limit(1);
+      if (!current) return [];
+
+      return ctx.db
+        .select({
+          id: classifieds.id,
+          title: classifieds.title,
+          category: classifieds.category,
+          price: classifieds.price,
+          uaeArea: classifieds.uaeArea,
+          condition: classifieds.condition,
+          photoUrls: classifieds.photoUrls,
+          createdAt: classifieds.createdAt,
+          posterIsVerified: members.isVerified,
+          isFavorited: sql<boolean>`${favorites.id} is not null`,
+        })
+        .from(classifieds)
+        .leftJoin(members, eq(members.userId, classifieds.posterId))
+        .leftJoin(favorites, and(eq(favorites.classifiedId, classifieds.id), eq(favorites.userId, ctx.userId ?? NO_USER_SENTINEL)))
+        .where(
+          and(
+            eq(classifieds.category, current.category),
+            eq(classifieds.uaeArea, current.uaeArea),
+            ne(classifieds.id, input.listingId),
+            eq(classifieds.status, 'active'),
+            notExpired
+          )
+        )
+        .orderBy(desc(classifieds.createdAt))
+        .limit(RELATED_LIMIT);
+    }),
+
   create: protectedProcedure
     .input(
       z.object({
         title: z.string().trim().min(2).max(200),
         category: z.enum(CLASSIFIED_CATEGORY_VALUES).default('other'),
+        condition: z.enum(CLASSIFIED_CONDITION_VALUES).default('used'),
         price: z.number().int().min(0).optional(),
         description: z.string().trim().min(10).max(4000),
         uaeArea: z.enum(UAE_AREA_VALUES),
@@ -307,6 +471,7 @@ export const classifiedsRouter = createTRPCRouter({
           posterId: ctx.userId,
           title: input.title,
           category: input.category,
+          condition: input.condition,
           price: input.price ?? null,
           description: input.description,
           uaeArea: input.uaeArea,
@@ -361,6 +526,7 @@ export const classifiedsRouter = createTRPCRouter({
         id: z.string().uuid(),
         title: z.string().trim().min(2).max(200).optional(),
         category: z.enum(CLASSIFIED_CATEGORY_VALUES).optional(),
+        condition: z.enum(CLASSIFIED_CONDITION_VALUES).optional(),
         price: z.number().int().min(0).nullable().optional(),
         description: z.string().trim().min(10).max(4000).optional(),
         uaeArea: z.enum(UAE_AREA_VALUES).optional(),
@@ -449,6 +615,7 @@ export const classifiedsRouter = createTRPCRouter({
         id: z.string().uuid(),
         title: z.string().trim().min(2).max(200).optional(),
         category: z.enum(CLASSIFIED_CATEGORY_VALUES).optional(),
+        condition: z.enum(CLASSIFIED_CONDITION_VALUES).optional(),
         price: z.number().int().min(0).nullable().optional(),
         description: z.string().trim().min(10).max(4000).optional(),
         uaeArea: z.enum(UAE_AREA_VALUES).optional(),

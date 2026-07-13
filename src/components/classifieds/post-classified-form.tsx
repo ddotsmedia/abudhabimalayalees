@@ -9,8 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CLASSIFIED_CATEGORY_LABELS, CLASSIFIED_CATEGORY_VALUES } from '@/components/classifieds/classified-card';
-import { UAE_AREA_VALUES } from '@/server/db/schema/enums';
+import { CLASSIFIED_CATEGORY_LABELS, CLASSIFIED_CATEGORY_VALUES, CLASSIFIED_CONDITION_LABELS } from '@/components/classifieds/classified-card';
+import { CLASSIFIED_CONDITION_VALUES, UAE_AREA_VALUES } from '@/server/db/schema/enums';
 
 const MAX_PHOTOS = 4;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
@@ -38,6 +38,7 @@ export function PostClassifiedForm() {
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<(typeof CLASSIFIED_CATEGORY_VALUES)[number]>('for-sale');
+  const [condition, setCondition] = useState<(typeof CLASSIFIED_CONDITION_VALUES)[number]>('used');
   const [price, setPrice] = useState('');
   const [description, setDescription] = useState('');
   const [uaeArea, setUaeArea] = useState<(typeof UAE_AREA_VALUES)[number] | ''>('');
@@ -95,6 +96,7 @@ export function PostClassifiedForm() {
       const result = await createClassified.mutateAsync({
         title: title.trim(),
         category,
+        condition,
         price: price ? Number(price) : undefined,
         description: description.trim(),
         uaeArea,
@@ -118,7 +120,7 @@ export function PostClassifiedForm() {
         <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} required />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
           <Label>Category</Label>
           <Select value={category} onValueChange={(v) => v && setCategory(v as typeof category)}>
@@ -129,6 +131,21 @@ export function PostClassifiedForm() {
               {CLASSIFIED_CATEGORY_VALUES.map((c) => (
                 <SelectItem key={c} value={c}>
                   {CLASSIFIED_CATEGORY_LABELS[c]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label>Condition</Label>
+          <Select value={condition} onValueChange={(v) => v && setCondition(v as typeof condition)}>
+            <SelectTrigger className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CLASSIFIED_CONDITION_VALUES.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {CLASSIFIED_CONDITION_LABELS[c]}
                 </SelectItem>
               ))}
             </SelectContent>

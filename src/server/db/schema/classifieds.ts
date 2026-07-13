@@ -1,6 +1,6 @@
 import { pgTable, uuid, varchar, text, integer, timestamp } from 'drizzle-orm/pg-core';
 import { user } from './auth';
-import { classifiedCategoryEnum, classifiedStatusEnum, uaeAreaEnum } from './enums';
+import { classifiedCategoryEnum, classifiedConditionEnum, classifiedStatusEnum, uaeAreaEnum } from './enums';
 
 // Community classifieds board — no legacy data exists (old MongoDB was
 // permanently deleted before this feature was built, confirmed with the
@@ -32,6 +32,7 @@ export const classifieds = pgTable('classifieds', {
   price: integer('price'),
   description: text('description').notNull(),
   uaeArea: uaeAreaEnum('uae_area').notNull(),
+  condition: classifiedConditionEnum('condition').notNull().default('used'),
   photoUrls: text('photo_urls').array(),
   contactPhone: varchar('contact_phone', { length: 30 }).notNull(),
   status: classifiedStatusEnum('status').notNull().default('active'),
