@@ -1737,3 +1737,60 @@ Next candidate prompts:
   insufficient in practice
 - `/about`, `/advertise`, `/contact`, `/membership` footer links still
   need checking (carried over from earlier passes)
+
+## Classifieds Phase 5 — Smart search alerts + saved searches (2026-07-13)
+
+Discovery and notification features (data/UI layer only — task 4
+explicitly deferred actual notification job execution).
+
+Shipped:
+- Additive: `saved_searches` (`query_filters` jsonb mirroring
+  ClassifiedsBrowser's URL query params 1:1) and `search_alerts` (one
+  alert per saved search via a unique constraint, `daily`/`weekly`,
+  `last_notified_at`, `is_active`).
+- `classifieds.saveSearch`, `getSavedSearches`, `deleteSavedSearch`
+  (added beyond the brief's literal list — a "manage" modal needs a
+  way to remove entries), `toggleAlert` (dual-purpose: creates+
+  activates with no row, updates frequency without flipping active
+  state if a frequency is given, otherwise flips on/off),
+  `getNewListingsForAlert` (read-only, never advances
+  `last_notified_at` itself — that's the job's job, not built this
+  pass). `list`'s filter logic extracted into
+  `buildActiveListingConditions`, shared with the alert query so they
+  can't drift apart.
+- UI: saved searches sidebar on `/classifieds` (real sidebar at the
+  `lg:` breakpoint, stacks on mobile), "Save this search" button,
+  per-search bell toggle, and a manage modal (delete + frequency
+  select). `ClassifiedsBrowser` now remounts via a `key` derived from
+  the page's own `searchParams` prop — otherwise a "Load" click
+  wouldn't actually re-apply the saved filters, since
+  `useSearchParams()` only initializes state once at mount.
+- Full reasoning — including why this needed the remount-key fix, and
+  why `getNewListingsForAlert` is deliberately read-only — in
+  BLOCKERS.md #100.
+
+Skipped per the brief's own "optional, skip if time-constrained":
+task 5's favorites price-drop alert flag.
+
+Verified end-to-end against the live production site: created a
+listing, saved a filtered search (search text + price range) by name
+via the real UI, toggled its alert on, changed frequency to weekly via
+the manage modal, created a second matching listing *after* the alert
+existed, then confirmed `getNewListingsForAlert` returns only that
+second listing — the pre-existing one, despite matching every filter,
+correctly excluded. Confirmed clicking "Load" on the saved search
+reproduces the exact filtered view (URL + inputs + results). Ran a
+plain `curl` sanity check on `/classifieds` before the full Playwright
+pass, carrying forward the lesson from Phase 3's production incident.
+All test data (2 listings, 1 saved search + cascaded alert, 1 account)
+deleted afterward, 0 rows left. `tsc --noEmit`/`pnpm lint` clean, VPS
+build clean, migration applied cleanly, PM2 `adm-web` restarted and
+confirmed healthy.
+
+Next candidate prompts:
+- The actual BullMQ daily/weekly notification job (task 4, explicitly
+  deferred) — send WhatsApp/email using `getNewListingsForAlert` +
+  advance `last_notified_at` after a successful send
+- Favorites price-drop alert flag (task 5, skipped this pass)
+- `/about`, `/advertise`, `/contact`, `/membership` footer links still
+  need checking (carried over from earlier passes)

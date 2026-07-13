@@ -1938,3 +1938,111 @@ instruction and may need revisiting.
     new table + one new column, no drops/alters); PM2 `adm-web`
     restarted after each deploy, confirmed `online`/`0 unstable
     restarts` throughout.
+
+100. **Classifieds Phase 5 — brief numbering jumps from "Phase 3" to
+     "Phase 5" (no Phase 4 prompt was ever received); `deleteSavedSearch`
+     added beyond the brief's literal endpoint list; a saved search's
+     `query_filters` deliberately mirrors the URL query params 1:1; and
+     a client-side remount trick was needed to make "quick-click load"
+     actually apply filters** (2026-07-13).
+
+     **No Phase 4 exists in this project's history** — noting this only
+     because the numbering jump is easy to mistake for a missed prompt
+     later; nothing to act on, the brief itself named this one "Phase
+     5."
+
+     **`deleteSavedSearch` isn't in the brief's task-2 endpoint list**
+     (`saveSearch`, `getSavedSearches`, `toggleAlert`,
+     `getNewListingsForAlert`) but task 3 explicitly asks for a "manage
+     saved searches modal" — a manage modal with no way to remove an
+     entry would be incomplete, same reasoning as Classifieds Phase 3's
+     `deleteSavedSearch`-equivalent gap-fill. Added, owner-scoped,
+     NOT_FOUND-not-FORBIDDEN pattern like every other owner-only
+     mutation in this router.
+
+     **`query_filters` (jsonb) stores exactly
+     `{q, category, area, condition, priceMin, priceMax, rating,
+     verified}`** — the same keys/shapes `ClassifiedsBrowser` already
+     puts in the URL query string. This wasn't arbitrary: it means
+     "save a search" is just "capture `searchParams` as JSON" and
+     "load a search" is just "build `/classifieds?<qs>` from this JSON
+     and navigate" — no second filter representation to keep in sync
+     with the first. `savedSearchFiltersSchema` (Zod) validates both
+     directions: on the way in (`saveSearch`'s input) and on the way
+     back out of storage (`getNewListingsForAlert` parses the jsonb
+     column, which round-trips as `unknown`).
+
+     **`list`'s filter-to-SQL logic was extracted into
+     `buildActiveListingConditions`**, shared with
+     `getNewListingsForAlert` — an alert now matches *exactly* what
+     the browse page would have shown for the same filters, by
+     construction, not by two independently-written condition-builders
+     that could quietly drift apart over time.
+
+     **`getNewListingsForAlert` never advances `last_notified_at`** —
+     task 4 explicitly said "skip job execution" for this pass, and a
+     read-only query that also mutated the watermark on every call
+     would conflate "check what's new" with "acknowledge I sent this,"
+     making the endpoint's behavior depend on how many times a client
+     happened to call it. `last_notified_at` defaults to the alert's
+     own creation time and stays there until a real notification job
+     (not built this pass) advances it after actually sending
+     something.
+
+     **`toggleAlert` is genuinely dual-purpose**, matching the brief's
+     single named mutation rather than splitting into an on/off
+     toggle plus a separate frequency setter: no existing alert row →
+     create one, active, with the given frequency (default `daily`).
+     Existing row + a frequency was passed → update only the
+     frequency (deliberately does NOT also flip `isActive` — setting a
+     frequency shouldn't silently turn an alert off). Existing row +
+     no frequency passed → flip `isActive` (the bell). Confirmed live:
+     creating fresh via the bell click set `isActive=true`,
+     `alertFrequency='daily'`; changing frequency via the manage modal
+     afterward set it to `'weekly'` while `isActive` stayed `true`.
+
+     **`ClassifiedsBrowser` needed a remount trick to make "load a
+     saved search" actually work**: `useSearchParams()` is only read
+     at mount to initialize each filter's `useState` — a client-side
+     "Load" link navigating to a new `/classifieds?...` URL does NOT
+     by itself re-run those initializers (this is standard React/Next
+     App Router behavior, not a bug in the existing Phase 3 code).
+     Fixed by having `classifieds/page.tsx` (already a Server
+     Component) read its own `searchParams` prop and pass
+     `key={derivedFromSearchParams}` to `<ClassifiedsBrowser>` — a
+     changed `key` forces React to unmount+remount the component,
+     which re-runs every `useState` initializer fresh against the new
+     URL. Confirmed live: clicking a saved search's "Load" link
+     correctly re-populated the search box, price-range inputs, and
+     the results grid to match the saved filters exactly.
+
+     **Task 5 (favorites price-drop alert flag) skipped**, per the
+     brief's own explicit "optional... can log to BLOCKERS.md and skip
+     if time-constrained." Logged here; not built this pass.
+
+     **Verified end-to-end against the live production site with
+     Playwright** (full log in PROMPTS.md): created a listing BEFORE
+     saving a search, applied filters via the real UI (search text +
+     price range) and saved the search by name, toggled its alert bell
+     on (confirmed via `aria-label`/`aria-pressed` flipping), opened
+     the manage modal and changed frequency to weekly (confirmed via
+     `getSavedSearches`'s returned `alert.alertFrequency`), created a
+     second listing matching the same filters AFTER the alert existed,
+     then confirmed `getNewListingsForAlert` returns *only* the
+     post-alert listing — the pre-existing one, despite matching every
+     filter, correctly does not appear, proving the `last_notified_at`
+     watermark actually gates the query. Also confirmed clicking
+     "Load" on the saved search reproduces the exact filtered view
+     (URL, inputs, and results all matched). All test data — 2
+     listings, 1 saved search (alert cascade-deleted with it), 1
+     account — deleted afterward, confirmed 0 rows left. Did a
+     pre-verification `curl` sanity check on `/classifieds` (plain and
+     filtered) before the full Playwright pass, learning from the
+     Phase 3 incident where a real bug only surfaced once a page was
+     actually loaded. `tsc --noEmit`/`pnpm lint` clean; VPS build
+     clean (`/classifieds` is now server-rendered dynamically rather
+     than statically prerendered, expected since it reads
+     `searchParams`); `pnpm db:migrate` applied
+     `0014_saved_searches_alerts.sql` cleanly (additive-only, two new
+     tables, no drops/alters); PM2 `adm-web` restarted, confirmed
+     `online`/`0 unstable restarts`.
