@@ -1,8 +1,10 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { ClassifiedsBrowser } from '@/components/classifieds/classifieds-browser';
 import { TrendingClassifieds } from '@/components/classifieds/trending-classifieds';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export const metadata: Metadata = {
   title: 'Classifieds | Abu Dhabi Malayalees',
@@ -23,7 +25,19 @@ export default function ClassifiedsPage() {
           </p>
         </div>
         <TrendingClassifieds />
-        <ClassifiedsBrowser />
+        <Suspense
+          fallback={
+            <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <Skeleton key={i} className="h-56 rounded-lg" />
+                ))}
+              </div>
+            </div>
+          }
+        >
+          <ClassifiedsBrowser />
+        </Suspense>
       </main>
       <SiteFooter />
     </>
