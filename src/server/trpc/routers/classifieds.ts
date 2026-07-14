@@ -664,6 +664,12 @@ export const classifiedsRouter = createTRPCRouter({
           )
           .max(MAX_PHOTOS)
           .optional(),
+        // Already uploaded via POST /api/classifieds/upload-video by the
+        // time this mutation runs — see that route for why video takes a
+        // separate upload step instead of inline base64 like photos above.
+        // Just a plain string here, not re-validated against MIME/size
+        // (the upload route already enforced both).
+        videoUrl: z.string().trim().min(1).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -705,6 +711,7 @@ export const classifiedsRouter = createTRPCRouter({
           description: input.description,
           uaeArea: input.uaeArea,
           photoUrls: photoUrls.length > 0 ? photoUrls : null,
+          videoUrl: input.videoUrl ?? null,
           contactPhone: input.contactPhone,
           status: 'active',
           expiresAt: new Date(now.getTime() + LISTING_LIFETIME_MS),
@@ -968,20 +975,21 @@ export const classifiedsRouter = createTRPCRouter({
       return updated;
     }),
 
-  // Owner-only delete — same photo cleanup as adminDelete.
+  // Owner-only delete — same photo/video cleanup as adminDelete.
   delete: protectedProcedure
     .input(z.object({ id: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       const [deleted] = await ctx.db
         .delete(classifieds)
         .where(and(eq(classifieds.id, input.id), eq(classifieds.posterId, ctx.userId)))
-        .returning({ id: classifieds.id, photoUrls: classifieds.photoUrls });
+        .returning({ id: classifieds.id, photoUrls: classifieds.photoUrls, videoUrl: classifieds.videoUrl });
 
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
 
       for (const url of deleted.photoUrls ?? []) {
         await deleteStoredFile(url);
       }
+      if (deleted.videoUrl) await deleteStoredFile(deleted.videoUrl);
       return { id: deleted.id };
     }),
 
@@ -1059,20 +1067,21 @@ export const classifiedsRouter = createTRPCRouter({
     }),
 
   // Removes inappropriate listings (Phase brief task 6) — also cleans up
-  // any uploaded photos, same pattern as gallery.adminDelete.
+  // any uploaded photos/video, same pattern as gallery.adminDelete.
   adminDelete: adminProcedure
     .input(z.object({ id: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       const [deleted] = await ctx.db
         .delete(classifieds)
         .where(eq(classifieds.id, input.id))
-        .returning({ id: classifieds.id, photoUrls: classifieds.photoUrls });
+        .returning({ id: classifieds.id, photoUrls: classifieds.photoUrls, videoUrl: classifieds.videoUrl });
 
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
 
       for (const url of deleted.photoUrls ?? []) {
         await deleteStoredFile(url);
       }
+      if (deleted.videoUrl) await deleteStoredFile(deleted.videoUrl);
       return { id: deleted.id };
     }),
 });

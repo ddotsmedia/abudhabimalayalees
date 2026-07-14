@@ -1,0 +1,1 @@
+ALTER TABLE "classifieds" ADD COLUMN "video_url" text;

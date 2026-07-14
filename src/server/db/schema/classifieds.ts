@@ -34,6 +34,11 @@ export const classifieds = pgTable('classifieds', {
   uaeArea: uaeAreaEnum('uae_area').notNull(),
   condition: classifiedConditionEnum('condition').notNull().default('used'),
   photoUrls: text('photo_urls').array(),
+  // Classifieds Phase 7 — raw MP4/WebM upload, served as-is (no transcode,
+  // no thumbnail). Nullable: most listings still won't have a video. See
+  // BLOCKERS.md for why this is uploaded out-of-band via a dedicated route
+  // handler rather than inline base64 like photoUrls.
+  videoUrl: text('video_url'),
   contactPhone: varchar('contact_phone', { length: 30 }).notNull(),
   status: classifiedStatusEnum('status').notNull().default('active'),
   // Incremented on every detail-page load (Classifieds Phase 2) — a raw

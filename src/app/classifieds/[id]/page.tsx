@@ -10,6 +10,7 @@ import { auth } from '@/lib/auth';
 import { getServerCaller } from '@/lib/trpc/server';
 import { CLASSIFIED_CATEGORY_LABELS, CLASSIFIED_CONDITION_LABELS, formatPrice } from '@/components/classifieds/classified-constants';
 import { ClassifiedGallery } from '@/components/classifieds/classified-gallery';
+import { ClassifiedVideoPlayer } from '@/components/classifieds/classified-video-player';
 import { MarkSoldButton } from '@/components/classifieds/mark-sold-button';
 import { ListingQrCode } from '@/components/classifieds/listing-qr-code';
 import { ClassifiedRating } from '@/components/classifieds/classified-rating';
@@ -51,6 +52,7 @@ export default async function ClassifiedDetailPage({
 
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px] lg:items-start">
           <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
+            {item.videoUrl && <ClassifiedVideoPlayer videoUrl={item.videoUrl} />}
             <ClassifiedGallery photoUrls={item.photoUrls ?? []} title={item.title} />
 
             <div className="flex flex-wrap items-start justify-between gap-3">

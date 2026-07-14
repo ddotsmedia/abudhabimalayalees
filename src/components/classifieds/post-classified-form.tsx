@@ -16,6 +16,15 @@ const MAX_PHOTOS = 4;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;
 
+// Mirrors the caps enforced server-side in POST /api/classifieds/upload-video
+// — checked here first purely to avoid wasting the visitor's upload
+// bandwidth on a file the server will reject anyway; the server re-checks
+// size/type itself and is the actual enforcement (duration can't be
+// re-checked server-side at all — no ffprobe on the VPS, see BLOCKERS.md).
+const MAX_VIDEO_BYTES = 30 * 1024 * 1024;
+const MAX_VIDEO_SECONDS = 60;
+const ACCEPTED_VIDEO_TYPES = ['video/mp4', 'video/webm'] as const;
+
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -28,7 +37,52 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+// Reads video duration by loading it into a detached <video> element — no
+// upload involved, just decoding local metadata via loadedmetadata.
+function readVideoDuration(file: File): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      URL.revokeObjectURL(video.src);
+      resolve(video.duration);
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(video.src);
+      reject(new Error('Could not read this video file.'));
+    };
+    video.src = URL.createObjectURL(file);
+  });
+}
+
+// XHR, not fetch — this is the only reasonably simple way to get real
+// upload progress events in the browser (fetch's request-body streaming
+// progress isn't broadly supported), needed for task 4's progress bar.
+function uploadVideoWithProgress(file: File, onProgress: (pct: number) => void): Promise<{ url: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/classifieds/upload-video');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () => {
+      try {
+        const body = JSON.parse(xhr.responseText);
+        if (xhr.status >= 200 && xhr.status < 300) resolve(body);
+        else reject(new Error(body?.error ?? 'Video upload failed.'));
+      } catch {
+        reject(new Error('Video upload failed.'));
+      }
+    };
+    xhr.onerror = () => reject(new Error('Video upload failed.'));
+    const form = new FormData();
+    form.append('video', file);
+    xhr.send(form);
+  });
+}
+
 type PendingPhoto = { file: File; previewUrl: string; dataBase64: string };
+type PendingVideo = { file: File; previewUrl: string };
 
 export function PostClassifiedForm() {
   const router = useRouter();
@@ -44,6 +98,9 @@ export function PostClassifiedForm() {
   const [uaeArea, setUaeArea] = useState<(typeof UAE_AREA_VALUES)[number] | ''>('');
   const [contactPhone, setContactPhone] = useState('');
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
+  const [video, setVideo] = useState<PendingVideo | null>(null);
+  const [videoUploadPct, setVideoUploadPct] = useState<number | null>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
 
   const onAddPhotos = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -71,6 +128,44 @@ export function PostClassifiedForm() {
     setPhotos((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const onAddVideo = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setFormError(null);
+
+    if (!(ACCEPTED_VIDEO_TYPES as readonly string[]).includes(file.type)) {
+      setFormError('Only MP4 or WebM videos are supported.');
+      if (videoInputRef.current) videoInputRef.current.value = '';
+      return;
+    }
+    if (file.size > MAX_VIDEO_BYTES) {
+      setFormError('Video must be 30MB or smaller.');
+      if (videoInputRef.current) videoInputRef.current.value = '';
+      return;
+    }
+
+    try {
+      const duration = await readVideoDuration(file);
+      if (duration > MAX_VIDEO_SECONDS) {
+        setFormError('Video must be 60 seconds or shorter.');
+        if (videoInputRef.current) videoInputRef.current.value = '';
+        return;
+      }
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not read this video file.');
+      if (videoInputRef.current) videoInputRef.current.value = '';
+      return;
+    }
+
+    setVideo({ file, previewUrl: URL.createObjectURL(file) });
+  };
+
+  const removeVideo = () => {
+    setVideo(null);
+    setVideoUploadPct(null);
+    if (videoInputRef.current) videoInputRef.current.value = '';
+  };
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -93,6 +188,13 @@ export function PostClassifiedForm() {
     }
 
     try {
+      let videoUrl: string | undefined;
+      if (video) {
+        setVideoUploadPct(0);
+        const uploaded = await uploadVideoWithProgress(video.file, setVideoUploadPct);
+        videoUrl = uploaded.url;
+      }
+
       const result = await createClassified.mutateAsync({
         title: title.trim(),
         category,
@@ -106,10 +208,13 @@ export function PostClassifiedForm() {
           contentType: p.file.type as (typeof ACCEPTED_TYPES)[number],
           dataBase64: p.dataBase64,
         })),
+        videoUrl,
       });
       router.push(`/classifieds/${result.id}`);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not post the listing. Check your inputs.');
+    } finally {
+      setVideoUploadPct(null);
     }
   };
 
@@ -216,10 +321,49 @@ export function PostClassifiedForm() {
         )}
       </div>
 
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="video">Video (optional, MP4/WebM, up to 30MB, 60 seconds)</Label>
+        {video ? (
+          <div className="flex items-center gap-3">
+            <div className="relative size-20 shrink-0 overflow-hidden rounded-lg border border-border bg-black">
+              <video src={video.previewUrl} muted className="h-full w-full object-cover" />
+              <button
+                type="button"
+                onClick={removeVideo}
+                className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-background/80 text-foreground"
+                aria-label="Remove video"
+              >
+                <X className="size-3" />
+              </button>
+            </div>
+            <div className="flex flex-1 flex-col gap-1">
+              <span className="truncate text-sm text-foreground/90">{video.file.name}</span>
+              {videoUploadPct != null && (
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div className="h-full bg-gold transition-[width]" style={{ width: `${videoUploadPct}%` }} />
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <Input
+            id="video"
+            ref={videoInputRef}
+            type="file"
+            accept={ACCEPTED_VIDEO_TYPES.join(',')}
+            onChange={(e) => onAddVideo(e.target.files)}
+          />
+        )}
+      </div>
+
       {formError && <p className="text-sm text-error">{formError}</p>}
 
-      <Button type="submit" disabled={createClassified.isPending} className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
-        {createClassified.isPending ? 'Posting...' : 'Post listing'}
+      <Button
+        type="submit"
+        disabled={createClassified.isPending || videoUploadPct != null}
+        className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
+      >
+        {videoUploadPct != null ? `Uploading video... ${videoUploadPct}%` : createClassified.isPending ? 'Posting...' : 'Post listing'}
       </Button>
     </form>
   );

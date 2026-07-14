@@ -2156,3 +2156,66 @@ instruction and may need revisiting.
      container `healthy` does not guarantee its published port-forwarding
      is actually working — verify with a real connect test, not just
      `docker ps`, before trusting "healthy" as "reachable."
+
+102. **Classifieds Phase 7 — video upload can't reuse `create`'s inline-
+     base64 pattern.** Photos go over tRPC as base64 inside the JSON body
+     (see #101's sibling reasoning in `classifieds.ts`'s photo handling);
+     a 30MB video base64-encoded balloons to ~41MB, which is over this
+     site's own Nginx `client_max_body_size` (16M — a standalone,
+     already-diverged file per the 2026-07-13 security audit, not even
+     matching `sites-available`). Rather than inline it, video upload got
+     its own route handler (`POST /api/classifieds/upload-video`) that
+     takes a raw `multipart/form-data` body — no base64 expansion, so the
+     wire size stays close to the real 30MB cap instead of ~41MB. The
+     client uploads the video there first (via `XMLHttpRequest` for real
+     upload-progress events, since `fetch` doesn't expose those simply),
+     gets back a `url`, then passes that plain string into
+     `classifieds.create`'s new optional `videoUrl` field — the mutation
+     itself never touches raw video bytes.
+
+     **This still doesn't fully close the gap**: Nginx's 16M cap is still
+     below a real 30MB upload even without base64 overhead, so a genuine
+     end-to-end test with a full-size video will 413 at the Nginx layer
+     until `client_max_body_size` for `abudhabimalayalees.com` is raised
+     (e.g. to 35M, matching the pattern other sites on this box already
+     use for uploads — `ddotsrealty.com`, `ddotshop.com` etc. sit at
+     50M). That's a shared-VPS Nginx edit, not an app change, and this
+     project's history has one precedent (#adm-web crash-loop fix, same
+     session as #101) of treating infra edits as needing explicit
+     sign-off first even when the standing rule is "pick a default and
+     continue" — so this one wasn't applied without asking, unlike the
+     app-layer choices above. Flagged separately outside this file too
+     (raised with the user directly) rather than silently left broken.
+
+     **Duration validation is client-side only** — there's no ffmpeg/
+     ffprobe (or any media-decoding tool) on the VPS, confirmed via `which
+     ffprobe ffmpeg` returning nothing, so the 60-second cap can only be
+     enforced by loading the file into a detached `<video>` element in
+     the browser and reading `.duration` off `loadedmetadata` before
+     upload even starts. The upload route re-checks size and MIME type
+     server-side (the only two things it actually can check) but trusts
+     the client's duration check — matches the brief's own wording
+     ("validate file size/duration client-side"), not a gap against a
+     server-side requirement that was never asked for.
+
+     **360° viewer uses upload order, not filename patterns.** The
+     brief's own suggested detection (`photo_001.jpg` -> `photo_360.jpg`)
+     cannot work against this codebase as it stands: `classifieds.create`
+     renames every uploaded photo to a random UUID key before it's ever
+     written to storage (see the `photoUrls.push(await uploadBuffer(...))`
+     loop), so no original filename survives past the upload request to
+     pattern-match against — and separately, `MAX_PHOTOS` is 4, far below
+     the 24-36 frames a real 360 rig produces, so even a perfect filename
+     match would rarely fire. Neither is something to change in a video-
+     upload pass (a filename-preserving storage scheme and a materially
+     higher photo cap are both real product decisions with their own
+     tradeoffs). Given the brief's explicit permission to skip 360° if it
+     needs a heavy library, the shipped fallback instead treats the
+     existing `photoUrls` array order as the "sequence": 3 or more photos
+     on a listing enables a drag-to-rotate viewer (plain pointer-events +
+     CSS, no library) that steps through whatever frames exist as the
+     visitor drags; below 3 it's the original click-through gallery. This
+     satisfies the spirit of task 3 ("detect + enable... without
+     structured metadata") using the one signal that's actually real —
+     upload order — instead of a signal (filenames) that's already
+     discarded by the time this code runs.
