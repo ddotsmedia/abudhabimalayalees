@@ -1870,3 +1870,92 @@ Next candidate prompts:
   malformed uploads
 - `/about`, `/advertise`, `/contact`, `/membership` footer links still
   need checking (carried over from earlier passes)
+
+## Classifieds Phase 7 — Video support + 360° photo viewer (2026-07-14)
+
+Rich media for high-engagement listings.
+
+Shipped:
+- `classifieds.video_url` (nullable text, migration 0015 — additive,
+  no drop/alter).
+- `POST /api/classifieds/upload-video`: raw `multipart/form-data`
+  upload, not tRPC's inline-base64 pattern that photos use — a 30MB
+  video base64'd hits ~41MB, over this site's own Nginx
+  `client_max_body_size` (16M). Enforces MP4/WebM + a 30MB cap
+  server-side; duration is client-only (no ffprobe/ffmpeg on the VPS
+  at all — confirmed directly). Rate-limited 10/24h per user,
+  separately from `create`'s own 5/24h budget, since a video can be
+  uploaded before a listing is ever submitted.
+- `/classifieds/[id]`: click-to-play `<video controls>` above the
+  photo gallery — no custom overlay needed, `controls` with no
+  `autoPlay` already satisfies "require click to play" on its own.
+- 360°-style viewer: could not implement the brief's literal filename-
+  pattern detection (`photo_001.jpg` -> `photo_360.jpg`) — uploads are
+  renamed to random UUID keys before storage, so no original filename
+  survives to match against, and `MAX_PHOTOS` (4) is far below a real
+  360 rig's frame count anyway. Shipped fallback: 3+ photos on a
+  listing enables a plain pointer-events/CSS drag-to-rotate viewer
+  over upload order instead, no library. Full reasoning in
+  BLOCKERS.md #102.
+- Post form: video picker with client-side size (30MB) + duration
+  (60s, read via a detached `<video>`'s `loadedmetadata`) validation
+  before upload, an upload-progress bar (XHR, not fetch — needed for
+  real progress events), and a preview thumb.
+- Fixed along the way: `/uploads/[...path]/route.ts` (the handler that
+  serves local-storage uploads, added earlier to work around `next
+  start` not seeing post-boot files) was buffering whole files into
+  memory with no `Range` support and no video mime mapping. Safari/iOS
+  won't play `<video>` at all without a working `Range` response, and
+  no browser can seek without one. Rewrote it to stream via
+  `createReadStream`/`Readable.toWeb` and answer real `206 Partial
+  Content`; added `.mp4`/`.webm` to its mime map. See BLOCKERS.md #102.
+
+**Verified end-to-end against the live production site** (sign-off
+already implied by this phase's own "verify: upload a real video"
+instruction, same pattern as Phase 6's own live-site verification):
+signed up a real throwaway account, uploaded a real ~770KB public-
+domain MP4 through `POST /api/classifieds/upload-video` (got back a
+real `/uploads/classifieds/<uuid>.mp4`), created a real listing via
+`classifieds.create` with that `videoUrl` plus 3 photos. Confirmed via
+`getById` that `videoUrl` and all 3 `photoUrls` round-tripped intact;
+confirmed the rendered detail page HTML contains both a real
+`<video controls playsInline ...>` element and the "Drag to rotate"
+360-viewer hint (3-photo threshold correctly triggered). Confirmed the
+served video file: a plain `GET` returns the full 788493 bytes with
+`content-type: video/mp4`; a `Range: bytes=0-99` request returns a
+real `206 Partial Content` with `Content-Range: bytes 0-99/788493`;
+an open-ended `Range: bytes=1000-` returns the correct remaining-byte
+range — Range support works, not just claimed. Confirmed a photo
+through the same rewritten route still serves correctly
+(`content-type: image/png`, unaffected by the video-specific changes).
+Deleted the test listing via the real `classifieds.delete` mutation
+and confirmed all three follow-on effects: the DB row is gone (`select
+count(*) ... = 0`), the video file 404s, and the photo file 404s — the
+storage-cleanup loop covers `videoUrl` correctly, same as it already
+did for `photoUrls`. `tsc --noEmit`/`pnpm lint` clean locally; VPS
+build clean (`rm -rf .next` first); PM2 `adm-web` restarted twice
+(once per commit) and confirmed `online` with no fresh restarts after
+either. The one cleanup step **not** done: deleting the throwaway
+auth user itself was blocked by the harness (raw SQL against
+production `user`/`session`/`account` needs explicit sign-off it
+didn't have) — left in place, fake `@example.com` email, no real data,
+flagged to the user directly rather than worked around.
+
+**Known gap, not closed this pass**: Nginx's `client_max_body_size`
+for `abudhabimalayalees.com` is still 16M. The verification above used
+a ~770KB clip, well under that, so it doesn't exercise the brief's
+full 30MB ceiling — a genuine near-30MB upload will still 413 at the
+Nginx layer today. Raising it (e.g. to 35M, matching what several
+other sites on this box already use for uploads) is a shared-VPS infra
+edit, not an app change, and wasn't applied without asking — see
+BLOCKERS.md #102.
+
+Next candidate prompts:
+- Raise `client_max_body_size` for `abudhabimalayalees.com` (needs
+  explicit sign-off — see above) to actually support the full 30MB
+  video ceiling end-to-end.
+- Delete the leftover Phase 7 test user
+  (`phase7-video-test-1784018923@example.com`) — needs sign-off for
+  the raw production DB write, same reason as above.
+- The BullMQ notification job (Phase 5, still deferred).
+- A CSV template/example download on `/classifieds/bulk`.
