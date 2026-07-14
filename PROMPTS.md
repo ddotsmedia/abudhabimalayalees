@@ -1794,3 +1794,79 @@ Next candidate prompts:
 - Favorites price-drop alert flag (task 5, skipped this pass)
 - `/about`, `/advertise`, `/contact`, `/membership` footer links still
   need checking (carried over from earlier passes)
+
+## Classifieds Phase 6 — Bulk upload + seller analytics (2026-07-14)
+
+Tools for prolific sellers and data-driven decisions.
+
+Shipped:
+- `classifieds.bulkCreate` (protected): CSV/JSON bulk listing creation,
+  up to 10 rows/request (zod array max), 50/day per-user budget via a
+  new `amount` param on `checkRateLimit` (`INCRBY` instead of `INCR`,
+  additive/backward-compatible with every existing caller). Per-row
+  success/error status — a loose `z.unknown()` array input with manual
+  per-row `safeParse` inside the loop, not a strict array schema, so
+  one bad row doesn't sink the batch. `contactPhone` (not in the
+  brief's CSV columns, but `NOT NULL` on the table) resolved from the
+  seller's own member profile instead of repeated per row.
+- `classifieds.getSellerAnalytics` (protected, scoped to `ctx.userId`):
+  totalPosted/active/postedToday/totalViews/totalSaves/avgRating, top-3
+  trending, and a real zero-filled 30-day daily series (listings
+  posted + saves — not views, see BLOCKERS.md #101 for why a views-per-
+  day chart isn't derivable from real data). No migration — every
+  aggregate comes from columns that already existed.
+- `/classifieds/bulk`: file upload (CSV via papaparse, or JSON), a
+  preview table before submitting, client-side batching into ≤10-row
+  requests, and a final per-row result table (created/error + message
+  or a link to the new listing). Linked from `/classifieds/new` and the
+  dashboard's "My Classifieds" tab, not the main browse page (see
+  BLOCKERS.md #101 for why).
+- Dashboard: new "Seller Analytics" tab — stat tiles, a recharts
+  composed chart (bar: listings posted, line: saves) over the last 30
+  days, and a top-3 trending list linking to each listing.
+- Full reasoning — the contactPhone precondition, the loose-schema/
+  per-row-validation choice, the separate bulk rate-limit budget and
+  why it still consumes quota on partially-failed batches, why the
+  views chart became listings+saves instead, and the raw
+  `generate_series` query — all in BLOCKERS.md #101.
+
+Also fixed this session, found via an unrelated full-site security
+audit at the very start: `adm-web` was already crash-looping in
+production before any Phase 6 work started (`adm_postgres`/`adm_redis`
+port-forwarding was broken despite `docker ps` reporting both
+containers `healthy`). Fixed with explicit user sign-off (a production
+infra change, not app code) via `docker compose up -d
+--force-recreate` on just those two containers. See BLOCKERS.md #101
+for the full note — this needed fixing before Phase 6 could be
+verified at all, since bulk upload and analytics both require a
+working DB connection.
+
+Verified end-to-end against the live production site: signed up a
+real throwaway account (user sign-off obtained first, since this
+writes to production), set a real phone number via
+`members.updateOwnProfile`, bulk-uploaded a real 4-row batch (2 valid
++ 2 deliberately invalid — a 1-char title, a made-up area) and got
+back exactly the expected per-row split with real listing UUIDs for
+the 2 successes and specific error messages for the 2 failures.
+Confirmed `myListings` showed exactly those 2 rows and
+`getSellerAnalytics` matched exactly: `totalPosted: 2`, `active: 2`,
+`postedToday: 2`, the 30-day series' final (today's) point showing
+`listingsPosted: 2` with every prior day a real `0`. Loaded one
+listing via `getById` and confirmed `totalViews` moved from `0` to `1`
+and `trending`'s order updated to match. Confirmed the Redis rate-
+limit counter advanced by exactly `4` (the full batch, including the
+2 rows that failed validation and never touched the DB), not `2`.
+Deleted both test listings via the real `classifieds.delete` mutation,
+then deleted the throwaway user row — confirmed 0 rows left across
+`user`, `members`, and `classifieds`. `tsc --noEmit`/`pnpm lint` clean
+locally; VPS build clean (`rm -rf .next` first); PM2 `adm-web`
+restarted, confirmed `online`/`0 unstable restarts` (5h+ stable at
+time of writing, following the earlier outage fix).
+
+Next candidate prompts:
+- The BullMQ notification job (Phase 5, still deferred) — same
+  candidate as before, unrelated to this phase
+- A CSV template/example download on `/classifieds/bulk` to reduce
+  malformed uploads
+- `/about`, `/advertise`, `/contact`, `/membership` footer links still
+  need checking (carried over from earlier passes)

@@ -2046,3 +2046,113 @@ instruction and may need revisiting.
      `0014_saved_searches_alerts.sql` cleanly (additive-only, two new
      tables, no drops/alters); PM2 `adm-web` restarted, confirmed
      `online`/`0 unstable restarts`.
+
+101. **Classifieds Phase 6 — bulk upload's row shape omits `contactPhone`**
+     (not in the brief's literal CSV column list: title, category, price,
+     description, area, condition) even though it's `NOT NULL` on the
+     table. Resolved once per request from the caller's own member
+     profile (`members.whatsapp`, falling back to `members.phone`) rather
+     than making every CSV row repeat the seller's own number — checked
+     up front as a precondition (`BAD_REQUEST` telling the seller to add
+     one to their profile) if neither is set, not a per-row failure since
+     every row would fail identically.
+
+     **`bulkCreate`'s mutation input is `z.array(z.unknown())`, not
+     `bulkRowSchema.array()`** — a strict array schema would reject the
+     *entire* request the moment any one row fails validation, which
+     directly conflicts with the brief's own "return status (success/
+     error) per row." Each row is `bulkRowSchema.safeParse`'d individually
+     inside the loop instead, so a typo in row 7 of a 10-row batch doesn't
+     sink rows 1-6 and 8-10. Verified live: a 4-row batch with 2
+     deliberately-bad rows (a 1-char title, a made-up area string) came
+     back with the 2 good rows created and real UUIDs, and the 2 bad rows
+     each got their own specific error message, not a blanket rejection.
+
+     **Bulk upload gets its own rate-limit budget** (`classifieds:bulk:
+     day:user:<id>`, 50/day), separate from `create`'s existing 5/24h
+     single-post limit — the brief frames this as a distinct higher-
+     volume tool for prolific sellers, not something that should share
+     the single-post budget. Enforced via a new `amount` parameter added
+     to `checkRateLimit` (`src/lib/rate-limit.ts`): `INCRBY` instead of
+     `INCR` in the Lua script, so one call can account for a whole batch.
+     `amount` defaults to 1, making this additive — every pre-existing
+     caller (`classifieds.create`, `llhRegistrations.create`) is
+     unaffected. Checked before any row validation/insert work, same
+     fail-fast reasoning as `create` (#88) — and consumes the *full*
+     `rows.length` from the daily budget even when some rows in that same
+     batch go on to fail validation, same "a script fuzzing garbage
+     payloads burns the same budget as a well-formed request" reasoning as
+     `create`, just applied per-batch instead of per-call. Verified live:
+     a 4-row batch (2 valid, 2 invalid) advanced the Redis counter by
+     exactly 4, not 2.
+
+     **`getSellerAnalytics` needed no migration** — every aggregate comes
+     from columns that already exist (`classifieds.viewCount`/
+     `createdAt`, `favorites.createdAt`, `classifiedRatings.rating`),
+     matching the brief's own "no migrations needed." The one place this
+     genuinely constrains the feature: `viewCount` (Classifieds Phase 2)
+     is a lifetime running counter incremented on each detail-page load,
+     not a timestamped per-view event — there's no log to derive a real
+     "views per day" series from. Rather than fabricate a daily
+     breakdown of a number that was never tracked by day, the 30-day
+     chart uses two series that genuinely are per-day data instead: new
+     listings posted per day (`classifieds.createdAt`) and saves received
+     per day (`favorites.createdAt`, joined to the seller's own
+     listings). Lifetime `totalViews` is still surfaced as a top-line
+     stat tile, just not broken into an invented per-day series. The
+     brief's own chart line item was explicitly "optional," so this
+     substitution is a scope judgment call, not a shortfall against a
+     hard requirement.
+
+     **The 30-day series uses a raw `generate_series` `sql` query**
+     (`ctx.db.execute`, same escape hatch `health.ts` already uses for
+     `select 1`) rather than the query builder — Drizzle has no
+     `generate_series` equivalent, and without a zero-filled date spine a
+     day with no activity would be a missing point the chart would have
+     to skip/interpolate instead of a real `0`. `ctx.userId` is
+     interpolated as a plain value inside the `sql` template, not string-
+     concatenated — Drizzle auto-parameterizes it, the same pattern
+     already audited safe in `SECURITY_AUDIT.md` §5 for `gallery.ts`.
+
+     **Bulk upload is linked from `/classifieds/new` and the dashboard's
+     "My Classifieds" tab, not the main `/classifieds` browse page** —
+     that page's header is buyer-facing, high-traffic, and already has
+     one primary CTA ("Post a Listing"); bulk upload is a seller-only,
+     lower-frequency tool, so it's discoverable from the two places an
+     already-committed seller actually is (about to post, or managing
+     existing listings) rather than added as a second competing button on
+     the page most visitors never intend to post from.
+
+     **Verified end-to-end against the live production site**: signed up
+     a real throwaway account, set a real phone number via
+     `members.updateOwnProfile`, bulk-uploaded a real 4-row batch (2
+     valid + 2 deliberately invalid) and got back exactly the expected
+     per-row success/error split with real listing UUIDs; confirmed
+     `myListings` showed exactly those 2 real rows; confirmed
+     `getSellerAnalytics` matched exactly (`totalPosted: 2`, `active: 2`,
+     `postedToday: 2`, `totalViews: 0`, and the 30-day series' final
+     (today's) entry showing `listingsPosted: 2` with every prior day a
+     real `0`); loaded one listing via `getById` and confirmed
+     `totalViews` moved to `1` and `trending`'s order updated to match;
+     confirmed the Redis rate-limit counter advanced by exactly 4 (the
+     full batch, not just the 2 successes). Deleted both test listings via
+     the real `classifieds.delete` mutation, then deleted the throwaway
+     user row directly — confirmed 0 rows left across `user`, `members`,
+     and `classifieds`. `tsc --noEmit`/`pnpm lint` clean locally; VPS
+     build clean (`rm -rf .next` first, per the standing rule); PM2
+     `adm-web` restarted, confirmed `online`/`0 unstable restarts`.
+
+     **Separately, at the start of this session**: found (via an
+     unrelated full-site security audit) that `adm-web` was already
+     crash-looping in production — `adm_postgres`/`adm_redis` both showed
+     `Up ... (healthy)` in `docker ps`, but their published ports
+     (127.0.0.1:5438/6390) were refusing real TCP connections despite
+     that "healthy" status, so the app couldn't reach either and was
+     500ing intermittently for every visitor. Fixed (with explicit user
+     sign-off first, since it's a production infra change) via
+     `docker compose up -d --force-recreate` on just those two
+     containers — confirmed ports open, `adm-web` restarted clean, 0
+     further restarts since. Worth remembering: Docker reporting a
+     container `healthy` does not guarantee its published port-forwarding
+     is actually working — verify with a real connect test, not just
+     `docker ps`, before trusting "healthy" as "reachable."
