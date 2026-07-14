@@ -1941,21 +1941,27 @@ production `user`/`session`/`account` needs explicit sign-off it
 didn't have) — left in place, fake `@example.com` email, no real data,
 flagged to the user directly rather than worked around.
 
-**Known gap, not closed this pass**: Nginx's `client_max_body_size`
-for `abudhabimalayalees.com` is still 16M. The verification above used
-a ~770KB clip, well under that, so it doesn't exercise the brief's
-full 30MB ceiling — a genuine near-30MB upload will still 413 at the
-Nginx layer today. Raising it (e.g. to 35M, matching what several
-other sites on this box already use for uploads) is a shared-VPS infra
-edit, not an app change, and wasn't applied without asking — see
-BLOCKERS.md #102.
+**Nginx gap, closed with sign-off after the verification above**: the
+~770KB clip used above stayed well under the then-16M cap, so it
+didn't exercise the brief's full 30MB ceiling on its own. Asked the
+user directly whether to raise `client_max_body_size` for
+`abudhabimalayalees.com` (a shared-VPS infra edit, not an app change);
+they said yes. Raised it to 35M in both `sites-available` and
+`sites-enabled` (the latter is a standalone file here, not a symlink),
+backed up both originals first, `nginx -t` clean, `systemctl reload
+nginx` (config-only, no need to drop connections). Verified the raise
+itself, not just applied it: a 20MB junk upload that would have 413'd
+under the old 16M cap now returns 200, while a 31MB upload still
+correctly 413s from the app's own 30MB check — Nginx's new ceiling
+gives the app's own limit room to be the one that fires. Full note,
+including the brief `sites-enabled` backup mishap (nginx.conf's
+`include .../sites-enabled/*` has no extension filter, so the `.bak`
+file briefly registered as a second conflicting server block — moved
+out immediately, re-tested clean), in BLOCKERS.md #102.
 
 Next candidate prompts:
-- Raise `client_max_body_size` for `abudhabimalayalees.com` (needs
-  explicit sign-off — see above) to actually support the full 30MB
-  video ceiling end-to-end.
 - Delete the leftover Phase 7 test user
   (`phase7-video-test-1784018923@example.com`) — needs sign-off for
-  the raw production DB write, same reason as above.
+  the raw production DB write.
 - The BullMQ notification job (Phase 5, still deferred).
 - A CSV template/example download on `/classifieds/bulk`.

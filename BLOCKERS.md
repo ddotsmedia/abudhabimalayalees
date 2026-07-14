@@ -2173,19 +2173,30 @@ instruction and may need revisiting.
      `classifieds.create`'s new optional `videoUrl` field — the mutation
      itself never touches raw video bytes.
 
-     **This still doesn't fully close the gap**: Nginx's 16M cap is still
-     below a real 30MB upload even without base64 overhead, so a genuine
-     end-to-end test with a full-size video will 413 at the Nginx layer
-     until `client_max_body_size` for `abudhabimalayalees.com` is raised
-     (e.g. to 35M, matching the pattern other sites on this box already
-     use for uploads — `ddotsrealty.com`, `ddotshop.com` etc. sit at
-     50M). That's a shared-VPS Nginx edit, not an app change, and this
-     project's history has one precedent (#adm-web crash-loop fix, same
-     session as #101) of treating infra edits as needing explicit
-     sign-off first even when the standing rule is "pick a default and
-     continue" — so this one wasn't applied without asking, unlike the
-     app-layer choices above. Flagged separately outside this file too
-     (raised with the user directly) rather than silently left broken.
+     **Nginx's 16M cap was still below a real 30MB upload** even without
+     base64 overhead. Same precedent as the #adm-web crash-loop fix (same
+     session as #101) of treating shared-VPS infra edits as needing
+     explicit sign-off even though the standing rule is "pick a default
+     and continue" — asked the user directly rather than applying it
+     silently. **Resolved with sign-off**: raised
+     `client_max_body_size` to 35M (matching `ddotsrealty.com`/
+     `ddotshop.com`'s own pattern for upload-heavy sites on this box) in
+     both `/etc/nginx/sites-available/abudhabimalayalees.com` and
+     `/etc/nginx/sites-enabled/abudhabimalayalees.com` (a standalone
+     file, not a symlink — see the pre-cutover audit note in CLAUDE.md,
+     so both needed editing). Backed up both originals first
+     (`*.bak-20260714-pre-video`); the `sites-enabled` backup briefly
+     caused a "conflicting server name" nginx warning because
+     `nginx.conf`'s `include /etc/nginx/sites-enabled/*` has no
+     extension filter and picked it up as a second `abudhabimalayalees.com`
+     server block — moved it out to `/root/nginx-backups/` immediately,
+     re-ran `nginx -t` clean, then `systemctl reload nginx` (not
+     `restart`, no need to drop connections for a config-only change).
+     Verified the raise actually works, not just applied: a 20MB junk
+     upload that would have 413'd at 16M now passes through to the app
+     (200), while a 31MB upload still correctly 413s from the app's own
+     `MAX_VIDEO_BYTES` check (30MB), confirming Nginx's new 35M ceiling
+     gives the app's own limit room to be the one that actually fires.
 
      **Duration validation is client-side only** — there's no ffmpeg/
      ffprobe (or any media-decoding tool) on the VPS, confirmed via `which
