@@ -2219,3 +2219,20 @@ instruction and may need revisiting.
      structured metadata") using the one signal that's actually real —
      upload order — instead of a signal (filenames) that's already
      discarded by the time this code runs.
+
+     **`/uploads/[...path]/route.ts` needed a real fix, not just a new
+     mime-type entry.** That route handler (added earlier to work around
+     `next start` only serving files that existed at boot) was buffering
+     the whole file into memory via `readFile` and returning one plain
+     200 with no `Range`/`Accept-Ranges` support. That's fine for photos
+     (browsers don't range-request images) but breaks video: Safari/iOS
+     won't even start playing a `<video>` without a working `Range`
+     request, and no browser can seek without one. Rewrote it to stream
+     via `createReadStream`/`Readable.toWeb` and answer `Range` requests
+     with real `206 Partial Content` + `Content-Range`, falling back to a
+     full streamed `200` with `Accept-Ranges: bytes` when there's no
+     `Range` header — same file, same route, no change to
+     `local-storage.ts` or the on-disk layout. Also added `.mp4`/`.webm`
+     to that route's `MIME_TYPES` map (previously fell through to
+     `application/octet-stream`, which some browsers refuse to play
+     inline regardless of Range support).
