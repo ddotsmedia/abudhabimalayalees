@@ -2305,3 +2305,42 @@ instruction and may need revisiting.
        pattern), shows a short "profile setup is coming soon" message, and
        links back to `/`. No role-selection or directory-type form — that
        stays Phase 2's job.
+
+106. **Registration Phase 1.2 — used Better Auth's official `email-otp`
+     plugin instead of the brief's custom `email_verification_tokens` table
+     + `auth.sendEmailOTP`/`auth.verifyEmailOTP` tRPC procedures.** The
+     plugin (`better-auth/plugins`) is purpose-built for exactly this flow
+     and its defaults already match the brief almost exactly: 6-digit
+     numeric codes, and a built-in rate limit on `/email-otp/send-
+     verification-otp` of 3 requests per 60-second window — the task's
+     "resend button (rate-limited 3/min)" verbatim, so it needed no
+     override. Only `expiresIn` needed changing (task wants 15 minutes;
+     the plugin's default is 5). Reasons for the substitution:
+     - It stores OTPs in the `verification` table that already exists in
+       this schema (used today for password-reset tokens) — no new table,
+       no migration at all, which is a better fit for the "additive
+       migrations only" rule than adding a bespoke table that duplicates
+       the same purpose.
+     - `sendVerificationOnSignUp: true` hooks directly into the sign-up
+       endpoint server-side (matcher: `path.startsWith('/sign-up')`) and
+       fires the send automatically — equivalent to task 2's
+       "auth.sendEmailOTP" being called right after registration, without
+       a second client round-trip.
+     - The plugin doesn't touch `requireEmailVerification` (left `false`,
+       unchanged) — verified this explicitly, since setting that `true`
+       would make Better Auth reject sign-in for unverified users, which
+       directly conflicts with task 4's "users can skip." Skipping needed
+       no code at all: `user.emailVerified` simply stays `false` until
+       `emailOtp.verifyEmail` succeeds.
+     - Confirmed the sign-up hook's matcher does **not** fire for OAuth
+       (`/sign-in/social` et al. don't start with `/sign-up`), so this is
+       additive to Registration Phase 1.1's Google/LinkedIn/Apple flow,
+       not a conflict with it.
+     Task 4's second half — "profile ranks lower in directory search" — is
+     explicitly out of scope here; the brief itself marks it "(Phase 7)".
+     No ranking logic was touched in `members`/directory search this pass.
+     Resend's 60-second cooldown (`src/components/auth/verify-email-form.tsx`)
+     is a client-side UX timer only, matching the brief's "timer (00:59)";
+     the plugin's own server-side rate limit is the actual enforcement, so
+     a user bypassing the client timer (e.g. via a page refresh) still
+     can't exceed 3 sends/minute.

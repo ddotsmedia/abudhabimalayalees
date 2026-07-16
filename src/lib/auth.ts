@@ -1,5 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { emailOTP } from 'better-auth/plugins';
 import { Resend } from 'resend';
 import { db } from '@/server/db';
 import { user, session, account, verification, members } from '@/server/db/schema';
@@ -91,6 +92,37 @@ export const auth = betterAuth({
       },
     },
   },
+  // Registration Phase 1.2 — OTP email verification. Deliberately the
+  // official `email-otp` plugin rather than a hand-rolled table + tRPC pair
+  // (see BLOCKERS.md #106): it reuses the `verification` table already in
+  // this schema (no migration needed), and its defaults already match the
+  // brief exactly — 6-digit codes, a built-in 3/window-60s rate limit on
+  // `/email-otp/send-verification-otp` — so only `expiresIn` (task wants 15
+  // minutes, default is 5) needed overriding. `sendVerificationOnSignUp`
+  // fires this automatically right after `signUp.email` (matcher checks
+  // `path.startsWith('/sign-up')`), not after OAuth sign-ups, so
+  // Google/LinkedIn/Apple accounts (Registration Phase 1.1) are untouched.
+  plugins: [
+    emailOTP({
+      expiresIn: 15 * 60,
+      sendVerificationOnSignUp: true,
+      async sendVerificationOTP({ email, otp, type }) {
+        if (type !== 'email-verification') return;
+        if (resend) {
+          await resend.emails.send({
+            from: 'Abu Dhabi Malayalees <no-reply@abudhabimalayalees.com>',
+            to: email,
+            subject: 'Verify your email',
+            html: `<p>Your verification code is:</p><p style="font-size:28px;font-weight:700;letter-spacing:0.25em">${otp}</p><p>This code expires in 15 minutes.</p>`,
+          });
+        } else {
+          // Resend stub — no API key yet (see BLOCKERS.md). Log the code so
+          // the verify-email flow is still testable locally.
+          console.log(`[auth] Email verification OTP for ${email}: ${otp}`);
+        }
+      },
+    }),
+  ],
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL,
   // baseURL's own origin (production domain) plus any EXTRA_TRUSTED_ORIGINS

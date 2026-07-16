@@ -45,8 +45,10 @@ export function RegisterForm() {
       setFormError(error.message ?? 'Could not create your account.');
       return;
     }
-    router.push('/');
-    router.refresh();
+    // A verification OTP is already on its way (auth.ts's
+    // `sendVerificationOnSignUp`) — send the user straight to the code
+    // entry page rather than the dashboard.
+    router.push(`/verify-email?email=${encodeURIComponent(parsed.data.email)}`);
   });
 
   return (

@@ -2033,3 +2033,63 @@ Next candidate prompts:
   re-verify all three buttons end-to-end.
 - Registration Phase 2 — the actual `/complete-profile` form (role +
   personal/business directory selection).
+
+## Registration Phase 1.2 — Email Verification, OTP-based (2026-07-16)
+
+6-digit email OTP verification after signup.
+
+Shipped:
+- `src/lib/auth.ts`: added Better Auth's official `email-otp` plugin
+  (`plugins: [emailOTP(...)]`) instead of a hand-rolled table + tRPC
+  pair — see BLOCKERS.md #106 for the full reasoning. Config:
+  `expiresIn: 15 * 60` (task wants 15 min, plugin default is 5) and
+  `sendVerificationOnSignUp: true` (auto-sends right after
+  `signUp.email`). `sendVerificationOTP` reuses the same Resend client
+  already wired for password-reset emails, with the same
+  no-API-key-yet console.log fallback.
+- `src/lib/auth-client.ts`: added `emailOTPClient()` so
+  `authClient.emailOtp.sendVerificationOtp`/`.verifyEmail` are
+  available client-side.
+- `src/components/auth/verify-email-form.tsx` +
+  `src/app/(auth)/verify-email/page.tsx`: code-entry page
+  (`?email=` query param, same pattern as `reset-password`'s
+  `?token=`). Auto-focused single 6-digit input, resend button with a
+  60-second client-side cooldown timer ("Resend code in 00:59",
+  disabled until it hits zero), and a "Skip for now" link straight to
+  `/`. `register-form.tsx` now redirects here after signup instead of
+  `/` directly.
+- No table/tRPC procedures added — the plugin stores OTPs in the
+  existing `verification` table (already used for password-reset
+  tokens), so this phase shipped with **zero migrations**.
+- Skip requires no code: `user.emailVerified` simply stays `false`
+  until verified. The brief's "ranks lower in directory search" half
+  of task 4 is explicitly marked "(Phase 7)" in the brief itself and
+  was not touched — no directory/search ranking logic changed here.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean (this also
+confirmed passing a `ref` straight to the shared `Input` component
+works under React 19 without `forwardRef`). VPS build + `pm2 restart
+adm-web` came online with no crash loop. Signed up a real throwaway
+account (`phase1.2-test-<timestamp>@example.com`) against the live
+site: confirmed the OTP was generated and logged server-side (no
+Resend key yet, same as password reset), landed on `/verify-email`
+with the right email pre-filled in the description text, submitted
+the logged code via `emailOtp.verifyEmail` and confirmed
+`user.emailVerified` flipped to `true` in the database. Confirmed the
+resend button is disabled with a live "Resend code in 00:5x"
+countdown immediately on page load (a code was already sent by
+`sendVerificationOnSignUp`, so the cooldown starts right away rather
+than allowing an immediate duplicate send) and re-enables at 00:00.
+Did not test the server-side 3/min rate limit past what the client
+cooldown already prevents — hitting it for real needs 3 resends
+inside one minute, which the client-side timer intentionally makes
+awkward to trigger by hand; the plugin's rate limiting is Better
+Auth's own well-tested code, not new logic this task wrote. Deleted
+the throwaway test user's session but — same as Phase 7's video test
+account — did not delete the row itself (raw production `user` table
+writes need explicit sign-off).
+
+Next candidate prompts:
+- Directory search ranking by `emailVerified` (the deferred half of
+  task 4, "Phase 7" per the brief).
+- Registration Phase 2 — the `/complete-profile` form.
