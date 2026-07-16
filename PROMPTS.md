@@ -2264,3 +2264,85 @@ Next candidate prompts:
 - A "trust this device for 30 days" checkbox on `/login/2fa` — the
   plugin already supports it (`trustDevice` on `verifyTotp`), just not
   wired to any UI yet.
+
+## Registration Phase 1.5 — Profile Visibility Controls (2026-07-16)
+
+Public/members-only/private directory profiles, plus per-field overrides.
+
+Shipped:
+- `src/server/db/schema/enums.ts` + `members.ts` + migration
+  `0018_closed_bromley.sql`: additive `profile_visibility` enum
+  (`public` default/`members_only`/`private`) and `visibility_rules`
+  jsonb on `members`. Layers on top of the existing
+  `showOnDirectory`/`isPubliclyVisible` booleans rather than replacing
+  them — see BLOCKERS.md #109.
+- `src/lib/profile-visibility.ts`: shared, framework-agnostic ranking
+  logic (`public` < `members_only` < `private`) used by both the tRPC
+  router and the live client-side preview. "Relationship" is
+  owner/member/anonymous — no connections/following feature exists to
+  base a richer one on.
+- `src/server/trpc/routers/members.ts`: `updateVisibility` (own-row
+  only, same ownership pattern as `updateOwnProfile`) and
+  `canViewProfile` (viewer is always the authenticated caller, not a
+  client-supplied id — see BLOCKERS.md #109 for why). `list`/`getById`
+  now apply a two-stage gate: profile-level tier vs. relationship first
+  (private/members-only rows return a `restricted`/`restrictedReason`
+  shape instead of full data, or are excluded entirely from `list`),
+  then per-field masking for phone/email/whatsapp/location — the same
+  `contactInfoVisible` behavior as before this phase, generalized into
+  real overridable rules instead of one hardcoded check.
+- `src/components/profile/profile-visibility-section.tsx` on `/profile`:
+  visibility dropdown, "hide specific fields" checkboxes, and a live
+  preview computed from the current (unsaved) form state showing
+  exactly what signed-out visitors vs. other members would see.
+- `src/app/directory/[id]/page.tsx`: shows "This profile is private" /
+  "...only visible to signed-in members" instead of the normal detail
+  sections when `restricted`, with a sign-in CTA only for signed-out
+  visitors (a signed-in non-owner viewing a private profile has no
+  useful action to take).
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean (also surfaced a
+real zod v4 issue: `z.record` on a finite enum key requires every key
+present, both in its inferred type and at runtime — switched to
+`z.partialRecord` so a lone `{ phone: 'private' }` override actually
+validates). Deployed via `pnpm db:migrate` (additive, clean) → `rm -rf
+.next` → `pnpm build` → `pm2 restart adm-web` (online, no crash). Ran
+the brief's own verify checklist for real against the live site, using
+two throwaway accounts (a target and a separate signed-in viewer):
+- Created the target's directory profile — confirmed it defaults to
+  `profileVisibility: "public"` and behaves identically to before this
+  phase shipped (anonymous: `contactInfoVisible: false`, phone/email
+  nulled; the other signed-in account: full contact info).
+- Set the target to **private**: confirmed anonymous *and* the other
+  signed-in account both get `restricted: true, restrictedReason:
+  "private"` with every sensitive field nulled — but the target's own
+  account (owner) still gets the full row. Confirmed the target is
+  excluded from `members.list` search results for both anonymous and
+  the other account, but **still appears in the target's own** search
+  results (the brief's explicit "unless viewer is owner" carve-out).
+- Set the target to **members_only**: confirmed anonymous gets
+  `restricted: true, restrictedReason: "members_only"` and is excluded
+  from the anonymous list search, while the other signed-in account
+  gets the full row and finds the target in *their* list search —
+  exactly the brief's "log in as member (should see all), log in as
+  non-member (should see limited)."
+- Set back to **public** with a field-level override
+  (`visibilityRules: { phone: "private" }`): confirmed the other
+  signed-in account's `getById` now shows `phone: null` while `email`
+  still shows (its own members-only default is satisfied by a signed-in
+  viewer) — the per-field override genuinely takes effect independent
+  of the overall profile tier.
+- `canViewProfile` tested directly for both an anonymous caller and the
+  other signed-in account against the (now public again) profile —
+  both correctly returned `canView: true` with the right `relationship`.
+Reset the test profile back to plain `public` afterward via the app's
+own `updateVisibility` mutation (not a raw DB write, so no sign-off
+needed) — the two throwaway user rows themselves were left in place,
+same reasoning as every prior phase's test accounts.
+
+Next candidate prompts:
+- Upgrade the "hide specific fields" checkboxes to real per-field tier
+  selects (task 1's richer `{ phone: 'members_only' }` example is
+  already stored and honored — there's just no UI to pick anything
+  other than "private" for a single field yet).
+- Registration Phase 2 — the `/complete-profile` form.
