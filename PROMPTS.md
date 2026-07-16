@@ -2011,17 +2011,22 @@ BLOCKERS.md #104/#105.
 `pnpm build` hit a Windows/Turbopack path-length limit specific to
 the deep scratchpad clone path (unrelated to this change — the
 project always builds on the Linux VPS); real verification is the
-VPS build + `pm2 restart adm-web` coming online clean. **Not done and
-flagged directly rather than faked:** the brief's "click each OAuth
-button, confirm the flow works" — no OAuth app exists yet for any of
-the three providers (Google's own credentials are still empty too),
-so there is nothing to click through end-to-end. What was verified
-instead: buttons render on both pages, `signIn.social` is called with
-the correct provider id and callback URLs, and clicking a button with
-an empty `clientId` fails gracefully (surfaced as an inline form
-error, no crash) rather than throwing. Real click-through testing
-needs the user to provision Google/LinkedIn/Apple OAuth app
-credentials first.
+VPS build + `pm2 restart adm-web` coming online clean (confirmed via
+`pm2 list`, no fresh restarts). Confirmed live on the real
+`abudhabimalayalees.com`: both `/register` and `/login` render all
+three buttons ("Sign up/in with Google/LinkedIn/Apple"). Also called
+`POST /api/auth/sign-in/social` directly against the live site —
+Better Auth doesn't validate `clientId` at this step; it returns
+`200` with a real provider authorization URL (`client_id=` empty)
+regardless. So the empty-credentials failure won't surface as an
+inline error on this site at all — clicking a button today
+redirects the browser to the real Google/LinkedIn/Apple consent
+page, which then shows *that provider's own* "invalid client"
+error. **Not done and flagged directly rather than faked:** the
+brief's "click each OAuth button, confirm the flow works" needs a
+real, successful round trip back to this app — that requires actual
+Google/LinkedIn/Apple OAuth app credentials, which don't exist yet
+for any of the three (Google's were already empty before this task).
 
 Next candidate prompts:
 - Provision real Google/LinkedIn/Apple OAuth app credentials, then
