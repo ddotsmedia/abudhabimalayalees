@@ -8,6 +8,9 @@ import { userRoleEnum } from './enums';
 // `role` is a custom additional field (Phase 2b) — declared here as an
 // additive column and wired into Better Auth via `user.additionalFields`
 // in src/lib/auth.ts so it round-trips through signUp/session/etc.
+// `phoneNumber`/`phoneNumberVerified` (Registration Phase 1.3) are the
+// `phone-number` plugin's own schema fields — same pattern, added here as
+// additive columns rather than a separate table. See BLOCKERS.md #107.
 
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
@@ -16,6 +19,8 @@ export const user = pgTable('user', {
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),
   role: userRoleEnum('role').notNull().default('member'),
+  phoneNumber: text('phone_number').unique(),
+  phoneNumberVerified: boolean('phone_number_verified').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

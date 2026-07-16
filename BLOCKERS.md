@@ -2344,3 +2344,62 @@ instruction and may need revisiting.
      the plugin's own server-side rate limit is the actual enforcement, so
      a user bypassing the client timer (e.g. via a page refresh) still
      can't exceed 3 sends/minute.
+
+107. **Registration Phase 1.3 — several deviations from the brief, all in
+     the same direction as Phase 1.2 (#106): reuse Better Auth's official
+     plugin machinery over bespoke tables/clients wherever it already
+     covers the ask.**
+     - Used Better Auth's official `phone-number` plugin instead of a
+       hand-rolled `phone_verification_tokens` table. It stores OTPs in
+       the same `verification` table already used by email-otp and
+       password reset (zero new table), and only needs two **additive**
+       `user` columns — `phone_number` (unique, nullable) and
+       `phone_number_verified` (`NOT NULL DEFAULT false`) — generated as
+       migration `0016_conscious_karma.sql`. Declared in
+       `src/server/db/schema/auth.ts` next to `role`, the same pattern
+       used for that earlier additional field.
+     - The plugin's own rate limit is a flat 10 requests/60s across every
+       `/phone-number/*` route and isn't configurable in this Better Auth
+       version — it does not give the brief's specific "resend
+       (rate-limited 3/min)" on its own. So, unlike Phase 1.2 (where the
+       plugin's default rate limit matched exactly and no wrapper was
+       needed), this phase **does** add a thin tRPC router
+       (`src/server/trpc/routers/auth.ts`, `auth.sendPhoneOTP`/
+       `auth.verifyPhoneOTP` — matching the brief's own literal procedure
+       names) that enforces a real 3-per-60s limit via the existing Redis
+       `checkRateLimit` helper (`src/lib/rate-limit.ts`, already used by
+       classifieds/jobs/LLH rate limits) before delegating to
+       `auth.api.sendPhoneNumberOTP`/`auth.api.verifyPhoneNumber`
+       server-side. `verifyPhoneOTP` passes `updatePhoneNumber: true` —
+       the plugin's own flag for "an already-signed-in user is attaching
+       a phone to their existing account," which requires and writes to
+       the caller's session user rather than the phone-sign-in/sign-up
+       path this app doesn't use.
+     - Task 2 said "Whapi.Cloud" for WhatsApp sending, but the env vars it
+       names (`GREEN_API_INSTANCE_ID`/`TOKEN`) and this codebase's
+       existing `src/lib/whatsapp.ts` are both Green API — a different,
+       incompatible provider/API shape from Whapi.Cloud. Reused the
+       existing, already-working Green API `sendMessage()` rather than
+       standing up a second WhatsApp integration for the same
+       credentials.
+     - Twilio's Messages API requires a `From` phone number the brief
+       never mentioned (only `TWILIO_ACCOUNT_SID`/`AUTH_TOKEN`) — added
+       `TWILIO_FROM_NUMBER` as a third stub env var
+       (`src/lib/sms.ts`/`.env.example`); without it there is literally no
+       way to call Twilio's send endpoint.
+     - The UI "method selector (WhatsApp/SMS)" is informational, not a
+       real per-request override: neither the plugin's `send-otp` body
+       nor this task's own backend logic (task 2's "chooses method...
+       else...") takes a client-supplied method, so `verify-phone-
+       form.tsx` shows which channel will be used (computed the same way
+       the server does: WhatsApp if configured, else SMS) rather than a
+       toggle that would silently do nothing if changed.
+     - The brief didn't mention a skip option for phone (unlike email's
+       explicit task 4 in Phase 1.2) — added one anyway
+       ("Skip for now", straight to `/`), for the same reason Phase 1.2
+       needed one: neither WhatsApp nor SMS has real credentials
+       configured on this VPS today, so without an escape hatch this step
+       would hard-block every registration. Email verification's own
+       skip link now continues to `/verify-phone` instead of `/` directly
+       — skipping a step continues the setup chain rather than abandoning
+       the rest of it.

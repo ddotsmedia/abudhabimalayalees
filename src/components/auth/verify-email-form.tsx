@@ -62,7 +62,9 @@ export function VerifyEmailForm() {
       setError(verifyError.message ?? 'That code is incorrect or has expired.');
       return;
     }
-    router.push('/');
+    // Registration Phase 1.3 continues the flow here rather than going
+    // straight to the dashboard.
+    router.push('/verify-phone');
     router.refresh();
   };
 
@@ -109,7 +111,7 @@ export function VerifyEmailForm() {
         <Button type="button" variant="ghost" disabled={cooldown > 0 || isResending} onClick={handleResend}>
           {isResending ? 'Resending...' : cooldown > 0 ? `Resend code in ${formatTimer(cooldown)}` : 'Resend code'}
         </Button>
-        <Link href="/" className="hover:underline">
+        <Link href="/verify-phone" className="hover:underline">
           Skip for now
         </Link>
       </div>

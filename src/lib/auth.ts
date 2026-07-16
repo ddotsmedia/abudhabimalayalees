@@ -1,9 +1,11 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { emailOTP } from 'better-auth/plugins';
+import { emailOTP, phoneNumber } from 'better-auth/plugins';
 import { Resend } from 'resend';
 import { db } from '@/server/db';
 import { user, session, account, verification, members } from '@/server/db/schema';
+import { sendMessage, isWhatsAppConfigured } from '@/lib/whatsapp';
+import { sendSms, isSmsConfigured } from '@/lib/sms';
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -120,6 +122,25 @@ export const auth = betterAuth({
           // the verify-email flow is still testable locally.
           console.log(`[auth] Email verification OTP for ${email}: ${otp}`);
         }
+      },
+    }),
+    // Registration Phase 1.3 — OTP phone verification. Same reasoning as
+    // Phase 1.2 (BLOCKERS.md #107): the official `phone-number` plugin
+    // stores its OTP in the existing `verification` table (no new table),
+    // and only adds two additive `user` columns (`phoneNumber`,
+    // `phoneNumberVerified`, declared in schema/auth.ts). WhatsApp
+    // (Green API, preferred) falls back to Twilio SMS if WhatsApp isn't
+    // configured or a send fails; if neither is configured, the code is
+    // logged so the flow stays testable, matching the email/password-reset
+    // and email-OTP stub pattern already used in this file.
+    phoneNumber({
+      expiresIn: 15 * 60,
+      phoneNumberValidator: (phone) => /^\+971[0-9]{9}$/.test(phone),
+      async sendOTP({ phoneNumber: to, code }) {
+        const message = `Your Abu Dhabi Malayalees verification code is ${code}. It expires in 15 minutes.`;
+        if (isWhatsAppConfigured() && (await sendMessage(to, message))) return;
+        if (isSmsConfigured() && (await sendSms(to, message))) return;
+        console.log(`[auth] Phone verification OTP for ${to}: ${code}`);
       },
     }),
   ],

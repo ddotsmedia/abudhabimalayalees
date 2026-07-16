@@ -113,6 +113,13 @@
       "when": 1784018279867,
       "tag": "0015_classifieds_add_video_url",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1784216303245,
+      "tag": "0016_conscious_karma",
+      "breakpoints": true
     }
   ]
 }
