@@ -4,8 +4,9 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, ilike, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { members } from '@/server/db/schema';
-import { UAE_AREA_VALUES, membershipTypeEnum, membershipStatusEnum } from '@/server/db/schema/enums';
+import { UAE_AREA_VALUES, membershipTypeEnum, membershipStatusEnum, PROFILE_VISIBILITY_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
+import { getRelationship, canView, effectiveFieldTier, type VisibilityField } from '@/lib/profile-visibility';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -17,16 +18,53 @@ const MIME_TO_EXT: Record<string, string> = {
   'image/webp': 'webp',
 };
 
-// Contact fields are only included for signed-in users (Phase 3 task 5).
-// The list/card view never needed them in the first place — matches the
-// legacy directory.html, whose cards never rendered phone/email either.
-// `contactInfoVisible` is returned explicitly rather than letting the page
-// infer auth state from whether phone/email happen to be truthy — a member
-// with no phone on file and a signed-in viewer must not look identical to
-// an anonymous viewer who's simply not allowed to see it.
-function toDetail(row: typeof members.$inferSelect, isAuthed: boolean) {
-  if (isAuthed) return { ...row, contactInfoVisible: true as const };
-  return { ...row, phone: null, email: null, whatsapp: null, contactInfoVisible: false as const };
+// Registration Phase 1.5 — two layered gates, applied in order:
+//  1. Profile-level: does this viewer's relationship clear the row's
+//     overall `profileVisibility`? If not, every sensitive field is
+//     nulled out and `restricted`/`restrictedReason` tell the page to
+//     show a "this profile is private/members-only" message instead
+//     (never a 404 — the row itself may still be perfectly public at
+//     the showOnDirectory/isPubliclyVisible level, task 4's own ask).
+//  2. Field-level: for viewers who pass gate 1, `visibilityRules`
+//     (falling back to Phase 3 task 5's original contact-field default)
+//     independently masks phone/email/whatsapp/location — this is the
+//     same `contactInfoVisible` behavior as before this phase, just
+//     generalized to a real per-field rule instead of one hardcoded
+//     "signed in or not" check. See BLOCKERS.md.
+function applyVisibility(row: typeof members.$inferSelect, viewerUserId: string | null) {
+  const relationship = getRelationship(viewerUserId, row.userId);
+
+  if (!canView(row.profileVisibility, relationship)) {
+    return {
+      ...row,
+      bio: null,
+      uaeArea: null,
+      keralaDistrict: null,
+      joinedYear: null,
+      socialLinks: null,
+      phone: null,
+      email: null,
+      whatsapp: null,
+      contactInfoVisible: false as const,
+      restricted: true as const,
+      restrictedReason: row.profileVisibility,
+    };
+  }
+
+  const fieldVisible = (field: VisibilityField) => canView(effectiveFieldTier(row.visibilityRules, field), relationship);
+  const locationVisible = fieldVisible('location');
+
+  return {
+    ...row,
+    phone: fieldVisible('phone') ? row.phone : null,
+    email: fieldVisible('email') ? row.email : null,
+    whatsapp: fieldVisible('whatsapp') ? row.whatsapp : null,
+    uaeArea: locationVisible ? row.uaeArea : null,
+    keralaDistrict: locationVisible ? row.keralaDistrict : null,
+    contactInfoVisible: fieldVisible('phone') || fieldVisible('email') || fieldVisible('whatsapp'),
+    restricted: false as const,
+    restrictedReason: null,
+  };
 }
 
 export const membersRouter = createTRPCRouter({
@@ -45,6 +83,16 @@ export const membersRouter = createTRPCRouter({
         const term = `%${input.search}%`;
         conditions.push(or(ilike(members.name, term), ilike(members.occupation, term))!);
       }
+      // Registration Phase 1.5 task 5 — 'members_only' rows only show to
+      // a signed-in viewer; 'private' rows only show to their own owner
+      // (still findable in their own directory browse, per the brief).
+      conditions.push(
+        or(
+          eq(members.profileVisibility, 'public'),
+          ctx.userId ? eq(members.profileVisibility, 'members_only') : undefined,
+          ctx.userId ? and(eq(members.profileVisibility, 'private'), eq(members.userId, ctx.userId)) : undefined
+        )!
+      );
       const where = and(...conditions);
 
       const [rows, totalRows] = await Promise.all([
@@ -56,6 +104,8 @@ export const membersRouter = createTRPCRouter({
             uaeArea: members.uaeArea,
             occupation: members.occupation,
             isFeatured: members.isFeatured,
+            userId: members.userId,
+            visibilityRules: members.visibilityRules,
           })
           .from(members)
           .where(where)
@@ -65,9 +115,26 @@ export const membersRouter = createTRPCRouter({
         ctx.db.select({ total: count() }).from(members).where(where),
       ]);
 
+      // Field-level masking still applies within the list (e.g. a public
+      // profile that's set location to members-only/private) — same
+      // helper as getById, just for the one field the card actually
+      // renders. userId/visibilityRules are computed with, not returned.
+      const items = rows.map((row) => {
+        const relationship = getRelationship(ctx.userId, row.userId);
+        const locationVisible = canView(effectiveFieldTier(row.visibilityRules, 'location'), relationship);
+        return {
+          id: row.id,
+          name: row.name,
+          photo: row.photo,
+          occupation: row.occupation,
+          isFeatured: row.isFeatured,
+          uaeArea: locationVisible ? row.uaeArea : null,
+        };
+      });
+
       const total = totalRows[0]?.total ?? 0;
       return {
-        items: rows,
+        items,
         page: input.page,
         pageSize: PAGE_SIZE,
         total,
@@ -92,7 +159,55 @@ export const membersRouter = createTRPCRouter({
 
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
 
-      return toDetail(row, !!ctx.session?.user);
+      return applyVisibility(row, ctx.userId);
+    }),
+
+  // Registration Phase 1.5 task 2. Takes only `targetMemberId` — NOT a
+  // client-supplied `viewerUserId` the way the brief describes it. This
+  // computes "can the *caller* view member X", using the caller's own
+  // authenticated `ctx.userId`; accepting an arbitrary viewer id as input
+  // would let anyone probe another user's relationship/visibility
+  // without authenticating as them. See BLOCKERS.md.
+  canViewProfile: publicProcedure
+    .input(z.object({ targetMemberId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select({ userId: members.userId, profileVisibility: members.profileVisibility })
+        .from(members)
+        .where(eq(members.id, input.targetMemberId))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
+
+      const relationship = getRelationship(ctx.userId, row.userId);
+      return { canView: canView(row.profileVisibility, relationship), relationship };
+    }),
+
+  // Registration Phase 1.5 task 3 — separate from `updateOwnProfile` so
+  // saving a visibility change never has to resend every other profile
+  // field. Same ownership pattern (scoped by `ctx.userId`, no id input).
+  updateVisibility: protectedProcedure
+    .input(
+      z.object({
+        profileVisibility: z.enum(PROFILE_VISIBILITY_VALUES),
+        // partialRecord (not record) — a real subset of keys must be
+        // valid input; z.record on a finite enum key requires every key
+        // present, which would reject e.g. `{ email: 'private' }` alone.
+        visibilityRules: z.partialRecord(z.enum(['email', 'phone', 'whatsapp', 'location']), z.enum(PROFILE_VISIBILITY_VALUES)).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [updated] = await ctx.db
+        .update(members)
+        .set({
+          profileVisibility: input.profileVisibility,
+          visibilityRules: input.visibilityRules ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(members.userId, ctx.userId))
+        .returning();
+
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile before setting its visibility' });
+      return updated;
     }),
 
   // Backs /profile (Phase: Profile edit page) — a signed-in user with no

@@ -1,6 +1,7 @@
 import { pgTable, uuid, varchar, text, timestamp, integer, boolean, jsonb } from 'drizzle-orm/pg-core';
 import { user } from './auth';
-import { membershipTypeEnum, membershipStatusEnum, uaeAreaEnum } from './enums';
+import { membershipTypeEnum, membershipStatusEnum, uaeAreaEnum, profileVisibilityEnum } from './enums';
+import type { VisibilityRules } from '@/lib/profile-visibility';
 
 export const members = pgTable('members', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -22,6 +23,13 @@ export const members = pgTable('members', {
   socialLinks: jsonb('social_links'),
   isPubliclyVisible: boolean('is_publicly_visible').notNull().default(true),
   showOnDirectory: boolean('show_on_directory').notNull().default(true),
+  // Registration Phase 1.5 — profile-level privacy tier (defaults to
+  // 'public', preserving today's behavior for every existing row) plus
+  // optional per-field overrides. Both layer ON TOP of
+  // showOnDirectory/isPubliclyVisible above, not a replacement for them —
+  // see BLOCKERS.md.
+  profileVisibility: profileVisibilityEnum('profile_visibility').notNull().default('public'),
+  visibilityRules: jsonb('visibility_rules').$type<VisibilityRules>(),
   isFeatured: boolean('is_featured').notNull().default(false),
   // "Verified Seller" badge on this member's classifieds listings —
   // admin-toggled from /admin/classifieds (Classifieds Phase 1), not a

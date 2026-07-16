@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { TRPCError } from '@trpc/server';
@@ -6,6 +7,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { Button } from '@/components/ui/button';
 import { getServerCaller } from '@/lib/trpc/server';
+import { auth } from '@/lib/auth';
 
 export default async function MemberDetailPage({
   params,
@@ -13,7 +15,7 @@ export default async function MemberDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const caller = await getServerCaller();
+  const [caller, session] = await Promise.all([getServerCaller(), auth.api.getSession({ headers: await headers() })]);
 
   const member = await caller.members.getById({ id }).catch((err) => {
     if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
@@ -21,6 +23,7 @@ export default async function MemberDetailPage({
   });
 
   if (!member) notFound();
+  const hasSession = !!session?.user;
 
   return (
     <>
@@ -59,21 +62,37 @@ export default async function MemberDetailPage({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-3 text-sm text-text-secondary">
-              {member.uaeArea && (
-                <span className="flex items-center gap-1">
-                  <MapPin className="size-4" />
-                  {member.uaeArea}
-                </span>
-              )}
-              {member.keralaDistrict && <span>&middot; {member.keralaDistrict}</span>}
-              {member.joinedYear && <span>&middot; Member since {member.joinedYear}</span>}
-            </div>
+            {!member.restricted && (
+              <div className="flex flex-wrap items-center justify-center gap-3 text-sm text-text-secondary">
+                {member.uaeArea && (
+                  <span className="flex items-center gap-1">
+                    <MapPin className="size-4" />
+                    {member.uaeArea}
+                  </span>
+                )}
+                {member.keralaDistrict && <span>&middot; {member.keralaDistrict}</span>}
+                {member.joinedYear && <span>&middot; Member since {member.joinedYear}</span>}
+              </div>
+            )}
 
-            {member.bio && <p className="max-w-md text-sm text-foreground/90">{member.bio}</p>}
+            {!member.restricted && member.bio && <p className="max-w-md text-sm text-foreground/90">{member.bio}</p>}
 
             <div className="w-full border-t border-border pt-4">
-              {member.contactInfoVisible ? (
+              {member.restricted ? (
+                <div className="flex flex-col items-center gap-2 text-sm text-text-secondary">
+                  <span className="flex items-center gap-1.5">
+                    <Lock className="size-4" />
+                    {member.restrictedReason === 'private'
+                      ? 'This profile is private.'
+                      : 'This profile is only visible to signed-in members.'}
+                  </span>
+                  {!hasSession && (
+                    <Button render={<Link href={`/login?redirect=/directory/${member.id}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+                      Sign in
+                    </Button>
+                  )}
+                </div>
+              ) : member.contactInfoVisible ? (
                 member.phone || member.email ? (
                   <div className="flex flex-col items-center gap-1 text-sm">
                     {member.phone && (

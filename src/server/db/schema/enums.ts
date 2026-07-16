@@ -31,6 +31,12 @@ export const uaeAreaEnum = pgEnum('uae_area', UAE_AREA_VALUES);
 export const membershipTypeEnum = pgEnum('membership_type', ['general', 'life', 'honorary']);
 export const membershipStatusEnum = pgEnum('membership_status', ['active', 'inactive', 'pending']);
 
+// Registration Phase 1.5 — profile privacy tiers. Ranked least-to-most
+// restrictive; src/lib/profile-visibility.ts's VISIBILITY_RANK depends on
+// this exact order for its comparisons.
+export const PROFILE_VISIBILITY_VALUES = ['public', 'members_only', 'private'] as const;
+export const profileVisibilityEnum = pgEnum('profile_visibility', PROFILE_VISIBILITY_VALUES);
+
 export const adTypeEnum = pgEnum('ad_type', ['banner_top', 'banner_bottom', 'sidebar', 'sponsored_post', 'event_sponsor', 'newsletter']);
 export const adPlacementEnum = pgEnum('ad_placement', ['homepage', 'events', 'news', 'gallery', 'members', 'all_pages']);
 export const adPackageEnum = pgEnum('ad_package', ['bronze', 'silver', 'gold', 'platinum', 'custom']);

@@ -2465,3 +2465,69 @@ instruction and may need revisiting.
        Server-Component session check needed, matching the existing
        `/profile` page's own pattern exactly rather than the
        `admin/layout.tsx` one.
+
+109. **Registration Phase 1.5 — profile visibility layers on top of the
+     existing `showOnDirectory`/`isPubliclyVisible` booleans rather than
+     replacing them, and "relationship" means owner/member/anonymous —
+     there's no connections/following feature to base it on.**
+     - `members` already had two booleans that (per a prior BLOCKERS
+       entry) "both gate the same public-list/getById query identically
+       today." This phase's new `profile_visibility` enum
+       (`public`/`members_only`/`private`, default `public`) and
+       `visibility_rules` jsonb are pure additions (migration
+       `0018_closed_bromley.sql`) — every existing row defaults to
+       `public` with no rules, so nothing changes for a member who never
+       touches the new setting. The new enum is a second, independent
+       gate layered on top of the old booleans in `list`/`getById`, not a
+       replacement for them (removing/repurposing an existing column
+       wouldn't be additive). A genuinely single unified visibility model
+       would mean migrating those two booleans away — out of scope for
+       an additive-only task.
+     - Task 2's "relationship" has no real referent in this codebase — the
+       legacy `Connection`/`Follow` Mongo collections were never ported
+       (see the project's own schema-scope notes) — so relationship is
+       just owner / other-signed-in-member / anonymous-visitor
+       (`src/lib/profile-visibility.ts`'s `getRelationship`). If a real
+       connections feature ships later, this is the one function that
+       would need to grow a 4th tier.
+     - `members.canViewProfile` takes only `targetMemberId`, not the
+       brief's literal `viewer_user_id` + `target_member_id`. The viewer
+       is always the authenticated caller (`ctx.userId`) — accepting an
+       arbitrary client-supplied viewer id would let anyone probe
+       "can user X see member Y" for any X without authenticating as X,
+       leaking relationship/visibility info about third parties. Same
+       reasoning as Phase 1.3's rejection of a client-supplied OTP
+       delivery method (BLOCKERS.md #107).
+     - Contact fields (email/phone/whatsapp) default to `members_only`
+       visibility even on an otherwise-`public` profile —
+       `FIELD_DEFAULT_TIER` in `profile-visibility.ts` — because that was
+       already true before this phase (`contactInfoVisible`, Phase 3 task
+       5: signed-out visitors never saw phone/email). This phase
+       generalizes that one hardcoded check into a real per-field rule
+       a member can override in *either* direction (loosen phone to fully
+       public, or tighten email to owner-only), but the un-customized
+       default had to match pre-existing behavior exactly or every
+       existing member's contact info would suddenly change visibility
+       the moment this shipped.
+     - Task 3's "checkboxes" (not a per-field 3-tier dropdown) only let a
+       member mark a field `private` (hidden from everyone but them) or
+       leave it at the profile-level/contact default — the richer 3-tier
+       `visibility_rules` value (task 1's own example,
+       `{ phone: 'members_only' }`) is real and stored, but there's no UI
+       control to pick `members_only` specifically for a single field
+       versus the whole profile. A future prompt could upgrade the
+       checkboxes to per-field selects without any backend change.
+     - `/directory/[id]`'s restricted view still shows name/photo/
+       occupation/company even when `restricted: true` (private or
+       members-only-to-an-anonymous-visitor) — only bio, location,
+       joined-year, social links, and contact fields are nulled. Matches
+       how the directory list already shows name/photo/occupation to
+       everyone unconditionally; a restricted profile disappearing
+       entirely (rather than showing who it is, with a "sign in to see
+       more" prompt) would be inconsistent with that and wasn't asked
+       for either way.
+     - Zod v4 detail: `visibilityRules` uses `z.partialRecord`, not
+       `z.record` — `z.record` on a finite enum key type requires every
+       key present (both in its inferred TS type and at runtime
+       validation), which would reject the whole point of an *optional*
+       per-field override like `{ phone: 'private' }` alone.
