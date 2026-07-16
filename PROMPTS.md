@@ -2069,25 +2069,31 @@ Shipped:
 **Verification:** `tsc --noEmit` and `pnpm lint` clean (this also
 confirmed passing a `ref` straight to the shared `Input` component
 works under React 19 without `forwardRef`). VPS build + `pm2 restart
-adm-web` came online with no crash loop. Signed up a real throwaway
-account (`phase1.2-test-<timestamp>@example.com`) against the live
-site: confirmed the OTP was generated and logged server-side (no
-Resend key yet, same as password reset), landed on `/verify-email`
-with the right email pre-filled in the description text, submitted
-the logged code via `emailOtp.verifyEmail` and confirmed
-`user.emailVerified` flipped to `true` in the database. Confirmed the
-resend button is disabled with a live "Resend code in 00:5x"
-countdown immediately on page load (a code was already sent by
-`sendVerificationOnSignUp`, so the cooldown starts right away rather
-than allowing an immediate duplicate send) and re-enables at 00:00.
-Did not test the server-side 3/min rate limit past what the client
-cooldown already prevents — hitting it for real needs 3 resends
-inside one minute, which the client-side timer intentionally makes
-awkward to trigger by hand; the plugin's rate limiting is Better
-Auth's own well-tested code, not new logic this task wrote. Deleted
-the throwaway test user's session but — same as Phase 7's video test
-account — did not delete the row itself (raw production `user` table
-writes need explicit sign-off).
+adm-web` came online with no crash loop. This session had no browser
+available, so the actual `/verify-email` page (timer countdown,
+auto-focus, disabled-state styling) was verified by code review only,
+not a real click-through — flagging that plainly rather than
+implying otherwise. What *was* verified for real, directly against
+Better Auth's live API on `abudhabimalayalees.com`:
+- Signed up a real throwaway account
+  (`phase1-2-test-<timestamp>@example.com`) via `POST /api/auth/sign-
+  up/email`; confirmed via `pm2 logs` that `sendVerificationOnSignUp`
+  fired and logged a real 6-digit OTP server-side (no Resend key yet,
+  same stub behavior as password reset).
+- Took that exact logged code and called `POST /api/auth/email-otp/
+  verify-email` with it — response came back `{"status":true, ...,
+  "user":{"emailVerified":true, ...}}`. `emailVerified` genuinely
+  flips on a correct code, not just in theory.
+- Rate limit, tested for real rather than assumed: signed up a second
+  throwaway account, then called `POST /api/auth/email-otp/send-
+  verification-otp` four times in immediate succession. The first
+  three returned `200 {"success":true}`; the fourth returned `429
+  {"message":"Too many requests. Please try again later."}` — the
+  plugin's 3-per-60-seconds limit is real, not just configured.
+Both throwaway accounts' sessions were used and discarded; the `user`
+rows themselves were left in place, same as Phase 7's video test
+account — raw production `user` table deletes need explicit sign-off
+this session didn't have.
 
 Next candidate prompts:
 - Directory search ranking by `emailVerified` (the deferred half of
