@@ -2179,3 +2179,88 @@ Next candidate prompts:
   WhatsApp/SMS delivery end-to-end.
 - Registration Phase 2 — the `/complete-profile` form (still the next
   unbuilt step after email + phone verification).
+
+## Registration Phase 1.4 — Multi-Factor Authentication, TOTP + backup codes (2026-07-16)
+
+Authenticator-app MFA with recovery codes.
+
+Shipped:
+- `src/lib/auth.ts`: Better Auth's official `two-factor` plugin —
+  `issuer: 'Abu Dhabi Malayalees'`, `allowPasswordless: true` (so
+  Registration Phase 1.1's OAuth-only accounts can still manage MFA
+  without a password on file). No `otpOptions` — see BLOCKERS.md #108
+  for why an SMS-as-2FA-factor channel wasn't wired despite task 1
+  mentioning Twilio.
+- `src/server/db/schema/auth.ts` + migration `0017_long_landau.sql`: new
+  `two_factor` table (`secret`/`backup_codes` both symmetrically
+  encrypted by the plugin itself before they're written — task 2's
+  "encrypted" requirement, no extra code) plus one additive
+  `user.two_factor_enabled` column.
+- No custom tRPC this time — every task 3 procedure
+  (setupMFA/verifyMFASetup/generateBackupCodes/disableMFA) already has a
+  direct match in the plugin's own client methods
+  (`authClient.twoFactor.enable/verifyTotp/generateBackupCodes/disable`),
+  called straight from the UI.
+- `src/components/account/security-mfa-card.tsx` + `/account/security`
+  page (added to `middleware.ts`'s protected prefixes, same
+  cookie-presence gate as `/profile`): Enable → password confirm → QR
+  code (`qrcode.react`, already a dependency, same component used for
+  classifieds listing QR codes) + manual key (parsed out of the
+  `totpURI`) + 10 backup codes with a text-file download → 6-digit
+  confirm code → enabled. Once enabled: regenerate backup codes or
+  disable, both password-gated.
+- `src/lib/auth-client.ts`: `twoFactorClient({ onTwoFactorRedirect })` —
+  hard-redirects to a new `/login/2fa` page the moment any sign-in
+  response carries `twoFactorRedirect: true`. `login-form.tsx` also
+  explicitly checks for that flag before its own `router.push('/')`, to
+  avoid racing the callback's redirect.
+- `src/components/auth/login-2fa-form.tsx` + `/login/2fa`: single code
+  input (numeric, TOTP by default) with a toggle to "use a backup code
+  instead" (switches to `verifyBackupCode`, relaxes the input to
+  alphanumeric). No email/password fields — the server already knows
+  who's mid-challenge via its own signed cookie.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+`pnpm db:migrate` (additive, clean) → `rm -rf .next` → `pnpm build` →
+`pm2 restart adm-web` (online, no crash). No authenticator app or
+browser available this session, so rather than skip TOTP verification
+entirely, wrote a small throwaway RFC 6238 calculator
+(SHA-1/6-digit/30s, base32 secret from argv) and ran the **complete
+real lifecycle** directly against the live API:
+1. Signed up a throwaway account; confirmed the signup response already
+   includes `twoFactorEnabled: false`.
+2. Called `two-factor/enable` with the real password — got back a real
+   `totpURI` + 10 backup codes.
+3. Computed a real 6-digit code from the secret embedded in that URI
+   and called `verify-totp` — confirmed via a fresh `get-session` call
+   (not the stale object in the verify response itself, which reflects
+   pre-update data) that `twoFactorEnabled` genuinely flipped to `true`.
+4. Signed out, signed back in with the correct password — got back
+   `{"twoFactorRedirect":true,"twoFactorMethods":["totp"]}` instead of a
+   session, and confirmed `get-session` was `null` at that point (no
+   access without completing the second factor).
+5. Computed a fresh TOTP code for the current 30s window and called
+   `verify-totp` again — a real session came back, confirmed via
+   `get-session`.
+6. Backup codes tested for real: signed out/in again to re-trigger the
+   challenge, called `verify-backup-code` with one of the 10 saved
+   codes — accepted, real session returned. Immediately retried the
+   *same* code on a fresh challenge — correctly rejected with
+   `401 INVALID_BACKUP_CODE` (single-use genuinely enforced, not just
+   documented).
+7. Disabled MFA with the password — confirmed `twoFactorEnabled` back
+   to `false`, and a subsequent plain sign-in returned a full session
+   directly with no `twoFactorRedirect`, restoring normal login.
+The one thing not exercised: actually scanning the QR code with a real
+authenticator app (no phone/browser this session) — the manual-entry
+secret path was verified instead, which uses the identical `totpURI`
+the QR code itself encodes, so the same code would have scanned
+correctly.
+
+Next candidate prompts:
+- Registration Phase 2 — the `/complete-profile` form (still the next
+  unbuilt step after email + phone verification; MFA is opt-in from
+  `/account/security`, not part of the mandatory signup chain).
+- A "trust this device for 30 days" checkbox on `/login/2fa` — the
+  plugin already supports it (`trustDevice` on `verifyTotp`), just not
+  wired to any UI yet.
