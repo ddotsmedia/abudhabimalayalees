@@ -7,6 +7,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { authClient } from '@/lib/auth-client';
 import { AuthCard } from '@/components/auth/auth-card';
+import { SocialAuthButtons } from '@/components/auth/social-auth-buttons';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -71,6 +72,7 @@ export function RegisterForm() {
           {isSubmitting ? 'Creating account...' : 'Create account'}
         </Button>
       </form>
+      <SocialAuthButtons mode="signup" />
       <p className="text-center text-sm text-text-secondary">
         Already have an account?{' '}
         <Link href="/login" className="font-medium text-gold hover:underline">

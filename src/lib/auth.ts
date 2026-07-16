@@ -2,7 +2,7 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { Resend } from 'resend';
 import { db } from '@/server/db';
-import { user, session, account, verification } from '@/server/db/schema';
+import { user, session, account, verification, members } from '@/server/db/schema';
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -51,12 +51,44 @@ export const auth = betterAuth({
       }
     },
   },
-  // Google OAuth stub — no API credentials yet. Wire GOOGLE_CLIENT_ID/SECRET
-  // in .env once Google Cloud console credentials are issued.
+  // Google/LinkedIn/Apple OAuth — all three still stubs, no real API
+  // credentials issued yet (see BLOCKERS.md #103). Wire the matching
+  // *_CLIENT_ID/*_CLIENT_SECRET pair in .env once each console issues them.
   socialProviders: {
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID || '',
       clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+    },
+    linkedin: {
+      clientId: process.env.LINKEDIN_CLIENT_ID || '',
+      clientSecret: process.env.LINKEDIN_CLIENT_SECRET || '',
+    },
+    apple: {
+      clientId: process.env.APPLE_CLIENT_ID || '',
+      clientSecret: process.env.APPLE_CLIENT_SECRET || '',
+    },
+  },
+  // Avatar auto-sync (Registration Phase 1.1 task 5): a members row isn't
+  // created until the self-service profile-completion form (Phase 2) runs,
+  // so there's nothing to sync into on a bare signup. This hook covers the
+  // one case Phase 1.1 actually asks for — an OAuth provider handing back a
+  // profile photo — by upserting a minimal members row immediately so the
+  // photo isn't lost between now and Phase 2. Email/password signups have
+  // no `user.image`, so they fall through this untouched. See BLOCKERS.md #104.
+  databaseHooks: {
+    user: {
+      create: {
+        after: async (createdUser) => {
+          if (!createdUser.image) return;
+          await db
+            .insert(members)
+            .values({ userId: createdUser.id, name: createdUser.name, email: createdUser.email, photo: createdUser.image })
+            .onConflictDoUpdate({
+              target: members.userId,
+              set: { photo: createdUser.image, updatedAt: new Date() },
+            });
+        },
+      },
     },
   },
   secret: process.env.BETTER_AUTH_SECRET,

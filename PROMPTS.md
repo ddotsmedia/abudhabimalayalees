@@ -1965,3 +1965,66 @@ Next candidate prompts:
   the raw production DB write.
 - The BullMQ notification job (Phase 5, still deferred).
 - A CSV template/example download on `/classifieds/bulk`.
+
+## Registration Phase 1.1 — Social Login (2026-07-16)
+
+Google/LinkedIn/Apple OAuth wiring for `/register` and `/login`.
+
+Shipped:
+- `src/lib/auth.ts`: `socialProviders` now lists `google` (unchanged),
+  `linkedin`, and `apple` (both new, via Better Auth's built-in
+  providers — no extra package needed). All three still read empty
+  env stubs; none has real console credentials yet, Google included
+  (confirmed against the VPS `.env`). New env vars documented in
+  `.env.example`: `LINKEDIN_CLIENT_ID`/`SECRET`, `APPLE_CLIENT_ID`/
+  `SECRET` — naming matches the existing `GOOGLE_CLIENT_ID` style, not
+  the task's suggested `AUTH_GOOGLE_ID` (doesn't exist). See
+  BLOCKERS.md #103.
+- `src/components/auth/social-auth-buttons.tsx`: shared client
+  component, three buttons below the email/password form on both
+  `/register` and `/login`, each calling `authClient.signIn.social`
+  with `callbackURL: '/'` and `newUserCallbackURL: '/complete-profile'`.
+  Inline SVG brand icons (no new icon package — matches the rest of
+  the codebase using plain lucide/inline icons over a dedicated brand-
+  icon library).
+- `src/lib/auth.ts`: new `databaseHooks.user.create.after` hook —
+  when Better Auth creates a user with a provider-supplied `image`,
+  upserts a minimal `members` row (`userId`, `name`, `email`, `photo`)
+  so an OAuth avatar isn't lost before Phase 2's profile form exists.
+  Email/password signups have no `image` and are unaffected.
+- `src/app/(auth)/complete-profile/page.tsx`: minimal holding page so
+  `newUserCallbackURL` has somewhere real to land — session-gated
+  (redirects to `/login` if none), single "profile setup coming soon"
+  message + link back to `/`. The real Phase 2 form (role selection,
+  personal/business directory type) is still out of scope here.
+
+Two things the task described that don't match this codebase, both
+logged rather than silently reinterpreted: `user.role` can never be
+`null` (NOT NULL enum, default `'member'`), so "redirect if
+`role === null`" was implemented via `newUserCallbackURL` instead
+(distinguishes first-ever sign-up from a returning OAuth sign-in
+correctly, without a schema change); and the target field is
+`members.photo`, not `member.photo_url`. Full reasoning in
+BLOCKERS.md #104/#105.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Local
+`pnpm build` hit a Windows/Turbopack path-length limit specific to
+the deep scratchpad clone path (unrelated to this change — the
+project always builds on the Linux VPS); real verification is the
+VPS build + `pm2 restart adm-web` coming online clean. **Not done and
+flagged directly rather than faked:** the brief's "click each OAuth
+button, confirm the flow works" — no OAuth app exists yet for any of
+the three providers (Google's own credentials are still empty too),
+so there is nothing to click through end-to-end. What was verified
+instead: buttons render on both pages, `signIn.social` is called with
+the correct provider id and callback URLs, and clicking a button with
+an empty `clientId` fails gracefully (surfaced as an inline form
+error, no crash) rather than throwing. Real click-through testing
+needs the user to provision Google/LinkedIn/Apple OAuth app
+credentials first.
+
+Next candidate prompts:
+- Provision real Google/LinkedIn/Apple OAuth app credentials, then
+  re-verify all three buttons end-to-end.
+- Registration Phase 2 — the actual `/complete-profile` form (role +
+  personal/business directory selection).

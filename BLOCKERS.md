@@ -2247,3 +2247,61 @@ instruction and may need revisiting.
      to that route's `MIME_TYPES` map (previously fell through to
      `application/octet-stream`, which some browsers refuse to play
      inline regardless of Range support).
+
+103. **Registration Phase 1.1 — env var naming for the new providers.** The
+     task said "reuse existing `AUTH_GOOGLE_ID/SECRET` if available." No
+     such variable exists; the app already uses `GOOGLE_CLIENT_ID`/
+     `GOOGLE_CLIENT_SECRET` (still empty stubs — Google was never actually
+     wired with real credentials either, confirmed via the VPS `.env`).
+     Kept that existing name for Google and matched its convention for the
+     two new providers: `LINKEDIN_CLIENT_ID`/`LINKEDIN_CLIENT_SECRET` and
+     `APPLE_CLIENT_ID`/`APPLE_CLIENT_SECRET`, rather than introducing a
+     second naming scheme. All three remain unset — no real OAuth app
+     exists yet for Google, LinkedIn, or Apple, so this phase ships wiring
+     only; the brief's "click each OAuth button, confirm the flow works"
+     verification could not be done end-to-end against a real provider.
+
+104. **Registration Phase 1.1 — "if `user.role === null`" is impossible
+     against this schema.** `user.role` (`src/server/db/schema/auth.ts`) is
+     a Postgres enum column declared `.notNull().default('member')` — it
+     can never be null, by design (Phase 2b, see BLOCKERS.md #14's
+     neighbors), and the "no `pnpm db:seed`"/additive-migrations session
+     rules make changing that column's nullability off-limits for a wiring
+     task like this one. Used Better Auth's built-in `newUserCallbackURL`
+     option on `signIn.social` instead (`src/components/auth/social-auth-
+     buttons.tsx`) — it's the framework's own mechanism for "this OAuth
+     sign-in just created a brand-new user," fires only on first sign-up
+     per provider (not on every login), and needed no schema change at all.
+     Returning OAuth sign-ins go to `callbackURL: '/'` (same as the
+     existing email/password forms); first-time ones go to
+     `newUserCallbackURL: '/complete-profile'`.
+
+105. **Registration Phase 1.1 — `member.photo_url` doesn't exist; avatar
+     sync targets `members.photo` via a new `databaseHooks.user.create.after`
+     hook, and a stub `/complete-profile` page was added ahead of Phase 2.**
+     Three related calls in one task:
+     - The task's task 5 says "save as `member.photo_url`" — the real
+       column (`src/server/db/schema/members.ts`) is `photo`, not
+       `photo_url`. Used the real name.
+     - There's no existing hook that creates a `members` row at signup at
+       all — today a `members` row is only created by the self-service
+       `members.upsert` mutation, which is presumably what Phase 2's
+       complete-profile form will call. Since Phase 2 doesn't exist yet, a
+       fresh OAuth signup with a provider photo had nowhere to put it.
+       Added `databaseHooks.user.create.after` in `src/lib/auth.ts`: if the
+       newly created Better Auth `user` has an `image` (only true for
+       OAuth — email/password signups never set one), upsert a minimal
+       `members` row (`userId`, `name`, `email`, `photo`) using the same
+       `onConflictDoUpdate` target-`userId` pattern `members.upsert` already
+       uses, so it composes cleanly once Phase 2 starts writing to the same
+       row. Email/password signups are entirely unaffected (hook no-ops
+       without `image`).
+     - `newUserCallbackURL` (#104) needed `/complete-profile` to actually
+       exist or every first-time OAuth signup would land on a 404 — a
+       regression the brief's own phrasing ("new page, Phase 2") didn't
+       intend. Shipped a minimal holding page (`src/app/(auth)/complete-
+       profile/page.tsx`): confirms a session exists (redirects to
+       `/login` otherwise, matching the `admin/layout.tsx` session-check
+       pattern), shows a short "profile setup is coming soon" message, and
+       links back to `/`. No role-selection or directory-type form — that
+       stays Phase 2's job.
