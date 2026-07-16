@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, boolean } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, boolean, integer } from 'drizzle-orm/pg-core';
 import { userRoleEnum } from './enums';
 
 // Better Auth core tables — field names/shapes follow Better Auth's Drizzle
@@ -11,6 +11,8 @@ import { userRoleEnum } from './enums';
 // `phoneNumber`/`phoneNumberVerified` (Registration Phase 1.3) are the
 // `phone-number` plugin's own schema fields — same pattern, added here as
 // additive columns rather than a separate table. See BLOCKERS.md #107.
+// `twoFactorEnabled` (Registration Phase 1.4) is the `two-factor` plugin's
+// own field, same pattern again — see BLOCKERS.md #108.
 
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
@@ -21,6 +23,7 @@ export const user = pgTable('user', {
   role: userRoleEnum('role').notNull().default('member'),
   phoneNumber: text('phone_number').unique(),
   phoneNumberVerified: boolean('phone_number_verified').notNull().default(false),
+  twoFactorEnabled: boolean('two_factor_enabled').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
@@ -59,4 +62,24 @@ export const verification = pgTable('verification', {
   expiresAt: timestamp('expires_at').notNull(),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
+});
+
+// `two-factor` plugin's own table (Registration Phase 1.4, model id
+// "twoFactor" — mapped here to a real `two_factor` table name, same
+// camelCase-key/snake_case-column convention as every table above).
+// `secret` and `backupCodes` are both symmetrically encrypted by the
+// plugin itself (via BETTER_AUTH_SECRET) before they ever reach this
+// table — `backupCodes` is one opaque encrypted string, not a real array,
+// since an array column would mean storing the codes unencrypted. See
+// BLOCKERS.md #108.
+export const twoFactor = pgTable('two_factor', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  secret: text('secret').notNull(),
+  backupCodes: text('backup_codes').notNull(),
+  verified: boolean('verified').notNull().default(true),
+  failedVerificationCount: integer('failed_verification_count').default(0),
+  lockedUntil: timestamp('locked_until'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

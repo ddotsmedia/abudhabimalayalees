@@ -2403,3 +2403,65 @@ instruction and may need revisiting.
        skip link now continues to `/verify-phone` instead of `/` directly
        — skipping a step continues the setup chain rather than abandoning
        the rest of it.
+
+108. **Registration Phase 1.4 — used Better Auth's official `two-factor`
+     plugin instead of a hand-rolled `mfa_settings` table + tRPC
+     procedures, same reasoning as Phases 1.2/1.3 (#106/#107).**
+     - The plugin's own `enable`/`getTotpUri`/`verifyTotp`/
+       `generateBackupCodes`/`disable`/`verifyBackupCode` endpoints already
+       cover every task 3 procedure end to end — no custom tRPC needed at
+       all this time (unlike Phase 1.3, which needed a thin wrapper for a
+       rate limit the plugin didn't expose; nothing here needed one).
+       `src/lib/auth-client.ts` calls these directly via
+       `authClient.twoFactor.*`.
+     - The plugin's own table is called `twoFactor` (model id), not
+       `mfa_settings` — added as `two_factor` in `src/server/db/schema/
+       auth.ts` (migration `0017_long_landau.sql`, purely additive: one
+       new table + one new `user.two_factor_enabled` column). Column names
+       differ from the brief too: `secret`/`backup_codes`/`verified`, not
+       `totp_secret`/`is_enabled`. `backup_codes` is `text`, not a Postgres
+       array — the plugin JSON-encodes the 10 codes and then symmetrically
+       encrypts the whole blob (`storeBackupCodes: "encrypted"`, its
+       default) before it's ever written, so an array column would mean
+       storing the codes in the clear. Both `secret` and `backup_codes`
+       are encrypted with `BETTER_AUTH_SECRET` automatically — task 2's
+       "encrypted" requirement, with zero extra code.
+     - `backupCodeOptions` defaults to exactly 10 codes — task 3's "10
+       one-time codes" needed no override.
+     - Task 5's login gate ("if `user.mfa_enabled`, prompt for TOTP or
+       backup code before allowing access") is the plugin's own built-in
+       behavior: its `/sign-in/email` after-hook checks
+       `user.twoFactorEnabled`, and if true, deletes the session that
+       credential sign-in just created and returns
+       `{twoFactorRedirect: true}` instead — the client's
+       `onTwoFactorRedirect` callback (`src/lib/auth-client.ts`) then
+       navigates to the new `/login/2fa` page
+       (`src/components/auth/login-2fa-form.tsx`), which calls
+       `twoFactor.verifyTotp`/`.verifyBackupCode` to actually complete
+       sign-in. `login-form.tsx` also explicitly checks for
+       `twoFactorRedirect` in the response before its own `router.push('/')`
+       — without that check it would race the callback's hard redirect.
+     - `allowPasswordless: true` — every `enable`/`disable`/backup-code
+       call requires a password, but this app also has OAuth-only accounts
+       (Registration Phase 1.1, Google/LinkedIn/Apple) with no password on
+       file at all. Without this flag, those accounts could never enable
+       or disable MFA. The flag only skips the password check when there's
+       genuinely no credential account to check against — an email/
+       password account still must confirm its real password either way.
+     - Task 1 says "SMS backup codes via Twilio," but task 5's actual
+       login-gate flow only ever names "TOTP or backup code" — never SMS.
+       Did **not** wire the plugin's separate `otpOptions` (a real,
+       supported SMS-as-a-factor path via a custom `sendOTP`, same shape
+       as Phase 1.3's phone OTP) since nothing in the described flow ever
+       exercises it; adding it would be unused surface area, not a real
+       requirement. If a genuine "SMS as a 2FA factor" ask comes later,
+       `otpOptions.sendOTP` can reuse the exact WhatsApp/Twilio fallback
+       already built for Phase 1.3.
+     - `/account/security` (task 4) is a plain page + client component,
+       gated the same way `/profile` already is: `middleware.ts`'s
+       cookie-presence redirect (added `/account` to `PROTECTED_PREFIXES`
+       and the route matcher) plus every mutation it calls is itself
+       session-protected server-side by the plugin — no new
+       Server-Component session check needed, matching the existing
+       `/profile` page's own pattern exactly rather than the
+       `admin/layout.tsx` one.

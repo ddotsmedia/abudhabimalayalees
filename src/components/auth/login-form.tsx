@@ -39,9 +39,15 @@ export function LoginForm() {
       return;
     }
 
-    const { error } = await authClient.signIn.email(parsed.data);
+    const { data, error } = await authClient.signIn.email(parsed.data);
     if (error) {
       setFormError(error.message ?? 'Could not sign in. Check your credentials.');
+      return;
+    }
+    // Registration Phase 1.4: a hard redirect to /login/2fa is already in
+    // flight (auth-client.ts's onTwoFactorRedirect) — don't also navigate
+    // to '/' underneath it.
+    if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) {
       return;
     }
     router.push('/');

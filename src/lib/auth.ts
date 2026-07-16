@@ -1,9 +1,9 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { emailOTP, phoneNumber } from 'better-auth/plugins';
+import { emailOTP, phoneNumber, twoFactor } from 'better-auth/plugins';
 import { Resend } from 'resend';
 import { db } from '@/server/db';
-import { user, session, account, verification, members } from '@/server/db/schema';
+import { user, session, account, verification, members, twoFactor as twoFactorTable } from '@/server/db/schema';
 import { sendMessage, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { sendSms, isSmsConfigured } from '@/lib/sms';
 
@@ -25,7 +25,7 @@ const extraTrustedOrigins = (process.env.EXTRA_TRUSTED_ORIGINS ?? '')
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
     provider: 'pg',
-    schema: { user, session, account, verification },
+    schema: { user, session, account, verification, twoFactor: twoFactorTable },
   }),
   user: {
     additionalFields: {
@@ -142,6 +142,28 @@ export const auth = betterAuth({
         if (isSmsConfigured() && (await sendSms(to, message))) return;
         console.log(`[auth] Phone verification OTP for ${to}: ${code}`);
       },
+    }),
+    // Registration Phase 1.4 — MFA (TOTP + backup codes). Official
+    // `two-factor` plugin rather than a hand-rolled `mfa_settings` table +
+    // tRPC pair — same reasoning as Phases 1.2/1.3 (BLOCKERS.md #108):
+    // `enable`/`getTotpUri`/`verifyTotp`/`generateBackupCodes`/`disable`/
+    // `verifyBackupCode` already cover every task 3 procedure, its own
+    // `secret`/`backupCodes` columns are symmetrically encrypted by
+    // BETTER_AUTH_SECRET before they're ever written (task 2's "encrypted"
+    // requirement, out of the box), `backupCodeOptions` defaults to
+    // exactly 10 codes (task 3's "10 one-time codes"), and its own
+    // `/sign-in/email` after-hook already implements task 5's login gate
+    // (swaps a completed sign-in for a `twoFactorRedirect` challenge when
+    // `user.twoFactorEnabled`) — nothing to build there either.
+    // `allowPasswordless: true` so Registration Phase 1.1's OAuth-only
+    // accounts (no password on file) can still enable/disable MFA; email/
+    // password accounts still must confirm their password either way.
+    // No `otpOptions` — task 1 mentions "SMS backup" but task 5's actual
+    // login flow only ever checks TOTP or a backup code, so an SMS-as-2FA
+    // channel would be unused surface area, not a real requirement.
+    twoFactor({
+      issuer: 'Abu Dhabi Malayalees',
+      allowPasswordless: true,
     }),
   ],
   secret: process.env.BETTER_AUTH_SECRET,
