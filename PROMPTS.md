@@ -2099,3 +2099,83 @@ Next candidate prompts:
 - Directory search ranking by `emailVerified` (the deferred half of
   task 4, "Phase 7" per the brief).
 - Registration Phase 2 — the `/complete-profile` form.
+
+## Registration Phase 1.3 — Phone Verification, WhatsApp/SMS OTP (2026-07-16)
+
+UAE +971 phone verification after email verification.
+
+Shipped:
+- `src/lib/auth.ts`: added Better Auth's official `phone-number` plugin.
+  `phoneNumberValidator` enforces `+971` + 9 digits; `expiresIn: 15 * 60`
+  (task wants 15 min, default 5); `sendOTP` tries WhatsApp via the
+  existing Green API client (`src/lib/whatsapp.ts`) first, falls back to
+  a new thin Twilio SMS client (`src/lib/sms.ts`), and logs the code if
+  neither is configured (same stub pattern as every other unconfigured
+  service in this file).
+- `src/server/db/schema/auth.ts` + migration `0016_conscious_karma.sql`:
+  two additive `user` columns, `phone_number` (unique, nullable) and
+  `phone_number_verified` (`NOT NULL DEFAULT false`) — the plugin's own
+  schema fields, no separate table (see BLOCKERS.md #107, same reasoning
+  as Phase 1.2's #106).
+- `src/server/trpc/routers/auth.ts` (new `authRouter`, wired into
+  `root.ts`): `auth.sendPhoneOTP`/`auth.verifyPhoneOTP` — matches the
+  brief's literal procedure names. Needed as a real wrapper here (unlike
+  Phase 1.2, which used the plugin's endpoints directly): the
+  `phone-number` plugin's built-in rate limit is a flat 10/60s across all
+  its routes and isn't configurable in this version, so `sendPhoneOTP`
+  enforces the brief's actual "3/min" via the existing Redis
+  `checkRateLimit` helper before calling `auth.api.sendPhoneNumberOTP`.
+  `verifyPhoneOTP` calls `auth.api.verifyPhoneNumber` with
+  `updatePhoneNumber: true` (attach-to-existing-session-user, not
+  phone-based sign-up).
+- `src/components/auth/verify-phone-form.tsx` + `/verify-phone` page:
+  phone input with a fixed `+971` prefix (9-digit entry, same UX pattern
+  as the existing LLH/group-registration WhatsApp inputs), an
+  informational delivery-method line (real per-request override isn't
+  possible — see BLOCKERS.md #107), code input, 60s resend cooldown, and
+  a "Skip for now" link. `verify-email-form.tsx` now continues to
+  `/verify-phone` (both on successful verify and on its own skip link)
+  instead of going straight to `/`.
+- `.env.example`: added `TWILIO_ACCOUNT_SID`/`AUTH_TOKEN`/`FROM_NUMBER`
+  (the brief didn't mention `FROM_NUMBER`, but Twilio's send API requires
+  one regardless).
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Migration
+generated locally (`pnpm db:generate`, no live DB connection needed for
+that step) and confirmed purely additive by reading the generated SQL
+(2 `ADD COLUMN`s + 1 `UNIQUE` constraint, no drops/alters). Deployed via
+`pnpm db:migrate` (additive, applied clean) → `rm -rf .next` → `pnpm
+build` → `pm2 restart adm-web` (came online, no crash loop). No browser
+available this session (same caveat as Phase 1.2) — verified the actual
+backend behavior for real via direct API calls against the live site:
+- Signed up a throwaway account; confirmed the fresh session response
+  already includes `phoneNumber: null, phoneNumberVerified: false`.
+- Called `auth.sendPhoneOTP` with `+971501234567` — got back
+  `{"method":"none"}` (correctly reflecting that neither Green API nor
+  Twilio has real credentials on this VPS yet — confirmed via `pm2 logs`
+  that the code was logged, not silently dropped).
+- Verified that exact logged code via `auth.verifyPhoneOTP`, then
+  confirmed via `GET /api/auth/get-session` that the session's `user`
+  now shows `phoneNumber: "+971501234567", phoneNumberVerified: true`
+  for real.
+- Rate limit tested for real on a second throwaway account: 3 rapid
+  `sendPhoneOTP` calls returned `200`, the 4th returned tRPC
+  `TOO_MANY_REQUESTS` (429) with "Please wait about a minute...".
+- UAE format validation tested for real: `"0501234567"` (no `+971`)
+  correctly 400s with the zod regex error before ever reaching Better
+  Auth.
+Both throwaway accounts' sessions were used and discarded; the `user`
+rows themselves were left in place (same reasoning as Phases 1.2/7 —
+raw production `user` table deletes need explicit sign-off).
+
+**Not verified:** an actual WhatsApp or SMS message arriving on a real
+phone, since neither Green API nor Twilio has credentials on this VPS.
+Once either is provisioned, re-run `auth.sendPhoneOTP` against a real
+number and confirm the `method` field flips from `"none"` to
+`"whatsapp"`/`"sms"` and the message actually arrives.
+
+Next candidate prompts:
+- Provision Green API and/or Twilio credentials, then re-verify a real
+  WhatsApp/SMS delivery end-to-end.
+- Registration Phase 2 — the `/complete-profile` form (still the next
+  unbuilt step after email + phone verification).
