@@ -103,6 +103,15 @@ export const verifiedByMethodEnum = pgEnum('verified_by_method', VERIFIED_BY_MET
 export const BUSINESS_VERIFICATION_STATUS_VALUES = ['unverified', 'pending', 'verified', 'rejected'] as const;
 export const businessVerificationStatusEnum = pgEnum('business_verification_status', BUSINESS_VERIFICATION_STATUS_VALUES);
 
+// Registration Phase 4.3 — compliance audits. pii_protection/
+// contact_accuracy run against a member; license_current/business_hours
+// run against a business (see admin.ts's runComplianceAudit for the
+// exact pass/fail logic per type).
+export const COMPLIANCE_CHECK_TYPE_VALUES = ['pii_protection', 'contact_accuracy', 'license_current', 'business_hours'] as const;
+export const complianceCheckTypeEnum = pgEnum('compliance_check_type', COMPLIANCE_CHECK_TYPE_VALUES);
+export const COMPLIANCE_STATUS_VALUES = ['pass', 'fail'] as const;
+export const complianceStatusEnum = pgEnum('compliance_status', COMPLIANCE_STATUS_VALUES);
+
 // Matches the legacy Job.js Mongoose enums + jobs.html's filter/post-job
 // form <select> options exactly (verified against the live source, not
 // guessed — see BLOCKERS.md Phase 5).

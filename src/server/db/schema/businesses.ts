@@ -42,6 +42,14 @@ export const businesses = pgTable('businesses', {
   verificationNotes: text('verification_notes'),
   verifiedAt: timestamp('verified_at'),
   verifiedByAdminId: text('verified_by_admin_id'),
+  // Registration Phase 4.3 — free text, same modeling choice as `area`
+  // above (real-world hours don't fit a closed enum, and this schema
+  // has no multi-location concept at all — one `businesses` row is one
+  // location — so "for all locations" in the compliance-audit brief
+  // just means this one field). Added specifically so the
+  // `business_hours` compliance check has real data to check against;
+  // nothing else in this phase's brief needed it. See BLOCKERS.md.
+  businessHours: text('business_hours'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

@@ -3,6 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { ProfileForm } from '@/components/profile/profile-form';
 import { ProfileVisibilitySection } from '@/components/profile/profile-visibility-section';
+import { ComplianceSection } from '@/components/profile/compliance-section';
 
 export const metadata: Metadata = { title: 'My Profile | Abu Dhabi Malayalees' };
 
@@ -20,6 +21,7 @@ export default function ProfilePage() {
           </div>
           <ProfileForm />
           <ProfileVisibilitySection />
+          <ComplianceSection />
         </div>
       </main>
       <SiteFooter />

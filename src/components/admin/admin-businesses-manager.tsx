@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { BUSINESS_CATEGORY_VALUES, BUSINESS_VERIFICATION_STATUS_VALUES } from '@/server/db/schema/enums';
+import { ComplianceCheckList } from '@/components/admin/compliance-check-list';
 
 const STATUS_VALUES = ['draft', 'published'] as const;
 const LICENSE_STATUS_LABELS: Record<'none' | 'pending' | 'verified', string> = {
@@ -61,6 +62,7 @@ export function AdminBusinessesManager() {
   const [editing, setEditing] = useState<Business | null>(null);
   const [reviewingLicense, setReviewingLicense] = useState<Business | null>(null);
   const [reviewingVerification, setReviewingVerification] = useState<Business | null>(null);
+  const [reviewingCompliance, setReviewingCompliance] = useState<Business | null>(null);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -148,6 +150,10 @@ export function AdminBusinessesManager() {
                     Review license
                   </Button>
                 )}
+                <Button variant="outline" size="sm" onClick={() => setReviewingCompliance(b)}>
+                  <ShieldCheck className="size-3.5" />
+                  Compliance
+                </Button>
                 <Button variant="outline" size="sm" onClick={() => setEditing(b)}>
                   <Pencil className="size-3.5" />
                   Edit
@@ -343,8 +349,25 @@ export function AdminBusinessesManager() {
           </DialogContent>
         )}
       </Dialog>
+
+      <Dialog open={!!reviewingCompliance} onOpenChange={(open) => !open && setReviewingCompliance(null)}>
+        {reviewingCompliance && (
+          <DialogContent className="w-[92vw] max-w-md rounded-xl bg-card p-6">
+            <DialogTitle>{reviewingCompliance.name} — compliance</DialogTitle>
+            <div className="mt-4">
+              <BusinessComplianceDetail businessId={reviewingCompliance.id} />
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
     </div>
   );
+}
+
+function BusinessComplianceDetail({ businessId }: { businessId: string }) {
+  const { data, isLoading } = trpc.admin.getBusinessCompliance.useQuery({ businessId });
+  if (isLoading) return <Skeleton className="h-20 rounded-lg" />;
+  return <ComplianceCheckList checks={data ?? []} />;
 }
 
 // Registration Phase 4.2 task 3 — the "approve/reject buttons + notes

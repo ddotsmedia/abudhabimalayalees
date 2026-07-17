@@ -1,12 +1,30 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { count, eq, desc } from 'drizzle-orm';
+import { count, eq, desc, inArray, sql } from 'drizzle-orm';
 import { createTRPCRouter, adminProcedure } from '@/server/trpc/trpc';
-import { members, businesses, jobs, galleryImages, events, llhRegistrations, classifieds, posts, user } from '@/server/db/schema';
+import {
+  members,
+  businesses,
+  jobs,
+  galleryImages,
+  events,
+  llhRegistrations,
+  classifieds,
+  posts,
+  user,
+  verificationBadges,
+  licenses,
+  complianceAudits,
+} from '@/server/db/schema';
+import { COMPLIANCE_CHECK_TYPE_VALUES } from '@/server/db/schema/enums';
 import { setBusinessBadge } from '@/lib/badges';
 import { sendEmail } from '@/lib/email';
 
 const ADMIN_PAGE_SIZE = 30;
+// Registration Phase 4.3 — task 1's own `next_check_at` field implies a
+// periodic re-audit cadence; the brief doesn't say how often, so 90 days
+// (a quarterly cadence) is a judgment call, not a literal spec value.
+const COMPLIANCE_RECHECK_DAYS = 90;
 
 // Counts span every domain table, so this lives on its own router rather
 // than being bolted onto one of members/businesses/jobs/gallery/events.
@@ -147,4 +165,123 @@ export const adminRouter = createTRPCRouter({
 
       return result;
     }),
+
+  // Registration Phase 4.3 task 2 — "marks checks as pass/fail based on"
+  // the brief's own 4 rules. A bulk sweep over every member and every
+  // business (not a single-target audit) — the brief's own verify
+  // checklist says "admin audit runs on users/businesses" (plural), and
+  // task 3's dashboard needs status "per user/business" across the
+  // whole community, which only a full sweep can populate. Upserts each
+  // (target, check_type) row rather than inserting a growing history —
+  // see compliance.ts's own comment on why. Batches badge/license
+  // lookups into 2 queries total (not one query per member/business) to
+  // keep this reasonable at real scale.
+  runComplianceAudit: adminProcedure.mutation(async ({ ctx }) => {
+    const now = new Date();
+    const nextCheckAt = new Date(now.getTime() + COMPLIANCE_RECHECK_DAYS * 24 * 60 * 60 * 1000);
+
+    const allMembers = await ctx.db.select({ id: members.id, userId: members.userId, uaeArea: members.uaeArea }).from(members);
+    const allBusinesses = await ctx.db.select({ id: businesses.id, businessHours: businesses.businessHours }).from(businesses);
+
+    const memberUserIds = allMembers.map((m) => m.userId).filter((id): id is string => !!id);
+    const badgeRows = memberUserIds.length
+      ? await ctx.db
+          .select({ userId: verificationBadges.userId, badgeType: verificationBadges.badgeType })
+          .from(verificationBadges)
+          .where(inArray(verificationBadges.userId, memberUserIds))
+      : [];
+    const verifiedTypesByUser = new Map<string, Set<string>>();
+    for (const row of badgeRows) {
+      if (!row.userId) continue;
+      if (!verifiedTypesByUser.has(row.userId)) verifiedTypesByUser.set(row.userId, new Set());
+      verifiedTypesByUser.get(row.userId)!.add(row.badgeType);
+    }
+
+    const businessIds = allBusinesses.map((b) => b.id);
+    const licenseRows = businessIds.length
+      ? await ctx.db.select({ businessId: licenses.businessId, expiryDate: licenses.expiryDate }).from(licenses).where(inArray(licenses.businessId, businessIds))
+      : [];
+    const currentLicenseBusinessIds = new Set(licenseRows.filter((l) => l.expiryDate && l.expiryDate > now).map((l) => l.businessId));
+
+    // "PII protection = phone/email verified" read as *both*, not
+    // either — a compliance "protection" check passing on partial
+    // verification would be a weaker guarantee than the name implies.
+    // "Contact accuracy = name + location filled" — `members.name` is
+    // a NOT NULL column already, so this reduces to "is uaeArea set";
+    // implemented literally rather than inventing a stricter name check
+    // the brief didn't ask for. See BLOCKERS.md.
+    const memberChecks = allMembers.flatMap((m) => {
+      const verifiedTypes = m.userId ? verifiedTypesByUser.get(m.userId) : undefined;
+      const piiPass = !!verifiedTypes?.has('email') && !!verifiedTypes?.has('phone');
+      const contactPass = !!m.uaeArea;
+      return [
+        { memberId: m.id, complianceCheckType: 'pii_protection' as const, status: (piiPass ? 'pass' : 'fail') as 'pass' | 'fail' },
+        { memberId: m.id, complianceCheckType: 'contact_accuracy' as const, status: (contactPass ? 'pass' : 'fail') as 'pass' | 'fail' },
+      ];
+    });
+
+    const businessChecks = allBusinesses.flatMap((b) => {
+      const licensePass = currentLicenseBusinessIds.has(b.id);
+      const hoursPass = !!b.businessHours?.trim();
+      return [
+        { businessId: b.id, complianceCheckType: 'license_current' as const, status: (licensePass ? 'pass' : 'fail') as 'pass' | 'fail' },
+        { businessId: b.id, complianceCheckType: 'business_hours' as const, status: (hoursPass ? 'pass' : 'fail') as 'pass' | 'fail' },
+      ];
+    });
+
+    for (const check of memberChecks) {
+      await ctx.db
+        .insert(complianceAudits)
+        .values({ ...check, lastCheckedAt: now, nextCheckAt })
+        .onConflictDoUpdate({
+          target: [complianceAudits.memberId, complianceAudits.complianceCheckType],
+          targetWhere: sql`${complianceAudits.memberId} IS NOT NULL`,
+          set: { status: check.status, lastCheckedAt: now, nextCheckAt },
+        });
+    }
+    for (const check of businessChecks) {
+      await ctx.db
+        .insert(complianceAudits)
+        .values({ ...check, lastCheckedAt: now, nextCheckAt })
+        .onConflictDoUpdate({
+          target: [complianceAudits.businessId, complianceAudits.complianceCheckType],
+          targetWhere: sql`${complianceAudits.businessId} IS NOT NULL`,
+          set: { status: check.status, lastCheckedAt: now, nextCheckAt },
+        });
+    }
+
+    const allChecks = [...memberChecks, ...businessChecks];
+    return {
+      membersAudited: allMembers.length,
+      businessesAudited: allBusinesses.length,
+      passCount: allChecks.filter((c) => c.status === 'pass').length,
+      failCount: allChecks.filter((c) => c.status === 'fail').length,
+    };
+  }),
+
+  // Aggregate pass/fail counts per check type, for the admin dashboard
+  // widget (task 3). Reflects whatever the most recent
+  // runComplianceAudit call last wrote — empty/zero until an admin runs
+  // it at least once.
+  getComplianceSummary: adminProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db.select({ complianceCheckType: complianceAudits.complianceCheckType, status: complianceAudits.status }).from(complianceAudits);
+    const summary = Object.fromEntries(COMPLIANCE_CHECK_TYPE_VALUES.map((type) => [type, { pass: 0, fail: 0 }])) as Record<
+      (typeof COMPLIANCE_CHECK_TYPE_VALUES)[number],
+      { pass: number; fail: number }
+    >;
+    for (const row of rows) summary[row.complianceCheckType][row.status]++;
+    return summary;
+  }),
+
+  // Per-target detail for task 3's "per user/business" granularity —
+  // used by a small expandable section in /admin/members and
+  // /admin/businesses rather than batching compliance into those
+  // routers' own adminList queries (kept this phase's changes contained
+  // to admin.ts rather than touching members.ts/businesses.ts).
+  getMemberCompliance: adminProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    return ctx.db.select().from(complianceAudits).where(eq(complianceAudits.memberId, input.memberId));
+  }),
+  getBusinessCompliance: adminProcedure.input(z.object({ businessId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    return ctx.db.select().from(complianceAudits).where(eq(complianceAudits.businessId, input.businessId));
+  }),
 });

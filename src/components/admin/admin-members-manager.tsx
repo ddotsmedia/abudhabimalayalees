@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Search, Pencil, Trash2, Users, UserRound } from 'lucide-react';
+import { Search, Pencil, Trash2, Users, UserRound, ShieldCheck } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { UAE_AREA_VALUES } from '@/server/db/schema/enums';
 import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
+import { ComplianceCheckList } from '@/components/admin/compliance-check-list';
 
 const MEMBERSHIP_TYPE_VALUES = ['general', 'life', 'honorary'] as const;
 const MEMBERSHIP_STATUS_VALUES = ['active', 'inactive', 'pending'] as const;
@@ -44,6 +45,7 @@ export function AdminMembersManager() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Member | null>(null);
+  const [reviewingCompliance, setReviewingCompliance] = useState<Member | null>(null);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -125,6 +127,10 @@ export function AdminMembersManager() {
                 </div>
               </div>
               <div className="flex shrink-0 gap-2">
+                <Button variant="outline" size="sm" onClick={() => setReviewingCompliance(m)}>
+                  <ShieldCheck className="size-3.5" />
+                  Compliance
+                </Button>
                 <Button variant="outline" size="sm" onClick={() => setEditing(m)}>
                   <Pencil className="size-3.5" />
                   Edit
@@ -344,6 +350,23 @@ export function AdminMembersManager() {
           </DialogContent>
         )}
       </Dialog>
+
+      <Dialog open={!!reviewingCompliance} onOpenChange={(open) => !open && setReviewingCompliance(null)}>
+        {reviewingCompliance && (
+          <DialogContent className="w-[92vw] max-w-md rounded-xl bg-card p-6">
+            <DialogTitle>{reviewingCompliance.name} — compliance</DialogTitle>
+            <div className="mt-4">
+              <MemberComplianceDetail memberId={reviewingCompliance.id} />
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
     </div>
   );
+}
+
+function MemberComplianceDetail({ memberId }: { memberId: string }) {
+  const { data, isLoading } = trpc.admin.getMemberCompliance.useQuery({ memberId });
+  if (isLoading) return <Skeleton className="h-20 rounded-lg" />;
+  return <ComplianceCheckList checks={data ?? []} />;
 }

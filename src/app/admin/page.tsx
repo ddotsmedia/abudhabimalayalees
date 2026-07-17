@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { getServerCaller } from '@/lib/trpc/server';
+import { AdminComplianceSummary } from '@/components/admin/admin-compliance-summary';
 
 export const metadata: Metadata = { title: 'Admin Dashboard | Abu Dhabi Malayalees' };
 
@@ -38,6 +39,8 @@ export default async function AdminDashboardPage() {
           </Card>
         ))}
       </div>
+
+      <AdminComplianceSummary />
     </div>
   );
 }

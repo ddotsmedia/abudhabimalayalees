@@ -14,6 +14,7 @@ import { CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES } from '@/server/db/schem
 import { computeCompletenessScore, MAX_ACHIEVABLE_COMPLETENESS } from '@/lib/profile-completeness';
 import { CAREER_LEVEL_LABELS, CAREER_LEVEL_DESCRIPTIONS } from '@/lib/career-level';
 import { PhotoCropModal, type CroppedPhoto } from '@/components/profile/photo-crop-modal';
+import { ComplianceSection } from '@/components/profile/compliance-section';
 
 const PHOTO_ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -87,6 +88,15 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
   const [interestsAreas, setInterestsAreas] = useState(profile?.interestsAreas ?? '');
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  // Registration Phase 4.3 task 3 — "requires acceptance before account
+  // activation." Interpreted as gating this page's own save action
+  // (see BLOCKERS.md for why: there's no site-wide "account activation"
+  // concept anywhere in this codebase — no session/login gate exists to
+  // hook, and building one would be a far bigger, riskier change than a
+  // compliance checkbox feature should require). "Skip for now" still
+  // bypasses the whole page, same as every other field here — this only
+  // blocks "Save & continue" specifically.
+  const [complianceAccepted, setComplianceAccepted] = useState(false);
 
   // Photo: `pendingPhoto` is only set once a file has been picked AND
   // cropped (PhotoCropModal's onConfirm) — the crop step is mandatory,
@@ -127,13 +137,14 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
     interestsAreas,
     skillsCount,
   });
-  const canSubmit = score >= SUBMIT_THRESHOLD;
+  const canSubmit = score >= SUBMIT_THRESHOLD && complianceAccepted;
   const missingHere = [
     !photoPreviewUrl && 'a profile photo',
     !careerLevel && 'career level',
     !professionalSummary.trim() && 'a professional summary',
     !interestsAreas.trim() && 'your areas of interest',
     skillsCount === 0 && 'at least one skill',
+    !complianceAccepted && 'accepting the Privacy Policy and Terms of Service below',
   ].filter((v): v is string => Boolean(v));
   const missingFromProfilePage = !profile?.uaeArea;
 
@@ -143,6 +154,10 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
     setSaved(false);
     if (pendingPhoto && !photoAltText.trim()) {
       setFormError('Add alt text for your photo.');
+      return;
+    }
+    if (!complianceAccepted) {
+      setFormError('Accept the Privacy Policy and Terms of Service to continue.');
       return;
     }
     try {
@@ -302,6 +317,8 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
       </div>
 
       <SkillsSection skills={mySkills.data ?? []} isLoading={mySkills.isLoading && !!profile?.id} />
+
+      <ComplianceSection onStatusChange={setComplianceAccepted} />
 
       {formError && <p className="text-sm text-error">{formError}</p>}
       {saved && (

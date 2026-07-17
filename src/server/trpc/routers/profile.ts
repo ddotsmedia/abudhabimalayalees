@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { sql, and, asc, eq, gt, isNull, or } from 'drizzle-orm';
-import { createTRPCRouter, publicProcedure } from '@/server/trpc/trpc';
+import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { verificationBadges, user, account } from '@/server/db/schema';
+import { verificationBadges, user, account, userComplianceStatus } from '@/server/db/schema';
 import { BADGE_TYPE_VALUES } from '@/server/db/schema/enums';
 
 // Registration Phase 4.1 task 4's precedence: email/phone/linkedin are
@@ -79,5 +79,55 @@ export const profileRouter = createTRPCRouter({
         .from(verificationBadges)
         .where(and(eq(verificationBadges.businessId, input.businessId), notExpired))
         .orderBy(asc(verificationBadges.badgeType));
+    }),
+
+  // Registration Phase 4.3 — not named in the brief's own task 2 list
+  // (which only names `updateComplianceStatus`), but the /profile
+  // compliance card and /complete-profile's save gate both need to read
+  // current acceptance state before rendering, the same "a query needs
+  // to exist alongside the mutation the brief actually asked for"
+  // pattern as Phase 2.2's listSkillsCatalog. A user with no row yet
+  // (never saved either checkbox) gets all-false/null defaults, not a
+  // 404 — same "create on save" shape as every other own-profile query
+  // in this codebase.
+  getComplianceStatus: protectedProcedure.query(async ({ ctx }) => {
+    const [row] = await ctx.db.select().from(userComplianceStatus).where(eq(userComplianceStatus.userId, ctx.userId)).limit(1);
+    return row ?? { hasAgreedToPrivacyPolicy: false, hasAgreedToDataProcessing: false, agreedAt: null as Date | null };
+  }),
+
+  // Task 2's own field list. `agreedAt` is set the first time both
+  // booleans are true together (not on every save, and never cleared
+  // once set) — it records the moment of full agreement, not the
+  // timestamp of whichever edit happened to touch the row last.
+  updateComplianceStatus: protectedProcedure
+    .input(
+      z.object({
+        hasAgreedToPrivacyPolicy: z.boolean(),
+        hasAgreedToDataProcessing: z.boolean(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db
+        .select({ agreedAt: userComplianceStatus.agreedAt })
+        .from(userComplianceStatus)
+        .where(eq(userComplianceStatus.userId, ctx.userId))
+        .limit(1);
+      const bothAccepted = input.hasAgreedToPrivacyPolicy && input.hasAgreedToDataProcessing;
+      const agreedAt = bothAccepted ? (existing?.agreedAt ?? new Date()) : (existing?.agreedAt ?? null);
+
+      const [result] = await ctx.db
+        .insert(userComplianceStatus)
+        .values({
+          userId: ctx.userId,
+          hasAgreedToPrivacyPolicy: input.hasAgreedToPrivacyPolicy,
+          hasAgreedToDataProcessing: input.hasAgreedToDataProcessing,
+          agreedAt,
+        })
+        .onConflictDoUpdate({
+          target: userComplianceStatus.userId,
+          set: { hasAgreedToPrivacyPolicy: input.hasAgreedToPrivacyPolicy, hasAgreedToDataProcessing: input.hasAgreedToDataProcessing, agreedAt },
+        })
+        .returning();
+      return result;
     }),
 });

@@ -183,6 +183,13 @@
       "when": 1784316130863,
       "tag": "0025_strong_lethal_legion",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1784319895890,
+      "tag": "0026_white_amazoness",
+      "breakpoints": true
     }
   ]
 }
