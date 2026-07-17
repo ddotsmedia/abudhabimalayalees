@@ -205,6 +205,13 @@ export const businessesRouter = createTRPCRouter({
         website: z.string().trim().max(200).optional(),
         area: z.string().trim().max(120).optional(),
         address: z.string().trim().max(2000).optional(),
+        // Registration Phase 4.3 — added specifically so the
+        // business_hours compliance check is actually satisfiable by an
+        // owner; without this field here, `businesses.businessHours`
+        // (set on the schema, read by admin.runComplianceAudit) had no
+        // mutation that could ever write it. Caught during this phase's
+        // own live verification, not left as a silent gap. See BLOCKERS.md.
+        businessHours: z.string().trim().max(500).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -406,6 +413,7 @@ export const businessesRouter = createTRPCRouter({
         emirate: z.string().trim().max(60).optional(),
         isFeatured: z.boolean().optional(),
         status: z.enum(businessStatusEnum.enumValues).optional(),
+        businessHours: z.string().trim().max(500).nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {

@@ -52,6 +52,7 @@ type Business = {
   licenseStatus: 'none' | 'pending' | 'verified';
   verificationStatus: VerificationStatus;
   verificationNotes: string | null;
+  businessHours: string | null;
 };
 
 export function AdminBusinessesManager() {
@@ -216,6 +217,7 @@ export function AdminBusinessesManager() {
                   emirate: editing.emirate,
                   isFeatured: editing.isFeatured,
                   status: editing.status,
+                  businessHours: editing.businessHours,
                 });
               }}
             >
@@ -301,6 +303,15 @@ export function AdminBusinessesManager() {
                     onChange={(e) => setEditing({ ...editing, website: e.target.value || null })}
                   />
                 </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="edit-hours">Business hours</Label>
+                <Input
+                  id="edit-hours"
+                  value={editing.businessHours ?? ''}
+                  onChange={(e) => setEditing({ ...editing, businessHours: e.target.value || null })}
+                  placeholder="e.g. Mon-Sat 9am-9pm, Fri 2pm-9pm"
+                />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="edit-description">Description</Label>

@@ -23,7 +23,7 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
-type MyBusiness = { id: string; name: string; category: string; status: string };
+type MyBusiness = { id: string; name: string; category: string; status: string; businessHours: string | null };
 
 export function BusinessRegisterForm() {
   const { data: myBusinesses, isLoading } = trpc.businesses.getMyBusinesses.useQuery();
@@ -94,6 +94,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             </p>
           </div>
           <VerificationStatusBanner businessId={business.id} />
+          <BusinessHoursEditor businessId={business.id} businessHours={business.businessHours} />
           <LicenseUploadSection businessId={business.id} businessName={business.name} />
         </div>
       ))}
@@ -187,6 +188,42 @@ function VerificationStatusBanner({ businessId }: { businessId: string }) {
     <div className="flex flex-col gap-1 rounded-lg bg-muted/40 p-3">
       <p className={`text-sm font-medium ${copy.className}`}>{copy.label}</p>
       {data.status === 'rejected' && data.notes && <p className="text-xs text-text-secondary">Reviewer notes: {data.notes}</p>}
+    </div>
+  );
+}
+
+// Registration Phase 4.3 — the only way an owner can set
+// `businesses.businessHours`, which the `business_hours` compliance
+// check reads. Auto-saves on blur, same "instant, not a big form
+// submit" pattern as the rest of this file's sub-sections.
+function BusinessHoursEditor({ businessId, businessHours }: { businessId: string; businessHours: string | null }) {
+  const utils = trpc.useUtils();
+  const [value, setValue] = useState(businessHours ?? '');
+  const [saved, setSaved] = useState(false);
+  const update = trpc.businesses.updateMyBusiness.useMutation({
+    onSuccess: () => {
+      utils.businesses.getMyBusinesses.invalidate();
+      setSaved(true);
+    },
+  });
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={`hours-${businessId}`}>Business hours</Label>
+      <Input
+        id={`hours-${businessId}`}
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value);
+          setSaved(false);
+        }}
+        onBlur={() => {
+          if (value.trim() !== (businessHours ?? '')) update.mutate({ id: businessId, businessHours: value.trim() || undefined });
+        }}
+        maxLength={500}
+        placeholder="e.g. Mon-Sat 9am-9pm, Fri 2pm-9pm"
+      />
+      {saved && <p className="text-xs text-gold">Saved.</p>}
     </div>
   );
 }
