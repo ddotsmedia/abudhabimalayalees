@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, UserRound, X } from 'lucide-react';
+import { CheckCircle2, Loader2, UserRound, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -36,6 +36,7 @@ type OwnProfile = {
   professionalSummary: string | null;
   lookingFor: string | null;
   interestsAreas: string | null;
+  profileHandle: string | null;
 };
 
 export function CompleteProfileForm() {
@@ -69,6 +70,14 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
   // above needs the live count too.
   const mySkills = trpc.members.getProfileSkills.useQuery({ memberId: profile?.id ?? '' }, { enabled: !!profile?.id });
   const skillsCount = mySkills.data?.length ?? 0;
+
+  // Separate mutation instance from HandleSection's own "Claim" button —
+  // this one only fires as a fallback from the main submit below, when
+  // the member reaches "Save & continue" without ever having claimed a
+  // handle (task 3's "allow skip: auto-generated").
+  const claimHandleFallback = trpc.members.claimHandle.useMutation({
+    onSuccess: () => utils.members.getOwnProfile.invalidate(),
+  });
 
   const [careerLevel, setCareerLevel] = useState<(typeof CAREER_LEVEL_VALUES)[number] | ''>(
     (profile?.careerLevel as (typeof CAREER_LEVEL_VALUES)[number]) ?? ''
@@ -146,6 +155,12 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
         photoAltText: pendingPhoto ? photoAltText.trim() : undefined,
       });
       setPendingPhoto(null);
+      // Task 3's "skip" path — a member who never claimed a handle via
+      // HandleSection's own "Claim" button still gets one the moment
+      // they actually save the page, auto-generated server-side.
+      if (!profile?.profileHandle) {
+        await claimHandleFallback.mutateAsync({});
+      }
       setSaved(true);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not save your profile. Check your inputs.');
@@ -230,6 +245,8 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
           setCropFile(null);
         }}
       />
+
+      <HandleSection currentHandle={profile?.profileHandle ?? null} />
 
       <div className="flex flex-col gap-1.5">
         <Label>Career level</Label>
@@ -316,6 +333,117 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
         </p>
       )}
     </form>
+  );
+}
+
+const HANDLE_DEBOUNCE_MS = 400;
+const HANDLE_UNAVAILABLE_REASONS: Record<string, string> = {
+  invalid: '3-20 characters: lowercase letters, numbers, underscores only.',
+  reserved: 'That handle is reserved.',
+  taken: 'Already taken.',
+};
+
+// Registration Phase 2.4 — claims immediately via its own mutation (same
+// "instant, not part of the big form submit" pattern as SkillsSection),
+// so picking a handle doesn't require filling in the rest of the page
+// first. A member who skips this entirely still gets one automatically
+// when they hit "Save & continue" — see the fallback in the parent's
+// onSubmit above.
+function HandleSection({ currentHandle }: { currentHandle: string | null }) {
+  const utils = trpc.useUtils();
+  const [handleInput, setHandleInput] = useState(currentHandle ?? '');
+  const [debouncedHandle, setDebouncedHandle] = useState(currentHandle ?? '');
+  const [claimError, setClaimError] = useState<string | null>(null);
+  const [claimed, setClaimed] = useState(false);
+
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedHandle(handleInput.trim().toLowerCase()), HANDLE_DEBOUNCE_MS);
+    return () => clearTimeout(id);
+  }, [handleInput]);
+
+  const availability = trpc.members.checkHandleAvailability.useQuery(
+    { handle: debouncedHandle },
+    { enabled: debouncedHandle.length >= 3 }
+  );
+  const claimHandle = trpc.members.claimHandle.useMutation({
+    onSuccess: () => {
+      utils.members.getOwnProfile.invalidate();
+      setClaimed(true);
+    },
+  });
+
+  const onClaim = async () => {
+    setClaimError(null);
+    setClaimed(false);
+    try {
+      await claimHandle.mutateAsync({ handle: debouncedHandle });
+    } catch (err) {
+      setClaimError(err instanceof Error ? err.message : 'Could not claim that handle.');
+    }
+  };
+
+  const showStatus = handleInput.trim().length >= 3 && debouncedHandle === handleInput.trim().toLowerCase() && !availability.isFetching;
+  const isAvailable = availability.data?.available === true;
+  const reason = availability.data && !availability.data.available ? availability.data.reason : null;
+  // Host, not a hardcoded domain — this app is still live-routed on
+  // preview.abudhabimalayalees.com and an sslip.io host too (see
+  // CLAUDE.md); window.location.host reflects whichever one the member
+  // is actually using. Falls back to the real domain during SSR, before
+  // window exists.
+  const siteHost = typeof window !== 'undefined' ? window.location.host : 'abudhabimalayalees.com';
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor="handle">Your profile URL</Label>
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-text-secondary">{siteHost}/</span>
+        <div className="relative flex-1">
+          <Input
+            id="handle"
+            value={handleInput}
+            onChange={(e) => {
+              setHandleInput(e.target.value);
+              setClaimed(false);
+              setClaimError(null);
+            }}
+            maxLength={20}
+            placeholder="your-handle"
+            className="pr-7"
+          />
+          {showStatus && (
+            <span className="absolute top-1/2 right-2 -translate-y-1/2">
+              {isAvailable ? (
+                <CheckCircle2 className="size-4 text-gold" />
+              ) : (
+                <X className="size-4 text-error" />
+              )}
+            </span>
+          )}
+          {!showStatus && handleInput.trim().length >= 3 && availability.isFetching && (
+            <Loader2 className="absolute top-1/2 right-2 size-4 -translate-y-1/2 animate-spin text-text-secondary" />
+          )}
+        </div>
+        <Button type="button" variant="outline" disabled={!isAvailable || !showStatus || claimHandle.isPending} onClick={onClaim}>
+          {claimHandle.isPending ? 'Claiming...' : 'Claim'}
+        </Button>
+      </div>
+      {showStatus && reason && <p className="text-xs text-error">{HANDLE_UNAVAILABLE_REASONS[reason] ?? 'Not available.'}</p>}
+      {claimError && <p className="text-xs text-error">{claimError}</p>}
+      {claimed && (
+        <p className="flex items-center gap-1.5 text-xs text-gold">
+          <CheckCircle2 className="size-3.5" />
+          Claimed! Your profile is now at {siteHost}/{debouncedHandle}
+        </p>
+      )}
+      {currentHandle && !claimed && (
+        <p className="text-xs text-text-secondary">Current URL: {siteHost}/{currentHandle}</p>
+      )}
+      {!currentHandle && (
+        <p className="text-xs text-text-secondary">
+          Skip this and we&apos;ll generate one for you automatically when you save.
+        </p>
+      )}
+    </div>
   );
 }
 

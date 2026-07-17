@@ -1,4 +1,5 @@
-import { pgTable, uuid, varchar, text, timestamp, integer, boolean, jsonb } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, timestamp, integer, boolean, jsonb, check } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { user } from './auth';
 import { membershipTypeEnum, membershipStatusEnum, uaeAreaEnum, profileVisibilityEnum, careerLevelEnum } from './enums';
 import type { VisibilityRules } from '@/lib/profile-visibility';
@@ -50,6 +51,15 @@ export const members = pgTable('members', {
   // (via /profile's plain uploader, untouched by this phase) has none.
   // Display falls back to the member's name when null — see BLOCKERS.md.
   photoAltText: text('photo_alt_text'),
+  // Registration Phase 2.4 — custom profile URL (/[handle]). Zod
+  // validates the format at the tRPC boundary; the CHECK constraint
+  // backstops it in the DB, same "double coverage" pattern as
+  // classified_ratings' 1-5 rating range — a CHECK over a nullable
+  // column only ever evaluates on non-null values in Postgres, so this
+  // doesn't reject the (very common, pre-Phase-2.4) NULL rows.
+  profileHandle: varchar('profile_handle', { length: 20 }).unique(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
-});
+}, (table) => [
+  check('members_profile_handle_format', sql`${table.profileHandle} ~ '^[a-z0-9_]{3,20}$'`),
+]);

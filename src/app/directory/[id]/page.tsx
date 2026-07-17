@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { getServerCaller } from '@/lib/trpc/server';
 import { auth } from '@/lib/auth';
 import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
+import { ShareProfileButton } from '@/components/directory/share-profile-button';
 
 export default async function MemberDetailPage({
   params,
@@ -16,7 +17,8 @@ export default async function MemberDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [caller, session] = await Promise.all([getServerCaller(), auth.api.getSession({ headers: await headers() })]);
+  const requestHeaders = await headers();
+  const [caller, session] = await Promise.all([getServerCaller(), auth.api.getSession({ headers: requestHeaders })]);
 
   const member = await caller.members.getById({ id }).catch((err) => {
     if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
@@ -30,6 +32,14 @@ export default async function MemberDetailPage({
   // here the way bio/contact info have one, since an empty skills list
   // renders as nothing either way.
   const skills = member.restricted ? [] : await caller.members.getProfileSkills({ memberId: member.id });
+  // Host, not a hardcoded domain — this app is still live-routed on
+  // preview.abudhabimalayalees.com and an sslip.io host too (see
+  // CLAUDE.md's own note on this, and classifieds/[id]/page.tsx for the
+  // same pattern). Prefers the short /[handle] URL once claimed
+  // (Registration Phase 2.4); falls back to this page's own /directory/id
+  // URL for members who haven't claimed one yet.
+  const host = requestHeaders.get('host') ?? 'abudhabimalayalees.com';
+  const shareUrl = `https://${host}/${member.profileHandle ?? `directory/${member.id}`}`;
 
   return (
     <>
@@ -103,6 +113,8 @@ export default async function MemberDetailPage({
                 ))}
               </div>
             )}
+
+            <ShareProfileButton url={shareUrl} />
 
             <div className="w-full border-t border-border pt-4">
               {member.restricted ? (

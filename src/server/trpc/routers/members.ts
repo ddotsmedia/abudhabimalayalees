@@ -10,6 +10,12 @@ import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { getRelationship, canView, effectiveFieldTier, type VisibilityField } from '@/lib/profile-visibility';
 import { computeCompletenessScore } from '@/lib/profile-completeness';
 import { slugify } from '@/lib/slugify';
+import { isValidHandleFormat, isReservedHandle, suggestHandleBase, suggestHandleFallback } from '@/lib/handle';
+
+// Postgres unique_violation — backstops the pre-check in claimHandle
+// against a race between two concurrent claims of the same handle. Same
+// pattern as llh-registrations.ts's own UNIQUE_VIOLATION const.
+const UNIQUE_VIOLATION = '23505';
 
 // Registration Phase 2.2 — ranks proficiency for the "sorted by
 // proficiency" requirement (task 5) and shared by getProfileSkills'
@@ -182,6 +188,37 @@ export const membersRouter = createTRPCRouter({
       return applyVisibility(row, ctx.userId);
     }),
 
+  // Registration Phase 2.4 — resolves /[handle]. Deliberately stricter
+  // than getById: a private/members-only-to-this-viewer profile 404s
+  // here instead of getById's graceful "restricted" partial reveal —
+  // task 4's own wording is "404 if not found OR private profile," i.e.
+  // a handle shouldn't even confirm a profile exists behind it to a
+  // viewer who can't see it. Reuses applyVisibility for identical
+  // field-masking once a viewer clears the gate, just with a stricter
+  // exit when they don't. See BLOCKERS.md.
+  getByHandle: publicProcedure
+    .input(z.object({ handle: z.string().trim().toLowerCase() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select()
+        .from(members)
+        .where(
+          and(
+            eq(members.profileHandle, input.handle),
+            eq(members.showOnDirectory, true),
+            eq(members.isPubliclyVisible, true)
+          )
+        )
+        .limit(1);
+
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
+
+      const visible = applyVisibility(row, ctx.userId);
+      if (visible.restricted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
+
+      return visible;
+    }),
+
   // Registration Phase 1.5 task 2. Takes only `targetMemberId` — NOT a
   // client-supplied `viewerUserId` the way the brief describes it. This
   // computes "can the *caller* view member X", using the caller's own
@@ -228,6 +265,95 @@ export const membersRouter = createTRPCRouter({
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile before setting its visibility' });
       return updated;
+    }),
+
+  // Registration Phase 2.4 — public per task 2's own designation (so the
+  // /complete-profile input can check as a signed-in user types, without
+  // needing a separate auth-gated variant). If the caller already owns
+  // the exact handle being checked, it comes back available — re-typing
+  // your own current handle while editing shouldn't flash "taken."
+  checkHandleAvailability: publicProcedure
+    .input(z.object({ handle: z.string().trim().toLowerCase() }))
+    .query(async ({ ctx, input }) => {
+      if (!isValidHandleFormat(input.handle)) {
+        return { available: false, reason: 'invalid' as const };
+      }
+      if (isReservedHandle(input.handle)) {
+        return { available: false, reason: 'reserved' as const };
+      }
+      const [existing] = await ctx.db
+        .select({ userId: members.userId })
+        .from(members)
+        .where(eq(members.profileHandle, input.handle))
+        .limit(1);
+      if (existing && existing.userId !== ctx.userId) {
+        return { available: false, reason: 'taken' as const };
+      }
+      return { available: true, reason: null };
+    }),
+
+  // Registration Phase 2.4 — same create-on-save upsert-by-userId pattern
+  // as updateCompleteProfile/addSkill. `handle` is optional: omitting it
+  // is the brief's own "skip" path (task 3), auto-generating
+  // firstname_lastname (or firstname_XXXXXX if that's taken/invalid/
+  // reserved) instead of leaving profileHandle null forever — see
+  // BLOCKERS.md for why this joins with `_`, not the brief's own literal
+  // `firstname-lastname` example (a hyphen isn't in task 1's own regex).
+  // The DB's unique constraint (not just the pre-check select) is what
+  // actually prevents a race between two concurrent claims of the same
+  // handle — same "backstop, don't just pre-check" pattern as every
+  // other unique-constrained table in this codebase.
+  claimHandle: protectedProcedure
+    .input(z.object({ handle: z.string().trim().toLowerCase().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db
+        .select({ name: members.name })
+        .from(members)
+        .where(eq(members.userId, ctx.userId))
+        .limit(1);
+      const name = existing?.name ?? ctx.session.user.name;
+
+      let handle = input.handle;
+      if (handle) {
+        if (!isValidHandleFormat(handle)) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'Handles are 3-20 characters: lowercase letters, numbers, underscores.' });
+        }
+        if (isReservedHandle(handle)) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'That handle is reserved.' });
+        }
+      } else {
+        const base = suggestHandleBase(name);
+        let found: string | null = null;
+        if (isValidHandleFormat(base) && !isReservedHandle(base)) {
+          const [taken] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.profileHandle, base)).limit(1);
+          if (!taken) found = base;
+        }
+        for (let attempt = 0; attempt < 20 && !found; attempt++) {
+          const candidate = suggestHandleFallback(name);
+          if (isReservedHandle(candidate)) continue;
+          const [taken] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.profileHandle, candidate)).limit(1);
+          if (!taken) found = candidate;
+        }
+        if (!found) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Could not generate a handle — try again' });
+        handle = found;
+      }
+
+      try {
+        const [result] = await ctx.db
+          .insert(members)
+          .values({ userId: ctx.userId, name, profileHandle: handle })
+          .onConflictDoUpdate({
+            target: members.userId,
+            set: { profileHandle: handle, updatedAt: new Date() },
+          })
+          .returning();
+        return result;
+      } catch (err) {
+        if (err && typeof err === 'object' && 'code' in err && err.code === UNIQUE_VIOLATION) {
+          throw new TRPCError({ code: 'CONFLICT', message: 'That handle was just taken — try another.' });
+        }
+        throw err;
+      }
     }),
 
   // Backs /profile (Phase: Profile edit page) — a signed-in user with no
