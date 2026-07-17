@@ -14,8 +14,28 @@ import { isValidHandleFormat, isReservedHandle, suggestHandleBase, suggestHandle
 
 // Postgres unique_violation — backstops the pre-check in claimHandle
 // against a race between two concurrent claims of the same handle. Same
-// pattern as llh-registrations.ts's own UNIQUE_VIOLATION const.
+// SQLSTATE constant as llh-registrations.ts's own UNIQUE_VIOLATION, but
+// read via getPgErrorCode below, not a plain `'code' in err` check —
+// drizzle-orm (postgres-js driver) wraps every query failure in its own
+// DrizzleQueryError, whose message is "Failed query: ...", and that
+// wrapper does NOT copy the driver's `code` onto itself; the real
+// SQLSTATE only exists on `.cause.code`. Confirmed live during this
+// phase's own verification: `'code' in err` was false and a real
+// duplicate-handle claim leaked as a raw 500 with the full SQL in the
+// message before this fix. See BLOCKERS.md — llh-registrations.ts's own
+// `UNIQUE_VIOLATION` check likely has the same latent gap, just never
+// exercised (its rate-limited pre-check probably always catches
+// duplicates before the insert runs); flagged there, not silently
+// changed, since fixing unrelated already-shipped code wasn't asked for.
 const UNIQUE_VIOLATION = '23505';
+function getPgErrorCode(err: unknown): string | undefined {
+  if (!err || typeof err !== 'object') return undefined;
+  if ('code' in err && typeof err.code === 'string') return err.code;
+  if ('cause' in err && err.cause && typeof err.cause === 'object' && 'code' in err.cause && typeof err.cause.code === 'string') {
+    return err.cause.code;
+  }
+  return undefined;
+}
 
 // Registration Phase 2.2 — ranks proficiency for the "sorted by
 // proficiency" requirement (task 5) and shared by getProfileSkills'
@@ -349,7 +369,7 @@ export const membersRouter = createTRPCRouter({
           .returning();
         return result;
       } catch (err) {
-        if (err && typeof err === 'object' && 'code' in err && err.code === UNIQUE_VIOLATION) {
+        if (getPgErrorCode(err) === UNIQUE_VIOLATION) {
           throw new TRPCError({ code: 'CONFLICT', message: 'That handle was just taken — try another.' });
         }
         throw err;
