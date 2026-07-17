@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { LayoutDashboard, LogOut, User } from 'lucide-react';
+import { LayoutDashboard, LogOut, ShieldCheck, User } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -58,6 +58,9 @@ export function UserMenu() {
         </DropdownMenuItem>
         <DropdownMenuItem render={<Link href="/profile" />} className="flex items-center gap-2">
           <User className="size-4" /> Profile
+        </DropdownMenuItem>
+        <DropdownMenuItem render={<Link href="/profile/vault" />} className="flex items-center gap-2">
+          <ShieldCheck className="size-4" /> Document Vault
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={async () => {

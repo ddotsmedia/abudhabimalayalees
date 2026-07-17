@@ -170,3 +170,11 @@ export const classifiedConditionEnum = pgEnum('classified_condition', CLASSIFIED
 // Classifieds Phase 5 — saved-search alert cadence.
 export const ALERT_FREQUENCY_VALUES = ['daily', 'weekly'] as const;
 export const alertFrequencyEnum = pgEnum('alert_frequency', ALERT_FREQUENCY_VALUES);
+
+// Registration Phase 4.4 — document vault. Separate from Phase 3.1's
+// businessDocumentTypeEnum (license/certificate/registration only, and
+// businesses-only) — the vault spans both members and businesses and adds
+// 'other' since a member's own vault (passport copy, Emirates ID, etc.)
+// doesn't fit the business-license-oriented 3-value set.
+export const DOCUMENT_VAULT_TYPE_VALUES = ['license', 'certificate', 'registration', 'other'] as const;
+export const documentVaultTypeEnum = pgEnum('document_vault_type', DOCUMENT_VAULT_TYPE_VALUES);

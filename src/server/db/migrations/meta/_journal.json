@@ -190,6 +190,13 @@
       "when": 1784319895890,
       "tag": "0026_white_amazoness",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1784322924211,
+      "tag": "0027_cute_randall",
+      "breakpoints": true
     }
   ]
 }

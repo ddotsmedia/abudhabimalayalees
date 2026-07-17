@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { ShieldCheck } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { ProfileForm } from '@/components/profile/profile-form';
@@ -22,6 +24,16 @@ export default function ProfilePage() {
           <ProfileForm />
           <ProfileVisibilitySection />
           <ComplianceSection />
+          <Link
+            href="/profile/vault"
+            className="flex items-center gap-3 rounded-lg border border-border bg-card p-6 shadow-sm transition-colors hover:border-gold/60 sm:p-8"
+          >
+            <ShieldCheck className="size-5 text-gold" />
+            <div>
+              <p className="font-heading text-lg font-semibold text-foreground">Document Vault</p>
+              <p className="text-sm text-text-secondary">Store your licenses, certificates, and registration documents securely.</p>
+            </div>
+          </Link>
         </div>
       </main>
       <SiteFooter />

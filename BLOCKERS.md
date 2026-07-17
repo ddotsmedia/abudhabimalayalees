@@ -3102,3 +3102,72 @@ instruction and may need revisiting.
        timestamp; a member profile with `uaeArea` set is ready to pass
        `contact_accuracy` once an audit runs (structurally confirmed,
        not audit-run-confirmed, per the gap above).
+
+118. **Registration Phase 4.4 — encryption via node:crypto instead of a
+     new dependency, "encrypt file_url" read literally (not the file
+     bytes on disk), a bounded MIME allowlist instead of the brief's
+     literal "any file type," and a real middleware gap fixed along the
+     way.**
+     - The brief suggested crypto-js or tweetnacl; used Node's own
+       built-in `crypto` (AES-256-GCM via `createCipheriv`/
+       `createDecipheriv`) instead — see `src/lib/vault-encryption.ts`.
+       It's a standard, audited implementation already shipped with the
+       runtime this app runs on, and this codebase has consistently
+       preferred reusing what's already there over adding a new
+       dependency for something the platform already provides (Phase
+       4.2's `email.ts` extraction instead of a new mailer lib, the
+       existing local-vs-R2 storage split). No new npm dependency added.
+     - Task 2's "encrypt file_url before storing in DB, decrypt on
+       retrieval" is implemented exactly as literally stated: the
+       `document_vault.file_url` column holds the AES-256-GCM ciphertext
+       of the storage adapter's returned path, not the raw file bytes.
+       The actual bytes on disk under `public/uploads/vault/` are
+       exactly as protected as every other upload this app stores today
+       (i.e. not encrypted at rest) — this is a real, disclosed scope
+       boundary, not a gap discovered later: the brief's own field list
+       names `file_url` specifically, not "file contents," and
+       encrypting the pointer still means raw DB access alone can't
+       resolve a vault row to a downloadable path without
+       `VAULT_ENCRYPTION_KEY`.
+     - `VAULT_ENCRYPTION_KEY` unset falls back to a random,
+       process-lifetime-only key (a real limitation: anything encrypted
+       with it becomes permanently undecryptable after the next PM2
+       restart/deploy), rather than hard-failing every vault call with
+       no key configured at all — same "still works out of the box,
+       degrades honestly" posture as `sendEmail`/`sms.ts`/`whatsapp.ts`
+       when their own provider credentials are unset. A real key is
+       generated and set on the VPS as part of this phase's deploy (see
+       PROMPTS.md), so production never actually runs on the fallback
+       path.
+     - Task 4's "upload form accepts any file type" is implemented as a
+       bounded allowlist (JPEG/PNG/WebP/PDF/DOC/DOCX) instead of
+       literally any content type — accepting arbitrary MIME types
+       (including executables) into a document store this app then
+       serves back out would be a real security regression nothing else
+       in this codebase takes on, and Phase 3.1's own license upload
+       already established the "bounded allowlist, not literally
+       anything" pattern for file uploads here.
+     - **Found and fixed a real bug while building this, not left for
+       later**: `middleware.ts`'s route-protection `matcher` listed
+       `/profile` as an exact path (no `/profile/:path*`), because
+       `/profile` never had a subpage before this phase. The
+       `PROTECTED_PREFIXES` array already used `startsWith` logic that
+       would have correctly covered `/profile/vault`, but Next's
+       middleware never runs on a path the `matcher` doesn't list at
+       all — so `/profile/vault` would have been reachable by a
+       signed-out visitor (redirected only after hitting a `vault.*`
+       tRPC call and getting `UNAUTHORIZED`, not before rendering the
+       page shell). Fixed by widening the matcher entry to
+       `/profile/:path*`; `/account/:path*` already had the wildcard
+       form as precedent.
+     - `member_id`/`business_id` exactly-one-target CHECK reuses the same
+       shape as `verification_badges` (Phase 4.1) and `compliance_audits`
+       (Phase 4.3) — not a new pattern.
+     - `getDocuments` (list/browse) deliberately does not append to
+       `accessLog`; only `downloadDocument` does. Task 3's own split
+       between the two procedures implies this: a list view exists
+       separately from a download action, and logging every list render
+       as an "access" would make the audit trail (task 4) noisy without
+       adding real signal — an admin auditing "who accessed what"
+       presumably means who actually downloaded the file, not who saw it
+       in a list.

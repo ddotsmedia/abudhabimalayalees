@@ -19,3 +19,4 @@ export * from './skills';
 export * from './business-documents';
 export * from './verification-badges';
 export * from './compliance';
+export * from './document-vault';

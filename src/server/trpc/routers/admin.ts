@@ -15,6 +15,7 @@ import {
   verificationBadges,
   licenses,
   complianceAudits,
+  documentVault,
 } from '@/server/db/schema';
 import { COMPLIANCE_CHECK_TYPE_VALUES } from '@/server/db/schema/enums';
 import { setBusinessBadge } from '@/lib/badges';
@@ -284,4 +285,59 @@ export const adminRouter = createTRPCRouter({
   getBusinessCompliance: adminProcedure.input(z.object({ businessId: z.string().uuid() })).query(async ({ ctx, input }) => {
     return ctx.db.select().from(complianceAudits).where(eq(complianceAudits.businessId, input.businessId));
   }),
+
+  // Registration Phase 4.4 task 3 — "shows all vault accesses across
+  // platform." Never decrypts fileUrl (an admin auditing *who accessed
+  // what, when* doesn't need the actual file, and decrypting 30 rows'
+  // worth of documents just to render a table would be a needless extra
+  // capability for this view to have). Batches owner-label and
+  // accessing-user-label lookups into 2 queries total, same "don't do
+  // N+1 lookups" discipline as runComplianceAudit above.
+  auditVaultAccess: adminProcedure
+    .input(z.object({ page: z.number().int().min(1).default(1) }))
+    .query(async ({ ctx, input }) => {
+      const [rows, totalRows] = await Promise.all([
+        ctx.db
+          .select()
+          .from(documentVault)
+          .orderBy(desc(documentVault.uploadedAt))
+          .limit(ADMIN_PAGE_SIZE)
+          .offset((input.page - 1) * ADMIN_PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(documentVault),
+      ]);
+
+      const memberIds = rows.map((r) => r.memberId).filter((id): id is string => !!id);
+      const businessIds = rows.map((r) => r.businessId).filter((id): id is string => !!id);
+      const [memberRows, businessRows] = await Promise.all([
+        memberIds.length ? ctx.db.select({ id: members.id, name: members.name }).from(members).where(inArray(members.id, memberIds)) : [],
+        businessIds.length ? ctx.db.select({ id: businesses.id, name: businesses.name }).from(businesses).where(inArray(businesses.id, businessIds)) : [],
+      ]);
+      const memberNameById = new Map(memberRows.map((m) => [m.id, m.name]));
+      const businessNameById = new Map(businessRows.map((b) => [b.id, b.name]));
+
+      const accessingUserIds = Array.from(new Set(rows.flatMap((r) => r.accessLog.map((entry) => entry.userId))));
+      const userRows = accessingUserIds.length
+        ? await ctx.db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(inArray(user.id, accessingUserIds))
+        : [];
+      const userLabelById = new Map(userRows.map((u) => [u.id, u.name || u.email]));
+
+      const items = rows.map((row) => ({
+        id: row.id,
+        documentType: row.documentType,
+        ownerKind: row.memberId ? ('member' as const) : ('business' as const),
+        ownerLabel: row.memberId ? (memberNameById.get(row.memberId) ?? 'Unknown member') : (businessNameById.get(row.businessId!) ?? 'Unknown business'),
+        uploadedAt: row.uploadedAt,
+        expiresAt: row.expiresAt,
+        accessLog: row.accessLog.map((entry) => ({ ...entry, userLabel: userLabelById.get(entry.userId) ?? entry.userId })),
+      }));
+
+      const total = totalRows[0]?.total ?? 0;
+      return {
+        items,
+        page: input.page,
+        pageSize: ADMIN_PAGE_SIZE,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)),
+      };
+    }),
 });

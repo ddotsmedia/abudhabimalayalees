@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, UserPlus } from 'lucide-react';
+import { LayoutDashboard, Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, UserPlus, ShieldCheck } from 'lucide-react';
 
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/admin', icon: LayoutDashboard },
@@ -15,6 +15,7 @@ const NAV_ITEMS = [
   { label: 'ADM Group Registrations', href: '/admin/adm-group-registrations', icon: UserPlus },
   { label: 'Classifieds', href: '/admin/classifieds', icon: Tag },
   { label: 'News', href: '/admin/news', icon: Newspaper },
+  { label: 'Vault Audit', href: '/admin/vault-audit', icon: ShieldCheck },
 ];
 
 export function AdminSidebar() {
