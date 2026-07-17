@@ -2728,3 +2728,94 @@ instruction and may need revisiting.
        itself isn't something `curl` can drive, so that part is verified
        by code review of the fixed-size canvas output, not a live click-
        through).
+
+113. **Registration Phase 2.4 — the preview URL's literal "@your-handle"
+     contradicts the route's own required folder name, the auto-gen
+     example's hyphen contradicts task 1's own regex, reserved words are
+     blocked at claim time despite Next's routing already making them
+     safe, getByHandle 404s instead of getById's graceful "restricted"
+     reveal, and a real bug was found and fixed live during this task's
+     own verification.**
+     - Task 3's own preview text is `abudhabimalayalees.com/@your-handle`
+       (with an `@`), but task 4 explicitly names the route folder
+       `/[handle]` — a literal `@` would have to be part of the dynamic
+       segment's captured value, meaning `getByHandle` would need to
+       strip it before every lookup and every generated link would need
+       to add it back consistently, for a purely cosmetic prefix. Real
+       platforms with this exact pattern (Instagram, X/Twitter) show
+       "@handle" in bios/prose but the actual URL bar is just
+       `/handle`, no `@` — same resolution here: the route, the
+       database value, and every displayed/copied link are all
+       `/handle` with no `@`, full stop. Showing "@handle" as a preview
+       while linking to a URL without the `@` would mean the preview
+       lies about what you'd actually get if you typed it — worse than
+       just not using the `@` at all.
+     - Task 3's own auto-generation example is "firstname**-**lastname",
+       but task 1's own regex (`^[a-z0-9_]{3,20}$`) has no hyphen in its
+       character class — a literal `firstname-lastname` would fail the
+       exact format it's supposed to auto-satisfy. `suggestHandleBase`
+       (`src/lib/handle.ts`) joins with `_` instead:
+       `firstname_lastname`. The regex is the hard, security-relevant
+       constraint (it's also a DB CHECK, not just app-side); the prose
+       example is illustrative and evidently has a typo.
+     - `RESERVED_HANDLES` (every existing top-level route segment, plus a
+       few generic words like `www`/`null`/`me`) is blocked at
+       `claimHandle` time even though Next.js's own routing precedence
+       already guarantees a static route like `/directory` always wins
+       over the `/[handle]` dynamic segment — so claiming "directory" as
+       a handle couldn't ever shadow the real directory page regardless.
+       Blocked anyway because the *member* would still end up with a
+       permanently unreachable link (`/directory` would never route to
+       their profile, no matter what they put on a business card) — a
+       real UX dead end worth preventing even though it's not a security
+       hole.
+     - `getByHandle` 404s for a private/members-only-to-this-viewer
+       profile instead of `getById`'s graceful `restricted: true`
+       partial reveal (name/photo/occupation still shown, a
+       "this profile is private" message instead of a hard 404) — this
+       is a deliberate divergence from the Phase 1.5 pattern, not an
+       inconsistency: task 4's own wording is "404 if not found OR
+       private profile," explicitly grouping the two cases together,
+       meaning a handle shouldn't even confirm a profile exists behind
+       it to a viewer who can't see it. `/directory/[id]` keeps its
+       existing softer behavior since Phase 1.5 already established that
+       precedent there and this task didn't ask to change it — only the
+       new handle-lookup path is stricter.
+     - **Real bug found and fixed during this task's own live
+       verification, not left for later**: `claimHandle`'s duplicate-
+       handle backstop (`catch (err) { if (err.code === UNIQUE_VIOLATION)
+       ... }`, the same pattern `llh-registrations.ts` already uses) did
+       NOT actually catch a real duplicate-handle race — drizzle-orm
+       (postgres-js driver) wraps every query failure in its own
+       `DrizzleQueryError`, whose message is `"Failed query: <sql>\n
+       params: ..."`, and that wrapper does not copy the underlying
+       driver error's `code` onto itself; the real SQLSTATE only exists
+       on `.cause.code`. A duplicate claim leaked as a raw
+       `INTERNAL_SERVER_ERROR`/500 with the full SQL statement and
+       parameters in the client-visible error message — confirmed live
+       by intentionally re-claiming an already-taken handle before this
+       fix landed. Added `getPgErrorCode()` (checks both `err.code` and
+       `err.cause.code`) and re-verified: the same request now returns a
+       clean `CONFLICT`/409. **`llh-registrations.ts`'s own
+       `UNIQUE_VIOLATION` check almost certainly has this exact same
+       gap** — it likely just never gets exercised in practice, since
+       that mutation's own rate-limited pre-check probably always
+       catches a duplicate Emirates ID before the insert ever runs.
+       Flagged here as a discovery, not silently patched — fixing
+       already-shipped code in an unrelated file wasn't asked for by
+       this task, but leaving a known live bug undocumented would be
+       worse than flagging it. Noted as a next candidate in PROMPTS.md.
+     - Verified live end-to-end: `checkHandleAvailability` correctly
+       classified a free handle, a reserved word ("admin"), and an
+       invalid one (too short); claiming `"Priya_Nair_Test"` normalized
+       and stored as `priya_nair_test`, and both `/priya_nair_test` and
+       `/Priya_Nair_Test` (mixed case) redirected to the same member —
+       confirming the case-insensitive lookup task 4 asks for; a static
+       route (`/directory`, `/profile`, `/admin`, `/login`, etc.) never
+       got shadowed by `/[handle]`; a nonexistent handle returned a real
+       404; setting the claimed profile to `private` made
+       `/priya_nair_test` 404 too (not the softer `getById` behavior);
+       a second account with no manually-claimed handle got
+       `arjun_menon` auto-generated the moment it called `claimHandle`
+       with no `handle` (the "skip" path); a third same-named account
+       correctly fell back to `arjun_339061` once the base was taken.

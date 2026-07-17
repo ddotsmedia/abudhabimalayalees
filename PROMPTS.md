@@ -2597,3 +2597,98 @@ Next candidate prompts:
 - A real server-side dimension/re-encode guarantee (needs an image
   library — infra decision, needs sign-off per BLOCKERS.md #112) for
   members who reach the API directly rather than through the crop UI.
+
+## Registration Phase 2.4 — Profile URL customization (2026-07-17)
+
+Custom `/[handle]` short URLs for member profiles, claimed from
+`/complete-profile`.
+
+Shipped:
+- `src/server/db/schema/members.ts` + migration `0022_skinny_bastion.sql`:
+  additive `profile_handle` varchar(20), unique, with a DB-level CHECK
+  (`^[a-z0-9_]{3,20}$`) backstopping zod validation — same "double
+  coverage" pattern as `classified_ratings`' rating-range constraint.
+- `src/lib/handle.ts`: shared `HANDLE_REGEX`, `RESERVED_HANDLES` (every
+  existing top-level route segment plus a few generic words),
+  `suggestHandleBase`/`suggestHandleFallback` for auto-generation. Joins
+  `firstname_lastname` with `_`, not the brief's own literal
+  `firstname-lastname` hyphen — see BLOCKERS.md #113 for why (a hyphen
+  isn't in task 1's own regex).
+- `src/server/trpc/routers/members.ts`: `checkHandleAvailability`
+  (public, format/reserved/taken checks, treats the caller's own current
+  handle as available), `claimHandle` (protected, same create-on-save
+  upsert-by-userId pattern as `updateCompleteProfile`/`addSkill`;
+  omitting `handle` triggers auto-generation), `getByHandle` (public,
+  404s for both a nonexistent handle and a private/members-only-to-this-
+  viewer profile — deliberately stricter than `getById`'s graceful
+  partial reveal, see BLOCKERS.md #113).
+- `src/components/profile/complete-profile-form.tsx`: a `HandleSection`
+  with a debounced live availability check (green check / red X), a
+  "Claim" button that fires immediately (not part of the main form
+  submit), and an auto-generate fallback wired into "Save & continue"
+  itself for anyone who reaches it without ever claiming a handle
+  (task 3's "allow skip").
+- `src/app/[handle]/page.tsx`: resolves via `getByHandle` then
+  `redirect()`s to the canonical `/directory/[id]` rather than
+  duplicating that page's markup. A dynamic segment at the app root only
+  ever matches a path no static route already claims (Next's own
+  routing precedence), so this can never shadow `/directory`, `/admin`,
+  etc. — verified live, not just assumed.
+- `src/components/directory/share-profile-button.tsx` +
+  `/directory/[id]/page.tsx`: a copy-link/open-in-new-tab button using
+  the real request host (supports the live preview/sslip.io domains too,
+  same pattern as `classifieds/[id]/page.tsx`) and preferring the short
+  `/[handle]` URL once claimed, falling back to `/directory/[id]`.
+
+**A real bug was found and fixed during this task's own verification**,
+not left for later: `claimHandle`'s duplicate-handle backstop didn't
+actually catch drizzle-orm's wrapped `DrizzleQueryError` (the real
+SQLSTATE lives on `.cause.code`, not `.code`) — a duplicate claim was
+leaking as a raw 500 with the full SQL statement visible to the client.
+Fixed with a `getPgErrorCode()` helper checking both locations,
+re-verified live. `llh-registrations.ts`'s own identical-looking
+`UNIQUE_VIOLATION` check almost certainly has the same latent gap — see
+BLOCKERS.md #113.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+`pnpm db:migrate` (additive, clean) → `rm -rf .next` → `pnpm build` →
+`pm2 restart adm-web` (online, 0 unstable restarts), then a second
+migrate-free build+restart cycle for the bug fix above. Ran the brief's
+own verify checklist for real against the live site:
+- `checkHandleAvailability` correctly classified a free handle, a
+  reserved word ("admin"), and an invalid one (too short).
+- Claimed `"Priya_Nair_Test"` — stored normalized as `priya_nair_test`;
+  both `/priya_nair_test` and `/Priya_Nair_Test` redirected to the same
+  member, confirming case-insensitive resolution.
+- Confirmed `/directory`, `/profile`, `/admin`, `/login`, `/jobs`,
+  `/events` all still resolve to their real pages, not swallowed by
+  `/[handle]`.
+- A nonexistent handle (`/this-handle-does-not-exist-xyz`) returned a
+  real 404.
+- Setting the claimed profile's visibility to `private` made
+  `/priya_nair_test` 404 too — confirmed stricter than `/directory/[id]`
+  itself, which still shows a "this profile is private" message for the
+  same profile.
+- A second throwaway account ("Arjun Menon") that never touched
+  `HandleSection` got `arjun_menon` auto-generated the moment it called
+  `claimHandle` with no handle (simulating the "Save & continue" skip
+  path) — and it resolved correctly via `/arjun_menon`.
+- A third, identically-named account correctly fell back to
+  `arjun_339061` once the base `arjun_menon` was taken.
+- Confirmed the duplicate-handle bug fix: re-claiming `priya_nair_test`
+  from a different account returned a clean `CONFLICT`/HTTP 409 after
+  the fix (a raw 500 before it).
+Left all throwaway accounts and their claimed handles in place, same
+reasoning as every prior phase's test accounts.
+
+Next candidate prompts:
+- Fix `llh-registrations.ts`'s own `UNIQUE_VIOLATION` check with the
+  same `getPgErrorCode()` pattern (BLOCKERS.md #113) — a real,
+  independent bug this task's verification surfaced by accident.
+- Let a member release/unclaim a handle, or see a history of past
+  handles (currently `claimHandle` only ever moves forward to a new
+  one — there's no "remove my handle" path back to `null`).
+- Show the claimed handle (not just career level/photo) somewhere on
+  `/profile` itself, the way `HandleSection` shows it on
+  `/complete-profile` — right now a member has to revisit onboarding to
+  see or change their own URL.
