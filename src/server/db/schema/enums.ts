@@ -46,6 +46,12 @@ export const profileVisibilityEnum = pgEnum('profile_visibility', PROFILE_VISIBI
 export const CAREER_LEVEL_VALUES = ['entry', 'mid', 'senior', 'exec', 'entrepreneur'] as const;
 export const careerLevelEnum = pgEnum('career_level', CAREER_LEVEL_VALUES);
 
+// Registration Phase 2.2 — skills tagging. Ranked least-to-most
+// experienced; src/lib/profile-completeness.ts and the directory/[id]
+// skills sort both depend on this order.
+export const SKILL_PROFICIENCY_VALUES = ['beginner', 'intermediate', 'expert'] as const;
+export const skillProficiencyEnum = pgEnum('skill_proficiency', SKILL_PROFICIENCY_VALUES);
+
 export const adTypeEnum = pgEnum('ad_type', ['banner_top', 'banner_bottom', 'sidebar', 'sponsored_post', 'event_sponsor', 'newsletter']);
 export const adPlacementEnum = pgEnum('ad_placement', ['homepage', 'events', 'news', 'gallery', 'members', 'all_pages']);
 export const adPackageEnum = pgEnum('ad_package', ['bronze', 'silver', 'gold', 'platinum', 'custom']);

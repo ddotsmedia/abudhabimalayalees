@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CAREER_LEVEL_VALUES } from '@/server/db/schema/enums';
+import { CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES } from '@/server/db/schema/enums';
 import { computeCompletenessScore, MAX_ACHIEVABLE_COMPLETENESS } from '@/lib/profile-completeness';
 
 const CAREER_LEVEL_LABELS: Record<(typeof CAREER_LEVEL_VALUES)[number], string> = {
@@ -21,9 +21,17 @@ const CAREER_LEVEL_LABELS: Record<(typeof CAREER_LEVEL_VALUES)[number], string> 
   entrepreneur: 'Entrepreneur / founder',
 };
 
+const PROFICIENCY_LABELS: Record<(typeof SKILL_PROFICIENCY_VALUES)[number], string> = {
+  beginner: 'Beginner',
+  intermediate: 'Intermediate',
+  expert: 'Expert',
+};
+
+const MAX_SKILLS = 15;
 const SUBMIT_THRESHOLD = 50;
 
 type OwnProfile = {
+  id: string;
   photo: string | null;
   uaeArea: string | null;
   careerLevel: string | null;
@@ -55,6 +63,15 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
     onSuccess: () => utils.members.getOwnProfile.invalidate(),
   });
 
+  // Skills are added/removed immediately via their own mutations (not part
+  // of this form's submit), same reasoning as ProfileVisibilitySection
+  // being a separate section from ProfileForm — addSkill/removeSkill are
+  // their own protected procedures, not fields on updateCompleteProfile's
+  // input. Owned here (not inside SkillsSection) because the score preview
+  // above needs the live count too.
+  const mySkills = trpc.members.getProfileSkills.useQuery({ memberId: profile?.id ?? '' }, { enabled: !!profile?.id });
+  const skillsCount = mySkills.data?.length ?? 0;
+
   const [careerLevel, setCareerLevel] = useState<(typeof CAREER_LEVEL_VALUES)[number] | ''>(
     (profile?.careerLevel as (typeof CAREER_LEVEL_VALUES)[number]) ?? ''
   );
@@ -66,19 +83,21 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
 
   // Live preview — same scoring function the server uses, computed from
   // the unsaved form state plus the photo/location this page doesn't edit
-  // itself (already set via /profile, if at all).
+  // itself (already set via /profile, if at all) and the live skills count.
   const score = computeCompletenessScore({
     photo: profile?.photo ?? null,
     uaeArea: profile?.uaeArea ?? null,
     careerLevel: careerLevel || null,
     professionalSummary,
     interestsAreas,
+    skillsCount,
   });
   const canSubmit = score >= SUBMIT_THRESHOLD;
   const missingHere = [
     !careerLevel && 'career level',
     !professionalSummary.trim() && 'a professional summary',
     !interestsAreas.trim() && 'your areas of interest',
+    skillsCount === 0 && 'at least one skill',
   ].filter((v): v is string => Boolean(v));
   const missingFromProfilePage = !profile?.photo || !profile?.uaeArea;
 
@@ -180,6 +199,8 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
         />
       </div>
 
+      <SkillsSection skills={mySkills.data ?? []} isLoading={mySkills.isLoading && !!profile?.id} />
+
       {formError && <p className="text-sm text-error">{formError}</p>}
       {saved && (
         <p className="flex items-center gap-1.5 text-sm text-gold">
@@ -202,7 +223,7 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
       </div>
       {!canSubmit && (
         <p className="text-xs text-text-secondary">
-          Fill in at least {SUBMIT_THRESHOLD}% ({MAX_ACHIEVABLE_COMPLETENESS}% max for now) to save, or skip and finish later from{' '}
+          Fill in at least {SUBMIT_THRESHOLD}% ({MAX_ACHIEVABLE_COMPLETENESS}% max) to save, or skip and finish later from{' '}
           <Link href="/profile" className="text-gold underline">
             your profile
           </Link>
@@ -210,5 +231,142 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
         </p>
       )}
     </form>
+  );
+}
+
+type ProfileSkill = { skillId: string; name: string; slug: string; proficiencyLevel: string | null };
+
+// Adds/removes hit their own mutations immediately (see the comment where
+// this is rendered) — there's no local "unsaved" skill state to manage,
+// the list shown here always reflects what's actually persisted.
+function SkillsSection({ skills, isLoading }: { skills: ProfileSkill[]; isLoading: boolean }) {
+  const utils = trpc.useUtils();
+  const catalog = trpc.members.listSkillsCatalog.useQuery();
+  const addSkill = trpc.members.addSkill.useMutation({
+    onSuccess: () => {
+      utils.members.getOwnProfile.invalidate();
+      utils.members.getProfileSkills.invalidate();
+    },
+  });
+  const removeSkill = trpc.members.removeSkill.useMutation({
+    onSuccess: () => {
+      utils.members.getOwnProfile.invalidate();
+      utils.members.getProfileSkills.invalidate();
+    },
+  });
+
+  const [query, setQuery] = useState('');
+  const [skillError, setSkillError] = useState<string | null>(null);
+
+  const addedSlugs = useMemo(() => new Set(skills.map((s) => s.slug)), [skills]);
+  const suggestions = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    if (!term || !catalog.data) return [];
+    return catalog.data.filter((s) => !addedSlugs.has(s.slug) && s.name.toLowerCase().includes(term)).slice(0, 8);
+  }, [query, catalog.data, addedSlugs]);
+
+  const atLimit = skills.length >= MAX_SKILLS;
+
+  const addByName = async (name: string) => {
+    setSkillError(null);
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    if (atLimit) {
+      setSkillError(`You can add up to ${MAX_SKILLS} skills.`);
+      return;
+    }
+    try {
+      await addSkill.mutateAsync({ name: trimmed });
+      setQuery('');
+    } catch (err) {
+      setSkillError(err instanceof Error ? err.message : 'Could not add that skill.');
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor="skillSearch">Skills ({skills.length}/{MAX_SKILLS})</Label>
+      <div className="relative">
+        <div className="flex gap-2">
+          <Input
+            id="skillSearch"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addByName(suggestions[0]?.name ?? query);
+              }
+            }}
+            placeholder={atLimit ? `Maximum ${MAX_SKILLS} skills reached` : 'Search or type a skill, e.g. Project Management'}
+            disabled={atLimit}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            disabled={atLimit || !query.trim() || addSkill.isPending}
+            onClick={() => addByName(query)}
+          >
+            Add
+          </Button>
+        </div>
+        {suggestions.length > 0 && (
+          <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-border bg-card shadow-md">
+            {suggestions.map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  onClick={() => addByName(s.name)}
+                  className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-muted"
+                >
+                  <span>{s.name}</span>
+                  {s.category && <span className="text-xs text-text-secondary">{s.category}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {skillError && <p className="text-sm text-error">{skillError}</p>}
+
+      {isLoading ? (
+        <Skeleton className="h-9 rounded-lg" />
+      ) : skills.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {skills.map((s) => (
+            <li key={s.skillId} className="flex items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2">
+              <span className="flex-1 text-sm text-foreground">{s.name}</span>
+              <Select
+                value={s.proficiencyLevel ?? ''}
+                onValueChange={(v) => addSkill.mutate({ name: s.name, proficiencyLevel: v as (typeof SKILL_PROFICIENCY_VALUES)[number] })}
+              >
+                <SelectTrigger className="h-8 w-36 text-xs">
+                  <SelectValue placeholder="Set level" />
+                </SelectTrigger>
+                <SelectContent>
+                  {SKILL_PROFICIENCY_VALUES.map((level) => (
+                    <SelectItem key={level} value={level}>
+                      {PROFICIENCY_LABELS[level]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Remove ${s.name}`}
+                disabled={removeSkill.isPending}
+                onClick={() => removeSkill.mutate({ skillId: s.skillId })}
+              >
+                <X className="size-4" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-text-secondary">No skills added yet.</p>
+      )}
+    </div>
   );
 }

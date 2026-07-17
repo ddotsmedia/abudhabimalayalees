@@ -24,6 +24,11 @@ export default async function MemberDetailPage({
 
   if (!member) notFound();
   const hasSession = !!session?.user;
+  // Empty for a restricted profile the viewer can't see (getProfileSkills
+  // itself enforces that gate) — no separate "restricted" branch needed
+  // here the way bio/contact info have one, since an empty skills list
+  // renders as nothing either way.
+  const skills = member.restricted ? [] : await caller.members.getProfileSkills({ memberId: member.id });
 
   return (
     <>
@@ -76,6 +81,20 @@ export default async function MemberDetailPage({
             )}
 
             {!member.restricted && member.bio && <p className="max-w-md text-sm text-foreground/90">{member.bio}</p>}
+
+            {skills.length > 0 && (
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                {skills.map((s) => (
+                  <span
+                    key={s.skillId}
+                    className="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-1 text-xs font-medium text-foreground/90"
+                  >
+                    {s.name}
+                    {s.proficiencyLevel && <span className="text-text-secondary"> &middot; {s.proficiencyLevel}</span>}
+                  </span>
+                ))}
+              </div>
+            )}
 
             <div className="w-full border-t border-border pt-4">
               {member.restricted ? (

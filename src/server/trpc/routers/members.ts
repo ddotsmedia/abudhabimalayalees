@@ -3,11 +3,26 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, ilike, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { members } from '@/server/db/schema';
-import { UAE_AREA_VALUES, membershipTypeEnum, membershipStatusEnum, PROFILE_VISIBILITY_VALUES, CAREER_LEVEL_VALUES } from '@/server/db/schema/enums';
+import type { db as Db } from '@/server/db';
+import { members, skills, memberSkills } from '@/server/db/schema';
+import { UAE_AREA_VALUES, membershipTypeEnum, membershipStatusEnum, PROFILE_VISIBILITY_VALUES, CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { getRelationship, canView, effectiveFieldTier, type VisibilityField } from '@/lib/profile-visibility';
 import { computeCompletenessScore } from '@/lib/profile-completeness';
+import { slugify } from '@/lib/slugify';
+
+// Registration Phase 2.2 — ranks proficiency for the "sorted by
+// proficiency" requirement (task 5) and shared by getProfileSkills'
+// ORDER BY-in-JS. Unset (null) proficiency sorts last, after 'beginner'.
+const PROFICIENCY_RANK: Record<string, number> = { expert: 3, intermediate: 2, beginner: 1 };
+function proficiencyRank(level: string | null): number {
+  return level ? (PROFICIENCY_RANK[level] ?? 0) : 0;
+}
+
+async function countMemberSkills(db: typeof Db, memberId: string): Promise<number> {
+  const [row] = await db.select({ total: count() }).from(memberSkills).where(eq(memberSkills.memberId, memberId));
+  return row?.total ?? 0;
+}
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -335,7 +350,7 @@ export const membersRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const [existing] = await ctx.db
-        .select({ name: members.name, photo: members.photo, uaeArea: members.uaeArea })
+        .select({ id: members.id, name: members.name, photo: members.photo, uaeArea: members.uaeArea })
         .from(members)
         .where(eq(members.userId, ctx.userId))
         .limit(1);
@@ -346,12 +361,14 @@ export const membersRouter = createTRPCRouter({
         lookingFor: input.lookingFor || null,
         interestsAreas: input.interestsAreas || null,
       };
+      const skillsCount = existing ? await countMemberSkills(ctx.db, existing.id) : 0;
       const score = computeCompletenessScore({
         photo: existing?.photo ?? null,
         uaeArea: existing?.uaeArea ?? null,
         careerLevel: patch.careerLevel,
         professionalSummary: patch.professionalSummary,
         interestsAreas: patch.interestsAreas,
+        skillsCount,
       });
 
       const [result] = await ctx.db
@@ -365,6 +382,128 @@ export const membersRouter = createTRPCRouter({
 
       return result;
     }),
+
+  // Registration Phase 2.2. Same create-on-save upsert-by-userId pattern
+  // as updateCompleteProfile — a member adding their first skill before
+  // ever saving /complete-profile still needs somewhere for the link to
+  // point. "Upsert by slug" (brief's own words) means a skill typed that
+  // isn't in the seeded catalog gets created, not rejected — the
+  // autocomplete only *suggests* existing skills, it doesn't restrict
+  // input to them. Re-adding an already-added skill updates its
+  // proficiency instead of erroring (onConflictDoUpdate on the real
+  // member_skills unique constraint), so the UI can reuse this one
+  // mutation for both "add" and "change proficiency." See BLOCKERS.md.
+  addSkill: protectedProcedure
+    .input(
+      z.object({
+        name: z.string().trim().min(1).max(100),
+        proficiencyLevel: z.enum(SKILL_PROFICIENCY_VALUES).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const slug = slugify(input.name);
+      if (!slug) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Enter a valid skill name.' });
+
+      const [member] = await ctx.db
+        .insert(members)
+        .values({ userId: ctx.userId, name: ctx.session.user.name })
+        .onConflictDoUpdate({ target: members.userId, set: { updatedAt: new Date() } })
+        .returning({ id: members.id });
+
+      const [insertedSkill] = await ctx.db.insert(skills).values({ name: input.name.trim(), slug }).onConflictDoNothing({ target: skills.slug }).returning();
+      const skill = insertedSkill ?? (await ctx.db.select().from(skills).where(eq(skills.slug, slug)).limit(1))[0];
+      if (!skill) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Could not resolve skill' });
+
+      const [alreadyLinked] = await ctx.db
+        .select({ id: memberSkills.id })
+        .from(memberSkills)
+        .where(and(eq(memberSkills.memberId, member.id), eq(memberSkills.skillId, skill.id)))
+        .limit(1);
+
+      if (!alreadyLinked) {
+        const existingCount = await countMemberSkills(ctx.db, member.id);
+        if (existingCount >= 15) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'You can add up to 15 skills.' });
+        }
+      }
+
+      await ctx.db
+        .insert(memberSkills)
+        .values({ memberId: member.id, skillId: skill.id, proficiencyLevel: input.proficiencyLevel ?? null })
+        .onConflictDoUpdate({
+          target: [memberSkills.memberId, memberSkills.skillId],
+          set: { proficiencyLevel: input.proficiencyLevel ?? null },
+        });
+
+      const skillsCount = await countMemberSkills(ctx.db, member.id);
+      const [row] = await ctx.db
+        .select({ photo: members.photo, uaeArea: members.uaeArea, careerLevel: members.careerLevel, professionalSummary: members.professionalSummary, interestsAreas: members.interestsAreas })
+        .from(members)
+        .where(eq(members.id, member.id))
+        .limit(1);
+      const score = computeCompletenessScore({ ...row!, skillsCount });
+      await ctx.db.update(members).set({ profileCompletenessScore: score, updatedAt: new Date() }).where(eq(members.id, member.id));
+
+      return { skillId: skill.id, name: skill.name, slug: skill.slug, proficiencyLevel: input.proficiencyLevel ?? null };
+    }),
+
+  removeSkill: protectedProcedure
+    .input(z.object({ skillId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!member) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile before managing skills' });
+
+      await ctx.db.delete(memberSkills).where(and(eq(memberSkills.memberId, member.id), eq(memberSkills.skillId, input.skillId)));
+
+      const skillsCount = await countMemberSkills(ctx.db, member.id);
+      const [row] = await ctx.db
+        .select({ photo: members.photo, uaeArea: members.uaeArea, careerLevel: members.careerLevel, professionalSummary: members.professionalSummary, interestsAreas: members.interestsAreas })
+        .from(members)
+        .where(eq(members.id, member.id))
+        .limit(1);
+      const score = computeCompletenessScore({ ...row!, skillsCount });
+      await ctx.db.update(members).set({ profileCompletenessScore: score, updatedAt: new Date() }).where(eq(members.id, member.id));
+
+      return { skillId: input.skillId };
+    }),
+
+  // Public — reused by both /directory/[id] (any viewer, any member) and
+  // /complete-profile (viewing your own). Respects the same profile-level
+  // visibility gate as getById/list: a restricted profile's skills are
+  // just as much "about the member" as their bio, so a private profile's
+  // skills shouldn't leak to a viewer who couldn't see the rest of it
+  // either. Sorted expert-first per task 5 ("sorted by proficiency").
+  getProfileSkills: publicProcedure
+    .input(z.object({ memberId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [member] = await ctx.db
+        .select({ userId: members.userId, profileVisibility: members.profileVisibility })
+        .from(members)
+        .where(eq(members.id, input.memberId))
+        .limit(1);
+      if (!member) throw new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
+
+      const relationship = getRelationship(ctx.userId, member.userId);
+      if (!canView(member.profileVisibility, relationship)) return [];
+
+      const rows = await ctx.db
+        .select({ skillId: skills.id, name: skills.name, slug: skills.slug, proficiencyLevel: memberSkills.proficiencyLevel })
+        .from(memberSkills)
+        .innerJoin(skills, eq(memberSkills.skillId, skills.id))
+        .where(eq(memberSkills.memberId, input.memberId));
+
+      return rows.sort((a, b) => proficiencyRank(b.proficiencyLevel) - proficiencyRank(a.proficiencyLevel) || a.name.localeCompare(b.name));
+    }),
+
+  // Public — the autocomplete's suggestion source. All ~100 seeded rows
+  // come back in one query (no search param): small enough that
+  // client-side filtering as the member types is simpler and snappier
+  // than a debounced server search, and the brief's own task 4 describes
+  // this as "autocomplete from skills table seed data," not a live
+  // server-side search endpoint.
+  listSkillsCatalog: publicProcedure.query(async ({ ctx }) => {
+    return ctx.db.select({ id: skills.id, name: skills.name, slug: skills.slug, category: skills.category }).from(skills).orderBy(asc(skills.name));
+  }),
 
   // Admin-only — role==='admin' enforced by adminProcedure itself (Phase 7
   // task 7). Unlike the public list, sees every member regardless of

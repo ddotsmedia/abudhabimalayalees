@@ -8,18 +8,24 @@ export type CompletenessInputs = {
   careerLevel: string | null;
   professionalSummary: string | null;
   interestsAreas: string | null;
+  // Registration Phase 2.2 — count, not a boolean: the weight is "has at
+  // least one skill," but callers already have the count on hand (from
+  // a member_skills join) and passing a raw count is one less place to
+  // get an off-by-one boolean-coercion wrong.
+  skillsCount: number;
 };
 
-// Weights match the brief exactly: avatar 20, career_level 15, summary 20,
-// interests_areas 15, skills 15, location 15 (sums to 100). `skills` has
-// no column yet — it's explicitly Phase 2.2 in the brief — so it's left
-// out of the sum below rather than invented. That means 85, not 100, is
-// the real ceiling until Phase 2.2 ships; see BLOCKERS.md.
+// Weights match the brief's Phase 2.1 formula exactly: avatar 20,
+// career_level 15, summary 20, interests_areas 15, skills 15, location 15
+// — sums to 100. Phase 2.2 (this one) is what finally gives `skills` a
+// real column to check; until it shipped, MAX_ACHIEVABLE_COMPLETENESS was
+// 85, not 100 (see BLOCKERS.md #110 for that history).
 export const COMPLETENESS_WEIGHTS = {
   photo: 20,
   careerLevel: 15,
   professionalSummary: 20,
   interestsAreas: 15,
+  skills: 15,
   location: 15,
 } as const;
 
@@ -31,6 +37,7 @@ export function computeCompletenessScore(inputs: CompletenessInputs): number {
   if (inputs.careerLevel) score += COMPLETENESS_WEIGHTS.careerLevel;
   if (inputs.professionalSummary?.trim()) score += COMPLETENESS_WEIGHTS.professionalSummary;
   if (inputs.interestsAreas?.trim()) score += COMPLETENESS_WEIGHTS.interestsAreas;
+  if (inputs.skillsCount > 0) score += COMPLETENESS_WEIGHTS.skills;
   if (inputs.uaeArea) score += COMPLETENESS_WEIGHTS.location;
   return score;
 }

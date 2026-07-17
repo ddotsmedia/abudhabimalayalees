@@ -15,3 +15,4 @@ export * from './classified-ratings';
 export * from './favorites';
 export * from './saved-searches';
 export * from './search-alerts';
+export * from './skills';

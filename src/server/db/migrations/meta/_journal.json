@@ -141,6 +141,13 @@
       "when": 1784261396153,
       "tag": "0019_eminent_black_cat",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1784267579891,
+      "tag": "0020_majestic_shooting_star",
+      "breakpoints": true
     }
   ]
 }
