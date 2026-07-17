@@ -2519,3 +2519,81 @@ Next candidate prompts:
   no admin UI for the `skills` table exists yet.
 - Skill-based directory search/filtering (task 5 only asked for display
   on `/directory/[id]`, not filtering `/directory`'s list by skill).
+
+## Registration Phase 2.3 — Career level + professional photo upload (2026-07-17)
+
+Career positioning (dropdown + description + badge) and a real crop/
+compress photo upload flow, both on `/complete-profile`.
+
+Shipped:
+- `src/server/db/schema/members.ts` + migration `0021_cuddly_morbius.sql`:
+  additive `photo_alt_text` text column.
+- `src/lib/career-level.ts`: shared `CAREER_LEVEL_LABELS` ("Entry Level"/
+  "Mid-Level"/"Senior"/"Executive"/"Entrepreneur", task 1's literal
+  wording) and `CAREER_LEVEL_DESCRIPTIONS`, used by the `/complete-
+  profile` select (which now shows the selected level's description
+  underneath), the directory badges, and the admin panel badge — one
+  source of truth so labels can't drift between them.
+- `src/components/profile/photo-crop-modal.tsx`: a plain `<canvas>`
+  crop/pan/zoom modal — drag to reposition, a zoom slider, output always
+  a fixed 400x400 JPEG (task 2's "auto-compress to 400x400px"). No new
+  dependency — no image-processing library exists anywhere in this repo
+  (checked before building); see BLOCKERS.md #112 for the honest limits
+  of a purely client-side guarantee.
+- `src/server/trpc/routers/members.ts`: `updateCompleteProfile` gained
+  optional `photo`/`photoAltText` fields (jpeg/png only, 5MB cap,
+  server-side size+MIME re-checked, alt text required whenever a new
+  photo is sent, old file deleted on replace — same pattern as
+  `updateOwnProfile`'s own photo handling). `list` and `adminList`'s
+  underlying full-row select already carried `photoAltText`/`careerLevel`
+  through; `list`'s explicit column projection was extended to include
+  them for the directory grid.
+- `src/components/profile/complete-profile-form.tsx`: photo picker →
+  crop modal → required alt-text input (only shown once there's a new
+  crop to describe) → included in the form's own "Save & continue"
+  submit, not a separate instant mutation. The live completeness preview
+  and "still missing" line now account for the photo directly (it no
+  longer only comes from `/profile`).
+- Career level + photo now display with alt text and a gold badge on
+  `/directory/[id]`, `/directory`'s grid (`MemberCard`), the admin
+  members panel (`admin-members-manager.tsx`, task 2's "admin panel"),
+  and `/profile` (read-only badge + alt-text-aware avatar — the upload
+  flow itself stays on `/complete-profile`, see BLOCKERS.md #112).
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+`pnpm db:migrate` (additive, clean) → `rm -rf .next` → `pnpm build` →
+`pm2 restart adm-web` (online, 0 unstable restarts). Ran the brief's own
+verify checklist for real against the live site with a throwaway
+account and a real JPEG (posted directly to the mutation, since the crop
+modal itself is a browser-only drag/zoom interaction `curl` can't
+drive — see BLOCKERS.md #112 for exactly what that does and doesn't
+prove):
+- A photo sent without `photoAltText` was rejected with `BAD_REQUEST`/
+  HTTP 400.
+- The same photo with alt text succeeded; the returned
+  `profileCompletenessScore` was exactly 55 (photo 20 + career_level 15
+  + summary 20), matching `computeCompletenessScore`'s math.
+- Loaded the live public `/directory/<id>` page anonymously and
+  confirmed the "Senior" career-level badge, the uploaded photo, and its
+  alt text (`alt="..."` on the `<img>`) all rendered correctly.
+- Confirmed via `members.list`'s own API response (search-filtered to
+  the test account) that `photo`/`photoAltText`/`careerLevel` all come
+  through correctly for the directory grid, matching what
+  `/directory/[id]` showed.
+- Confirmed the documented 400x400 gap directly: fetched the actual
+  stored file and it was still 1133×1280 (the original upload's real
+  dimensions) — proof the guarantee is enforced by the crop modal's
+  canvas, not re-verified server-side, exactly as BLOCKERS.md #112
+  describes.
+Left the throwaway account and its uploaded photo in place, same
+reasoning as every prior phase's test accounts.
+
+Next candidate prompts:
+- Let a member edit just their photo's alt text without re-uploading a
+  new photo (BLOCKERS.md #112) — currently coupled to a fresh upload.
+- Bring `/profile`'s own photo uploader up to the same crop+alt-required
+  standard as `/complete-profile`'s, so there's one photo-upload
+  experience instead of two (BLOCKERS.md #112).
+- A real server-side dimension/re-encode guarantee (needs an image
+  library — infra decision, needs sign-off per BLOCKERS.md #112) for
+  members who reach the API directly rather than through the crop UI.

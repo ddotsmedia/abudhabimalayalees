@@ -2650,3 +2650,81 @@ instruction and may need revisiting.
        its proficiency (the UI's per-skill Select does exactly this,
        calling `addSkill` again with the same name) never falsely trips
        the cap.
+
+112. **Registration Phase 2.3 — 400x400/compression is a client-side-only
+     guarantee (no image library exists anywhere in this codebase), alt
+     text is only settable together with a new photo upload (not
+     independently editable), and `/profile`'s own uploader was
+     deliberately left untouched.**
+     - Checked the whole repo before building anything: no `sharp`,
+       `jimp`, or any image-processing dependency exists — every upload
+       path in this app (this one before this phase, gallery images,
+       classifieds photos, business photos) stores bytes exactly as
+       received after a size/MIME check, with zero server-side resizing
+       or re-encoding. Adding `sharp` here would mean a new native-binary
+       dependency and a VPS build-toolchain question ("does the box have
+       what `node-gyp` needs") that a photo-crop task didn't ask for and
+       wasn't given sign-off for. Task 2's "auto-compress to 400x400px"
+       is instead enforced entirely client-side: `PhotoCropModal`
+       (`src/components/profile/photo-crop-modal.tsx`) always draws its
+       output onto a fixed 400x400 `<canvas>` and exports JPEG at 0.85
+       quality — by construction, every crop confirmed through that UI
+       *is* 400x400. What the server does NOT re-verify is that a photo
+       actually came from that UI — a request built by hand (or a
+       non-browser client) that calls `updateCompleteProfile` directly
+       with an arbitrary-sized JPEG/PNG is accepted as-is. Verified this
+       gap directly and honestly rather than assuming: POSTed a real
+       1133×1280 JPEG straight to the mutation (bypassing the crop
+       modal entirely) and confirmed the stored file is still 1133×1280,
+       not resized to 400×400. This is a real, documented limitation,
+       not an oversight — closing it for real needs either a real image
+       library (infra decision, needs sign-off) or moving the resize
+       into the upload route itself with raw `Buffer`/JPEG-header math
+       (no library, real effort) — both are out of scope for a
+       50-line-prompt task and are logged here as the honest state
+       rather than silently left for someone to discover in production.
+     - `photoAltText` can only be set/changed in the same
+       `updateCompleteProfile` call that also sends a new `photo` — the
+       zod schema and the resolver both key off `input.photo`'s presence
+       (`if (input.photo && !input.photoAltText) throw...`, and the
+       patch only ever includes `photoAltText` inside the
+       `...(photoUrl ? {...} : {})` block). A member who wants to fix
+       just the wording of their existing alt text, without re-cropping
+       and re-uploading the same photo, can't do that yet — task 3 only
+       asked for alt text "required" alongside an upload, not a
+       standalone edit affordance, so this wasn't built. Noted as a next
+       candidate in PROMPTS.md.
+     - `/profile`'s own `ProfileForm`/`updateOwnProfile` photo uploader
+       (Phase 1, still accepting JPEG/PNG/GIF/WebP with no crop step) was
+       deliberately left as-is, not folded into the new crop+alt-required
+       flow — task 4 explicitly scoped photo handling to
+       `updateCompleteProfile` only ("already covered by Phase 2.1"), and
+       redesigning an already-shipped, working uploader wasn't asked for.
+       `/profile` DOES get two small, safe, read-only additions from this
+       phase: the avatar's `alt` attribute now uses the stored
+       `photoAltText` (falling back to the member's name, same as every
+       other display site) instead of the empty string it had before,
+       and a read-only career-level badge next to the Name field (career
+       level is only editable from `/complete-profile`, same ownership
+       split as skills/visibility already established in Phase 2.2/1.5).
+       This means a member can currently have TWO different photo-upload
+       experiences depending on which page they use — a real UX seam,
+       flagged as a next candidate rather than silently left undocumented.
+     - The career-level badge shows on `/directory/[id]` even for a
+       `restricted` (private/members-only-to-this-viewer) profile, same
+       as the pre-existing precedent for name/photo/occupation
+       (BLOCKERS.md #109) — it's a coarse professional classification in
+       the same spirit as occupation, not a privacy-sensitive field like
+       bio/location/contact info.
+     - Verified live end-to-end with a throwaway account: a photo+alt
+       text upload without alt text was rejected with `BAD_REQUEST`/HTTP
+       400; the same request with alt text succeeded, and the resulting
+       score (55 = photo 20 + career_level 15 + summary 20) matched
+       `computeCompletenessScore`'s math exactly; the uploaded photo,
+       its alt text, and the "Senior" career-level badge all appeared
+       correctly on the live public `/directory/[id]` page and in the
+       `members.list` API (used by `/directory`'s grid and — per this
+       entry's own gap above — the crop modal's browser-only interaction
+       itself isn't something `curl` can drive, so that part is verified
+       by code review of the fixed-size canvas output, not a live click-
+       through).
