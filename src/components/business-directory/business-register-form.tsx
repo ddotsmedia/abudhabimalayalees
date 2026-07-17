@@ -1,0 +1,338 @@
+'use client';
+
+import { useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { CheckCircle2, Loader2, UploadCloud } from 'lucide-react';
+import { trpc } from '@/lib/trpc/client';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
+
+const ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve((reader.result as string).split(',')[1] ?? '');
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+type MyBusiness = { id: string; name: string; category: string; status: string };
+
+export function BusinessRegisterForm() {
+  const { data: myBusinesses, isLoading } = trpc.businesses.getMyBusinesses.useQuery();
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-64 rounded-lg" />
+      </div>
+    );
+  }
+
+  return <BusinessRegisterFields myBusinesses={(myBusinesses as MyBusiness[] | undefined) ?? []} />;
+}
+
+function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }) {
+  const utils = trpc.useUtils();
+  const [showNewForm, setShowNewForm] = useState(myBusinesses.length === 0);
+  const registerBusiness = trpc.businesses.registerBusiness.useMutation({
+    onSuccess: () => {
+      utils.businesses.getMyBusinesses.invalidate();
+      setShowNewForm(false);
+    },
+  });
+
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState<(typeof BUSINESS_CATEGORY_VALUES)[number]>('other');
+  const [description, setDescription] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [area, setArea] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    if (name.trim().length < 1) {
+      setFormError('Add your business name.');
+      return;
+    }
+    try {
+      await registerBusiness.mutateAsync({
+        name: name.trim(),
+        category,
+        description: description.trim() || undefined,
+        phone: phone.trim() || undefined,
+        email: email.trim() || undefined,
+        area: area.trim() || undefined,
+      });
+      setName('');
+      setDescription('');
+      setPhone('');
+      setEmail('');
+      setArea('');
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not register your business.');
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      {myBusinesses.map((business) => (
+        <div key={business.id} className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
+          <div>
+            <h2 className="font-heading text-lg font-semibold text-foreground">{business.name}</h2>
+            <p className="text-sm text-text-secondary">
+              {business.status === 'published' ? 'Live in the directory' : 'Pending admin review'}
+            </p>
+          </div>
+          <LicenseUploadSection businessId={business.id} businessName={business.name} />
+        </div>
+      ))}
+
+      {showNewForm ? (
+        <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
+          <h2 className="font-heading text-lg font-semibold text-foreground">
+            {myBusinesses.length > 0 ? 'Register another business' : 'Business details'}
+          </h2>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="bizName">Business name</Label>
+            <Input id="bizName" value={name} onChange={(e) => setName(e.target.value)} required />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label>Category</Label>
+            <Select value={category} onValueChange={(v) => setCategory(v as typeof category)}>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {BUSINESS_CATEGORY_VALUES.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {c}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="bizDescription">Description</Label>
+            <Textarea id="bizDescription" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={4000} />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="bizPhone">Phone</Label>
+              <Input id="bizPhone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="bizEmail">Email</Label>
+              <Input id="bizEmail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="bizArea">Area</Label>
+            <Input id="bizArea" value={area} onChange={(e) => setArea(e.target.value)} placeholder="e.g. Khalifa City" />
+          </div>
+
+          {formError && <p className="text-sm text-error">{formError}</p>}
+
+          <Button
+            type="submit"
+            disabled={registerBusiness.isPending}
+            className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
+          >
+            {registerBusiness.isPending ? 'Registering...' : 'Register business'}
+          </Button>
+        </form>
+      ) : (
+        <Button type="button" variant="outline" className="self-start" onClick={() => setShowNewForm(true)}>
+          Register another business
+        </Button>
+      )}
+    </div>
+  );
+}
+
+type LicenseRow = { id: string; licenseNumber: string; issuer: string | null; expiryDate: Date | null; isVerified: boolean };
+
+function LicenseUploadSection({ businessId, businessName }: { businessId: string; businessName: string }) {
+  const utils = trpc.useUtils();
+  const licenses = trpc.businesses.getLicenses.useQuery({ businessId });
+  const uploadLicense = trpc.businesses.uploadLicense.useMutation();
+  const saveLicenseDetails = trpc.businesses.saveLicenseDetails.useMutation({
+    onSuccess: () => utils.businesses.getLicenses.invalidate({ businessId }),
+  });
+  const updateBusinessName = trpc.businesses.updateMyBusiness.useMutation({
+    onSuccess: () => utils.businesses.getMyBusinesses.invalidate(),
+  });
+
+  const [dragOver, setDragOver] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [extractedName, setExtractedName] = useState('');
+  const [licenseNumber, setLicenseNumber] = useState('');
+  const [issuer, setIssuer] = useState('');
+  const [expiryDate, setExpiryDate] = useState('');
+  const [saved, setSaved] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFile = async (file: File | null) => {
+    setUploadError(null);
+    setSaved(false);
+    if (!file) return;
+    if (!(ACCEPTED_TYPES as readonly string[]).includes(file.type)) {
+      setUploadError('License must be a JPEG or PNG image.');
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setUploadError('File must be 10MB or smaller.');
+      return;
+    }
+    setPreviewUrl(URL.createObjectURL(file));
+    try {
+      const dataBase64 = await fileToBase64(file);
+      const document = await uploadLicense.mutateAsync({
+        businessId,
+        file: { filename: file.name, contentType: file.type as (typeof ACCEPTED_TYPES)[number], dataBase64 },
+      });
+      const fields = document.ocrExtractedData;
+      setExtractedName(fields?.businessName ?? businessName);
+      setLicenseNumber(fields?.licenseNumber ?? '');
+      setIssuer(fields?.issuer ?? '');
+      setExpiryDate(fields?.expiryDate ?? '');
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Could not process that file.');
+    }
+  };
+
+  const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragOver(false);
+    handleFile(e.dataTransfer.files?.[0] ?? null);
+  };
+
+  const onSaveDetails = async () => {
+    setUploadError(null);
+    if (!licenseNumber.trim()) {
+      setUploadError('Add the license number.');
+      return;
+    }
+    try {
+      await saveLicenseDetails.mutateAsync({
+        businessId,
+        licenseNumber: licenseNumber.trim(),
+        issuer: issuer.trim() || undefined,
+        expiryDate: expiryDate.trim() || undefined,
+      });
+      if (extractedName.trim() && extractedName.trim() !== businessName) {
+        await updateBusinessName.mutateAsync({ id: businessId, name: extractedName.trim() });
+      }
+      setSaved(true);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Could not save license details.');
+    }
+  };
+
+  const latestLicense: LicenseRow | undefined = licenses.data?.[0];
+  const isExtracting = uploadLicense.isPending;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Label>Trade license</Label>
+
+      {latestLicense && !previewUrl && (
+        <p className="text-sm text-text-secondary">
+          On file: {latestLicense.licenseNumber} —{' '}
+          <span className={latestLicense.isVerified ? 'text-gold font-medium' : ''}>
+            {latestLicense.isVerified ? 'Verified' : 'Pending review'}
+          </span>
+        </p>
+      )}
+
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={onDrop}
+        onClick={() => fileInputRef.current?.click()}
+        className={`flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed p-6 text-center transition-colors ${
+          dragOver ? 'border-gold bg-gold/5' : 'border-border'
+        }`}
+      >
+        {previewUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- local blob preview, no configured image domain to optimize against
+          <img src={previewUrl} alt="License preview" className="max-h-40 rounded object-contain" />
+        ) : (
+          <UploadCloud className="size-8 text-text-secondary" strokeWidth={1.5} />
+        )}
+        <p className="text-sm text-text-secondary">Drag & drop your trade license, or click to browse (JPEG/PNG, up to 10MB)</p>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept={ACCEPTED_TYPES.join(',')}
+          className="hidden"
+          onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
+        />
+      </div>
+      {uploadError && <p className="text-sm text-error">{uploadError}</p>}
+
+      {isExtracting && (
+        <p className="flex items-center gap-1.5 text-sm text-text-secondary">
+          <Loader2 className="size-4 animate-spin" />
+          Reading your license (this can take a few seconds)...
+        </p>
+      )}
+
+      {!isExtracting && previewUrl && (
+        <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-4">
+          <p className="text-xs text-text-secondary">Confirm or correct what we read off your license:</p>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="extractedName">Business name</Label>
+            <Input id="extractedName" value={extractedName} onChange={(e) => setExtractedName(e.target.value)} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="licenseNumber">License number</Label>
+            <Input id="licenseNumber" value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="issuer">Issuing authority</Label>
+              <Input id="issuer" value={issuer} onChange={(e) => setIssuer(e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="expiryDate">Expiry date</Label>
+              <Input id="expiryDate" type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+            </div>
+          </div>
+          {saved && (
+            <p className="flex items-center gap-1.5 text-sm text-gold">
+              <CheckCircle2 className="size-4" />
+              License details saved — an admin will verify it shortly.
+            </p>
+          )}
+          <Button
+            type="button"
+            disabled={saveLicenseDetails.isPending}
+            onClick={onSaveDetails}
+            className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
+          >
+            {saveLicenseDetails.isPending ? 'Saving...' : 'Save license details'}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

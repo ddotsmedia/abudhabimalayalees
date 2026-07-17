@@ -1,12 +1,29 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, asc, count, desc, eq, ilike, or } from 'drizzle-orm';
-import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { businesses } from '@/server/db/schema';
+import { and, asc, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
+import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
+import { businesses, businessDocuments, licenses } from '@/server/db/schema';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum } from '@/server/db/schema/enums';
+import { uploadBuffer } from '@/lib/storage';
+import { runOcr } from '@/lib/ocr';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
+const MAX_LICENSE_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+// Same DrizzleQueryError-wrapping gotcha as members.ts's claimHandle
+// (Registration Phase 2.4, BLOCKERS.md #113) — the real SQLSTATE lives on
+// `.cause.code`, not `.code`, for the postgres-js driver this app uses.
+const UNIQUE_VIOLATION = '23505';
+function getPgErrorCode(err: unknown): string | undefined {
+  if (!err || typeof err !== 'object') return undefined;
+  if ('code' in err && typeof err.code === 'string') return err.code;
+  if ('cause' in err && err.cause && typeof err.cause === 'object' && 'code' in err.cause && typeof err.cause.code === 'string') {
+    return err.cause.code;
+  }
+  return undefined;
+}
 
 // Same contactInfoVisible pattern as Phase 3's members router (see
 // src/server/trpc/routers/members.ts) — reused deliberately, not
@@ -82,6 +99,200 @@ export const businessesRouter = createTRPCRouter({
       return toDetail(row, !!ctx.session?.user);
     }),
 
+  // Registration Phase 3.1 — self-service business creation. Nothing like
+  // this existed before this phase: `businesses` was admin-curated only
+  // (see this file's own header comment and BLOCKERS.md Phase 4) — every
+  // real/placeholder row was added via the admin panel, and `ownerId` sat
+  // unused. Task 3 names an actual "/business-register form," which can't
+  // exist without some way for a member to create their own row first, so
+  // this — plus getMyBusinesses below — is the minimal prerequisite this
+  // phase needed to build to host the license-upload feature it actually
+  // asked for. Kept lean (no logo/website/hours/etc. beyond what the
+  // admin's own edit form already covers) rather than a full redesign.
+  // Creates as `status: 'draft'` — same existing convention as every other
+  // admin-moderated row in this table; publishing is still just an
+  // adminUpdate field flip, no new moderation state invented. A member can
+  // own more than one business (unlike the members table's one-row-per-
+  // user pattern) — nothing about a real business directory implies "one
+  // business per person," so this is a genuine INSERT every call, not an
+  // upsert-by-owner.
+  registerBusiness: protectedProcedure
+    .input(
+      z.object({
+        name: z.string().trim().min(1).max(200),
+        category: z.enum(BUSINESS_CATEGORY_VALUES),
+        description: z.string().trim().max(4000).optional(),
+        phone: z.string().trim().max(40).optional(),
+        whatsapp: z.string().trim().max(40).optional(),
+        email: z.string().trim().email().max(120).optional(),
+        website: z.string().trim().max(200).optional(),
+        area: z.string().trim().max(120).optional(),
+        address: z.string().trim().max(2000).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [result] = await ctx.db
+        .insert(businesses)
+        .values({
+          ownerId: ctx.userId,
+          name: input.name,
+          category: input.category,
+          description: input.description ?? null,
+          phone: input.phone ?? null,
+          whatsapp: input.whatsapp ?? null,
+          email: input.email ?? null,
+          website: input.website ?? null,
+          area: input.area ?? null,
+          address: input.address ?? null,
+          status: 'draft',
+        })
+        .returning();
+      return result;
+    }),
+
+  getMyBusinesses: protectedProcedure.query(async ({ ctx }) => {
+    return ctx.db.select().from(businesses).where(eq(businesses.ownerId, ctx.userId)).orderBy(desc(businesses.createdAt));
+  }),
+
+  // Lets the license form's "business name" OCR field (task 3's own
+  // "editable" ask) actually mean something end-to-end, not just sit in
+  // local UI state with nowhere to go — same ownership-scoped-patch
+  // pattern as members' updateOwnProfile, restricted to `ownerId`
+  // matching the caller rather than a global adminProcedure edit.
+  updateMyBusiness: protectedProcedure
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        name: z.string().trim().min(1).max(200).optional(),
+        category: z.enum(BUSINESS_CATEGORY_VALUES).optional(),
+        description: z.string().trim().max(4000).optional(),
+        phone: z.string().trim().max(40).optional(),
+        whatsapp: z.string().trim().max(40).optional(),
+        email: z.string().trim().email().max(120).optional(),
+        website: z.string().trim().max(200).optional(),
+        area: z.string().trim().max(120).optional(),
+        address: z.string().trim().max(2000).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { id, ...patch } = input;
+      const [updated] = await ctx.db
+        .update(businesses)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(and(eq(businesses.id, id), eq(businesses.ownerId, ctx.userId)))
+        .returning();
+
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      return updated;
+    }),
+
+  // Owner-scoped (not adminProcedure) — a member reviewing their own
+  // license drafts, distinct from the admin's own adminGetLicenses below
+  // which isn't ownership-restricted.
+  getLicenses: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      return ctx.db.select().from(licenses).where(eq(licenses.businessId, input.businessId)).orderBy(desc(licenses.createdAt));
+    }),
+
+  // Task 2 — accepts JPEG/PNG up to 10MB, stores via the existing local
+  // storage adapter (same `uploadBuffer` every other photo upload in this
+  // app already uses), then runs Tesseract.js OCR against the raw buffer
+  // and regex-extracts business_name/license_number/issuer/expiry_date
+  // (src/lib/ocr.ts) into `ocrExtractedData`. Deliberately does NOT also
+  // write to `licenses` here — task 3's "OCR-extracted fields (editable)"
+  // means a human reviews/corrects this raw extraction first; the
+  // separate saveLicenseDetails mutation below is what actually commits
+  // reviewed fields to the structured `licenses` table.
+  uploadLicense: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        file: z.object({
+          filename: z.string().trim().min(1).max(255),
+          contentType: z.enum(['image/jpeg', 'image/png']),
+          dataBase64: z.string().min(1),
+        }),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const buffer = Buffer.from(input.file.dataBase64, 'base64');
+      if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'File is empty' });
+      if (buffer.length > MAX_LICENSE_UPLOAD_BYTES) {
+        throw new TRPCError({ code: 'PAYLOAD_TOO_LARGE', message: 'File must be 10MB or smaller' });
+      }
+
+      const ext = input.file.contentType === 'image/png' ? 'png' : 'jpg';
+      const key = `business-documents/${randomUUID()}.${ext}`;
+      const fileUrl = await uploadBuffer(buffer, key, input.file.contentType);
+
+      const { fields } = await runOcr(buffer);
+
+      const [document] = await ctx.db
+        .insert(businessDocuments)
+        .values({ businessId: input.businessId, documentType: 'license', fileUrl, ocrExtractedData: fields })
+        .returning();
+
+      return document;
+    }),
+
+  // Commits the (possibly hand-corrected) OCR fields to `licenses`.
+  // Updates the business's existing unverified draft in place rather than
+  // inserting a new row every time a member tweaks a field — an admin's
+  // already-verified historical license rows are never touched by this
+  // (only the current unverified draft, if any, is eligible to be
+  // updated). The DB's own unique constraint on licenseNumber (not just
+  // this check) backstops the "no two businesses share a license number"
+  // rule against a race — same "backstop, don't just pre-check" pattern
+  // as every other unique-constrained table in this codebase.
+  saveLicenseDetails: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        licenseNumber: z.string().trim().min(1).max(100),
+        issuer: z.string().trim().max(200).optional(),
+        expiryDate: z.string().trim().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const patch = {
+        licenseNumber: input.licenseNumber,
+        issuer: input.issuer ?? null,
+        expiryDate: input.expiryDate ? new Date(input.expiryDate) : null,
+      };
+
+      const [existingDraft] = await ctx.db
+        .select({ id: licenses.id })
+        .from(licenses)
+        .where(and(eq(licenses.businessId, input.businessId), eq(licenses.isVerified, false)))
+        .orderBy(desc(licenses.createdAt))
+        .limit(1);
+
+      try {
+        const [result] = existingDraft
+          ? await ctx.db.update(licenses).set({ ...patch, updatedAt: new Date() }).where(eq(licenses.id, existingDraft.id)).returning()
+          : await ctx.db.insert(licenses).values({ businessId: input.businessId, ...patch }).returning();
+        return result;
+      } catch (err) {
+        if (getPgErrorCode(err) === UNIQUE_VIOLATION) {
+          throw new TRPCError({ code: 'CONFLICT', message: 'That license number is already registered.' });
+        }
+        throw err;
+      }
+    }),
+
   // Admin-only — role==='admin' enforced by adminProcedure itself (Phase 7
   // task 7). Sees every status (draft + published), not just published.
   //
@@ -116,9 +327,28 @@ export const businessesRouter = createTRPCRouter({
         ctx.db.select({ total: count() }).from(businesses).where(where),
       ]);
 
+      // Registration Phase 3.1 task 4 — "shows license verification status
+      // (pending/verified)" per row in the list itself, not just on
+      // click-through. One batched query for the whole page rather than
+      // one query per row (N+1). 'verified' if any of a business's
+      // license rows is verified (an admin re-approving a renewed license
+      // shouldn't make an already-good business look unverified again);
+      // 'pending' if it has license rows but none verified yet; 'none' if
+      // it's never had one uploaded.
+      const businessIds = rows.map((r) => r.id);
+      const licenseRows = businessIds.length
+        ? await ctx.db.select({ businessId: licenses.businessId, isVerified: licenses.isVerified }).from(licenses).where(inArray(licenses.businessId, businessIds))
+        : [];
+      const licenseStatusByBusiness = new Map<string, 'none' | 'pending' | 'verified'>();
+      for (const row of licenseRows) {
+        const current = licenseStatusByBusiness.get(row.businessId);
+        if (current === 'verified') continue;
+        licenseStatusByBusiness.set(row.businessId, row.isVerified ? 'verified' : 'pending');
+      }
+
       const total = totalRows[0]?.total ?? 0;
       return {
-        items: rows,
+        items: rows.map((row) => ({ ...row, licenseStatus: licenseStatusByBusiness.get(row.id) ?? ('none' as const) })),
         page: input.page,
         pageSize: ADMIN_PAGE_SIZE,
         total,
@@ -167,5 +397,39 @@ export const businessesRouter = createTRPCRouter({
 
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
       return deleted;
+    }),
+
+  // Task 4's "extracted data review" — the raw upload(s) plus whatever
+  // OCR read off them, for an admin to compare against what the owner
+  // ultimately confirmed via saveLicenseDetails/adminGetLicenses below.
+  adminGetDocuments: adminProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      return ctx.db.select().from(businessDocuments).where(eq(businessDocuments.businessId, input.businessId)).orderBy(desc(businessDocuments.uploadDate));
+    }),
+
+  // Not ownership-restricted like the member-facing getLicenses above —
+  // an admin reviews any business's licenses regardless of who owns it.
+  adminGetLicenses: adminProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      return ctx.db.select().from(licenses).where(eq(licenses.businessId, input.businessId)).orderBy(desc(licenses.createdAt));
+    }),
+
+  // Task 4's "approve/reject workflow" — same reasoning as this file's
+  // own adminList comment above: `is_verified` is the only status field
+  // task 1 defined for `licenses` (no separate pending/rejected enum), so
+  // approve/reject is just this one boolean flip, not a new state machine.
+  adminVerifyLicense: adminProcedure
+    .input(z.object({ licenseId: z.string().uuid(), isVerified: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const [result] = await ctx.db
+        .update(licenses)
+        .set({ isVerified: input.isVerified, updatedAt: new Date() })
+        .where(eq(licenses.id, input.licenseId))
+        .returning();
+
+      if (!result) throw new TRPCError({ code: 'NOT_FOUND', message: 'License not found' });
+      return result;
     }),
 });

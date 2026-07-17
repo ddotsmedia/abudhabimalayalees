@@ -2,6 +2,7 @@ allowBuilds:
   esbuild: true
   msgpackr-extract: true
   sharp: true
+  tesseract.js: false
   unrs-resolver: true
 minimumReleaseAgeExclude:
   - '@aws-sdk/checksums@3.1000.16'

@@ -81,6 +81,10 @@ export const BUSINESS_CATEGORY_VALUES = [
 export const businessCategoryEnum = pgEnum('business_category', BUSINESS_CATEGORY_VALUES);
 export const businessStatusEnum = pgEnum('business_status', ['draft', 'published']);
 
+// Registration Phase 3.1 — business license/document uploads.
+export const BUSINESS_DOCUMENT_TYPE_VALUES = ['license', 'certificate', 'registration'] as const;
+export const businessDocumentTypeEnum = pgEnum('business_document_type', BUSINESS_DOCUMENT_TYPE_VALUES);
+
 // Matches the legacy Job.js Mongoose enums + jobs.html's filter/post-job
 // form <select> options exactly (verified against the live source, not
 // guessed — see BLOCKERS.md Phase 5).

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Search, Pencil, Trash2, Building2 } from 'lucide-react';
+import { Search, Pencil, Trash2, Building2, ShieldCheck } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
 
 const STATUS_VALUES = ['draft', 'published'] as const;
+const LICENSE_STATUS_LABELS: Record<'none' | 'pending' | 'verified', string> = {
+  none: 'No license on file',
+  pending: 'License pending review',
+  verified: 'License verified',
+};
 
 type Business = {
   id: string;
@@ -30,6 +35,7 @@ type Business = {
   emirate: string;
   isFeatured: boolean;
   status: (typeof STATUS_VALUES)[number];
+  licenseStatus: 'none' | 'pending' | 'verified';
 };
 
 export function AdminBusinessesManager() {
@@ -38,6 +44,7 @@ export function AdminBusinessesManager() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Business | null>(null);
+  const [reviewingLicense, setReviewingLicense] = useState<Business | null>(null);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -100,9 +107,23 @@ export function AdminBusinessesManager() {
                 <p className="truncate text-sm text-text-secondary">
                   {b.category} · {b.area ?? 'no area'} ·{' '}
                   <span className={b.status === 'published' ? 'text-gold' : ''}>{b.status}</span>
+                  {b.licenseStatus !== 'none' && (
+                    <>
+                      {' · '}
+                      <span className={b.licenseStatus === 'verified' ? 'text-gold' : 'text-amber-600'}>
+                        {LICENSE_STATUS_LABELS[b.licenseStatus]}
+                      </span>
+                    </>
+                  )}
                 </p>
               </div>
               <div className="flex shrink-0 gap-2">
+                {b.licenseStatus !== 'none' && (
+                  <Button variant="outline" size="sm" onClick={() => setReviewingLicense(b)}>
+                    <ShieldCheck className="size-3.5" />
+                    Review license
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" onClick={() => setEditing(b)}>
                   <Pencil className="size-3.5" />
                   Edit
@@ -280,6 +301,99 @@ export function AdminBusinessesManager() {
           </DialogContent>
         )}
       </Dialog>
+
+      <Dialog open={!!reviewingLicense} onOpenChange={(open) => !open && setReviewingLicense(null)}>
+        {reviewingLicense && (
+          <DialogContent className="max-h-[85vh] w-[92vw] max-w-lg overflow-y-auto rounded-xl bg-card p-6">
+            <DialogTitle>{reviewingLicense.name} — license review</DialogTitle>
+            <LicenseReviewPanel businessId={reviewingLicense.id} />
+          </DialogContent>
+        )}
+      </Dialog>
+    </div>
+  );
+}
+
+// Registration Phase 3.1 task 4 — "extracted data review" (the raw OCR
+// read off each uploaded document) plus the "approve/reject workflow"
+// (a boolean flip on the structured `licenses` row it was confirmed
+// into, same as this file's own status field elsewhere — see
+// businesses.ts's adminVerifyLicense comment).
+function LicenseReviewPanel({ businessId }: { businessId: string }) {
+  const utils = trpc.useUtils();
+  const documents = trpc.businesses.adminGetDocuments.useQuery({ businessId });
+  const licenseRows = trpc.businesses.adminGetLicenses.useQuery({ businessId });
+  const verifyLicense = trpc.businesses.adminVerifyLicense.useMutation({
+    onSuccess: () => {
+      utils.businesses.adminGetLicenses.invalidate({ businessId });
+      utils.businesses.adminList.invalidate();
+    },
+  });
+
+  return (
+    <div className="mt-4 flex flex-col gap-6">
+      <div>
+        <h3 className="text-sm font-semibold text-foreground">License records</h3>
+        {licenseRows.isLoading ? (
+          <Skeleton className="mt-2 h-10 rounded-lg" />
+        ) : !licenseRows.data || licenseRows.data.length === 0 ? (
+          <p className="mt-2 text-sm text-text-secondary">No license details submitted yet.</p>
+        ) : (
+          <ul className="mt-2 flex flex-col gap-2">
+            {licenseRows.data.map((license) => (
+              <li key={license.id} className="flex flex-col gap-2 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="text-sm">
+                  <p className="font-medium text-foreground">{license.licenseNumber}</p>
+                  <p className="text-text-secondary">
+                    {license.issuer ?? 'Issuer not provided'}
+                    {license.expiryDate ? ` · Expires ${new Date(license.expiryDate).toLocaleDateString()}` : ''}
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  {license.isVerified ? (
+                    <Button variant="outline" size="sm" disabled={verifyLicense.isPending} onClick={() => verifyLicense.mutate({ licenseId: license.id, isVerified: false })}>
+                      Reject
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      disabled={verifyLicense.isPending}
+                      className="bg-gold text-foreground hover:bg-gold/85"
+                      onClick={() => verifyLicense.mutate({ licenseId: license.id, isVerified: true })}
+                    >
+                      Approve
+                    </Button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div>
+        <h3 className="text-sm font-semibold text-foreground">Uploaded documents</h3>
+        {documents.isLoading ? (
+          <Skeleton className="mt-2 h-24 rounded-lg" />
+        ) : !documents.data || documents.data.length === 0 ? (
+          <p className="mt-2 text-sm text-text-secondary">No documents uploaded yet.</p>
+        ) : (
+          <ul className="mt-2 flex flex-col gap-3">
+            {documents.data.map((doc) => (
+              <li key={doc.id} className="flex flex-col gap-2 rounded-lg border border-border p-3 sm:flex-row">
+                {/* eslint-disable-next-line @next/next/no-img-element -- local-storage upload, no configured image domain to optimize against */}
+                <img src={doc.fileUrl} alt={`${doc.documentType} upload`} className="h-24 w-24 shrink-0 rounded object-cover" />
+                <div className="min-w-0 text-xs text-text-secondary">
+                  <p className="font-medium text-foreground">
+                    {doc.documentType} · {new Date(doc.uploadDate).toLocaleDateString()}
+                  </p>
+                  <p className="mt-1 break-words">OCR read: {JSON.stringify(doc.ocrExtractedData)}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
