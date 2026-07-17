@@ -2346,3 +2346,83 @@ Next candidate prompts:
   already stored and honored — there's just no UI to pick anything
   other than "private" for a single field yet).
 - Registration Phase 2 — the `/complete-profile` form.
+
+## Registration Phase 2.1 — /complete-profile form + completeness scoring (2026-07-17)
+
+The real onboarding page, replacing Phase 1.1's holding stub (BLOCKERS.md
+#105), plus a profile-completeness score other features can build on later
+(e.g. a "your profile is X% complete" nudge on `/dashboard`).
+
+Shipped:
+- `src/server/db/schema/enums.ts` + `members.ts` + migration
+  `0019_eminent_black_cat.sql`: additive `career_level` enum
+  (`entry`/`mid`/`senior`/`exec`/`entrepreneur`, a new enum rather than a
+  reuse of `job_experience_level` — see BLOCKERS.md #110), plus
+  `professional_summary`/`looking_for`/`interests_areas` (all nullable
+  `text`) and `profile_completeness_score` (`integer not null default 0`)
+  on `members`.
+- `src/lib/profile-completeness.ts`: shared, framework-agnostic
+  `computeCompletenessScore` — same function drives both the tRPC
+  mutation's persisted score and the live client-side progress bar, so
+  they can never drift apart. Implements exactly the 5 weights that have
+  real columns (photo 20, career_level 15, summary 20, areas 15,
+  location 15 = 85); skills' 15 points are reserved but unclaimed until
+  Phase 2.2 adds a skills column — see BLOCKERS.md #110 for why 85, not
+  100, is today's real ceiling.
+- `src/server/trpc/routers/members.ts`: `updateCompleteProfile`
+  (protected) — same create-on-save upsert-by-`userId` pattern as
+  `updateOwnProfile`, since a brand-new OAuth signup reaching this page
+  has no `members` row yet. Recomputes the score from the *merged* row
+  (this mutation's 3 scored fields plus whatever photo/uaeArea already
+  exists from `/profile`), not just its own input.
+- `src/components/profile/complete-profile-form.tsx` +
+  `src/app/(auth)/complete-profile/page.tsx`: single-page form (career
+  level select, 200-char summary textarea with a live counter, "what are
+  you looking for" text input, free-text interests textarea), a gold
+  progress bar plus "X% complete" label computed live from
+  `computeCompletenessScore`, a "still missing" hint line, "Save &
+  continue" (disabled below 50%) and an always-available "Skip for now"
+  link to `/`. Requires a session (redirects to `/login` otherwise) but
+  doesn't gate on any role state — see BLOCKERS.md #110's restatement of
+  #104's "`user.role` can never be null" finding.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+`pnpm db:migrate` (additive, clean) → `rm -rf .next` → `pnpm build` →
+`pm2 restart adm-web` (online, 0 unstable restarts). Ran the brief's own
+verify checklist for real against the live site with a throwaway
+email/password account (no OAuth avatar hook, so it started with
+genuinely zero completeness):
+- `members.getOwnProfile` returned `null` before any save — confirmed a
+  fresh signup has no `members` row yet, same as the pre-existing
+  `/profile` flow.
+- Saved `careerLevel: 'mid'` alone via `updateCompleteProfile`: score
+  15 (career_level's own weight, nothing else set) — confirmed the
+  upsert created the row on first save with the session's name as
+  fallback (this page never asks for one).
+- Added `professionalSummary` + `interestsAreas`: score 50 — confirmed
+  the 50% "Save & continue" threshold is reachable from just this page's
+  own 3 scored fields, without ever touching `/profile`.
+- Added `uaeArea` via the pre-existing `updateOwnProfile` (simulating a
+  member who'd already filled in `/profile`): confirmed the *stored*
+  score stayed at 50 until the next `updateCompleteProfile` save (see
+  BLOCKERS.md #110) — then jumped to 65 on re-save.
+- Added a `photo` via `updateOwnProfile`, re-saved `updateCompleteProfile`:
+  score reached 85 — confirmed as today's real maximum, not 100 (see
+  BLOCKERS.md #110's skills explanation).
+- `lookingFor` round-tripped correctly (stored and returned by
+  `getOwnProfile`) but never moved the score, confirming it's correctly
+  excluded from the weight formula per the brief's own list.
+- `GET /complete-profile` returns 200 both signed-out (redirects to
+  `/login`) and signed-in (renders the form) — confirmed via direct curl
+  against the live domain.
+Left the one throwaway account in place, same reasoning as every prior
+phase's test accounts.
+
+Next candidate prompts:
+- Registration Phase 2.2 — a skills field (tags-style multi-select or
+  free text), which per BLOCKERS.md #110 is the one missing piece to let
+  `computeCompletenessScore` reach a true 100.
+- A completeness nudge on `/dashboard` (or `/profile` itself) surfacing
+  `profileCompletenessScore` for members who skipped `/complete-profile`
+  — the column and scoring function already exist, there's just no UI
+  reading them anywhere outside the onboarding page itself yet.

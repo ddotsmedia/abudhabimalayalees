@@ -2531,3 +2531,60 @@ instruction and may need revisiting.
        key present (both in its inferred TS type and at runtime
        validation), which would reject the whole point of an *optional*
        per-field override like `{ phone: 'private' }` alone.
+
+110. **Registration Phase 2.1 — score caps at 85%, not 100%, until Phase
+     2.2 ships skills; `career_level` is a new enum, not a reuse of
+     `job_experience_level`; and the "if `user.role === null`" redirect
+     condition is the same impossibility already logged as #104.**
+     - The brief's own weight formula (avatar 20 + career_level 15 +
+       summary 20 + areas 15 + skills 15 + location 15) sums to 100, but
+       explicitly calls skills out as "(Phase 2.2)" — i.e. not yet built.
+       There's no `skills` column on `members` and adding one would be
+       scope creep past this prompt's own task list (task 3 lists exactly
+       4 new fields, none of them skills). Rather than inventing a skills
+       table to hit a round 100, or silently rescaling the other 5
+       weights to sum to 100 on their own (which would misrepresent what
+       each weight in the brief's own formula actually means),
+       `computeCompletenessScore` (`src/lib/profile-completeness.ts`)
+       implements the 5 weights that exist exactly as specified and
+       leaves skills' 15 points unclaimed — `MAX_ACHIEVABLE_COMPLETENESS`
+       is 85 today, and will become 100 automatically the moment Phase
+       2.2 adds a skills column and one more `if` to this function, no
+       other change needed. The UI's "still missing" line and 50%
+       threshold both read from this same function, so they're
+       automatically consistent with whatever the true ceiling is.
+     - `career_level` (`entry`/`mid`/`senior`/`exec`/`entrepreneur`) is a
+       brand-new enum, not a reuse of the existing
+       `job_experience_level` enum (`entry`/`mid`/`senior`/`executive`/
+       `any`) despite the overlap: `any` is a job-listing filter option
+       with no meaning for a member's own career stage, `executive` vs.
+       `exec` don't match, and `entrepreneur` isn't a job experience
+       level at all — a member who runs their own business was never a
+       fit for that enum's model of "how senior is this job posting."
+     - "if `user.role === null`" is the exact same impossibility as
+       #104 (`user.role` is `.notNull().default('member')`) — same
+       resolution, no new reasoning needed: `/complete-profile` just
+       requires a session, same as `/profile`, and stays reachable any
+       time rather than gating on a role state that can't exist. Replaced
+       the Phase 1.1 holding page (#105) with the real form; the OAuth
+       `newUserCallbackURL` wiring it depends on was already in place and
+       needed no change.
+     - `profileCompletenessScore` is only recomputed by
+       `updateCompleteProfile`, not by `updateOwnProfile` — confirmed
+       live (see PROMPTS.md): setting a member's `uaeArea` via
+       `/profile` alone left the stored score column unchanged until the
+       member next saved `/complete-profile`. This matches the brief's
+       literal endpoint scope (task 4 names only
+       `updateCompleteProfile` as the one that recomputes the score) and
+       keeps `updateOwnProfile` — the higher-traffic, older endpoint —
+       untouched by this phase. The *live* progress bar on
+       `/complete-profile` is unaffected by this staleness: it always
+       computes fresh from the current `getOwnProfile` row plus the
+       in-progress form state, never from the stored column, so a member
+       editing the page always sees their true current percentage even
+       if the persisted number is momentarily behind.
+     - The form's "submit at 50%+, otherwise skip" gate (task 5) is
+       client-side only, same as every other soft UX gate in this app —
+       `updateCompleteProfile` itself accepts any combination of fields,
+       including all of them empty, matching `updateOwnProfile`'s own
+       lack of server-side field requirements.
