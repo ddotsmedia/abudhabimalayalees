@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Search, Pencil, Trash2, Users } from 'lucide-react';
+import { Search, Pencil, Trash2, Users, UserRound } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { UAE_AREA_VALUES } from '@/server/db/schema/enums';
+import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
 
 const MEMBERSHIP_TYPE_VALUES = ['general', 'life', 'honorary'] as const;
 const MEMBERSHIP_STATUS_VALUES = ['active', 'inactive', 'pending'] as const;
@@ -19,6 +20,9 @@ const MEMBERSHIP_STATUS_VALUES = ['active', 'inactive', 'pending'] as const;
 type Member = {
   id: string;
   name: string;
+  photo: string | null;
+  photoAltText: string | null;
+  careerLevel: CareerLevel | null;
   email: string | null;
   phone: string | null;
   whatsapp: string | null;
@@ -97,11 +101,28 @@ export function AdminMembersManager() {
               key={m.id}
               className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
             >
-              <div className="min-w-0">
-                <p className="truncate font-medium text-foreground">{m.name}</p>
-                <p className="truncate text-sm text-text-secondary">
-                  {m.email ?? 'no email'} · {m.uaeArea ?? 'no area'} · {m.membershipStatus}
-                </p>
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
+                  {m.photo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={m.photo} alt={m.photoAltText || m.name} className="size-full object-cover" />
+                  ) : (
+                    <UserRound className="size-5" strokeWidth={1.75} />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-1.5 truncate font-medium text-foreground">
+                    {m.name}
+                    {m.careerLevel && (
+                      <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-foreground">
+                        {CAREER_LEVEL_LABELS[m.careerLevel]}
+                      </span>
+                    )}
+                  </p>
+                  <p className="truncate text-sm text-text-secondary">
+                    {m.email ?? 'no email'} · {m.uaeArea ?? 'no area'} · {m.membershipStatus}
+                  </p>
+                </div>
               </div>
               <div className="flex shrink-0 gap-2">
                 <Button variant="outline" size="sm" onClick={() => setEditing(m)}>

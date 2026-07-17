@@ -44,6 +44,12 @@ export const members = pgTable('members', {
   lookingFor: text('looking_for'),
   interestsAreas: text('interests_areas'),
   profileCompletenessScore: integer('profile_completeness_score').notNull().default(0),
+  // Registration Phase 2.3 — required alongside a new photo uploaded via
+  // /complete-profile's crop modal (see updateCompleteProfile), nullable
+  // here because it's additive: every photo uploaded before this phase
+  // (via /profile's plain uploader, untouched by this phase) has none.
+  // Display falls back to the member's name when null — see BLOCKERS.md.
+  photoAltText: text('photo_alt_text'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

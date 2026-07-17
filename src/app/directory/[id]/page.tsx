@@ -8,6 +8,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { Button } from '@/components/ui/button';
 import { getServerCaller } from '@/lib/trpc/server';
 import { auth } from '@/lib/auth';
+import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
 
 export default async function MemberDetailPage({
   params,
@@ -44,7 +45,7 @@ export default async function MemberDetailPage({
               <div className="flex size-24 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
                 {member.photo ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={member.photo} alt={member.name} className="size-full object-cover" />
+                  <img src={member.photo} alt={member.photoAltText || member.name} className="size-full object-cover" />
                 ) : (
                   <UserRound className="size-10" strokeWidth={1.5} />
                 )}
@@ -57,7 +58,14 @@ export default async function MemberDetailPage({
             </div>
 
             <div>
-              <h1 className="font-heading text-2xl font-semibold text-foreground">{member.name}</h1>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <h1 className="font-heading text-2xl font-semibold text-foreground">{member.name}</h1>
+                {member.careerLevel && (
+                  <span className="rounded-full bg-gold px-2 py-0.5 text-xs font-medium text-foreground">
+                    {CAREER_LEVEL_LABELS[member.careerLevel as CareerLevel]}
+                  </span>
+                )}
+              </div>
               {member.occupation && (
                 <p className="mt-1 flex items-center justify-center gap-1.5 text-text-secondary">
                   <Briefcase className="size-4" />

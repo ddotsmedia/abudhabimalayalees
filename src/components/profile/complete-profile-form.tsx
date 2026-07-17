@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, X } from 'lucide-react';
+import { CheckCircle2, UserRound, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -12,14 +12,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES } from '@/server/db/schema/enums';
 import { computeCompletenessScore, MAX_ACHIEVABLE_COMPLETENESS } from '@/lib/profile-completeness';
+import { CAREER_LEVEL_LABELS, CAREER_LEVEL_DESCRIPTIONS } from '@/lib/career-level';
+import { PhotoCropModal, type CroppedPhoto } from '@/components/profile/photo-crop-modal';
 
-const CAREER_LEVEL_LABELS: Record<(typeof CAREER_LEVEL_VALUES)[number], string> = {
-  entry: 'Entry level',
-  mid: 'Mid level',
-  senior: 'Senior level',
-  exec: 'Executive',
-  entrepreneur: 'Entrepreneur / founder',
-};
+const PHOTO_ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
 const PROFICIENCY_LABELS: Record<(typeof SKILL_PROFICIENCY_VALUES)[number], string> = {
   beginner: 'Beginner',
@@ -33,6 +30,7 @@ const SUBMIT_THRESHOLD = 50;
 type OwnProfile = {
   id: string;
   photo: string | null;
+  photoAltText: string | null;
   uaeArea: string | null;
   careerLevel: string | null;
   professionalSummary: string | null;
@@ -81,11 +79,39 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
+  // Photo: `pendingPhoto` is only set once a file has been picked AND
+  // cropped (PhotoCropModal's onConfirm) — the crop step is mandatory,
+  // there's no "upload the raw file" path. `cropFile` drives the modal's
+  // open state; the alt text input only appears once there's something
+  // new to describe, matching the server's own "alt text required only
+  // when a new photo is sent" rule.
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState(profile?.photo ?? null);
+  const [pendingPhoto, setPendingPhoto] = useState<CroppedPhoto | null>(null);
+  const [photoAltText, setPhotoAltText] = useState(profile?.photoAltText ?? '');
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const onPhotoFileSelected = (file: File | null) => {
+    setPhotoError(null);
+    if (!file) return;
+    if (!(PHOTO_ACCEPTED_TYPES as readonly string[]).includes(file.type)) {
+      setPhotoError('Photo must be JPEG or PNG.');
+      return;
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+      setPhotoError('Photo must be 5MB or smaller.');
+      return;
+    }
+    setCropFile(file);
+  };
+
   // Live preview — same scoring function the server uses, computed from
-  // the unsaved form state plus the photo/location this page doesn't edit
-  // itself (already set via /profile, if at all) and the live skills count.
+  // the unsaved form state (photo included, now that it's editable here
+  // too) plus the location this page doesn't edit itself (set via
+  // /profile) and the live skills count.
   const score = computeCompletenessScore({
-    photo: profile?.photo ?? null,
+    photo: photoPreviewUrl,
     uaeArea: profile?.uaeArea ?? null,
     careerLevel: careerLevel || null,
     professionalSummary,
@@ -94,24 +120,32 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
   });
   const canSubmit = score >= SUBMIT_THRESHOLD;
   const missingHere = [
+    !photoPreviewUrl && 'a profile photo',
     !careerLevel && 'career level',
     !professionalSummary.trim() && 'a professional summary',
     !interestsAreas.trim() && 'your areas of interest',
     skillsCount === 0 && 'at least one skill',
   ].filter((v): v is string => Boolean(v));
-  const missingFromProfilePage = !profile?.photo || !profile?.uaeArea;
+  const missingFromProfilePage = !profile?.uaeArea;
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
     setSaved(false);
+    if (pendingPhoto && !photoAltText.trim()) {
+      setFormError('Add alt text for your photo.');
+      return;
+    }
     try {
       await saveProfile.mutateAsync({
         careerLevel: careerLevel || undefined,
         professionalSummary: professionalSummary.trim() || undefined,
         lookingFor: lookingFor.trim() || undefined,
         interestsAreas: interestsAreas.trim() || undefined,
+        photo: pendingPhoto ?? undefined,
+        photoAltText: pendingPhoto ? photoAltText.trim() : undefined,
       });
+      setPendingPhoto(null);
       setSaved(true);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not save your profile. Check your inputs.');
@@ -136,7 +170,7 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
             {missingHere.length > 0 && <>Still missing: {missingHere.join(', ')}. </>}
             {missingFromProfilePage && (
               <>
-                Add a photo and location from{' '}
+                Add your location from{' '}
                 <Link href="/profile" className="text-gold underline">
                   your profile page
                 </Link>{' '}
@@ -146,6 +180,56 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
           </p>
         )}
       </div>
+
+      <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+        <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
+          {photoPreviewUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- local data URL or local-storage upload, no configured image domain to optimize against
+            <img src={photoPreviewUrl} alt={photoAltText || profile?.photoAltText || ''} className="size-full object-cover" />
+          ) : (
+            <UserRound className="size-10" strokeWidth={1.5} />
+          )}
+        </div>
+        <div className="flex flex-1 flex-col gap-2">
+          <Label htmlFor="photoFile">Professional photo</Label>
+          <input
+            id="photoFile"
+            ref={fileInputRef}
+            type="file"
+            accept={PHOTO_ACCEPTED_TYPES.join(',')}
+            onChange={(e) => {
+              onPhotoFileSelected(e.target.files?.[0] ?? null);
+              if (fileInputRef.current) fileInputRef.current.value = '';
+            }}
+            className="text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gold"
+          />
+          <p className="text-xs text-text-secondary">JPEG or PNG, up to 5MB. You&apos;ll crop it to a square next.</p>
+          {photoError && <p className="text-sm text-error">{photoError}</p>}
+          {pendingPhoto && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="photoAltText">Photo description (for screen readers)</Label>
+              <Input
+                id="photoAltText"
+                value={photoAltText}
+                onChange={(e) => setPhotoAltText(e.target.value)}
+                maxLength={300}
+                placeholder="e.g. Headshot of Priya smiling, wearing a blue blazer"
+                required
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      <PhotoCropModal
+        file={cropFile}
+        onCancel={() => setCropFile(null)}
+        onConfirm={(result) => {
+          setPendingPhoto(result);
+          setPhotoPreviewUrl(`data:${result.contentType};base64,${result.dataBase64}`);
+          setCropFile(null);
+        }}
+      />
 
       <div className="flex flex-col gap-1.5">
         <Label>Career level</Label>
@@ -161,6 +245,7 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
             ))}
           </SelectContent>
         </Select>
+        {careerLevel && <p className="text-xs text-text-secondary">{CAREER_LEVEL_DESCRIPTIONS[careerLevel]}</p>}
       </div>
 
       <div className="flex flex-col gap-1.5">

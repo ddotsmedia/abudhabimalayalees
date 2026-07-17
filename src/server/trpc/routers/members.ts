@@ -117,6 +117,8 @@ export const membersRouter = createTRPCRouter({
             id: members.id,
             name: members.name,
             photo: members.photo,
+            photoAltText: members.photoAltText,
+            careerLevel: members.careerLevel,
             uaeArea: members.uaeArea,
             occupation: members.occupation,
             isFeatured: members.isFeatured,
@@ -142,6 +144,8 @@ export const membersRouter = createTRPCRouter({
           id: row.id,
           name: row.name,
           photo: row.photo,
+          photoAltText: row.photoAltText,
+          careerLevel: row.careerLevel,
           occupation: row.occupation,
           isFeatured: row.isFeatured,
           uaeArea: locationVisible ? row.uaeArea : null,
@@ -346,24 +350,61 @@ export const membersRouter = createTRPCRouter({
         professionalSummary: z.string().trim().max(200).optional(),
         lookingFor: z.string().trim().max(500).optional(),
         interestsAreas: z.string().trim().max(1000).optional(),
+        // Registration Phase 2.3 — restricted to jpeg/png (not the 4 types
+        // /profile's own uploader accepts) since this field is always fed
+        // by PhotoCropModal's canvas export, which only ever produces
+        // JPEG. photoAltText's presence is enforced below, not in the
+        // schema, since it's only required *when* a new photo is sent —
+        // a save with no `photo` shouldn't demand alt text for a photo
+        // that isn't changing.
+        photo: z
+          .object({
+            filename: z.string().trim().min(1).max(255),
+            contentType: z.enum(['image/jpeg', 'image/png']),
+            dataBase64: z.string().min(1),
+          })
+          .optional(),
+        photoAltText: z.string().trim().min(1).max(300).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if (input.photo && !input.photoAltText) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Add alt text for your photo.' });
+      }
+
       const [existing] = await ctx.db
         .select({ id: members.id, name: members.name, photo: members.photo, uaeArea: members.uaeArea })
         .from(members)
         .where(eq(members.userId, ctx.userId))
         .limit(1);
 
+      // Same "leave untouched unless a new one is sent" handling as
+      // updateOwnProfile's own photo field — unlike career_level/summary/
+      // etc. below, a save that doesn't include a new photo must not
+      // null out the existing one (this form doesn't resend the whole
+      // photo on every keystroke the way it does for the text fields).
+      let photoUrl: string | undefined;
+      if (input.photo) {
+        const buffer = Buffer.from(input.photo.dataBase64, 'base64');
+        if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Photo is empty' });
+        if (buffer.length > MAX_UPLOAD_BYTES) {
+          throw new TRPCError({ code: 'PAYLOAD_TOO_LARGE', message: 'Photo must be 5MB or smaller' });
+        }
+        const ext = MIME_TO_EXT[input.photo.contentType];
+        const key = `members/${randomUUID()}.${ext}`;
+        photoUrl = await uploadBuffer(buffer, key, input.photo.contentType);
+      }
+
       const patch = {
         careerLevel: input.careerLevel ?? null,
         professionalSummary: input.professionalSummary || null,
         lookingFor: input.lookingFor || null,
         interestsAreas: input.interestsAreas || null,
+        ...(photoUrl ? { photo: photoUrl, photoAltText: input.photoAltText! } : {}),
       };
       const skillsCount = existing ? await countMemberSkills(ctx.db, existing.id) : 0;
       const score = computeCompletenessScore({
-        photo: existing?.photo ?? null,
+        photo: photoUrl ?? existing?.photo ?? null,
         uaeArea: existing?.uaeArea ?? null,
         careerLevel: patch.careerLevel,
         professionalSummary: patch.professionalSummary,
@@ -379,6 +420,10 @@ export const membersRouter = createTRPCRouter({
           set: { ...patch, profileCompletenessScore: score, updatedAt: new Date() },
         })
         .returning();
+
+      if (photoUrl && existing?.photo) {
+        await deleteStoredFile(existing.photo);
+      }
 
       return result;
     }),

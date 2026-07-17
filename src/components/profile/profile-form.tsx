@@ -12,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { UAE_AREA_VALUES } from '@/server/db/schema/enums';
+import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -38,6 +39,8 @@ type MemberProfile = {
   bio: string | null;
   showOnDirectory: boolean;
   photo: string | null;
+  photoAltText: string | null;
+  careerLevel: CareerLevel | null;
 };
 
 // Outer component only handles fetching — the actual form only ever
@@ -164,7 +167,7 @@ function ProfileFormFields({
         <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
           {photoPreview ? (
             // eslint-disable-next-line @next/next/no-img-element -- local blob preview or local-storage upload, no configured image domain to optimize against
-            <img src={photoPreview} alt="" className="size-full object-cover" />
+            <img src={photoPreview} alt={profile?.photoAltText || name || 'Profile photo'} className="size-full object-cover" />
           ) : (
             <UserRound className="size-10" strokeWidth={1.5} />
           )}
@@ -184,7 +187,14 @@ function ProfileFormFields({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="name">Name</Label>
+          <div className="flex items-center gap-2">
+            <Label htmlFor="name">Name</Label>
+            {profile?.careerLevel && (
+              <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-foreground">
+                {CAREER_LEVEL_LABELS[profile.careerLevel]}
+              </span>
+            )}
+          </div>
           <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
         </div>
         <div className="flex flex-col gap-1.5">
