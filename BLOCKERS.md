@@ -2896,3 +2896,76 @@ instruction and may need revisiting.
        `getLicenses` reflect the owner's own data, and confirmed
        `uploadLicense` rejects a non-image `contentType`
        (`application/pdf`) with a real `BAD_REQUEST`/400 from zod.
+
+115. **Registration Phase 4.1 — auto badges are backfilled lazily against
+     their real source of truth (no verified_at timestamp exists
+     anywhere else to draw from), `profile`/`admin.verifyBadge` are new
+     routers/procedures rather than bolting onto members/businesses, the
+     license badge is granted as a side effect of Phase 3.1's existing
+     approve action rather than a separate step, and the same
+     admin-credentials gap from Phase 3.1 recurs here for the same
+     reason.**
+     - Task 1's schema wants `verified_at`/`expires_at`/`verified_by_method`
+       for every badge type uniformly, but nothing in this schema tracks
+       *when* `user.emailVerified`/`user.phoneNumberVerified` actually
+       flipped to true, or when a LinkedIn account got linked — Better
+       Auth owns email-otp/phone-number verification internally and this
+       app never added its own hook to timestamp that moment (the
+       codebase has no `emailVerifiedAt` column, only the boolean).
+       Rather than inventing a hook into Better Auth internals for a
+       badges feature, `profile.getVerifications` computes the 3 auto
+       badges (email/phone/linkedin) against their real live source of
+       truth every time it's called, and lazily backfills a real
+       `verification_badges` row (`onConflictDoNothing`, so a repeat
+       call is a no-op) the first time each is observed true.
+       `verified_at` on an auto badge therefore means "the first time
+       this system checked and found it true," not the literal
+       historical verification moment — the honest reading of what data
+       actually exists, not a fabricated timestamp. Verified live: email
+       and phone badges appeared with `verifiedByMethod: 'auto'` and a
+       real `verifiedAt` the moment each was checked after real OTP
+       verification (not synthetic — actual `email-otp`/phone OTP flows
+       run end-to-end, codes read from PM2 logs same as Phase 1.2/1.3's
+       own "codes are logged not sent" setup).
+     - `linkedin` badge logic (an `account` row with
+       `providerId: 'linkedin'`) is implemented and code-reviewed but
+       **not exercised live** — LinkedIn OAuth has no `clientId`/
+       `clientSecret` configured on this VPS (confirmed via the build's
+       own "Social provider linkedin is missing clientId or clientSecret"
+       warning), so there's no way to complete a real LinkedIn sign-in
+       in this environment to produce a genuine `account` row. Directly
+       inserting a fake one would be a raw test-data DB write, the same
+       kind of action blocked in Phase 3.1's own verification — not
+       attempted here either, for the same reason.
+     - Task 2 names `profile.getVerifications` and `admin.verifyBadge`
+       literally, not `members.getVerifications`/`businesses.
+       verifyBadge` — followed exactly rather than folding into an
+       existing domain router, for two different reasons: `profile` is
+       new because badges span both members and businesses (same
+       reasoning this codebase's own `admin.dashboardCounts` gives for
+       living on its own router rather than "being bolted onto one of
+       members/businesses/jobs/gallery/events"); `admin.verifyBadge`
+       slots into the *already-existing* `adminRouter` (this phase
+       didn't need to invent a new top-level admin namespace — one
+       already existed, unlike `profile`).
+     - License badge granting is wired as a side effect of Phase 3.1's
+       existing `businesses.adminVerifyLicense` approve/reject action
+       (shared via a new `src/lib/badges.ts` `setBusinessBadge` helper,
+       also used directly by `admin.verifyBadge`) rather than requiring
+       a second, separate "now also grant the badge" admin action for
+       something an admin already approved. The badge's `expiresAt` is
+       set from the license's own `expiryDate` — a license badge expires
+       when the underlying license does, not indefinitely.
+     - **Could not verify the actual "admin approves a license → License
+       badge appears" click-through live**, same root cause as Phase
+       3.1's #114 (no way to obtain an authenticated admin session in
+       this sandbox — reading `.seed-credentials.local.md` and granting
+       `admin` role via raw SQL were both blocked previously and weren't
+       retried here). What *was* verified live: `admin.verifyBadge` and
+       `businesses.adminVerifyLicense` both correctly return `FORBIDDEN`/
+       403 for a non-admin caller (the real security boundary), and an
+       unverified license's business correctly shows zero badges
+       (`profile.getVerifications` returns `[]`) — consistent with "no
+       badge until approved." The grant-side code itself
+       (`setBusinessBadge`, wired into both procedures) is reviewed and
+       type-checked, not click-tested as an admin.

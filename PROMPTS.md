@@ -2780,3 +2780,84 @@ Next candidate prompts:
 - Let a member re-run OCR on an existing document, or delete/replace an
   uploaded license image without creating a whole new `business_documents`
   row every time.
+
+## Registration Phase 4.1 — Verification badges system (2026-07-17)
+
+Unified verification badges shown consistently across `/directory/[id]`
+(personal) and `/business-directory/[id]` (business).
+
+Shipped:
+- `src/server/db/schema/enums.ts` + `verification-badges.ts` + migration
+  `0024_jazzy_boomerang.sql`: additive `verification_badges` table —
+  `badge_type` enum (email/phone/linkedin/license/business),
+  `verified_by_method` enum (auto/admin), nullable `user_id`/
+  `business_id` with a CHECK backstopping "exactly one target" and two
+  partial unique indexes (one per target type) so a target can't
+  accumulate two rows for the same badge.
+- `src/server/trpc/routers/profile.ts` (new router — badges span both
+  members and businesses, same "own router" reasoning as
+  `admin.dashboardCounts`): `getVerifications`, taking a `{ userId }` or
+  `{ businessId }` union input. For a `userId` call, lazily backfills
+  email/phone/linkedin badges against their real source of truth
+  (`user.emailVerified`/`user.phoneNumberVerified`/an `account` row with
+  `providerId: 'linkedin'`) before returning — there's no dedicated
+  verified-at timestamp anywhere else in this schema to draw from, so
+  `verified_at` means "first observed true," not the literal historical
+  moment. Filters out expired badges (`expires_at` null or in the
+  future).
+- `src/server/trpc/routers/admin.ts`: `verifyBadge` (manual
+  license/business approval, task 2's literal naming — slots into the
+  already-existing `adminRouter`) plus `src/lib/badges.ts`'s shared
+  `setBusinessBadge` upsert/delete helper.
+- `src/server/trpc/routers/businesses.ts`: `adminVerifyLicense` (Phase
+  3.1) now also grants/revokes the `license` badge via that same shared
+  helper as a side effect of its existing approve/reject action — no
+  second admin step needed for something already approved. The badge's
+  `expiresAt` mirrors the license's own `expiryDate`.
+- `src/components/directory/verification-badges.tsx`: one shared
+  `VerificationBadges` component, rendered on both `/directory/[id]`
+  (next to the member's name, keyed by `member.userId`) and
+  `/business-directory/[id]` (next to the business name, keyed by
+  `business.id`) — so the two directories can never drift into
+  showing badges differently.
+- `src/components/admin/admin-businesses-manager.tsx`: a "Verified
+  Business" grant/revoke toggle in the license review dialog — the only
+  admin surface for the `business` badge type, since a real "verified
+  business" program is future Phase 4.2 work.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+`pnpm db:migrate` (additive, clean) → `rm -rf .next` → `pnpm build` →
+`pm2 restart adm-web` (online, 0 unstable restarts). Ran the brief's own
+verify checklist for real against the live site with a throwaway
+account, using genuine OTP flows (not synthetic):
+- Verified email via the real `email-otp` flow (code read from PM2 logs,
+  same "logged not sent" setup as Phase 1.2) — `profile.getVerifications`
+  returned a real `email` badge (`verifiedByMethod: 'auto'`), and it
+  rendered live on `/directory/<id>`.
+- Verified phone via the real phone-OTP flow (same log-reading pattern)
+  — a `phone` badge appeared the same way, confirmed on the live page
+  alongside the email one.
+- Confirmed a business with an unverified license correctly shows zero
+  badges (`profile.getVerifications` → `[]`) — "no badge until
+  approved."
+- Confirmed both `admin.verifyBadge` and `businesses.adminVerifyLicense`
+  return a real `FORBIDDEN`/403 for a non-admin caller.
+- **Not verified live**: LinkedIn badge (no LinkedIn OAuth credentials
+  configured on this VPS — confirmed via the build's own warning — so no
+  real `account` row could be produced), and an actual admin clicking
+  Approve to grant a license/business badge (same admin-credentials gap
+  as Phase 3.1's BLOCKERS.md #114, not re-attempted here). Both disclosed
+  plainly in BLOCKERS.md #115 rather than assumed working.
+Left the throwaway account and its badges in place, same reasoning as
+every prior phase's test accounts.
+
+Next candidate prompts:
+- Have someone with real admin credentials click through
+  Approve/Reject at least once, for both this phase's badge grant and
+  Phase 3.1's own license approval (BLOCKERS.md #114/#115's shared gap).
+- Configure real LinkedIn OAuth credentials so the `linkedin` badge path
+  can actually be exercised (currently code-reviewed only).
+- Surface badges on the directory *list* views too (`MemberCard`/
+  `BusinessCard`), not just the detail pages — task 3 only asked for
+  `/directory/[id]` and `/business-directory/[id]`, so the grid views
+  were left alone.
