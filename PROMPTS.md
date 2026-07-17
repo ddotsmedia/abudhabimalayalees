@@ -2861,3 +2861,72 @@ Next candidate prompts:
   `BusinessCard`), not just the detail pages — task 3 only asked for
   `/directory/[id]` and `/business-directory/[id]`, so the grid views
   were left alone.
+
+## Registration Phase 4.2 — Verified Business badge workflow (2026-07-17)
+
+The real admin-driven business verification program Phase 4.1's own
+BLOCKERS.md flagged as future work.
+
+Shipped:
+- `src/server/db/schema/enums.ts` + `businesses.ts` + migration
+  `0025_strong_lethal_legion.sql`: additive `verification_status` enum
+  (unverified/pending/verified/rejected, defaults `'unverified'`),
+  `verification_notes`, `verified_at`, `verified_by_admin_id` (no FK —
+  an audit trail, not a relationship the app queries through) on
+  `businesses`.
+- `src/lib/email.ts`: extracted from `auth.ts`'s own repeated
+  `resend ? send : console.log` inline check (now a 4th call site needs
+  it) — `sendEmail`, skips/logs cleanly when `RESEND_API_KEY` isn't set.
+- `src/server/trpc/routers/admin.ts`: `verifyBusiness` (business_id +
+  approved bool + notes — sets status, keeps the Phase 4.1 `business`
+  badge in sync via `setBusinessBadge`, emails the owner if one exists
+  with an email on file) and `getPendingBusinessVerifications`
+  (paginated).
+- `src/server/trpc/routers/businesses.ts`: `getVerificationStatus`
+  (public status; `notes` restricted to the business's own owner — a
+  rejection reason isn't public information). `registerBusiness` (Phase
+  3.1) now sets `verificationStatus: 'pending'` at insert time — the
+  brief's own "auto-pending" — same column-default-vs-app-override
+  split this table already uses for `status` itself.
+- `src/components/admin/admin-businesses-manager.tsx`: a real
+  Verification column (color-coded status) with a review dialog
+  (notes textarea + Approve/Reject) — **replaces** Phase 4.1's ad-hoc
+  Grant/Revoke toggle entirely, so there's only ever one way to decide
+  a business's verification, not two that could disagree.
+- `/business-directory/[id]`: "Under Review" pill for `pending`
+  businesses (verified already comes through as a normal badge, kept in
+  sync by the mutation above). `/business-register`: a status banner
+  showing the owner their business's verification state and, if
+  rejected, the reviewer's notes.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+`pnpm db:migrate` (additive, clean) → `rm -rf .next` → `pnpm build` →
+`pm2 restart adm-web` (online, 0 unstable restarts). Ran the brief's
+own verify checklist for real against the live site:
+- Self-registered a business — confirmed it came back with
+  `verificationStatus: "pending"` immediately, no separate submit step.
+- Confirmed `getVerificationStatus` returns the correct `{status,
+  notes}` shape for both the owner and an anonymous caller.
+- Confirmed both `admin.verifyBusiness` and
+  `admin.getPendingBusinessVerifications` return a real `FORBIDDEN`/403
+  for a non-admin caller.
+- **Not verified live, for the third phase in a row**: an admin
+  actually clicking Approve/Reject. Same root cause as Phase 3.1's
+  BLOCKERS.md #114 and Phase 4.1's #115 — no way to obtain an
+  authenticated admin session in this sandbox. See BLOCKERS.md #116,
+  which flags this as now a recurring, structural gap needing the
+  user's input to close (real test credentials, or explicit sign-off on
+  one of the two blocked verification routes).
+Left the throwaway account and its pending test business in place, same
+reasoning as every prior phase's test accounts.
+
+Next candidate prompts:
+- Resolve the now-3x-recurring admin-credentials verification gap
+  (BLOCKERS.md #114/#115/#116) — needs the user's input, not another
+  workaround attempt.
+- A "My businesses" summary somewhere showing verification status
+  across all of a member's registered businesses at a glance, rather
+  than per-business on `/business-register` only.
+- Let an admin filter `/admin/businesses` to just `pending` (currently
+  `getPendingBusinessVerifications` exists as its own query but the
+  admin UI still browses the full `adminList` and reviews inline).

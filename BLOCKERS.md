@@ -2969,3 +2969,68 @@ instruction and may need revisiting.
        badge until approved." The grant-side code itself
        (`setBusinessBadge`, wired into both procedures) is reviewed and
        type-checked, not click-tested as an admin.
+
+116. **Registration Phase 4.2 — the richer verification_status columns on
+     `businesses` supersede Phase 4.1's ad-hoc "Verified Business"
+     grant/revoke toggle rather than living alongside it, notes are
+     owner-only for the same reason license notes would be, and the
+     admin-credentials verification gap recurs for a third phase in a
+     row.**
+     - Phase 4.1 (BLOCKERS.md #115) built a minimal "Grant/Revoke"
+       button directly against the generic `verification_badges` table,
+       explicitly flagging in its own comment that "a real 'verified
+       business' program is future Phase 4.2 work." This phase is that
+       program. Rather than leaving both the old ad-hoc toggle and the
+       new richer workflow (pending/rejected states, notes, who/when)
+       live side by side — two different admin actions that could
+       disagree about whether a business is verified — the old toggle
+       was deleted from `LicenseReviewPanel` entirely. `admin.
+       verifyBusiness` is now the one real way to grant/revoke the
+       `business` badge; it keeps `verification_badges` in sync via the
+       same `setBusinessBadge` helper Phase 4.1 already built, so the
+       existing `VerificationBadges` display component needed zero
+       changes.
+     - `verificationStatus` defaults to `'unverified'` at the column
+       level (safe for every pre-existing row, including admin-seeded
+       placeholders that never self-registered) but `registerBusiness`
+       (Phase 3.1) explicitly overrides it to `'pending'` at insert
+       time — same "column default vs. app-level override" split this
+       table already uses for its own `status` field. Verified live:
+       a freshly self-registered business came back with
+       `verificationStatus: "pending"` immediately, no separate "submit
+       for verification" action needed, matching the brief's own
+       "auto-pending" verify-checklist wording.
+     - `business.getVerificationStatus`'s `notes` field is restricted to
+       `ctx.userId === ownerId` even though the procedure itself is
+       public (task 2's own wording) — a rejection note can contain
+       specific, potentially unflattering admin commentary about a real
+       business ("your trade license doesn't match," etc.), and that's
+       the owner's business to see, not any anonymous visitor's. Same
+       "public procedure, selectively gated sensitive field" shape as
+       `contactInfoVisible` and every other privacy-conscious field in
+       this codebase. `status` alone stays fully public — the directory
+       page already shows Verified/Under Review states publicly per
+       task 3, so hiding the bare status would contradict the brief's
+       own UI ask.
+     - **Could not verify the actual "admin clicks Approve/Reject" live
+       click-through, for the third phase in a row** — same root cause
+       as Phase 3.1's #114 and Phase 4.1's #115 (no authenticated admin
+       session obtainable in this sandbox; reading
+       `.seed-credentials.local.md` and granting `admin` role via raw
+       SQL are both blocked policy, not retried again here). What *was*
+       verified live: a self-registered business immediately shows
+       `verificationStatus: "pending"`; `getVerificationStatus` returns
+       correct `{status, notes}` for both the owner and an anonymous
+       caller (notes null in both cases here since none exist yet, but
+       the code path itself is exercised); both `admin.verifyBusiness`
+       and `admin.getPendingBusinessVerifications` correctly return a
+       real `FORBIDDEN`/403 for a non-admin caller. The approve/reject
+       code itself (including the email-notification branch and the
+       `setBusinessBadge` sync) is reviewed and type-checked, not
+       click-tested as an admin. **This is now a recurring, structural
+       gap across three consecutive phases** (BLOCKERS.md #114, #115,
+       #116) that only the user can close — either by providing real
+       admin credentials for a throwaway/test account, or by explicitly
+       authorizing one of the two blocked routes (reading the seed
+       credentials file, or a one-off role grant) for verification
+       purposes specifically.
