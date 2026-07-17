@@ -3034,3 +3034,71 @@ instruction and may need revisiting.
        authorizing one of the two blocked routes (reading the seed
        credentials file, or a one-off role grant) for verification
        purposes specifically.
+
+117. **Registration Phase 4.3 — "account activation" gates this page's
+     own save action rather than a site-wide login gate, PII protection
+     means both email and phone, business_hours needed a whole new
+     writable field the brief's schema list didn't call for, a real bug
+     was caught and fixed during verification, and the admin-session
+     gap recurs a fourth time.**
+     - Task 3's "requires acceptance before account activation" is not
+       implemented as a global login/session gate. There is no
+       "account activation" concept anywhere in this codebase — no
+       `user.isActive`/`activated` flag, no session-middleware check
+       gating the whole site — and building one from scratch would be a
+       far bigger, riskier change (touching every authenticated route,
+       not just onboarding) than a compliance-checkbox feature should
+       require, especially with every prior phase having established
+       `/complete-profile` as fully skippable. Interpreted "activation"
+       as gating this page's own "Save & continue" action instead — the
+       same page already had one soft gate (50% completeness); this
+       adds a second, hard condition to the same gate rather than
+       inventing a new enforcement layer. "Skip for now" still bypasses
+       the whole page, same as every other field here. Same client-side-
+       only enforcement as the existing completeness gate (BLOCKERS.md
+       #110's own "this form's submit gate is client-side only, same as
+       every other soft UX gate in this app") — `updateCompleteProfile`
+       itself was never asked to reject saves missing compliance, and
+       adding an inconsistent stricter check to just this one field
+       would be a worse inconsistency than the one it'd fix.
+     - "PII protection = phone/email verified" (task 2) is read as
+       *both* verified, not either — reusing Phase 4.1's own
+       `verification_badges` (a member needs both an `email` and a
+       `phone` badge to pass). "Contact accuracy = name + location
+       filled" reduces to just "is `uaeArea` set," since `members.name`
+       has been a NOT NULL column since Phase 3 — implemented literally
+       rather than inventing a stricter name-quality check the brief
+       never asked for.
+     - `business_hours = set for all locations` needed real data to
+       check against, and nothing in this schema has ever tracked
+       business hours — added `businesses.businessHours` (free text,
+       same modeling choice as the existing `area` field) as the
+       minimal necessary addition, not the whole multi-location system
+       "all locations" might imply (this schema has no multi-location
+       concept at all; one `businesses` row is one location).
+     - **A real bug was caught and fixed during this phase's own live
+       verification, not left for later**: `businessHours` was added to
+       the schema and read by `runComplianceAudit`, but no mutation
+       actually exposed it for writing — `updateMyBusiness` and
+       `adminUpdate` both omitted it entirely, meaning the
+       `business_hours` check could never pass for any business, ever,
+       through any UI. Fixed by adding it to both mutations plus
+       editable UI on `/business-register` (owner, auto-save on blur)
+       and the admin edit dialog. Confirmed live: `updateMyBusiness`
+       with `businessHours` now persists and round-trips correctly.
+     - **The recurring admin-session verification gap (BLOCKERS.md
+       #114 → #115 → #116) recurs a fourth time here** for
+       `admin.runComplianceAudit`/`getComplianceSummary` — confirmed
+       both correctly return `FORBIDDEN`/403 for a non-admin caller (the
+       real security boundary), but the actual "admin clicks Run
+       compliance audit and it computes the right pass/fail values" is
+       code-reviewed and type-checked, not click-tested. See the
+       standing memory note on this (`feedback_abudhabimalayalees_admin_
+       verification_gap.md`) — not re-litigated further here.
+     - Verified live otherwise: `/privacy-policy` and `/terms-of-service`
+       both return 200; a fresh account's `getComplianceStatus` starts
+       all-false with `agreedAt: null`; accepting only one checkbox
+       leaves `agreedAt` null; accepting both sets a real `agreedAt`
+       timestamp; a member profile with `uaeArea` set is ready to pass
+       `contact_accuracy` once an audit runs (structurally confirmed,
+       not audit-run-confirmed, per the gap above).

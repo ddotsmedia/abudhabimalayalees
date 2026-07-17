@@ -2930,3 +2930,83 @@ Next candidate prompts:
 - Let an admin filter `/admin/businesses` to just `pending` (currently
   `getPendingBusinessVerifications` exists as its own query but the
   admin UI still browses the full `adminList` and reviews inline).
+
+## Registration Phase 4.3 — Compliance checklist (2026-07-18)
+
+Data-protection agreement tracking + admin compliance audits, spanning
+both members and businesses.
+
+Shipped:
+- `src/server/db/schema/enums.ts` + `compliance.ts` + migration
+  `0026_white_amazoness.sql`: additive `compliance_audits` (nullable
+  `member_id`/`business_id`, same exactly-one-target CHECK + partial
+  unique indexes as Phase 4.1's `verification_badges`) and
+  `user_compliance_status` (per-user privacy-policy/data-processing
+  acceptance). Also adds `businesses.businessHours` — needed to give
+  the `business_hours` check real data (see BLOCKERS.md #117).
+- `src/server/trpc/routers/profile.ts`: `getComplianceStatus`/
+  `updateComplianceStatus` — `agreedAt` is set the first time both
+  booleans are true together, never cleared once set.
+- `src/server/trpc/routers/admin.ts`: `runComplianceAudit` (bulk sweep
+  over every member and business, batched badge/license lookups rather
+  than N+1 queries — PII protection = both email AND phone verification
+  badges present, contact accuracy = `uaeArea` set, license current =
+  an unexpired `licenses` row, business hours = `businessHours` set),
+  `getComplianceSummary` (dashboard aggregate), `getMemberCompliance`/
+  `getBusinessCompliance` (per-target detail).
+- `src/components/profile/compliance-section.tsx`: shared checkbox
+  card (auto-saves on toggle) used on both `/profile` (task 3's
+  "compliance card") and `/complete-profile` (gates that page's own
+  "Save & continue," not a site-wide account-activation gate — see
+  BLOCKERS.md #117 for why).
+- `/admin` dashboard: aggregate pass/fail counts per check type + "Run
+  compliance audit" button. `/admin/members` and `/admin/businesses`:
+  a per-row "Compliance" button opening a detail dialog.
+- Bare-minimum, honestly-labeled placeholder `/privacy-policy` and
+  `/terms-of-service` pages (task 4) — described accurately against
+  what this app actually collects, but explicitly marked unreviewed.
+
+**A real bug was found and fixed during this phase's own verification**:
+`businessHours` was added to the schema and read by the audit logic,
+but no mutation exposed it for writing at all — the `business_hours`
+check could never have passed for any business through any UI. Fixed
+by adding it to `updateMyBusiness`/`adminUpdate` plus editable fields on
+`/business-register` and the admin edit dialog, then re-verified live.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean (one
+`react/no-unescaped-entities` fix needed along the way). Deployed via
+`pnpm db:migrate` (additive, clean) → `rm -rf .next` → `pnpm build` →
+`pm2 restart adm-web` (online, 0 unstable restarts) — twice, once for
+the main feature and again after the businessHours fix. Ran the brief's
+own verify checklist for real against the live site:
+- `/privacy-policy` and `/terms-of-service` both return a real 200.
+- A fresh account's `getComplianceStatus` starts `{false, false, null}`;
+  accepting only one checkbox leaves `agreedAt` null; accepting both
+  sets a real timestamp.
+- Confirmed `businessHours` now actually persists via `updateMyBusiness`
+  (the bug fix above), round-tripped correctly.
+- Confirmed both `admin.runComplianceAudit` and
+  `admin.getComplianceSummary` return a real `FORBIDDEN`/403 for a
+  non-admin caller.
+- **Not verified live, a fourth consecutive phase**: an admin actually
+  clicking "Run compliance audit" and the resulting pass/fail values
+  being correct end-to-end. Same sandbox gap as BLOCKERS.md #114/#115/
+  #116 — see this project's own standing memory note on it. The audit
+  logic itself is reviewed and type-checked; a member with `uaeArea`
+  set is structurally ready to pass `contact_accuracy` the moment an
+  audit actually runs.
+Left the throwaway account, its business, and its compliance acceptance
+in place, same reasoning as every prior phase's test accounts.
+
+Next candidate prompts:
+- Resolve the now-4x-recurring admin-credentials verification gap
+  (BLOCKERS.md #114/#115/#116/#117) — needs the user's input, not
+  another workaround attempt.
+- Decouple "Skip for now" on `/complete-profile` from compliance
+  entirely by moving the checkbox requirement earlier in the signup
+  flow (e.g. at `/register` itself), if a stricter, harder-to-avoid
+  gate than "required only if you click Save & continue" is actually
+  wanted.
+- A per-field admin override for compliance checks (e.g. manually
+  marking a check as pass with a note) for edge cases the automated
+  rules can't capture.
