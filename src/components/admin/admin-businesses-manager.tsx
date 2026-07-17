@@ -323,15 +323,45 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
   const utils = trpc.useUtils();
   const documents = trpc.businesses.adminGetDocuments.useQuery({ businessId });
   const licenseRows = trpc.businesses.adminGetLicenses.useQuery({ businessId });
+  const badges = trpc.profile.getVerifications.useQuery({ businessId });
   const verifyLicense = trpc.businesses.adminVerifyLicense.useMutation({
     onSuccess: () => {
       utils.businesses.adminGetLicenses.invalidate({ businessId });
       utils.businesses.adminList.invalidate();
+      utils.profile.getVerifications.invalidate({ businessId });
+    },
+  });
+  const verifyBadge = trpc.admin.verifyBadge.useMutation({
+    onSuccess: () => {
+      utils.profile.getVerifications.invalidate({ businessId });
+      utils.businesses.adminList.invalidate();
     },
   });
 
+  // Registration Phase 4.1 task 4 — "Business (Phase 3.1 + 4.2) requires
+  // admin approval." No dedicated business-verification workflow exists
+  // yet (that's future Phase 4.2 work) — this toggle, backed directly by
+  // admin.verifyBadge, is the only way to grant it for now.
+  const isBusinessVerified = badges.data?.some((b) => b.badgeType === 'business') ?? false;
+
   return (
     <div className="mt-4 flex flex-col gap-6">
+      <div className="flex items-center justify-between rounded-lg border border-border p-3">
+        <div>
+          <p className="text-sm font-medium text-foreground">Verified Business badge</p>
+          <p className="text-xs text-text-secondary">Shown next to the business name on the public directory.</p>
+        </div>
+        {isBusinessVerified ? (
+          <Button variant="outline" size="sm" disabled={verifyBadge.isPending} onClick={() => verifyBadge.mutate({ businessId, badgeType: 'business', verified: false })}>
+            Revoke
+          </Button>
+        ) : (
+          <Button size="sm" disabled={verifyBadge.isPending} className="bg-gold text-foreground hover:bg-gold/85" onClick={() => verifyBadge.mutate({ businessId, badgeType: 'business', verified: true })}>
+            Grant
+          </Button>
+        )}
+      </div>
+
       <div>
         <h3 className="text-sm font-semibold text-foreground">License records</h3>
         {licenseRows.isLoading ? (

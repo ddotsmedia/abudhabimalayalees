@@ -169,6 +169,13 @@
       "when": 1784285866118,
       "tag": "0023_greedy_eternity",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1784308612335,
+      "tag": "0024_jazzy_boomerang",
+      "breakpoints": true
     }
   ]
 }

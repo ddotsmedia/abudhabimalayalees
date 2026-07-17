@@ -85,6 +85,13 @@ export const businessStatusEnum = pgEnum('business_status', ['draft', 'published
 export const BUSINESS_DOCUMENT_TYPE_VALUES = ['license', 'certificate', 'registration'] as const;
 export const businessDocumentTypeEnum = pgEnum('business_document_type', BUSINESS_DOCUMENT_TYPE_VALUES);
 
+// Registration Phase 4.1 — verification badges, unified across the
+// personal (user-attached) and business (business-attached) directories.
+export const BADGE_TYPE_VALUES = ['email', 'phone', 'linkedin', 'license', 'business'] as const;
+export const badgeTypeEnum = pgEnum('badge_type', BADGE_TYPE_VALUES);
+export const VERIFIED_BY_METHOD_VALUES = ['auto', 'admin'] as const;
+export const verifiedByMethodEnum = pgEnum('verified_by_method', VERIFIED_BY_METHOD_VALUES);
+
 // Matches the legacy Job.js Mongoose enums + jobs.html's filter/post-job
 // form <select> options exactly (verified against the live source, not
 // guessed — see BLOCKERS.md Phase 5).

@@ -7,6 +7,7 @@ import { businesses, businessDocuments, licenses } from '@/server/db/schema';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum } from '@/server/db/schema/enums';
 import { uploadBuffer } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
+import { setBusinessBadge } from '@/lib/badges';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -420,6 +421,11 @@ export const businessesRouter = createTRPCRouter({
   // own adminList comment above: `is_verified` is the only status field
   // task 1 defined for `licenses` (no separate pending/rejected enum), so
   // approve/reject is just this one boolean flip, not a new state machine.
+  // Registration Phase 4.1 — also grants/revokes the `license`
+  // verification badge as a side effect of this same approve/reject
+  // action (setBusinessBadge, shared with admin.verifyBadge), so an
+  // admin approving a license here doesn't have to remember a separate
+  // "now grant the badge" step. See BLOCKERS.md.
   adminVerifyLicense: adminProcedure
     .input(z.object({ licenseId: z.string().uuid(), isVerified: z.boolean() }))
     .mutation(async ({ ctx, input }) => {
@@ -430,6 +436,7 @@ export const businessesRouter = createTRPCRouter({
         .returning();
 
       if (!result) throw new TRPCError({ code: 'NOT_FOUND', message: 'License not found' });
+      await setBusinessBadge(ctx.db, result.businessId, 'license', input.isVerified, result.expiryDate);
       return result;
     }),
 });

@@ -7,6 +7,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { Button } from '@/components/ui/button';
 import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { getServerCaller } from '@/lib/trpc/server';
+import { VerificationBadges } from '@/components/directory/verification-badges';
 
 export default async function BusinessDetailPage({
   params,
@@ -22,6 +23,8 @@ export default async function BusinessDetailPage({
   });
 
   if (!business) notFound();
+
+  const badges = await caller.profile.getVerifications({ businessId: business.id });
 
   return (
     <>
@@ -55,6 +58,11 @@ export default async function BusinessDetailPage({
                 <Tag className="size-4" />
                 {CATEGORY_LABELS[business.category] ?? business.category}
               </p>
+              {badges.length > 0 && (
+                <div className="mt-2">
+                  <VerificationBadges badges={badges} />
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3 text-sm text-text-secondary">

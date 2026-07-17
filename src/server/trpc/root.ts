@@ -11,6 +11,7 @@ import { llhRegistrationsRouter } from '@/server/trpc/routers/llh-registrations'
 import { classifiedsRouter } from '@/server/trpc/routers/classifieds';
 import { newsRouter } from '@/server/trpc/routers/news';
 import { admGroupRegistrationsRouter } from '@/server/trpc/routers/adm-group-registrations';
+import { profileRouter } from '@/server/trpc/routers/profile';
 
 export const appRouter = createTRPCRouter({
   auth: authRouter,
@@ -25,6 +26,7 @@ export const appRouter = createTRPCRouter({
   classifieds: classifiedsRouter,
   news: newsRouter,
   admGroupRegistrations: admGroupRegistrationsRouter,
+  profile: profileRouter,
 });
 
 export type AppRouter = typeof appRouter;

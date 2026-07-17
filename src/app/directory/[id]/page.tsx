@@ -10,6 +10,7 @@ import { getServerCaller } from '@/lib/trpc/server';
 import { auth } from '@/lib/auth';
 import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
 import { ShareProfileButton } from '@/components/directory/share-profile-button';
+import { VerificationBadges } from '@/components/directory/verification-badges';
 
 export default async function MemberDetailPage({
   params,
@@ -32,6 +33,13 @@ export default async function MemberDetailPage({
   // here the way bio/contact info have one, since an empty skills list
   // renders as nothing either way.
   const skills = member.restricted ? [] : await caller.members.getProfileSkills({ memberId: member.id });
+  // Registration Phase 4.1 — badges key off `member.userId` (the linked
+  // auth account), not the member row itself: email/phone/linkedin
+  // verification lives on `user`/`account`, which `members` doesn't
+  // duplicate. Empty for a member with no linked account (userId can be
+  // null — see members.ts schema) and for a restricted profile the
+  // viewer can't see, same reasoning as skills above.
+  const badges = member.restricted || !member.userId ? [] : await caller.profile.getVerifications({ userId: member.userId });
   // Host, not a hardcoded domain — this app is still live-routed on
   // preview.abudhabimalayalees.com and an sslip.io host too (see
   // CLAUDE.md's own note on this, and classifieds/[id]/page.tsx for the
@@ -82,6 +90,11 @@ export default async function MemberDetailPage({
                   {member.occupation}
                   {member.company ? ` at ${member.company}` : ''}
                 </p>
+              )}
+              {badges.length > 0 && (
+                <div className="mt-2">
+                  <VerificationBadges badges={badges} />
+                </div>
               )}
             </div>
 
