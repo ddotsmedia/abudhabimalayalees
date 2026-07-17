@@ -4,9 +4,10 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, ilike, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { members } from '@/server/db/schema';
-import { UAE_AREA_VALUES, membershipTypeEnum, membershipStatusEnum, PROFILE_VISIBILITY_VALUES } from '@/server/db/schema/enums';
+import { UAE_AREA_VALUES, membershipTypeEnum, membershipStatusEnum, PROFILE_VISIBILITY_VALUES, CAREER_LEVEL_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { getRelationship, canView, effectiveFieldTier, type VisibilityField } from '@/lib/profile-visibility';
+import { computeCompletenessScore } from '@/lib/profile-completeness';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -310,6 +311,57 @@ export const membersRouter = createTRPCRouter({
       if (photoUrl && existing?.photo) {
         await deleteStoredFile(existing.photo);
       }
+
+      return result;
+    }),
+
+  // Registration Phase 2.1 — backs /complete-profile. Same create-on-save
+  // upsert pattern as updateOwnProfile (targets the userId unique
+  // constraint, no id input), since a brand-new OAuth signup reaching this
+  // page has no member row yet. Falls back to the session's own name for
+  // that insert path — this page never asks for a name, unlike the /profile
+  // form. Recomputes profileCompletenessScore from the *merged* row (the
+  // fields this mutation sets plus the pre-existing photo/uaeArea from
+  // /profile), not just the 4 fields in `input`, so a user who already set
+  // a photo before ever reaching onboarding gets credit for it immediately.
+  updateCompleteProfile: protectedProcedure
+    .input(
+      z.object({
+        careerLevel: z.enum(CAREER_LEVEL_VALUES).optional(),
+        professionalSummary: z.string().trim().max(200).optional(),
+        lookingFor: z.string().trim().max(500).optional(),
+        interestsAreas: z.string().trim().max(1000).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db
+        .select({ name: members.name, photo: members.photo, uaeArea: members.uaeArea })
+        .from(members)
+        .where(eq(members.userId, ctx.userId))
+        .limit(1);
+
+      const patch = {
+        careerLevel: input.careerLevel ?? null,
+        professionalSummary: input.professionalSummary || null,
+        lookingFor: input.lookingFor || null,
+        interestsAreas: input.interestsAreas || null,
+      };
+      const score = computeCompletenessScore({
+        photo: existing?.photo ?? null,
+        uaeArea: existing?.uaeArea ?? null,
+        careerLevel: patch.careerLevel,
+        professionalSummary: patch.professionalSummary,
+        interestsAreas: patch.interestsAreas,
+      });
+
+      const [result] = await ctx.db
+        .insert(members)
+        .values({ userId: ctx.userId, name: existing?.name ?? ctx.session.user.name, ...patch, profileCompletenessScore: score })
+        .onConflictDoUpdate({
+          target: members.userId,
+          set: { ...patch, profileCompletenessScore: score, updatedAt: new Date() },
+        })
+        .returning();
 
       return result;
     }),

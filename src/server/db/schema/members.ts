@@ -1,6 +1,6 @@
 import { pgTable, uuid, varchar, text, timestamp, integer, boolean, jsonb } from 'drizzle-orm/pg-core';
 import { user } from './auth';
-import { membershipTypeEnum, membershipStatusEnum, uaeAreaEnum, profileVisibilityEnum } from './enums';
+import { membershipTypeEnum, membershipStatusEnum, uaeAreaEnum, profileVisibilityEnum, careerLevelEnum } from './enums';
 import type { VisibilityRules } from '@/lib/profile-visibility';
 
 export const members = pgTable('members', {
@@ -35,6 +35,15 @@ export const members = pgTable('members', {
   // admin-toggled from /admin/classifieds (Classifieds Phase 1), not a
   // self-service field. See BLOCKERS.md.
   isVerified: boolean('is_verified').notNull().default(false),
+  // Registration Phase 2.1 — /complete-profile onboarding fields, plus the
+  // completeness score they (along with the pre-existing photo/uaeArea
+  // above) feed into. See src/lib/profile-completeness.ts for the scoring
+  // function and BLOCKERS.md for why it currently caps at 85, not 100.
+  careerLevel: careerLevelEnum('career_level'),
+  professionalSummary: text('professional_summary'),
+  lookingFor: text('looking_for'),
+  interestsAreas: text('interests_areas'),
+  profileCompletenessScore: integer('profile_completeness_score').notNull().default(0),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

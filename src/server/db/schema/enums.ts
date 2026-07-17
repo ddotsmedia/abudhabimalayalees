@@ -37,6 +37,15 @@ export const membershipStatusEnum = pgEnum('membership_status', ['active', 'inac
 export const PROFILE_VISIBILITY_VALUES = ['public', 'members_only', 'private'] as const;
 export const profileVisibilityEnum = pgEnum('profile_visibility', PROFILE_VISIBILITY_VALUES);
 
+// Registration Phase 2.1 — onboarding "career level" field. Deliberately a
+// new enum rather than reusing job_experience_level: that enum's 'any'
+// value (a job-listing filter option) has no meaning for a member's own
+// career stage, and the brief's 'exec'/'entrepreneur' values don't line up
+// with job_experience_level's 'executive' (entrepreneurs aren't a job
+// experience level at all). See BLOCKERS.md.
+export const CAREER_LEVEL_VALUES = ['entry', 'mid', 'senior', 'exec', 'entrepreneur'] as const;
+export const careerLevelEnum = pgEnum('career_level', CAREER_LEVEL_VALUES);
+
 export const adTypeEnum = pgEnum('ad_type', ['banner_top', 'banner_bottom', 'sidebar', 'sponsored_post', 'event_sponsor', 'newsletter']);
 export const adPlacementEnum = pgEnum('ad_placement', ['homepage', 'events', 'news', 'gallery', 'members', 'all_pages']);
 export const adPackageEnum = pgEnum('ad_package', ['bronze', 'silver', 'gold', 'platinum', 'custom']);

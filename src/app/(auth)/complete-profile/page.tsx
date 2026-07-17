@@ -1,18 +1,20 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { auth } from '@/lib/auth';
-import { AuthCard } from '@/components/auth/auth-card';
-import { Button } from '@/components/ui/button';
+import { SiteHeader } from '@/components/site-header';
+import { SiteFooter } from '@/components/site-footer';
+import { CompleteProfileForm } from '@/components/profile/complete-profile-form';
 
 export const metadata: Metadata = { title: 'Complete your profile | Abu Dhabi Malayalees' };
 
 // Redirect target for a brand-new OAuth sign-up (Better Auth's
 // newUserCallbackURL — see src/components/auth/social-auth-buttons.tsx).
-// The real form (role selection, personal/business directory profile) is
-// Phase 2 — this is a minimal holding page so the redirect isn't a 404 in
-// the meantime. See BLOCKERS.md #105.
+// `user.role` can never be null (NOT NULL, defaults to 'member' — see
+// src/server/db/schema/auth.ts), so this page doesn't gate on a role
+// check the way the brief describes; it just requires a session, same as
+// /profile, and can be revisited any time to keep filling the profile in
+// rather than only working once right after signup. See BLOCKERS.md.
 export default async function CompleteProfilePage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) {
@@ -20,14 +22,20 @@ export default async function CompleteProfilePage() {
   }
 
   return (
-    <AuthCard title="You're almost in" description="Thanks for signing up — a few more details are coming soon.">
-      <p className="text-sm text-text-secondary">
-        We&apos;re still building out profile setup for new accounts. You can start exploring the community now and
-        finish your profile once it&apos;s ready.
-      </p>
-      <Button render={<Link href="/" />} className="w-full bg-gold text-foreground hover:bg-gold/85">
-        Continue to Abu Dhabi Malayalees
-      </Button>
-    </AuthCard>
+    <>
+      <SiteHeader />
+      <main className="flex flex-1 flex-col bg-background px-4 py-12 sm:px-6">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+          <div>
+            <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">You&apos;re almost in</h1>
+            <p className="mt-1 text-text-secondary">
+              A few more details help other members find and connect with you.
+            </p>
+          </div>
+          <CompleteProfileForm />
+        </div>
+      </main>
+      <SiteFooter />
+    </>
   );
 }
