@@ -176,6 +176,13 @@
       "when": 1784308612335,
       "tag": "0024_jazzy_boomerang",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1784316130863,
+      "tag": "0025_strong_lethal_legion",
+      "breakpoints": true
     }
   ]
 }

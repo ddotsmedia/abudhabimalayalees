@@ -1,6 +1,6 @@
 import { pgTable, uuid, varchar, text, timestamp, integer, boolean } from 'drizzle-orm/pg-core';
 import { user } from './auth';
-import { businessCategoryEnum, businessStatusEnum } from './enums';
+import { businessCategoryEnum, businessStatusEnum, businessVerificationStatusEnum } from './enums';
 
 // Community business directory — distinct from `ads` (paid banner/campaign
 // listings for the /advertise page). Genuinely new domain, not a reuse of
@@ -28,6 +28,20 @@ export const businesses = pgTable('businesses', {
   isFeatured: boolean('is_featured').notNull().default(false),
   status: businessStatusEnum('status').notNull().default('published'),
   views: integer('views').notNull().default(0),
+  // Registration Phase 4.2 — admin-driven verification workflow.
+  // Defaults to 'unverified' for the column itself (safe for every
+  // pre-existing row, including admin-seeded placeholders that never
+  // went through self-service registration); `registerBusiness`
+  // (Phase 3.1) explicitly overrides this to 'pending' at insert time,
+  // same "column default vs. app-level override" split this table
+  // already uses for `status` itself. `verifiedByAdminId` has no FK —
+  // it's an audit trail of who decided, not a relationship the app
+  // queries through, and an admin account being deleted shouldn't
+  // cascade-delete or null out the historical record of their decision.
+  verificationStatus: businessVerificationStatusEnum('verification_status').notNull().default('unverified'),
+  verificationNotes: text('verification_notes'),
+  verifiedAt: timestamp('verified_at'),
+  verifiedByAdminId: text('verified_by_admin_id'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

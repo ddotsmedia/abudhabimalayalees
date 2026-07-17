@@ -58,6 +58,17 @@ export default async function BusinessDetailPage({
                 <Tag className="size-4" />
                 {CATEGORY_LABELS[business.category] ?? business.category}
               </p>
+              {/* Registration Phase 4.2 task 3 — "Verified Business" already
+                  comes through as a normal badge above once approved (the
+                  `business` badge is kept in sync by admin.verifyBusiness);
+                  "Under Review" isn't a granted badge at all, just this
+                  business's own `verificationStatus`, so it's rendered
+                  separately rather than added to VerificationBadges. */}
+              {business.verificationStatus === 'pending' && (
+                <div className="mt-2">
+                  <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600">Under Review</span>
+                </div>
+              )}
               {badges.length > 0 && (
                 <div className="mt-2">
                   <VerificationBadges badges={badges} />

@@ -11,13 +11,26 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
+import { BUSINESS_CATEGORY_VALUES, BUSINESS_VERIFICATION_STATUS_VALUES } from '@/server/db/schema/enums';
 
 const STATUS_VALUES = ['draft', 'published'] as const;
 const LICENSE_STATUS_LABELS: Record<'none' | 'pending' | 'verified', string> = {
   none: 'No license on file',
   pending: 'License pending review',
   verified: 'License verified',
+};
+type VerificationStatus = (typeof BUSINESS_VERIFICATION_STATUS_VALUES)[number];
+const VERIFICATION_STATUS_LABELS: Record<VerificationStatus, string> = {
+  unverified: 'Unverified',
+  pending: 'Pending',
+  verified: 'Verified',
+  rejected: 'Rejected',
+};
+const VERIFICATION_STATUS_COLORS: Record<VerificationStatus, string> = {
+  unverified: 'text-text-secondary',
+  pending: 'text-amber-600',
+  verified: 'text-gold',
+  rejected: 'text-error',
 };
 
 type Business = {
@@ -36,6 +49,8 @@ type Business = {
   isFeatured: boolean;
   status: (typeof STATUS_VALUES)[number];
   licenseStatus: 'none' | 'pending' | 'verified';
+  verificationStatus: VerificationStatus;
+  verificationNotes: string | null;
 };
 
 export function AdminBusinessesManager() {
@@ -45,6 +60,7 @@ export function AdminBusinessesManager() {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Business | null>(null);
   const [reviewingLicense, setReviewingLicense] = useState<Business | null>(null);
+  const [reviewingVerification, setReviewingVerification] = useState<Business | null>(null);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -107,6 +123,10 @@ export function AdminBusinessesManager() {
                 <p className="truncate text-sm text-text-secondary">
                   {b.category} · {b.area ?? 'no area'} ·{' '}
                   <span className={b.status === 'published' ? 'text-gold' : ''}>{b.status}</span>
+                  {' · Verification: '}
+                  <span className={VERIFICATION_STATUS_COLORS[b.verificationStatus]}>
+                    {VERIFICATION_STATUS_LABELS[b.verificationStatus]}
+                  </span>
                   {b.licenseStatus !== 'none' && (
                     <>
                       {' · '}
@@ -118,6 +138,10 @@ export function AdminBusinessesManager() {
                 </p>
               </div>
               <div className="flex shrink-0 gap-2">
+                <Button variant="outline" size="sm" onClick={() => setReviewingVerification(b)}>
+                  <ShieldCheck className="size-3.5" />
+                  {b.verificationStatus === 'pending' ? 'Review' : 'Verification'}
+                </Button>
                 {b.licenseStatus !== 'none' && (
                   <Button variant="outline" size="sm" onClick={() => setReviewingLicense(b)}>
                     <ShieldCheck className="size-3.5" />
@@ -310,6 +334,66 @@ export function AdminBusinessesManager() {
           </DialogContent>
         )}
       </Dialog>
+
+      <Dialog open={!!reviewingVerification} onOpenChange={(open) => !open && setReviewingVerification(null)}>
+        {reviewingVerification && (
+          <DialogContent className="w-[92vw] max-w-md rounded-xl bg-card p-6">
+            <DialogTitle>{reviewingVerification.name} — verification</DialogTitle>
+            <VerificationReviewPanel business={reviewingVerification} onDone={() => setReviewingVerification(null)} />
+          </DialogContent>
+        )}
+      </Dialog>
+    </div>
+  );
+}
+
+// Registration Phase 4.2 task 3 — the "approve/reject buttons + notes
+// modal" for the new Verification column. Notes apply to either
+// decision (task 2's own `notes` field isn't reject-only), not just
+// rejection — an approval can carry a note too ("verified via trade
+// license CN-1234567"), even though the rejection case is the one where
+// the business owner actually sees it (business.getVerificationStatus
+// only surfaces notes to the owner at all, and only really matters when
+// something went wrong).
+function VerificationReviewPanel({ business, onDone }: { business: Business; onDone: () => void }) {
+  const utils = trpc.useUtils();
+  const [notes, setNotes] = useState(business.verificationNotes ?? '');
+  const verifyBusiness = trpc.admin.verifyBusiness.useMutation({
+    onSuccess: () => {
+      utils.businesses.adminList.invalidate();
+      onDone();
+    },
+  });
+
+  return (
+    <div className="mt-4 flex flex-col gap-4">
+      <p className="text-sm text-text-secondary">
+        Current status:{' '}
+        <span className={VERIFICATION_STATUS_COLORS[business.verificationStatus]}>
+          {VERIFICATION_STATUS_LABELS[business.verificationStatus]}
+        </span>
+      </p>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="verification-notes">Notes (shown to the business owner)</Label>
+        <Textarea id="verification-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} maxLength={2000} />
+      </div>
+      {verifyBusiness.error && <p className="text-sm text-error">{verifyBusiness.error.message}</p>}
+      <div className="flex gap-2">
+        <Button
+          variant="destructive"
+          disabled={verifyBusiness.isPending}
+          onClick={() => verifyBusiness.mutate({ businessId: business.id, approved: false, notes: notes.trim() || undefined })}
+        >
+          Reject
+        </Button>
+        <Button
+          disabled={verifyBusiness.isPending}
+          className="bg-gold text-foreground hover:bg-gold/85"
+          onClick={() => verifyBusiness.mutate({ businessId: business.id, approved: true, notes: notes.trim() || undefined })}
+        >
+          Approve
+        </Button>
+      </div>
     </div>
   );
 }
@@ -323,7 +407,6 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
   const utils = trpc.useUtils();
   const documents = trpc.businesses.adminGetDocuments.useQuery({ businessId });
   const licenseRows = trpc.businesses.adminGetLicenses.useQuery({ businessId });
-  const badges = trpc.profile.getVerifications.useQuery({ businessId });
   const verifyLicense = trpc.businesses.adminVerifyLicense.useMutation({
     onSuccess: () => {
       utils.businesses.adminGetLicenses.invalidate({ businessId });
@@ -331,37 +414,9 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
       utils.profile.getVerifications.invalidate({ businessId });
     },
   });
-  const verifyBadge = trpc.admin.verifyBadge.useMutation({
-    onSuccess: () => {
-      utils.profile.getVerifications.invalidate({ businessId });
-      utils.businesses.adminList.invalidate();
-    },
-  });
-
-  // Registration Phase 4.1 task 4 — "Business (Phase 3.1 + 4.2) requires
-  // admin approval." No dedicated business-verification workflow exists
-  // yet (that's future Phase 4.2 work) — this toggle, backed directly by
-  // admin.verifyBadge, is the only way to grant it for now.
-  const isBusinessVerified = badges.data?.some((b) => b.badgeType === 'business') ?? false;
 
   return (
     <div className="mt-4 flex flex-col gap-6">
-      <div className="flex items-center justify-between rounded-lg border border-border p-3">
-        <div>
-          <p className="text-sm font-medium text-foreground">Verified Business badge</p>
-          <p className="text-xs text-text-secondary">Shown next to the business name on the public directory.</p>
-        </div>
-        {isBusinessVerified ? (
-          <Button variant="outline" size="sm" disabled={verifyBadge.isPending} onClick={() => verifyBadge.mutate({ businessId, badgeType: 'business', verified: false })}>
-            Revoke
-          </Button>
-        ) : (
-          <Button size="sm" disabled={verifyBadge.isPending} className="bg-gold text-foreground hover:bg-gold/85" onClick={() => verifyBadge.mutate({ businessId, badgeType: 'business', verified: true })}>
-            Grant
-          </Button>
-        )}
-      </div>
-
       <div>
         <h3 className="text-sm font-semibold text-foreground">License records</h3>
         {licenseRows.isLoading ? (

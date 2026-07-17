@@ -100,6 +100,32 @@ export const businessesRouter = createTRPCRouter({
       return toDetail(row, !!ctx.session?.user);
     }),
 
+  // Registration Phase 4.2 task 2 — "public, shows current status +
+  // notes if rejected." Status alone is harmless (the directory already
+  // shows a "Verified"/"Under Review" state publicly per task 3), but
+  // `verificationNotes` can carry specific admin commentary about a
+  // real business ("your license number doesn't match," etc.) — that's
+  // only the owner's business, not anyone who happens to load this
+  // page, so notes are restricted to `ctx.userId === ownerId`, same
+  // "public procedure, selectively gated sensitive field" shape as
+  // every contactInfoVisible-style check elsewhere in this codebase.
+  // Deliberately not filtered to `status: 'published'` like getById —
+  // an owner checking on their still-`draft`, still-`pending` business
+  // is the main use case.
+  getVerificationStatus: publicProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select({ verificationStatus: businesses.verificationStatus, verificationNotes: businesses.verificationNotes, ownerId: businesses.ownerId })
+        .from(businesses)
+        .where(eq(businesses.id, input.businessId))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+
+      const isOwner = !!ctx.userId && ctx.userId === row.ownerId;
+      return { status: row.verificationStatus, notes: isOwner ? row.verificationNotes : null };
+    }),
+
   // Registration Phase 3.1 — self-service business creation. Nothing like
   // this existed before this phase: `businesses` was admin-curated only
   // (see this file's own header comment and BLOCKERS.md Phase 4) — every
@@ -146,6 +172,12 @@ export const businessesRouter = createTRPCRouter({
           area: input.area ?? null,
           address: input.address ?? null,
           status: 'draft',
+          // Registration Phase 4.2 — self-registering IS "submitting for
+          // verification" per the brief's own verify checklist
+          // ("auto-pending"); the column's own default stays
+          // 'unverified' for rows that never went through this
+          // self-service path (e.g. older admin-seeded businesses).
+          verificationStatus: 'pending',
         })
         .returning();
       return result;

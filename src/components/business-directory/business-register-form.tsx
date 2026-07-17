@@ -93,6 +93,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
               {business.status === 'published' ? 'Live in the directory' : 'Pending admin review'}
             </p>
           </div>
+          <VerificationStatusBanner businessId={business.id} />
           <LicenseUploadSection businessId={business.id} businessName={business.name} />
         </div>
       ))}
@@ -160,6 +161,32 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
           Register another business
         </Button>
       )}
+    </div>
+  );
+}
+
+const VERIFICATION_STATUS_COPY: Record<string, { label: string; className: string }> = {
+  unverified: { label: 'Not yet submitted for verification', className: 'text-text-secondary' },
+  pending: { label: 'Verification pending admin review', className: 'text-amber-600' },
+  verified: { label: 'Verified Business', className: 'text-gold' },
+  rejected: { label: 'Verification was not approved', className: 'text-error' },
+};
+
+// Registration Phase 4.2 — "notes display to business owner" (the
+// brief's own verify checklist). `business.getVerificationStatus` only
+// includes `notes` for the caller who owns this business (see
+// businesses.ts's own comment on that procedure) — this component is
+// only ever rendered for the signed-in owner's own businesses
+// (`getMyBusinesses`), so that condition is always satisfied here.
+function VerificationStatusBanner({ businessId }: { businessId: string }) {
+  const { data } = trpc.businesses.getVerificationStatus.useQuery({ businessId });
+  if (!data) return null;
+  const copy = VERIFICATION_STATUS_COPY[data.status] ?? { label: data.status, className: 'text-text-secondary' };
+
+  return (
+    <div className="flex flex-col gap-1 rounded-lg bg-muted/40 p-3">
+      <p className={`text-sm font-medium ${copy.className}`}>{copy.label}</p>
+      {data.status === 'rejected' && data.notes && <p className="text-xs text-text-secondary">Reviewer notes: {data.notes}</p>}
     </div>
   );
 }

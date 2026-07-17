@@ -92,6 +92,17 @@ export const badgeTypeEnum = pgEnum('badge_type', BADGE_TYPE_VALUES);
 export const VERIFIED_BY_METHOD_VALUES = ['auto', 'admin'] as const;
 export const verifiedByMethodEnum = pgEnum('verified_by_method', VERIFIED_BY_METHOD_VALUES);
 
+// Registration Phase 4.2 — the real business-verification workflow
+// Phase 4.1's own BLOCKERS.md flagged as not yet built ("Business
+// (Phase 3.1 + 4.2)"). Lives directly on `businesses` (status/notes/who/
+// when) rather than only in the generic `verification_badges` table —
+// that table has no room for 'pending'/'rejected' or a rejection
+// reason. The `business` badge from Phase 4.1 stays as the *display*
+// mechanism (kept in sync by admin.verifyBusiness), this is the richer
+// workflow state behind it. See BLOCKERS.md.
+export const BUSINESS_VERIFICATION_STATUS_VALUES = ['unverified', 'pending', 'verified', 'rejected'] as const;
+export const businessVerificationStatusEnum = pgEnum('business_verification_status', BUSINESS_VERIFICATION_STATUS_VALUES);
+
 // Matches the legacy Job.js Mongoose enums + jobs.html's filter/post-job
 // form <select> options exactly (verified against the live source, not
 // guessed — see BLOCKERS.md Phase 5).
