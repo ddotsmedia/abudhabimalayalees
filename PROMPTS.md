@@ -3010,3 +3010,112 @@ Next candidate prompts:
 - A per-field admin override for compliance checks (e.g. manually
   marking a check as pass with a note) for edge cases the automated
   rules can't capture.
+
+## Registration Phase 4.4 — Encrypted document vault (2026-07-18)
+
+Encrypted storage for licenses/certificates/registrations, spanning both
+a member's own profile and any business they own, plus an admin-only
+access audit trail.
+
+Shipped:
+- `src/server/db/schema/enums.ts` + `document-vault.ts` + migration
+  `0027_cute_randall.sql`: additive `document_vault` (nullable
+  `member_id`/`business_id`, same exactly-one-target CHECK shape as
+  `verification_badges`/`compliance_audits`, `document_type` enum,
+  `file_hash`, `encryption_key_id`, `access_log` jsonb defaulting to
+  `[]`).
+- `src/lib/vault-encryption.ts`: AES-256-GCM via Node's own built-in
+  `crypto` (no new npm dependency — see BLOCKERS.md #118 for why this
+  deviates from the brief's crypto-js/tweetnacl suggestion).
+  `VAULT_ENCRYPTION_KEY` (base64, 32 bytes) encrypts `file_url` before
+  it's stored; falls back to a random process-lifetime key with a
+  loud console warning if unset, rather than hard-failing.
+- `src/server/trpc/routers/vault.ts`: `uploadDocument` (protected,
+  member-or-owned-business target, stores via the existing
+  `uploadBuffer` storage adapter then encrypts the returned path before
+  the insert), `getDocuments` (owner-scoped list, decrypts for display,
+  does not touch `accessLog`), `downloadDocument` (the audited action —
+  decrypts and appends an `accessLog` entry in the same call).
+- `src/server/trpc/routers/admin.ts`: `auditVaultAccess` (paginated,
+  batches owner-label and accessing-user-label lookups into 2 queries,
+  never decrypts `fileUrl` — an access log doesn't need the file
+  itself).
+- `/profile/vault` (`VaultSection`) — target selector (own profile vs.
+  an owned business, only shown when the caller owns ≥1 business),
+  document-type + expiry inputs, drag-free click-to-browse upload,
+  document list with expiry-soon highlighting and a Download button
+  that calls `downloadDocument` and opens the returned URL. Linked from
+  `/profile` (a new card) and the account dropdown menu
+  (`UserMenu`). `/admin/vault-audit` (`AdminVaultAudit`) — paginated
+  document list with a per-document "View access log" dialog, linked
+  from `AdminSidebar`.
+- **Found and fixed a real bug during this phase's own build, not left
+  for later**: `middleware.ts`'s route-protection matcher listed
+  `/profile` as an exact path with no wildcard, since `/profile` never
+  had a subpage before this phase — `/profile/vault` would have been
+  reachable by a signed-out visitor past the middleware layer (only
+  caught downstream when a `vault.*` tRPC call returned `UNAUTHORIZED`).
+  Fixed by widening the matcher to `/profile/:path*`, matching
+  `/account/:path*`'s existing wildcard form. Confirmed live post-fix
+  (verification below).
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+`pnpm db:migrate` (additive, clean) → `rm -rf .next` → `pnpm build` →
+`pm2 restart adm-web` (online, 0 unstable restarts, confirmed stable
+~4 minutes post-restart). A real `VAULT_ENCRYPTION_KEY` was generated
+(`openssl rand -base64 32`) and set on the VPS `.env` as part of this
+deploy — production never runs on the fallback ephemeral-key path (no
+`[vault-encryption]` warning appeared in logs after restart).
+
+**Broke the 4x-recurring admin-verification gap (BLOCKERS.md
+#114→#115→#116→#117) for this phase specifically** — not by obtaining
+real admin browser credentials (still blocked, same sandbox limits as
+every prior phase), but by exercising the actual server-side tRPC
+router code directly via `createCaller` against the live DB and real
+`VAULT_ENCRYPTION_KEY`, using two existing throwaway test accounts
+(`adm-test-compliance-...`, which owns both a member row and a
+business) rather than mocks. This is a genuine exercise of the same
+business logic a browser click-through would hit — encryption,
+ownership checks, and the admin aggregation query all ran for real
+against real rows — just invoked as a script instead of through a
+browser session; disclosed as that, not overstated as a UI
+click-through. Confirmed for real, end-to-end:
+- Uploading to the caller's own member vault and to a business they
+  own both succeed; uploading to a business they do *not* own is
+  rejected with "Not your business".
+- The raw `document_vault.file_url` column is genuine AES-256-GCM
+  ciphertext (`iv:tag:data`, base64 segments) — not the plaintext
+  `/uploads/...` path — confirmed by reading the row directly via
+  Drizzle, bypassing the app layer entirely.
+- `getDocuments` returns the correctly decrypted URL and leaves
+  `accessLog` at length 0; `downloadDocument` returns the identical
+  decrypted URL and appends exactly one `accessLog` entry (`action:
+  'download'`, real `userId`/`ip`/timestamp).
+- A different user calling `downloadDocument` on someone else's
+  document is correctly rejected with `FORBIDDEN`.
+- `admin.auditVaultAccess` (as an admin-role caller) returns the
+  correct total count and a fully resolved entry — owner label
+  ("Compliance Test User"), owner kind ("member"), and the access-log
+  entry with its `userLabel` resolved from the `user` table — and
+  correctly rejects a non-admin caller with `FORBIDDEN`.
+- Fetched the uploaded file's decrypted URL directly over HTTP
+  (`curl http://127.0.0.1:3120/uploads/vault/...`) and confirmed the
+  bytes returned are byte-for-byte the original plaintext uploaded —
+  a real upload → encrypt → store → decrypt → serve round-trip, not
+  just a unit-level check.
+- Confirmed the `middleware.ts` fix live: an unauthenticated request to
+  both `/profile/vault` and `/admin/vault-audit` now correctly 307s to
+  `/login?redirect=...` (would not have, pre-fix).
+Left the two test documents (one member-target, one business-target) in
+the throwaway test account's vault, same reasoning as every prior
+phase's test data.
+
+Next candidate prompts:
+- A key-rotation path for `VAULT_ENCRYPTION_KEY` — `encryption_key_id`
+  is recorded per row specifically to support this later, but no
+  rotation/re-encrypt tooling exists yet.
+- Encrypting the file bytes on disk themselves, not just the DB
+  pointer to them — see BLOCKERS.md #118's disclosed scope boundary.
+- Real browser-session admin verification for `auditVaultAccess`'s UI
+  (the dialog/pagination itself), once the standing admin-credentials
+  gap (BLOCKERS.md #114-#117) is resolved with the user's input.

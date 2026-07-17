@@ -3171,3 +3171,21 @@ instruction and may need revisiting.
        adding real signal — an admin auditing "who accessed what"
        presumably means who actually downloaded the file, not who saw it
        in a list.
+     - **This phase broke the 4x-recurring admin-verification gap**
+       (BLOCKERS.md #114→#115→#116→#117), not via real admin browser
+       credentials (still unavailable in this sandbox) but by invoking
+       the actual server-side `vault`/`admin` router code directly via
+       `createCaller` against the live DB, using two existing throwaway
+       test accounts. Confirmed for real: encrypted-at-rest `file_url`
+       (genuine ciphertext read straight off the DB row, not through the
+       app layer), correct decrypt-on-read for both `getDocuments` and
+       `downloadDocument`, `accessLog` appended only by the latter,
+       cross-owner `FORBIDDEN` on both upload and download, a fully
+       populated `admin.auditVaultAccess` response (owner label, owner
+       kind, resolved accessing-user label) for an admin-role caller and
+       a correct `FORBIDDEN` for a non-admin one, and a byte-for-byte
+       round-trip of the actual uploaded file content fetched back over
+       real HTTP. See PROMPTS.md for the full checklist — disclosed as a
+       script-level exercise of the real business logic, not a browser
+       click-through, since that distinction matters and shouldn't be
+       blurred.
