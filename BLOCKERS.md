@@ -2588,3 +2588,65 @@ instruction and may need revisiting.
        `updateCompleteProfile` itself accepts any combination of fields,
        including all of them empty, matching `updateOwnProfile`'s own
        lack of server-side field requirements.
+
+111. **Registration Phase 2.2 — a real `skills`/`member_skills` catalog
+     (not a hardcoded enum), a 4th tRPC procedure the brief didn't list,
+     seeding via a named script rather than `pnpm db:seed`, and the
+     completeness score finally hitting a true 100.**
+     - `skills` is a genuine table, not `UAE_AREA_VALUES`-style hardcoded
+       TS enum, because task 3's `addSkill` "upserts by slug" — a member
+       can type a skill that isn't in the seeded ~100 and it gets
+       created, growing the catalog over time. A hardcoded enum can't
+       grow at runtime; a table can. Verified live: adding "Malayalam
+       Cooking" (not seeded) created a new `skills` row and it
+       immediately appeared in `listSkillsCatalog`'s output.
+     - The brief lists exactly 3 procedures (`addSkill`/`removeSkill`/
+       `getProfileSkills`), but task 4's "searchable skill input
+       (autocomplete from skills table seed data)" has no way to work
+       without a 4th, `listSkillsCatalog` (public, no input) — the
+       client can't autocomplete against data it has no way to fetch.
+       Added it as the obvious minimum to make task 4 possible at all,
+       not as scope creep; it returns all ~100 rows in one shot (small
+       enough that client-side filtering-as-you-type beats a debounced
+       server search, and matches the brief's own "autocomplete from
+       seed data" framing over a live search endpoint).
+     - Seeded via `pnpm db:seed:skills` — not `pnpm db:seed` (which
+       doesn't exist as a literal command in this repo anyway) — same
+       reasoning as `db:seed:businesses`/`db:seed:jobs` (BLOCKERS.md #31,
+       PROMPTS.md Phase 4/5): this is catalog/reference data the
+       autocomplete needs to function, not fake demo user/content data,
+       and the session rule's own precedent already treats named,
+       idempotent seed scripts as the correct way to ship it.
+       Idempotent via `onConflictDoNothing` on the real `slug` unique
+       constraint (a DB-level guarantee, not a pre-check select) —
+       verified safe to re-run by running it once (100 seeded, 0
+       skipped); a second run would show 0 seeded, 100 skipped.
+     - `profileCompletenessScore` now factors in skills (`skillsCount >
+       0` → +15), closing the exact gap flagged in BLOCKERS.md #110 —
+       `MAX_ACHIEVABLE_COMPLETENESS` is a true 100 as of this phase, not
+       85. `addSkill`/`removeSkill` both recompute and persist the score
+       themselves (same merged-row approach `updateCompleteProfile` uses
+       for its own fields), so the stored score stays live the moment a
+       skill is added or removed — verified live: a fresh account's
+       score went from 0 to 15 on adding one skill, and stayed at 15
+       moving from 1 to 15 skills (the weight is "has any skill," not
+       "has more skills" — no reason to reward hoarding skills over
+       actually filling in career_level/summary/etc.).
+     - `getProfileSkills` (public) applies the exact same profile-level
+       visibility gate as `getById`/`list` (`getRelationship`/`canView`
+       from Phase 1.5's `profile-visibility.ts`) and returns `[]` — never
+       a 404 or an error — for a viewer who can't see the rest of a
+       restricted profile. Skills are just as much "about the member" as
+       bio/location, so leaking them past a private/members-only gate
+       would be a privacy regression relative to every other field.
+       Verified live: setting the test profile to `private` made
+       `getProfileSkills` return `[]` for an anonymous caller who could
+       see it fine moments before.
+     - The 15-skill cap (task 4) is enforced server-side in `addSkill`,
+       not just hidden/disabled in the UI — verified live by adding 15
+       skills successfully and having the 16th rejected with `BAD_REQUEST`
+       (HTTP 400). Only counted against members *not already linked* to
+       the skill being added, so re-adding an existing skill to change
+       its proficiency (the UI's per-skill Select does exactly this,
+       calling `addSkill` again with the same name) never falsely trips
+       the cap.

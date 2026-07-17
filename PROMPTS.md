@@ -2426,3 +2426,96 @@ Next candidate prompts:
   `profileCompletenessScore` for members who skipped `/complete-profile`
   — the column and scoring function already exist, there's just no UI
   reading them anywhere outside the onboarding page itself yet.
+
+## Registration Phase 2.2 — Skills/expertise tagging system (2026-07-17)
+
+Searchable skills on member profiles, plus the piece BLOCKERS.md #110
+flagged as missing: this is what finally lets profile completeness reach
+a true 100%.
+
+Shipped:
+- `src/server/db/schema/enums.ts` + `skills.ts` + migration
+  `0020_majestic_shooting_star.sql`: additive `skill_proficiency` enum
+  (`beginner`/`intermediate`/`expert`) plus two new tables — `skills`
+  (id, name, slug unique, category nullable) and `member_skills` (a real
+  join table, unique on `(member_id, skill_id)`, same "backstop, don't
+  just pre-check" pattern as `favorites`). `skills` is a genuine table
+  rather than a hardcoded enum specifically because `addSkill` upserts by
+  slug — the catalog grows as members add skills that weren't seeded.
+- `src/lib/slugify.ts`: extracted from `admin-news-manager.tsx`'s local
+  helper (identical logic) since it's now needed in 3 places — the seed
+  script, `addSkill`, and (unchanged) the admin news form.
+- `src/server/db/seed-skills.ts` (`pnpm db:seed:skills`, not `db:seed`):
+  100 common skills across 11 categories (Technology, Business &
+  Management, Finance & Accounting, Healthcare, Education, Legal, Sales
+  & Marketing, Creative & Design, Trades & Engineering, Hospitality &
+  Service, Languages). Idempotent via `onConflictDoNothing` on `slug` —
+  see BLOCKERS.md #111 for why a named seed script here is the same
+  allowed pattern as `db:seed:businesses`/`db:seed:jobs`, not the
+  forbidden `pnpm db:seed`.
+- `src/server/trpc/routers/members.ts`: `addSkill` (protected, upserts
+  the skill by slug then the member-skill link, enforces the 15-skill
+  cap server-side, auto-creates the member row on a brand-new account's
+  first skill), `removeSkill` (protected), `getProfileSkills` (public,
+  gated by the same Phase 1.5 visibility check as `getById`/`list` —
+  returns `[]` rather than leaking skills past a restricted profile),
+  and `listSkillsCatalog` (public, a 4th procedure beyond the brief's
+  literal 3 — see BLOCKERS.md #111 for why task 4's autocomplete needs
+  it to exist at all). All three mutating/reading paths that touch a
+  member's skill set recompute and persist `profileCompletenessScore`.
+- `src/lib/profile-completeness.ts`: `computeCompletenessScore` now takes
+  `skillsCount` and awards the skills weight (15) for `skillsCount > 0`
+  — `MAX_ACHIEVABLE_COMPLETENESS` is a true 100 as of this phase.
+- `src/components/profile/complete-profile-form.tsx`: a `SkillsSection`
+  — search input with a live-filtered autocomplete dropdown (client-side
+  filter over `listSkillsCatalog`'s ~100 rows), "Add" button, a list of
+  added skills each with its own proficiency `Select` (re-calls
+  `addSkill` with the same name to update proficiency in place) and a
+  remove button, capped at 15 with the input disabled past that. The
+  live completeness preview now includes the skills weight, sourced from
+  the same `getProfileSkills` query the list itself renders from.
+- `src/app/directory/[id]/page.tsx`: skill badges (name + proficiency)
+  below the bio, sorted expert-first, fetched via `getProfileSkills` and
+  skipped entirely for a `restricted` profile (empty list renders as
+  nothing, no separate "skills are private" message needed).
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+`pnpm db:migrate` (additive, clean) → `pnpm db:seed:skills` (100 seeded,
+0 skipped) → `rm -rf .next` → `pnpm build` → `pm2 restart adm-web`
+(online, 0 unstable restarts). Ran the brief's own verify checklist for
+real against the live site with a throwaway account:
+- Added JavaScript (expert), Project Management (intermediate), Teaching
+  (beginner) via `addSkill` — `getProfileSkills` returned them
+  expert-first, confirming the proficiency sort.
+- Removed Teaching via `removeSkill` — confirmed it dropped out of
+  `getProfileSkills`'s result, leaving the other two in the same order.
+- Loaded `/directory/<id>` anonymously (no session) and confirmed both
+  remaining skill badges, with their proficiency labels, rendered on the
+  live public page.
+- Added a free-text skill not in the seed catalog ("Malayalam Cooking")
+  — confirmed it was created and immediately visible in
+  `listSkillsCatalog`'s public output, proving "upsert by slug" for
+  genuinely new skills, not just re-adds of seeded ones.
+- Added 12 more seeded skills to reach exactly 15, then confirmed a 16th
+  (`Welding`) was rejected with `BAD_REQUEST`/HTTP 400 — the cap is real
+  server-side enforcement, not just a disabled button.
+- Set the test profile to `private` via `updateVisibility` and confirmed
+  `getProfileSkills` returned `[]` for the same anonymous caller that
+  could see the skills moments before — then reset to `public`.
+- `getOwnProfile.profileCompletenessScore` read exactly 15 throughout
+  (career_level/summary/areas/photo/location all still unset) —
+  confirmed the skills weight is "has any skill" (awarded once), not
+  scaled by count, whether the member had 1 skill or all 15.
+Left the throwaway account and its skill data in place, same reasoning
+as every prior phase's test accounts.
+
+Next candidate prompts:
+- A completeness nudge on `/dashboard`/`/profile` surfacing
+  `profileCompletenessScore` — now a genuinely meaningful 0-100 number
+  with all 6 weights wired up, still with no UI reading it outside
+  `/complete-profile` itself.
+- Admin curation for member-added skills that landed with `category:
+  null` (e.g. "Malayalam Cooking" from this phase's own verification) —
+  no admin UI for the `skills` table exists yet.
+- Skill-based directory search/filtering (task 5 only asked for display
+  on `/directory/[id]`, not filtering `/directory`'s list by skill).
