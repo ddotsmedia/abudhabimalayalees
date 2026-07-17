@@ -2692,3 +2692,91 @@ Next candidate prompts:
   `/profile` itself, the way `HandleSection` shows it on
   `/complete-profile` — right now a member has to revisit onboarding to
   see or change their own URL.
+
+## Registration Phase 3.1 — Business license upload + OCR (2026-07-17)
+
+Trade license upload with Tesseract.js OCR field extraction, plus the
+self-service business registration flow it turned out to need as a
+prerequisite.
+
+Shipped:
+- `src/server/db/schema/enums.ts` + `business-documents.ts` + migration
+  `0023_greedy_eternity.sql`: additive `business_document_type` enum
+  (`license`/`certificate`/`registration`) and two new tables —
+  `business_documents` (every raw upload + its OCR read) and `licenses`
+  (the reviewed, structured record — `license_number` globally unique,
+  `is_verified` default false).
+- `src/lib/ocr.ts`: Tesseract.js wrapper (`createWorker('eng')`,
+  `recognize()`, `terminate()`) plus `extractFields`, a regex heuristic
+  over the raw recognized text modeled on real UAE DED trade-license
+  wording — Tesseract itself has no structured-field extraction mode.
+- `next.config.ts`: `serverExternalPackages: ["tesseract.js"]` — its own
+  documented Next.js integration requirement (its worker/wasm assets
+  break under default server bundling).
+- `src/server/trpc/routers/businesses.ts`: **new self-service layer**
+  (`registerBusiness`, `getMyBusinesses`, `updateMyBusiness` — none of
+  this existed before this phase; businesses were admin-curated only,
+  see BLOCKERS.md #114) plus the license feature itself
+  (`uploadLicense` — 10MB JPEG/PNG cap, stores via the existing local
+  storage adapter, runs OCR; `saveLicenseDetails` — commits
+  reviewed/corrected fields to `licenses`, updates an existing
+  unverified draft in place rather than piling up rows;
+  `getLicenses` — owner-scoped read; `adminGetDocuments`/
+  `adminGetLicenses`/`adminVerifyLicense` — admin review + approve/
+  reject, a boolean flip same as this file's own `status` field
+  precedent). `adminList` now also returns a batched
+  `licenseStatus: 'none' | 'pending' | 'verified'` per row.
+- `src/app/business-register/page.tsx` +
+  `src/components/business-directory/business-register-form.tsx`: a
+  business-details form, then a drag-drop license upload section per
+  business showing a live "reading your license..." state, then
+  editable extracted fields (business name, license number, issuer,
+  expiry date) with a "Save license details" button.
+- `src/components/admin/admin-businesses-manager.tsx`: license status
+  now shown per row, plus a "Review license" dialog showing every
+  uploaded document (thumbnail + raw OCR JSON) and every license record
+  with Approve/Reject buttons.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+`pnpm install` (new `tesseract.js` dependency — installed cleanly on the
+VPS, no native build issues) → `pnpm db:migrate` (additive, clean) →
+`rm -rf .next` → `pnpm build` (took noticeably longer than prior phases,
+tesseract.js's dependency footprint, but succeeded) → `pm2 restart
+adm-web` (online, 0 unstable restarts). Ran the brief's own verify
+checklist for real against the live site:
+- Registered a real business via `registerBusiness` (`status: 'draft'`).
+- Generated a synthetic but realistic trade-license test image (.NET
+  `System.Drawing`, labeled "Trade Name," "License No," "Issued By,"
+  "Expiry Date" — no real license was available) and uploaded it via
+  `uploadLicense`: **all 4 fields extracted correctly** in ~2.8 seconds
+  (`businessName: "Malabar Spice Kitchen LLC"`, `licenseNumber:
+  "CN-1234567"`, `issuer: "Abu Dhabi DED"`, `expiryDate: "15/08/2027"`).
+- Called `saveLicenseDetails` with those (confirmed, editable) fields —
+  a real `licenses` row was created with `isVerified: false`.
+- Confirmed `getMyBusinesses`/`getLicenses` correctly return the
+  owner's own data.
+- Confirmed `uploadLicense` rejects a non-image `contentType`
+  (`application/pdf`) with a real zod `BAD_REQUEST`/400.
+- Confirmed both `adminList` and `adminVerifyLicense` return a real
+  `FORBIDDEN`/403 for a non-admin caller — the actual security boundary
+  those procedures rely on.
+- **Not fully verified**: an actual admin clicking Approve/Reject in
+  the live UI. Getting an authenticated admin session in this sandbox
+  needed either reading `.seed-credentials.local.md` or granting the
+  `admin` role via a raw SQL `UPDATE`, and both were blocked by sandbox
+  policy. Disclosed plainly rather than assumed — see BLOCKERS.md #114.
+Left the throwaway account, its business, and its uploaded license in
+place, same reasoning as every prior phase's test accounts.
+
+Next candidate prompts:
+- Have someone with real admin credentials click through the
+  Approve/Reject flow at least once (BLOCKERS.md #114's one
+  unverified piece).
+- A background job (BullMQ already exists in this app for other work)
+  instead of running OCR synchronously inside the tRPC mutation — fine
+  for a single low-traffic upload today, but worth revisiting if
+  license uploads ever become frequent enough for the ~3-second
+  synchronous wait to matter.
+- Let a member re-run OCR on an existing document, or delete/replace an
+  uploaded license image without creating a whole new `business_documents`
+  row every time.

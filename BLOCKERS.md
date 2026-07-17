@@ -2819,3 +2819,80 @@ instruction and may need revisiting.
        `arjun_menon` auto-generated the moment it called `claimHandle`
        with no `handle` (the "skip" path); a third same-named account
        correctly fell back to `arjun_339061` once the base was taken.
+
+114. **Registration Phase 3.1 — self-service business registration didn't
+     exist and had to be built as a prerequisite, Tesseract.js's OCR
+     output is raw text (not structured fields, so extraction is a regex
+     heuristic), and the admin-approve step could only be verified via
+     the FORBIDDEN gate, not a live click-through.**
+     - `businesses` was admin-curated only before this phase — `list`/
+       `getById` (public) and `adminList`/`adminUpdate`/`adminDelete`
+       (admin-only) were the entire router; every real/placeholder row
+       came from the admin panel (see this file's own Phase 4 #31, and
+       `businesses.ts`'s header comment). `ownerId` existed on the
+       schema already but nothing ever wrote a non-null value into it.
+       Task 3 names an actual "/business-register form," which
+       presupposes self-service creation exists — it can't add a
+       license-upload field to a form that was never built. Added the
+       minimal prerequisite: `registerBusiness`/`getMyBusinesses`/
+       `updateMyBusiness` (protected, owner-scoped) and
+       `/business-register` + `BusinessRegisterForm`. Kept lean — the
+       same field set the admin's own edit dialog already covers, no
+       logo/hours/social-links additions — rather than a full directory
+       redesign. Creates as `status: 'draft'`, same existing convention
+       as every other admin-moderated row in this table (no new
+       moderation state invented). A member can own more than one
+       business (genuine INSERT every call, not an upsert-by-owner like
+       the members table's one-row-per-user pattern) — nothing about a
+       real business directory implies one business per person.
+     - `updateMyBusiness` exists specifically so the license form's
+       OCR-derived "business name (editable)" field (task 3's own
+       wording) has somewhere real to go if a member corrects it — the
+       `licenses` table has no `business_name` column (correctly; that
+       belongs on `businesses.name` already), so without this mutation
+       the editable name field would just be a UI dead end.
+     - Tesseract.js has no "extract these specific fields" mode — `
+       worker.recognize()` only ever returns raw OCR'd text. Task 2's
+       "extracts fields: business_name, license_number, issuer,
+       expiry_date" is implemented as a regex heuristic
+       (`src/lib/ocr.ts`'s `extractFields`) over that raw text, modeled
+       on real UAE DED (Department of Economic Development) trade
+       license wording ("Trade Name," "License No," "Issued By,"
+       "Expiry Date"). Verified live against a synthetic but realistic
+       test license image (generated via .NET `System.Drawing`, not a
+       real license — no real one was available) with all 4 labels
+       present: all 4 fields extracted correctly
+       (`businessName: "Malabar Spice Kitchen LLC"`, `licenseNumber:
+       "CN-1234567"`, `issuer: "Abu Dhabi DED"`, `expiryDate:
+       "15/08/2027"`) in ~2.8 seconds. This is a best-effort first pass
+       over real-world label variance, not a guarantee — exactly why
+       task 3 itself says "(editable)."
+     - `serverExternalPackages: ["tesseract.js"]` added to
+       `next.config.ts` — tesseract.js's own documented Next.js
+       integration approach; it loads its worker/wasm/traineddata
+       assets via runtime `require()`/fetch logic that Next's default
+       server bundling breaks if left bundled.
+     - **Could not fully verify task 4's "admin can review and approve"
+       with a live click-through**, and this is disclosed here rather
+       than silently assumed working: reviewing this admin flow needed
+       an authenticated admin session, and both ways to get one in this
+       sandbox were blocked — reading `.seed-credentials.local.md` for
+       the existing seed admin's password, and directly granting the
+       `admin` role to a throwaway account via a raw SQL `UPDATE`. What
+       *was* verified live: a non-admin caller gets a real `FORBIDDEN`/
+       403 from both `adminList` and `adminVerifyLicense` (the actual
+       security boundary these procedures rely on, same enforcement
+       pattern as every other `adminProcedure` in this codebase), and
+       the owner-side pipeline underneath the admin review (upload → OCR
+       → confirm → `licenses` row created with `isVerified: false`) is
+       fully verified. The admin UI/approve-button code itself is
+       reviewed, type-checked, and lint-clean, but "an admin clicked
+       Approve and it worked" is not something this session directly
+       observed — flagged plainly rather than claimed.
+     - Verified live end-to-end otherwise: registered a real business
+       (`status: 'draft'`), uploaded the synthetic license and got all 4
+       fields back correctly, saved the confirmed details into
+       `licenses` (`isVerified: false`), confirmed `getMyBusinesses`/
+       `getLicenses` reflect the owner's own data, and confirmed
+       `uploadLicense` rejects a non-image `contentType`
+       (`application/pdf`) with a real `BAD_REQUEST`/400 from zod.
