@@ -3119,3 +3119,100 @@ Next candidate prompts:
 - Real browser-session admin verification for `auditVaultAccess`'s UI
   (the dialog/pagination itself), once the standing admin-credentials
   gap (BLOCKERS.md #114-#117) is resolved with the user's input.
+
+## Registration Phase 6.2 — Cover banner images (2026-07-18)
+
+Hero cover images for both member profiles and businesses, first prompt
+seen under this numbering track (no "6.1" exists — see BLOCKERS.md #119).
+
+Shipped:
+- `src/server/db/schema/members.ts` + `businesses.ts` + migration
+  `0028_perpetual_energizer.sql`: additive `cover_image_url`/
+  `cover_image_attribution` (both nullable text) on both tables.
+- `src/server/trpc/routers/profile.ts`: `uploadCoverImage` (member-or-
+  owned-business target union, same shape as Phase 4.4's `vault.ts`;
+  JPEG/PNG up to 10MB; deletes the previous file on replace) and
+  `removeCoverImage`. Neither is gated by `profile_visibility` —
+  cover images are treated as identity-level fields, same tier as
+  `photo`/`name`, not the stricter contact/location tier.
+- `src/components/profile/cover-crop-modal.tsx`: a 4:1 banner-ratio
+  sibling of Phase 2.3's `PhotoCropModal`, generalized from that
+  component's square-only pan/zoom math to independent width/height.
+  Outputs a fixed 1200x300 JPEG client-side (no server-side image
+  library exists in this codebase — same disclosed limitation as
+  `PhotoCropModal`'s own 400x400 guarantee) and captures the optional
+  photo-credit text alongside the crop controls, since `uploadCoverImage`
+  has no separate "edit the credit alone" endpoint.
+- `src/components/profile/cover-image-section.tsx`: shared upload/
+  remove/fallback-preview UI, embedded on `/profile` (via
+  `member-cover-section.tsx`), per-business inside
+  `business-register-form.tsx`, and as an explicitly-optional step in
+  `/complete-profile` (only renders the real upload control once a
+  member row exists; shows a "save first" message otherwise).
+- `src/components/directory/cover-banner.tsx`: hero banner on both
+  `/directory/[id]` and `/business-directory/[id]`, falling back to a
+  `from-gold to-gold-secondary` gradient when no cover is set — not the
+  brief's literal "gold/teal," since no `teal` token exists anywhere in
+  this app's actual design system (BLOCKERS.md #119).
+
+**A real bug was caught and fixed during this phase's own live
+verification, not left for later**: `uploadCoverImage`'s first draft
+uploaded the file to storage before checking business ownership, so a
+rejected upload against a business the caller doesn't own still wrote a
+real, unreferenced file to `public/uploads/covers/`. Caught by a
+deliberate negative-path test; fixed by resolving/validating the target
+before any storage write. See BLOCKERS.md #119.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean both before and
+after the bug fix. Deployed via `pnpm db:migrate` (additive, clean) →
+`rm -rf .next` → `pnpm build` → `pm2 restart adm-web` (online, 0
+unstable restarts) — twice, once for the main feature and again after
+the orphan-file fix. Verified live via `createCaller` against the real
+DB (same disclosed "script-level exercise of the real business logic,
+not a browser click-through" methodology as Phase 4.4 — see
+`feedback_abudhabimalayalees_admin_verification_gap.md`), using the same
+throwaway test account (owns both a member row and a business) as prior
+phases:
+- Confirmed both the member's and the test business's `cover_image_url`
+  started `null`.
+- Uploaded a real cover to the member's own profile and to a business
+  the caller owns — both succeeded and returned the stored URL/
+  attribution; uploading to a *different* test account's business was
+  correctly rejected with "Not your business," and — after the fix —
+  left no orphan file on disk (confirmed both before and after the fix
+  by listing `public/uploads/covers/` directly).
+- Re-uploading to the member's profile replaced the file (new key, old
+  file deleted from disk) and correctly left `coverImageAttribution`
+  null when no new credit text was sent with that call.
+- `removeCoverImage` correctly nulled both columns.
+- Live HTTP checks against the real running app: `/directory/[id]` for
+  the member (cover removed) rendered the `from-gold to-gold-secondary`
+  fallback gradient class. The test business defaults to `status:
+  'draft'` (Phase 3.1's own self-registration convention) and its detail
+  page 404s until published — a pre-existing gap unrelated to this
+  phase, and in fact no business anywhere on this site is currently
+  `published` at all. Temporarily flipped just this one test business's
+  `status` to `'published'` via a throwaway script to observe the real
+  page, confirmed the cover image and "Photo by Biz Script" attribution
+  both render correctly, fetched the image's actual bytes over HTTP
+  (200, 287 bytes, matching the tiny test JPEG), then flipped `status`
+  back to `'draft'` to restore the business to exactly the state it was
+  in before this check.
+Left the test business's cover image in place (business back to
+`'draft'`) and the test member's cover removed (from step 5's own
+`removeCoverImage` check), same "leave throwaway test data as-is"
+reasoning as every prior phase.
+
+Next candidate prompts:
+- No business anywhere on this site is currently `status: 'published'`
+  — worth flagging to the user directly, since it means
+  `/business-directory` and every `/business-directory/[id]` page are
+  effectively unreachable in production right now, unrelated to this
+  phase's own work.
+- An "edit credit text without re-uploading the image" endpoint, if that
+  turns out to be a real need — deliberately out of scope this phase
+  (BLOCKERS.md #119).
+- Extending the `from-gold to-gold-secondary` fallback to something
+  parametrized by category (e.g. a business's `category` enum tinting
+  the gradient) if the user wants more visual variety than one fixed
+  gradient across every profile without a cover.
