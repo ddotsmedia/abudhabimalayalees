@@ -155,6 +155,13 @@ export const businessesRouter = createTRPCRouter({
         website: z.string().trim().max(200).optional(),
         area: z.string().trim().max(120).optional(),
         address: z.string().trim().max(2000).optional(),
+        // Registration Phase 7.2 — set only when the owner picked a real
+        // Places suggestion for `area` (see PlacesAutocompleteInput);
+        // absent for a plain-typed area, same "coordinates are a bonus,
+        // not a requirement" posture as the rest of this feature's
+        // graceful fallback.
+        latitude: z.number().min(-90).max(90).optional(),
+        longitude: z.number().min(-180).max(180).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -171,6 +178,8 @@ export const businessesRouter = createTRPCRouter({
           website: input.website ?? null,
           area: input.area ?? null,
           address: input.address ?? null,
+          latitude: input.latitude ?? null,
+          longitude: input.longitude ?? null,
           status: 'draft',
           // Registration Phase 4.2 — self-registering IS "submitting for
           // verification" per the brief's own verify checklist

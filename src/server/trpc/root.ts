@@ -13,6 +13,7 @@ import { newsRouter } from '@/server/trpc/routers/news';
 import { admGroupRegistrationsRouter } from '@/server/trpc/routers/adm-group-registrations';
 import { profileRouter } from '@/server/trpc/routers/profile';
 import { vaultRouter } from '@/server/trpc/routers/vault';
+import { geoRouter } from '@/server/trpc/routers/geo';
 
 export const appRouter = createTRPCRouter({
   auth: authRouter,
@@ -29,6 +30,7 @@ export const appRouter = createTRPCRouter({
   admGroupRegistrations: admGroupRegistrationsRouter,
   profile: profileRouter,
   vault: vaultRouter,
+  geo: geoRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, integer, boolean } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, timestamp, integer, boolean, doublePrecision } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { businessCategoryEnum, businessStatusEnum, businessVerificationStatusEnum } from './enums';
 
@@ -24,6 +24,14 @@ export const businesses = pgTable('businesses', {
   website: varchar('website', { length: 200 }),
   area: varchar('area', { length: 120 }),
   address: text('address'),
+  // Registration Phase 7.2 — populated from a Google Places "Place
+  // Details" lookup when the owner selects an autocomplete suggestion
+  // for `area` (see geo.ts's own two-call autocomplete-then-details
+  // flow); null for every business registered before this phase, and
+  // for anyone who typed a plain address without picking a suggestion
+  // (the graceful text-input fallback never has coordinates to offer).
+  latitude: doublePrecision('latitude'),
+  longitude: doublePrecision('longitude'),
   emirate: varchar('emirate', { length: 60 }).notNull().default('Abu Dhabi'),
   isFeatured: boolean('is_featured').notNull().default(false),
   status: businessStatusEnum('status').notNull().default('published'),

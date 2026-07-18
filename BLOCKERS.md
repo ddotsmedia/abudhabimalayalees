@@ -3526,3 +3526,65 @@ instruction and may need revisiting.
        already-imported `tw-animate-css` utility classes (`animate-in
        fade-in-0 zoom-in-95`, the same ones `dialog.tsx` already uses) —
        no new dependency.
+
+124. **Registration Phase 7.2 — `GOOGLE_PLACES_API_KEY` left unset by the
+     user's own explicit choice this session, `/complete-profile` has no
+     location field to attach autocomplete to at all, Google's
+     Autocomplete predictions never include coordinates (needing a
+     second, unbriefed `getPlaceDetails` call), and both new tRPC
+     procedures are public + IP-rate-limited rather than protected.**
+     - Asked the user directly whether they had a real Google Places API
+       key before writing any code (task 1's own "user to provide or
+       skip") — they chose to leave it unset for now. Built the feature
+       fully regardless; `geo.ts`'s `isConfigured()` check and every
+       autocomplete input's fallback-to-plain-text behavior mean the
+       whole feature is inert but harmless until a real key is added
+       later, same "ships now, activates when configured" posture as
+       `STORAGE_DRIVER=r2`/`LINKEDIN_CLIENT_ID`/Twilio's own stubs.
+     - Task 3 lists "/complete-profile" as a target page, but that page
+       has no location field of its own at all — `uaeArea` is edited
+       only on `/profile`, and there only as a closed `Select` dropdown
+       over `UAE_AREA_VALUES` (Phase 3's enum), not a free-text address
+       compatible with Places autocomplete. Restructuring that enum into
+       a free-text/Places-driven field would ripple into Phase 1.5's
+       visibility-tier logic, the Phase 7.1 completeness scoring's exact
+       `uaeArea` truthiness check, and admin filtering — a far bigger
+       change than "add autocomplete" implies, and not something this
+       task actually asked for. Left `/profile`'s `uaeArea` Select
+       untouched; the only real fit for a free-text, autocomplete-ready
+       location field in this codebase is `businesses.area` on
+       `/business-register`, which is where this phase's actual UI work
+       went. Read "/business-register" and task 3's separate "business
+       location add-form" mention as the same target (the registration
+       form IS the business's own "add location" form — there's no
+       second, distinct add-form anywhere in this codebase), not two
+       different places to wire.
+     - Google's Places Autocomplete API (both the legacy REST endpoint
+       used here and the newer Places API) never returns geometry on
+       predictions, by design — only a `place_id` and description text.
+       Task 3's "click suggestion pre-fills address + latitude/longitude"
+       structurally requires a second "Place Details" lookup keyed by
+       that `place_id`. Added `geo.getPlaceDetails` as that necessary,
+       unbriefed second procedure — same "an unbriefed but necessary
+       procedure" precedent as Phase 2.2's `listSkillsCatalog`.
+     - Additive `businesses.latitude`/`longitude` (migration
+       `0031_bright_lady_deathstrike.sql`, both nullable
+       `doublePrecision`) — populated only when an owner actually picks
+       a Places suggestion (via `getPlaceDetails`), left `null` for a
+       plain-typed area or when the feature is unconfigured/fails. No
+       column added to `members` — `uaeArea`'s enum shape has nowhere to
+       put a coordinate pair even if it wanted one.
+     - Both `geo.autocompletePlaces` and `geo.getPlaceDetails` are public
+       procedures (no signed-in user needed to search or select a
+       location) rate-limited by `ctx.clientIp` rather than `ctx.userId`
+       — the first real per-IP (not per-user) rate limit in this
+       codebase, since every prior `checkRateLimit` caller
+       (Classifieds/Businesses video upload) required auth already.
+       Necessary here specifically because an open, unauthenticated
+       proxy in front of a paid, per-request Google API is a real cost-
+       abuse surface that auth alone doesn't exist to gate.
+     - `components=country:ae` biases (not restricts) autocomplete
+       results to the UAE, matching this app's own community scope —
+       Google could still return a non-UAE result if nothing local
+       matches; this is a ranking hint, not a hard filter, so it doesn't
+       need its own fallback path.

@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
 import { CoverImageSection } from '@/components/profile/cover-image-section';
 import { BusinessVideoUpload } from '@/components/business-directory/business-video-upload';
+import { PlacesAutocompleteInput } from '@/components/ui/places-autocomplete-input';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -69,6 +70,8 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [area, setArea] = useState('');
+  const [placeLatitude, setPlaceLatitude] = useState<number | null>(null);
+  const [placeLongitude, setPlaceLongitude] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   const onSubmit = async (e: FormEvent) => {
@@ -86,12 +89,16 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
         area: area.trim() || undefined,
+        latitude: placeLatitude ?? undefined,
+        longitude: placeLongitude ?? undefined,
       });
       setName('');
       setDescription('');
       setPhone('');
       setEmail('');
       setArea('');
+      setPlaceLatitude(null);
+      setPlaceLongitude(null);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not register your business.');
     }
@@ -182,7 +189,21 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="bizArea">Area</Label>
-            <Input id="bizArea" value={area} onChange={(e) => setArea(e.target.value)} placeholder="e.g. Khalifa City" />
+            <PlacesAutocompleteInput
+              id="bizArea"
+              value={area}
+              onChange={(v) => {
+                setArea(v);
+                setPlaceLatitude(null);
+                setPlaceLongitude(null);
+              }}
+              onPlaceSelect={(place) => {
+                setArea(place.address);
+                setPlaceLatitude(place.latitude);
+                setPlaceLongitude(place.longitude);
+              }}
+              placeholder="e.g. Khalifa City"
+            />
           </div>
 
           {formError && <p className="text-sm text-error">{formError}</p>}
