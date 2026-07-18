@@ -3326,3 +3326,100 @@ Next candidate prompts:
   site has ever been `published`, so `/business-directory/[id]` (this
   phase's own public display surface) is unreachable in real production
   traffic today.
+
+## Registration Phase 6.4 — Social media links (2026-07-18)
+
+Instagram/Facebook/TikTok/LinkedIn/Twitter/YouTube profile links for
+both members and businesses.
+
+Shipped:
+- `src/server/db/schema/enums.ts` + `social-links.ts` + migration
+  `0030_green_mysterio.sql`: additive `social_links` (member/business
+  target, same exactly-one-target CHECK + partial-unique-index shape as
+  `verification_badges`/`document_vault`, one row per platform).
+- `src/lib/social-links.ts`: `validateSocialUrl` — real hostname parsing
+  (`new URL(...).hostname`) against a per-platform domain allowlist, not
+  a substring check (which a spoofed URL like
+  `https://evil.example.com/instagram.com` would incorrectly pass).
+  Shared by the client (immediate feedback) and `addSocialLink` (the
+  real enforcement).
+- New `react-icons` dependency (like Phase 3.1's `tesseract.js`) —
+  `lucide-react` ships no brand icons at all. `src/components/directory/
+  social-icons.tsx` maps all 6 platforms to `react-icons/fa` icons in
+  one import.
+- `src/server/trpc/routers/profile.ts`: `addSocialLink` (upserts on
+  `(target, platform)` — re-adding a platform is how a typo gets fixed,
+  no separate edit endpoint), `removeSocialLink` (just `id` — resolves
+  ownership from whichever FK the row itself has set), `getSocialLinks`
+  (public).
+- `src/components/profile/social-links-section.tsx`: platform dropdown +
+  URL input + Add button + list with remove buttons, embedded on
+  `/profile` (member) and the new `/business-settings` page (business) —
+  a sibling to Phase 6.3's `/business-settings/media`, not a rename of
+  it; both pages now cross-link to each other.
+- `src/components/directory/social-links-display.tsx`: public icon row
+  (`target="_blank" rel="noopener noreferrer"`) on `/directory/[id]` and
+  `/business-directory/[id]`.
+
+**A real bug was caught and fixed during this phase's own live
+verification, not left for later**: `addSocialLink`'s upsert used
+Drizzle's `onConflictDoUpdate({ where: ... })` instead of `{ targetWhere:
+... }` for targeting the partial unique index — type-checks fine (both
+are valid options, just for different purposes), but fails at runtime
+with a genuine Postgres error the moment it's actually called. `admin.ts`
+already had the correct pattern from Phase 4.3; this mutation was written
+without cross-checking it. Fixed and re-verified working. See
+BLOCKERS.md #121, which also covers a pre-existing dead `members.
+socialLinks` jsonb column (Phase 0 scaffold, left untouched) this phase's
+real table replaces.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean, both before and
+after the bug fix. Deployed via `pnpm install` (new `react-icons` dep,
+passed supply-chain policy check) → `pnpm db:migrate` (additive, clean)
+→ `rm -rf .next` → `pnpm build` → `pm2 restart adm-web` (online, 0
+unstable restarts across two deploys and all testing). Verified live via
+the same `createCaller` script-level methodology as prior phases, using
+the existing throwaway test account:
+- A URL for the wrong platform (a Facebook URL submitted as Instagram)
+  and a domain-spoofing attempt
+  (`https://evil.example.com/instagram.com/fake`) were both correctly
+  rejected by real hostname validation, not just a superficial format
+  check.
+- Added Instagram, Facebook, and LinkedIn to the test member's profile;
+  re-adding Instagram with a different URL upserted in place (count
+  stayed at 3, URL updated) rather than creating a duplicate.
+- `getSocialLinks` returns identical data whether called with a session
+  or with none at all, confirming it's genuinely public.
+- Added a Facebook link to the caller's own business; adding one to a
+  *different* test account's business was correctly rejected ("Not your
+  business").
+- Removed the LinkedIn link (count dropped to 2); a different user
+  attempting to remove one of the remaining links was correctly
+  rejected with `FORBIDDEN`.
+- Real HTTP checks against the running app: `/directory/[id]` for the
+  test member renders real `<svg>` Instagram/Facebook icons (confirmed
+  by their distinct FontAwesome viewBox dimensions), correct `href`
+  values, `target="_blank"`, `rel="noopener noreferrer"`, and
+  `aria-label`s. Temporarily flipped the test business to `status:
+  'published'` (same technique as Phases 6.2/6.3, restored to `'draft'`
+  afterward) and confirmed the same on `/business-directory/[id]`.
+- Confirmed `/business-settings` (new this phase) correctly 307-redirects
+  an unauthenticated request to `/login?redirect=...`, same real
+  Server-Component check as `/business-register` and
+  `/business-settings/media`.
+Left the test member's Instagram/Facebook links and the test business's
+Facebook link in place (business restored to `'draft'`), same "leave
+throwaway test data as-is" reasoning as every prior phase.
+
+Next candidate prompts:
+- Cross-check newly-written `onConflictDoUpdate` calls against
+  `admin.ts`'s established `targetWhere` pattern *before* writing them,
+  not after a live failure — this is the second time a partial-index
+  upsert has needed a fix this deep into the Registration Phase track
+  (see BLOCKERS.md #121).
+- An "edit existing link" UX distinct from "re-add the same platform,"
+  if users find the upsert-via-re-add flow non-obvious.
+- TikTok/Twitter/YouTube were built and validated identically to
+  Instagram/Facebook/LinkedIn but not individually live-tested this
+  phase (all 6 share the exact same code path, verified via the 3
+  platforms actually exercised).
