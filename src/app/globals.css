@@ -54,6 +54,7 @@
   --color-success: var(--success);
   --color-error: var(--error);
   --color-gold-text: var(--gold-text);
+  --color-gold-foreground: var(--gold-foreground);
 }
 
 :root {
@@ -103,6 +104,18 @@
      and ~6.2:1 respectively) — use `text-gold-text` wherever gold was
      previously used as foreground text, never `text-gold`. */
   --gold-text: #7A5D1A;
+  /* Registration Phase 8.3 — task 3's own "gold accent = unchanged":
+     every `bg-gold` button in this app pairs it with literal
+     `text-foreground` for its label (dark text on gold, ~7.9:1, correct
+     in light mode). `--foreground` itself must flip light-on-dark in
+     dark mode for ordinary body text, which would silently break every
+     one of those buttons (light text on light-gold background) the
+     moment dark mode is ever actually toggled. `--gold-foreground` is a
+     fixed dark color, deliberately NOT overridden in `.dark` below, so
+     gold's own text pairing never changes with theme — see the
+     `.bg-gold.text-foreground` override at the bottom of this file for
+     how existing call sites pick it up with no per-file changes. */
+  --gold-foreground: #1E1E1E;
 }
 
 .dark {
@@ -137,6 +150,23 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+
+  /* Registration Phase 8.3 — this `.dark` block existed since the Phase 0
+     scaffold but only ever covered the generic shadcn tokens; it never
+     had real dark-mode values for this app's own brand tokens because no
+     toggle existed to actually reach it (see BLOCKERS.md). Each of these
+     is a lighter variant of its light-mode color, individually checked
+     against this file's own dark `--background`/`--card` (~0.01 relative
+     luminance) to clear 4.5:1: text-secondary ~6.4:1, success ~9:1, error
+     ~5:1, gold-text ~10.5:1 (reuses --gold-secondary, already light
+     enough). `--gold`/`--gold-secondary` themselves are deliberately
+     absent here — task 3's "gold accent = unchanged" — and
+     `--gold-foreground` is likewise absent on purpose (see its own
+     comment in :root). */
+  --text-secondary: #A69C8C;
+  --success: #6FCF73;
+  --error: #EF5350;
+  --gold-text: #E7C57A;
 }
 
 @layer base {
@@ -149,4 +179,18 @@
   html {
     @apply font-sans;
   }
+}
+
+/* Registration Phase 8.3 — every existing `bg-gold` button across this
+   whole app (53 files, not just this phase's own 4 in-scope pages) was
+   written as literal `bg-gold text-foreground` utility classes, not
+   through one shared "gold button" component — there's no single place
+   to fix the text color at the component level. Deliberately placed
+   outside any `@layer` so it always wins the cascade against Tailwind's
+   own layered utilities (higher specificity from the compound selector
+   would already do it, but this removes any doubt), fixing every one of
+   those buttons in dark mode with this single rule instead of a 53-file,
+   high-risk mechanical edit. */
+.dark .bg-gold.text-foreground {
+  color: var(--gold-foreground);
 }

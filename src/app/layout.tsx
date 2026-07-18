@@ -4,6 +4,7 @@ import { TRPCProvider } from '@/lib/trpc/client';
 import { LocaleProvider } from '@/lib/i18n/context';
 import { getServerLocale, dirForLocale } from '@/lib/i18n/server';
 import { SkipToContentLink } from '@/components/skip-to-content-link';
+import { ThemeProvider } from '@/components/theme-provider';
 import './globals.css';
 
 const playfair = Playfair_Display({
@@ -33,14 +34,17 @@ export default async function RootLayout({
       lang={locale}
       dir={dirForLocale(locale)}
       className={`${playfair.variable} ${inter.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col bg-background">
-        <TRPCProvider>
-          <LocaleProvider initialLocale={locale}>
-            <SkipToContentLink />
-            {children}
-          </LocaleProvider>
-        </TRPCProvider>
+        <ThemeProvider>
+          <TRPCProvider>
+            <LocaleProvider initialLocale={locale}>
+              <SkipToContentLink />
+              {children}
+            </LocaleProvider>
+          </TRPCProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -3953,3 +3953,91 @@ instruction and may need revisiting.
        move don't change any rendered pixel). Live verification (Lighthouse
        accessibility score, real keyboard-only walkthrough, screen-reader
        label spot-check) is recorded separately in PROMPTS.md.
+
+129. **Registration Phase 8.3 — wired up a `.dark` class this app's own
+     globals.css had shipped since the Phase 0 scaffold but which no
+     toggle ever actually reached; found and fixed a real, previously-
+     inert contrast bug (gold-button text) that only became reachable
+     once dark mode could actually be turned on; picked
+     `useSyncExternalStore` over the textbook `useEffect`+`setState`
+     "mounted" guard next-themes' own docs recommend, for the same
+     eslint-hooks reason as Phase 8.1's `LocaleProvider`.**
+     - Added `next-themes` (the brief's own named library) rather than a
+       hand-rolled toggle — unlike Phase 8.1's i18n context, this really
+       is the standard, near-zero-config tool for exactly this job
+       (`attribute="class"` + `defaultTheme="system"` + `enableSystem`
+       gives task 1's "persistent via localStorage" and task 4's "detect
+       system preference, allow override" for free, no custom code).
+       `attribute="class"` targets the *existing*
+       `@custom-variant dark (&:is(.dark *));` and `.dark { ... }` block
+       in globals.css, both present since the Phase 0 scaffold — this
+       app was always built with dark-mode CSS variables in mind, they
+       were simply unreachable until this phase added the one thing
+       that toggles the class.
+     - **A real, previously-inert contrast bug was found and fixed**:
+       every `bg-gold` button across this entire app (53 files, found via
+       a codebase-wide grep, not just this phase's own 4 in-scope pages)
+       pairs it with literal `text-foreground` for dark-on-gold button
+       text — correct in light mode (`--foreground` is dark, ~7.9:1), but
+       `--foreground` must flip light-on-dark for ordinary body text in
+       dark mode, which would have made every one of those buttons
+       light-text-on-light-gold (a real failure) the instant dark mode
+       became reachable. This was always a latent bug in the button
+       convention, just never observable before since `.dark` was dead
+       code. Fixed with a new fixed (non-theme-varying) `--gold-foreground:
+       #1E1E1E` token, task 3's own "gold accent = unchanged" reasoning
+       extended to its paired text color — and a single CSS rule
+       (`.dark .bg-gold.text-foreground { color: var(--gold-foreground); }`)
+       rather than hand-editing 53 files: Tailwind utility classes are
+       just literal DOM classes, so a compound selector targeting both
+       already-present classes together fixes every existing call site
+       at once, placed outside any `@layer` so it reliably wins the
+       cascade. New code can also use `text-gold-foreground` explicitly
+       (exposed via `@theme inline`) if a future component doesn't follow
+       the `bg-gold text-foreground` convention.
+     - **Other brand tokens needed real dark-mode values for the first
+       time**: `--text-secondary`, `--success`, `--error`, `--gold-text`
+       (the last added just last phase, 8.2) had never been overridden in
+       `.dark` — same "always inert, only now reachable" story as the
+       gold-button bug, just for text color instead of button color. Each
+       new dark value was individually checked against this file's own
+       dark `--background`/`--card` (~0.01 relative luminance) to clear
+       4.5:1: `text-secondary` (`#A69C8C`) ~6.4:1, `success` (`#6FCF73`)
+       ~9:1, `error` (`#EF5350`) ~5:1, `gold-text` (`#E7C57A`, reusing the
+       existing `--gold-secondary` value — already light enough, no new
+       hex needed) ~10.5:1. `--gold`/`--gold-secondary` themselves are
+       untouched in `.dark` — task 3's own "gold accent = unchanged."
+     - **Everything else needed no changes at all**: a grep across every
+       component in the 4 in-scope pages' render tree (`auth/*`,
+       `profile/complete-profile-form.tsx` + its sub-sections,
+       `business-directory/business-register-form.tsx` + its
+       sub-sections) for hardcoded `bg-white`/`bg-gray-*`/`text-black`-
+       style non-semantic colors found none — this codebase has
+       consistently used semantic tokens (`bg-card`, `text-text-
+       secondary`, `border-border`, etc.) since Phase 1, and the shared
+       `Input`/`Select`/`Textarea` primitives already had real
+       `dark:` variants from the original shadcn scaffold. Task 3's own
+       suggested dark palette (`#1a1a1a` background, `#e5e5e5` text,
+       `#2a2a2a` input borders) is a close approximation of what the
+       existing scaffold's `--background: oklch(0.145 0 0)`/`--foreground:
+       oklch(0.985 0 0)`/`--input: oklch(1 0 0 / 15%)` already render as
+       — left as-is rather than replaced with literal hex for no visible
+       gain.
+     - **`useSyncExternalStore` instead of the `useEffect`+`useState`
+       "mounted" guard next-themes' own docs show** — `resolvedTheme` is
+       `undefined` during SSR (no OS preference to read server-side), so
+       `ThemeToggle` needs to render a neutral icon until the client
+       confirms the real theme, which is normally done with
+       `useEffect(() => setMounted(true), [])`. This repo's
+       `eslint-plugin-react-hooks` config rejects that exact pattern
+       (`react-hooks/set-state-in-effect`) — same wall Phase 8.1's
+       `LocaleProvider` hit — so this uses `useSyncExternalStore` with a
+       no-op subscribe and a client/server snapshot split (`() => true`
+       vs. `() => false`) instead, React's own lower-level primitive for
+       "this value differs between server and client, resolve once after
+       hydration," which doesn't go through a manual `setState` call at
+       all.
+     - **Verified**: `tsc --noEmit` and `pnpm lint` clean. No migration —
+       CSS/component-only. Live verification (toggle behavior, contrast
+       on `/complete-profile`/`/business-register`, mobile dark mode) is
+       recorded in PROMPTS.md.
