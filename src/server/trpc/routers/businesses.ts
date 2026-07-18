@@ -5,7 +5,7 @@ import { and, asc, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { businesses, businessDocuments, licenses } from '@/server/db/schema';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum } from '@/server/db/schema/enums';
-import { uploadBuffer } from '@/lib/storage';
+import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
 import { setBusinessBadge } from '@/lib/badges';
 
@@ -225,6 +225,78 @@ export const businessesRouter = createTRPCRouter({
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
       return updated;
     }),
+
+  // Registration Phase 6.3 task 2 — the raw video bytes go through the
+  // dedicated `POST /api/businesses/upload-video` route first (see that
+  // file for why: a 50MB video wouldn't fit through tRPC's base64-in-JSON
+  // pattern even with Nginx's just-raised 55M cap). This mutation only
+  // ever receives the already-uploaded `videoUrl` string back and
+  // persists it — same "upload endpoint is dumb, mutation does
+  // authorization + persistence" split as that route's own comment.
+  // Single atomic `id + ownerId` update, same pattern as updateMyBusiness
+  // above — a mismatched owner and a nonexistent id both surface as one
+  // NOT_FOUND, not a separate FORBIDDEN.
+  uploadVideo: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        videoUrl: z.string().trim().min(1).max(2000),
+        videoTitle: z.string().trim().max(200).optional(),
+        videoDescription: z.string().trim().max(2000).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db.select({ videoUrl: businesses.videoUrl }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+
+      const [updated] = await ctx.db
+        .update(businesses)
+        .set({
+          videoUrl: input.videoUrl,
+          videoTitle: input.videoTitle ?? null,
+          videoDescription: input.videoDescription ?? null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(businesses.id, input.businessId), eq(businesses.ownerId, ctx.userId)))
+        .returning();
+
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      // Only reachable once `updated` is truthy, which proves `existing`
+      // (read a moment earlier, same businessId) really was this caller's
+      // own row — safe to delete.
+      if (existing?.videoUrl) await deleteStoredFile(existing.videoUrl);
+      return updated;
+    }),
+
+  removeVideo: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db.select({ videoUrl: businesses.videoUrl }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+
+      const [updated] = await ctx.db
+        .update(businesses)
+        .set({ videoUrl: null, videoTitle: null, videoDescription: null, updatedAt: new Date() })
+        .where(and(eq(businesses.id, input.businessId), eq(businesses.ownerId, ctx.userId)))
+        .returning();
+
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (existing?.videoUrl) await deleteStoredFile(existing.videoUrl);
+      return updated;
+    }),
+
+  // Public — not ownership-restricted, since a business's video is a
+  // public directory-page display, same visibility tier as the rest of
+  // `getById`. Exists as its own lean query (not just "use getById")
+  // because /business-settings/media (task 3) wants just these 3 fields
+  // per owned business without pulling the whole row.
+  getVideo: publicProcedure.input(z.object({ businessId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const [row] = await ctx.db
+      .select({ videoUrl: businesses.videoUrl, videoTitle: businesses.videoTitle, videoDescription: businesses.videoDescription })
+      .from(businesses)
+      .where(eq(businesses.id, input.businessId))
+      .limit(1);
+    if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+    return row;
+  }),
 
   // Owner-scoped (not adminProcedure) — a member reviewing their own
   // license drafts, distinct from the admin's own adminGetLicenses below

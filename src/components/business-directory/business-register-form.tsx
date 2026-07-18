@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, type DragEvent, type FormEvent } from 'react';
+import Link from 'next/link';
 import { CheckCircle2, Loader2, UploadCloud } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
@@ -11,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
 import { CoverImageSection } from '@/components/profile/cover-image-section';
+import { BusinessVideoUpload } from '@/components/business-directory/business-video-upload';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -32,6 +34,9 @@ type MyBusiness = {
   businessHours: string | null;
   coverImageUrl: string | null;
   coverImageAttribution: string | null;
+  videoUrl: string | null;
+  videoTitle: string | null;
+  videoDescription: string | null;
 };
 
 export function BusinessRegisterForm() {
@@ -110,9 +115,22 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
           />
           <VerificationStatusBanner businessId={business.id} />
           <BusinessHoursEditor businessId={business.id} businessHours={business.businessHours} />
+          <BusinessVideoUpload
+            businessId={business.id}
+            videoUrl={business.videoUrl}
+            videoTitle={business.videoTitle}
+            videoDescription={business.videoDescription}
+            onSaved={() => utils.businesses.getMyBusinesses.invalidate()}
+          />
           <LicenseUploadSection businessId={business.id} businessName={business.name} />
         </div>
       ))}
+
+      {myBusinesses.length > 0 && (
+        <Link href="/business-settings/media" className="self-start text-sm text-gold hover:underline">
+          Manage your business media &rarr;
+        </Link>
+      )}
 
       {showNewForm ? (
         <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">

@@ -9,6 +9,7 @@ import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { getServerCaller } from '@/lib/trpc/server';
 import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
+import { BusinessVideoPlayer } from '@/components/business-directory/business-video-player';
 
 export default async function BusinessDetailPage({
   params,
@@ -140,6 +141,17 @@ export default async function BusinessDetailPage({
               )}
             </div>
           </div>
+
+          {/* Registration Phase 6.3 task 3 — brief says "above gallery",
+              but this page has no gallery section at all (nothing in this
+              codebase gives a business its own photo gallery yet); placed
+              directly below the main profile card instead, the next most
+              sensible position. See BLOCKERS.md. */}
+          {business.videoUrl && (
+            <div className="mt-4">
+              <BusinessVideoPlayer videoUrl={business.videoUrl} videoTitle={business.videoTitle} videoDescription={business.videoDescription} />
+            </div>
+          )}
         </div>
       </main>
       <SiteFooter />

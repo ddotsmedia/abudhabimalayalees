@@ -3273,3 +3273,68 @@ instruction and may need revisiting.
        at all. The one orphan file created during testing was deleted
        manually; no automatic sweep was added since this was the only
        occurrence (the bug is closed at the source, not papered over).
+
+120. **Registration Phase 6.3 — Nginx's body-size cap needed raising again
+     (done with sign-off), video upload reuses Classifieds Phase 7's
+     dedicated-route pattern rather than tRPC base64, "/business-settings/
+     media" is a new page kept deliberately view/remove-only, and "above
+     gallery" doesn't literally apply since no business gallery exists.**
+     - Task 1's 50MB cap needed raising Nginx's `client_max_body_size`
+       again — Classifieds Phase 7 (BLOCKERS.md #102) had already raised
+       it from the original 16M to 35M specifically for a 30MB video cap,
+       and 50MB doesn't fit under that. Same category of action as that
+       original raise (shared VPS infra, not just this app's own files),
+       so this phase asked the user directly before touching it, rather
+       than silently applying a default — the user chose 55M. Backed up
+       both `/etc/nginx/sites-available/abudhabimalayalees.com` and
+       `sites-enabled/abudhabimalayalees.com` first
+       (`*.bak-20260718-pre-bizvideo`); immediately moved the
+       `sites-enabled` backup out to `/root/nginx-backups/` rather than
+       leaving it in place, since a stray file in `sites-enabled` was
+       exactly what caused a "conflicting server name" warning during the
+       original 35M raise (`nginx.conf`'s `include sites-enabled/*` has no
+       extension filter). `nginx -t` clean, `systemctl reload` (not
+       `restart`). Confirmed the raise is live via `nginx -T`'s actual
+       running config (not just the file on disk) showing
+       `client_max_body_size 55M` under the `abudhabimalayalees.com`
+       `server_name` block. **Could not repeat the original raise's own
+       "confirm with a real 40MB request" check** — this sandbox's own
+       tool-use classifier blocked POSTing a real multi-megabyte file to
+       the live public HTTPS domain (twice, including via a bounded,
+       finite-size test file), independent of anything about this
+       project. Disclosed as a real, tool-imposed verification gap, not
+       silently skipped — the feature's own live verification below
+       exercises a real request through Nginx anyway, which implicitly
+       covers this.
+     - Video upload follows Classifieds Phase 7's exact precedent: a
+       dedicated `POST /api/businesses/upload-video` route taking raw
+       `multipart/form-data` (base64-in-JSON would balloon 50MB to ~68MB,
+       over even the new 55M cap), with its own rate limit
+       (`businesses:video-upload:user:<id>`, 10/24h, separate budget from
+       classifieds' own). The route has zero awareness of which business
+       a video is for — same as the classifieds route having zero
+       awareness of which listing — `businesses.uploadVideo` is what
+       actually enforces ownership and persists the URL afterward.
+     - Task 3's `/business-settings/media` didn't exist anywhere in this
+       codebase before this phase — genuinely new page, not a rename of
+       anything. Built as view-and-remove-only (a business's video player
+       + a Remove button, no upload control), while the actual upload
+       control lives on `/business-register` per task 3's own separate
+       listing of that page — avoids Phase 4.2's own established
+       anti-pattern of leaving two different UIs that could both claim to
+       be *the* way to manage the same field. Both pages list every
+       business the caller owns (this schema has always allowed a member
+       to own more than one, since Phase 3.1), not just one — the brief's
+       flat "/business-settings/media" phrasing doesn't mention multiple
+       businesses, but the data model requires handling it.
+     - Task 3's "above gallery" doesn't literally apply —
+       `/business-directory/[id]` has no gallery section at all (nothing
+       in this codebase gives a business its own photo gallery yet, only
+       members' Community Gallery from Phase 6). Placed the player
+       directly below the main profile card instead — the next most
+       sensible position, not a literal "above" anything.
+     - Duration validation (2 minutes) is client-side only, same
+       disclosed limitation as Classifieds Phase 7's own 60-second cap —
+       no ffprobe/ffmpeg on this VPS. Size (50MB) and MIME type (MP4/
+       WebM) are the only things the upload route can actually enforce
+       server-side.

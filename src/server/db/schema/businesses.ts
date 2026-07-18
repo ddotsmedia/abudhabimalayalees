@@ -54,6 +54,15 @@ export const businesses = pgTable('businesses', {
   // same shape/fallback as members.coverImageUrl above.
   coverImageUrl: text('cover_image_url'),
   coverImageAttribution: text('cover_image_attribution'),
+  // Registration Phase 6.3 — intro video on /business-directory/[id].
+  // `videoUrl` is a plain storage path (not encrypted, not gated by any
+  // visibility tier — same "identity-level, public" treatment as
+  // `coverImageUrl`). One video per business (not a table of many),
+  // same modeling choice as `coverImageUrl` — this schema has no
+  // multi-media-item concept anywhere yet.
+  videoUrl: text('video_url'),
+  videoTitle: text('video_title'),
+  videoDescription: text('video_description'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
