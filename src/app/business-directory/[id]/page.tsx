@@ -11,6 +11,7 @@ import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
 import { BusinessVideoPlayer } from '@/components/business-directory/business-video-player';
 import { SocialLinksDisplay } from '@/components/directory/social-links-display';
+import { ProfileQrButton } from '@/components/directory/profile-qr-button';
 
 export default async function BusinessDetailPage({
   params,
@@ -35,9 +36,12 @@ export default async function BusinessDetailPage({
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
-          <Link href="/business-directory" className="text-sm text-gold hover:underline">
-            &larr; Back to business directory
-          </Link>
+          <div className="flex items-center justify-between">
+            <Link href="/business-directory" className="text-sm text-gold hover:underline">
+              &larr; Back to business directory
+            </Link>
+            <ProfileQrButton target={{ businessId: business.id }} label={business.name} />
+          </div>
 
           <CoverBanner coverImageUrl={business.coverImageUrl} coverImageAttribution={business.coverImageAttribution} alt={`${business.name}'s cover photo`} />
 

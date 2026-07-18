@@ -8,6 +8,7 @@ import { verificationBadges, user, account, userComplianceStatus, members, busin
 import { BADGE_TYPE_VALUES, SOCIAL_PLATFORM_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { validateSocialUrl } from '@/lib/social-links';
+import { redis } from '@/lib/redis';
 
 // Registration Phase 4.1 task 4's precedence: email/phone/linkedin are
 // "auto-granted on verification" — there's no dedicated event/webhook to
@@ -315,5 +316,49 @@ export const profileRouter = createTRPCRouter({
         return ctx.db.select().from(socialLinks).where(eq(socialLinks.memberId, input.memberId)).orderBy(asc(socialLinks.platform));
       }
       return ctx.db.select().from(socialLinks).where(eq(socialLinks.businessId, input.businessId)).orderBy(asc(socialLinks.platform));
+    }),
+
+  // Registration Phase 6.5 task 2 — "returns encoded QR URL" is read as
+  // "the URL a QR code should encode," not a rendered
+  // QR image: the actual QR rendering happens client-side via
+  // `qrcode.react` (same library/pattern as ListingQrCode and the MFA
+  // setup card), which only ever needs a target string, not a
+  // pre-rendered image. What this procedure actually does — and what
+  // "cache for 24h" actually applies to — is resolving `memberId`/
+  // `businessId` into the canonical share URL (handle-or-id, same logic
+  // as directory/[id]/page.tsx's own `shareUrl`) and caching *that
+  // string* in Redis, since the QR button only calls this lazily on
+  // modal open (not on every page load) and repeated opens across many
+  // visitors within the cache window skip the DB round-trip entirely.
+  // Host comes from `ctx.headers` (real for both server- and
+  // client-invoked calls — see the shared /api/trpc route handler),
+  // same reasoning as every other host-dependent URL in this app.
+  //
+  // Task 4 says ".../@handle" — the real route Phase 2.4 built has no
+  // "@" prefix (`/[handle]`, confirmed against directory/[id]/page.tsx's
+  // own shareUrl construction); an "@"-prefixed URL would just 404, so
+  // this follows the real route instead. See BLOCKERS.md.
+  generateQR: publicProcedure
+    .input(z.union([z.object({ memberId: z.string().uuid() }), z.object({ businessId: z.string().uuid() })]))
+    .query(async ({ ctx, input }) => {
+      const host = ctx.headers?.get('host') ?? 'abudhabimalayalees.com';
+      const cacheKey = 'memberId' in input ? `qr:member:${input.memberId}` : `qr:business:${input.businessId}`;
+
+      const cached = await redis.get(cacheKey);
+      if (cached) return { url: cached };
+
+      let url: string;
+      if ('memberId' in input) {
+        const [row] = await ctx.db.select({ profileHandle: members.profileHandle }).from(members).where(eq(members.id, input.memberId)).limit(1);
+        if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
+        url = `https://${host}/${row.profileHandle ?? `directory/${input.memberId}`}`;
+      } else {
+        const [row] = await ctx.db.select({ id: businesses.id }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+        if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+        url = `https://${host}/business-directory/${input.businessId}`;
+      }
+
+      await redis.set(cacheKey, url, 'EX', 24 * 60 * 60);
+      return { url };
     }),
 });

@@ -3416,3 +3416,46 @@ instruction and may need revisiting.
        `coverImageUrl`, empty only for a fully restricted member profile
        (same gate as skills/badges on that page), not a new per-field
        tier.
+
+122. **Registration Phase 6.5 — "returns encoded QR URL" is read as "the
+     URL a QR code should encode" (rendering stays client-side via
+     `qrcode.react`, already used twice in this app), the brief's
+     "@handle" doesn't match the real handle route, and the WhatsApp
+     share link deliberately doesn't reuse Classifieds Phase 7's
+     fixed-recipient `wa.me/<phone>` pattern.**
+     - No new QR-rendering code was needed at all — `qrcode.react` is
+       already a dependency, already used twice (`ListingQrCode` for
+       Classifieds Phase 7, the account security card's TOTP setup).
+       Task 2's "`profile.generateQR` ... returns encoded QR URL" reads
+       ambiguously (a rendered image? a target string?) — resolved as
+       "the string the QR encodes," since `qrcode.react` renders
+       client-side from a plain value and was never going to change to
+       server-side image generation for this task. What "cache QR for
+       24h" actually applies to, then, is the handle-or-id URL
+       resolution itself (`generateQR` is only called lazily when the
+       modal opens, not on page load, and Redis-caches the resolved
+       URL per member/business for 24h) — a real, if small, saving
+       across repeated opens from many visitors within the window, not
+       a no-op cache around something already free.
+     - Task 4's "abudhabimalayalees.com/@handle" doesn't match the real
+       route Phase 2.4 built (`/[handle]`, no "@" prefix — confirmed
+       against `directory/[id]/page.tsx`'s own existing `shareUrl`
+       construction, which every phase since 2.4 has reused verbatim).
+       `generateQR` follows the real route; an "@"-prefixed URL would
+       just 404.
+     - The WhatsApp share link is `https://wa.me/?text=...` (no phone
+       number) — deliberately not `ListingQrCode`'s own `wa.me/<phone>`
+       pattern (Classifieds Phase 7), which messages one fixed seller.
+       A profile has no single "recipient" to message; omitting the
+       phone number opens WhatsApp's own contact/group picker with the
+       text pre-filled, which is what "share my profile with whoever I
+       pick" actually needs.
+     - The QR button renders unconditionally on `/directory/[id]`, even
+       for a `restricted` member profile — same precedent as the
+       pre-existing `ShareProfileButton` on that page, which already
+       exposes the same URL regardless of privacy tier (the URL itself
+       isn't secret; only the profile *content* behind it is gated by
+       `profile_visibility`).
+     - No DB migration this phase, per task 1's own "no DB changes
+       needed" — the only new persistent state is the Redis cache key
+       (`qr:member:<id>` / `qr:business:<id>`), not a table.

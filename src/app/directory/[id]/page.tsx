@@ -13,6 +13,7 @@ import { ShareProfileButton } from '@/components/directory/share-profile-button'
 import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
 import { SocialLinksDisplay } from '@/components/directory/social-links-display';
+import { ProfileQrButton } from '@/components/directory/profile-qr-button';
 
 export default async function MemberDetailPage({
   params,
@@ -61,9 +62,12 @@ export default async function MemberDetailPage({
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
-          <Link href="/directory" className="text-sm text-gold hover:underline">
-            &larr; Back to directory
-          </Link>
+          <div className="flex items-center justify-between">
+            <Link href="/directory" className="text-sm text-gold hover:underline">
+              &larr; Back to directory
+            </Link>
+            <ProfileQrButton target={{ memberId: member.id }} label={member.name} />
+          </div>
 
           <CoverBanner coverImageUrl={member.coverImageUrl} coverImageAttribution={member.coverImageAttribution} alt={`${member.name}'s cover photo`} />
 
