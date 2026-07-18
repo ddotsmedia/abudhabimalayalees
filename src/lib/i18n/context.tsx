@@ -3,8 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authClient } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc/client';
-import { DICTIONARIES, DEFAULT_LOCALE, RTL_LOCALES, isLocale, type Locale } from '@/lib/i18n/dictionaries';
-import { LOCALE_COOKIE } from '@/lib/i18n/server';
+import { DICTIONARIES, DEFAULT_LOCALE, RTL_LOCALES, LOCALE_COOKIE, isLocale, type Locale } from '@/lib/i18n/dictionaries';
 
 const LOCALE_STORAGE_KEY = 'adm_locale';
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;

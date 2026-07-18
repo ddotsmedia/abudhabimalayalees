@@ -1,7 +1,5 @@
 import { cookies } from 'next/headers';
-import { DEFAULT_LOCALE, isLocale, RTL_LOCALES, type Locale } from '@/lib/i18n/dictionaries';
-
-export const LOCALE_COOKIE = 'locale';
+import { DEFAULT_LOCALE, isLocale, RTL_LOCALES, LOCALE_COOKIE, type Locale } from '@/lib/i18n/dictionaries';
 
 // Reads the locale straight from the request cookie in a Server
 // Component (RootLayout) — deliberately not Edge middleware. Reading
