@@ -3875,3 +3875,110 @@ Next candidate prompts:
 - Business-side skill-equivalent tags (services offered?) would let
   `/business-directory` grow its own "trending tags" section the way
   `/directory` now has trending skills.
+
+## Registration Phase 8.1 — Arabic/Malayalam language support (2026-07-18)
+
+Additive migration `0033_careful_thor_girl.sql`: new `locale` enum
+(en/ar/ml) + `user_preferences` table (one row per user).
+
+Shipped:
+- `src/lib/i18n`: a custom React context (`LocaleProvider`/
+  `useTranslations()`), not next-intl/i18next — no `[locale]` URL segment
+  is needed anywhere in this app's scope, and task 3's own "persisted in
+  localStorage + user preferences" phrasing only makes sense for a
+  non-routed setup. Three hand-authored dictionaries (`en`/`ar`/`ml`)
+  cover "core registration strings, form labels, validation messages,
+  success messages" (task 2's own wording) — page headings, every
+  top-level field label + primary placeholder on the 3 in-scope pages,
+  submit/skip/register buttons, save-confirmation messages, and every
+  client-side validation message these forms throw before ever calling
+  the server. Deeply-nested micro-copy (handle-availability reason text,
+  skill-suggestion category labels) and server-thrown `TRPCError`
+  messages stay English — translating those would mean threading locale
+  into every mutation across `members`/`businesses`, well beyond one
+  feature's scope. See BLOCKERS.md #127 for the full reasoning.
+- `RootLayout` is now `async`, reading the locale straight from a
+  `next/headers` `cookies()` call (not Edge middleware — this app has a
+  standing, hard-learned reason to avoid session/request logic there,
+  BLOCKERS.md #17) so the very first server-rendered `<html lang dir>`
+  is already correct, no flash of the wrong direction.
+- `LanguageSelector` (globe icon + English/العربية/മലയാളം dropdown) in
+  `SiteHeader`, both desktop and mobile. Persistence is layered:
+  localStorage (task 3's literal ask) + a `locale` cookie (so the *next*
+  SSR response starts correct) + the new `user_preferences` DB row for a
+  signed-in user, which takes priority so a language choice follows them
+  to a new device.
+- RTL is native `dir="rtl"` on `<html>` for Arabic (browser-default text
+  alignment/flex-reversal/form-mirroring, not a logical-properties
+  rewrite of every class on the 3 in-scope pages) plus two targeted
+  fixes where a *physical* `left`/`right`/`pl`/`pr` utility would have
+  visibly broken under it: the `/directory` search icon, and
+  `/complete-profile`'s handle-availability status icon — both switched
+  to Tailwind's logical `start`/`end`/`ps`/`pe` utilities.
+
+**A real build error was found and fixed during this phase's own
+deploy**: `context.tsx` (a Client Component) imported a constant from
+`server.ts`, which also imports `next/headers` at module scope —
+Turbopack refused to bundle it client-side ("You're importing a module
+that depends on next/headers... in the Pages Router"). Fixed by moving
+the plain string constant into `dictionaries.ts`, which both files
+already depended on without pulling in `next/headers`. Rebuilt and
+redeployed clean.
+
+**A real eslint-hooks error was found and fixed before this ever
+reached the VPS**: the first draft applied a signed-in user's fetched DB
+locale preference via `useRef` + `useEffect`, which this repo's
+`eslint-plugin-react-hooks` config rejects outright (`react-hooks/refs`:
+reading `ref.current` during render; `react-hooks/set-state-in-effect`:
+calling `setState` synchronously inside a plain effect) — even though
+this is a textbook "apply async data once it arrives" case. Rather than
+suppress the rule, `LocaleProvider` now derives the active locale as a
+plain expression each render (`manualOverride ?? storedLocale ??
+initialLocale`) with no effect needed at all.
+
+**One real, disclosed side effect, not a regression to hide**: reading
+`cookies()` in `RootLayout` makes every single route in this app dynamic
+(server-rendered per request) — the build output shows `ƒ` for every
+page now, where `/directory`/`/business-directory` were previously
+static (`○`)/ISR-cached. This is an unavoidable consequence of resolving
+the locale server-side for a correct first paint, not something this
+task's own scope asked for; flagged here rather than left for someone
+to notice later as an unexplained performance change.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean (after both fixes
+above). Deployed via migration → `rm -rf .next` → `pnpm build` (failed
+once on the `next/headers` bundling bug, fixed, rebuilt clean) →
+`pm2 restart adm-web` (restart count +1, stable, clean error logs).
+Verified live:
+- Real HTTP `curl` checks against `/directory` with `Cookie: locale=ar`
+  and `locale=ml` confirmed the server-rendered HTML has the correct
+  `<html lang dir>` attributes *and* the actual translated heading text
+  ("دليل الأعضاء" / "അംഗങ്ങളുടെ ഡയറക്ടറി") baked into the initial
+  response — not just present in client JS.
+- `/complete-profile` and `/business-register` both correctly 307-redirect
+  an unauthenticated request to `/login` (same auth gate as every prior
+  phase) — their translated strings couldn't be observed via a direct
+  anonymous `curl` for that reason, so instead confirmed every
+  Arabic/Malayalam string for both pages is present in the compiled
+  client JS bundle (proof it was actually bundled and would render
+  identically to `/directory`'s already-observed live behavior, since
+  both use the exact same `LocaleProvider`/`t()` mechanism).
+- A `createCaller` script against the real DB (9/9 checks) confirmed:
+  `getLocalePreference`/`updateLocalePreference` correctly reject an
+  anonymous caller, a locale outside `en`/`ar`/`ml` is rejected, setting
+  then re-setting a locale upserts the same `user_preferences` row
+  (confirmed exactly one row exists afterward, not a duplicate), and the
+  real DB row matches what the mutation returned. Cleanup restored the
+  test account's `user_preferences` row (deleted, since it had none
+  before) — confirmed via a direct re-query.
+
+Next candidate prompts:
+- Extend translation coverage to Phase 1.x's own login/verify-email/
+  verify-phone/MFA pages — the brief's own "Scope" line named these as a
+  possible follow-up ("Phases 5-8 can follow if needed").
+- A full RTL visual pass (not just the two spots fixed here) across
+  every page, ideally with a real browser/Playwright check this sandbox
+  can't perform.
+- Server-side error-message translation (every `TRPCError` a mutation
+  throws) would need locale threaded into `createTRPCContext` — a
+  bigger, cross-cutting change deliberately out of this phase's scope.
