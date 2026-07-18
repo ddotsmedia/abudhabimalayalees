@@ -10,6 +10,7 @@ import { getServerCaller } from '@/lib/trpc/server';
 import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
 import { BusinessVideoPlayer } from '@/components/business-directory/business-video-player';
+import { SocialLinksDisplay } from '@/components/directory/social-links-display';
 
 export default async function BusinessDetailPage({
   params,
@@ -27,6 +28,7 @@ export default async function BusinessDetailPage({
   if (!business) notFound();
 
   const badges = await caller.profile.getVerifications({ businessId: business.id });
+  const socialLinks = await caller.profile.getSocialLinks({ businessId: business.id });
 
   return (
     <>
@@ -103,6 +105,8 @@ export default async function BusinessDetailPage({
             {business.description && (
               <p className="max-w-md text-sm text-foreground/90">{business.description}</p>
             )}
+
+            <SocialLinksDisplay links={socialLinks} />
 
             <div className="w-full border-t border-border pt-4">
               {business.contactInfoVisible ? (

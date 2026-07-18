@@ -127,9 +127,14 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
       ))}
 
       {myBusinesses.length > 0 && (
-        <Link href="/business-settings/media" className="self-start text-sm text-gold hover:underline">
-          Manage your business media &rarr;
-        </Link>
+        <div className="flex flex-col gap-1">
+          <Link href="/business-settings/media" className="self-start text-sm text-gold hover:underline">
+            Manage your business media &rarr;
+          </Link>
+          <Link href="/business-settings" className="self-start text-sm text-gold hover:underline">
+            Manage your social media links &rarr;
+          </Link>
+        </div>
       )}
 
       {showNewForm ? (

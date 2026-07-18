@@ -3338,3 +3338,63 @@ instruction and may need revisiting.
        no ffprobe/ffmpeg on this VPS. Size (50MB) and MIME type (MP4/
        WebM) are the only things the upload route can actually enforce
        server-side.
+
+121. **Registration Phase 6.4 — a pre-existing, unrelated `members.
+     socialLinks` jsonb column already had this exact name, a real brand-
+     icon dependency was added rather than hand-drawn SVGs, and
+     "/business-settings" (no "/media") is a second sibling page under
+     Phase 6.3's same hub, not a rename of it.**
+     - `members.socialLinks` (DB column `social_links`, a jsonb field)
+       already existed from the Phase 0 scaffold — checked before
+       building anything, and confirmed via `grep` that it's never read,
+       never written by any mutation, never rendered anywhere (its only
+       reference is `applyVisibility` nulling it out for a restricted
+       viewer alongside bio/uaeArea, a field it never actually sets).
+       Left it completely untouched (additive-only; dropping a dead
+       column isn't this phase's job) rather than repurposing it — the
+       new normalized `social_links` **table** (distinct SQL object,
+       genuinely no naming collision at the Postgres or Drizzle-export
+       level) is the real implementation task 1 asked for, and is a
+       strictly better fit anyway: one row per platform, individually
+       addable/removable, with a real per-platform uniqueness
+       constraint — none of which a single jsonb blob gives for free.
+     - Task 3's "display social media icons" needed real, recognizable
+       brand marks. `lucide-react` (this app's only icon set so far)
+       ships zero brand/logo icons — confirmed directly (grepped its
+       icon directory for all 6 platform names, zero matches; lucide
+       deliberately excludes brand icons). Rather than hand-drawing 6
+       brand SVGs from memory (real risk of producing broken or
+       unrecognizable path data for the one thing in this UI users
+       specifically need to recognize at a glance), added `react-icons`
+       as a genuinely new dependency — same category of decision as
+       Phase 3.1's `tesseract.js` addition (a real capability gap, not
+       something reasonably hand-rolled). `react-icons/fa` alone covers
+       all 6 platforms (`FaInstagram`/`FaFacebook`/`FaTiktok`/
+       `FaLinkedin`/`FaTwitter`/`FaYoutube`) in one import.
+     - Task 4's "URL must match platform domain" is enforced via real
+       hostname parsing (`new URL(...).hostname`), not a substring/
+       `.includes()` check — the latter would incorrectly accept a URL
+       like `https://evil.example.com/instagram.com/x`. Shared between
+       client (immediate feedback) and the `addSocialLink` mutation
+       (the actual enforcement) via one `validateSocialUrl` function
+       (`src/lib/social-links.ts`), so the rule can't drift between the
+       two.
+     - `addSocialLink` upserts on `(target, platform)` rather than
+       erroring on a duplicate — task 2's own list has no separate
+       "edit" endpoint, so re-adding a platform is how a typo gets
+       fixed. `removeSocialLink` only takes `id` (not the target union)
+       — ownership is resolved from whichever FK the row itself has
+       set, same shape as `vault.ts`'s `assertOwnsDocument` (Phase 4.4),
+       so the caller never needs to remember which target type a given
+       link belongs to.
+     - Task 3's "/business-settings" (bare, no "/media") is a second,
+       sibling page under the hub Phase 6.3 introduced
+       (`/business-settings/media`), not that same page repurposed —
+       both pages cross-link to each other now. Reused the exact same
+       real Server Component session-check pattern both pages and
+       `/business-register` already share.
+     - Social links are not gated by `profile_visibility`/
+       `visibilityRules` — same identity-level treatment as `photo`/
+       `coverImageUrl`, empty only for a fully restricted member profile
+       (same gate as skills/badges on that page), not a new per-field
+       tier.

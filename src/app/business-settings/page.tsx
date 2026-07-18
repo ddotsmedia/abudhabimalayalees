@@ -1,0 +1,41 @@
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import Link from 'next/link';
+import type { Metadata } from 'next';
+import { auth } from '@/lib/auth';
+import { SiteHeader } from '@/components/site-header';
+import { SiteFooter } from '@/components/site-footer';
+import { BusinessSocialLinksManager } from '@/components/business-directory/business-social-links-manager';
+
+export const metadata: Metadata = { title: 'Business Settings | Abu Dhabi Malayalees' };
+
+// Registration Phase 6.4 — the brief names this page "/business-settings"
+// (not "/business-settings/media" like Phase 6.3's page), so this is a
+// second, sibling page under that same hub rather than a "/media"
+// sub-route — both share the same real Server Component session check as
+// /business-register. See BLOCKERS.md.
+export default async function BusinessSettingsPage() {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) {
+    redirect('/login?redirect=/business-settings');
+  }
+
+  return (
+    <>
+      <SiteHeader />
+      <main className="flex flex-1 flex-col bg-background px-4 py-12 sm:px-6">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+          <div>
+            <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Business Settings</h1>
+            <p className="mt-1 text-text-secondary">Manage the social media links on your registered businesses.</p>
+            <Link href="/business-settings/media" className="mt-1 inline-block text-sm text-gold hover:underline">
+              Manage business media &rarr;
+            </Link>
+          </div>
+          <BusinessSocialLinksManager />
+        </div>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}

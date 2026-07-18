@@ -4,9 +4,10 @@ import { TRPCError } from '@trpc/server';
 import { sql, and, asc, eq, gt, isNull, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { verificationBadges, user, account, userComplianceStatus, members, businesses } from '@/server/db/schema';
-import { BADGE_TYPE_VALUES } from '@/server/db/schema/enums';
+import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks } from '@/server/db/schema';
+import { BADGE_TYPE_VALUES, SOCIAL_PLATFORM_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
+import { validateSocialUrl } from '@/lib/social-links';
 
 // Registration Phase 4.1 task 4's precedence: email/phone/linkedin are
 // "auto-granted on verification" — there's no dedicated event/webhook to
@@ -242,4 +243,77 @@ export const profileRouter = createTRPCRouter({
     if (existing?.coverImageUrl) await deleteStoredFile(existing.coverImageUrl);
     return result;
   }),
+
+  // Registration Phase 6.4 task 2 — one link per (target, platform),
+  // upserted rather than erroring on a duplicate (re-adding the same
+  // platform is how a member/business owner corrects a typo — there's no
+  // separate "edit" endpoint in this task's own list). Reuses the same
+  // `coverTargetInput`/`resolveOwnMemberId`/`assertOwnsBusiness` as the
+  // cover-image mutations above — same member-or-owned-business shape,
+  // not a new pattern.
+  addSocialLink: protectedProcedure
+    .input(
+      z
+        .object({
+          platform: z.enum(SOCIAL_PLATFORM_VALUES),
+          profileUrl: z.string().trim().min(1).max(500),
+        })
+        .and(coverTargetInput)
+    )
+    .mutation(async ({ ctx, input }) => {
+      const validation = validateSocialUrl(input.platform, input.profileUrl);
+      if (!validation.valid) throw new TRPCError({ code: 'BAD_REQUEST', message: validation.error });
+
+      const memberId = input.target === 'member' ? await resolveOwnMemberId(ctx.db, ctx.userId) : null;
+      if (input.target === 'business') await assertOwnsBusiness(ctx.db, input.businessId, ctx.userId);
+
+      const [result] = await ctx.db
+        .insert(socialLinks)
+        .values({
+          memberId,
+          businessId: input.target === 'business' ? input.businessId : null,
+          platform: input.platform,
+          profileUrl: input.profileUrl,
+        })
+        .onConflictDoUpdate(
+          input.target === 'member'
+            ? { target: [socialLinks.memberId, socialLinks.platform], where: sql`${socialLinks.memberId} IS NOT NULL`, set: { profileUrl: input.profileUrl } }
+            : { target: [socialLinks.businessId, socialLinks.platform], where: sql`${socialLinks.businessId} IS NOT NULL`, set: { profileUrl: input.profileUrl } }
+        )
+        .returning();
+      return result;
+    }),
+
+  // Only needs `id` — ownership is resolved from whichever FK the row
+  // itself has set, same "resolve by id, check via whichever target is
+  // populated" shape as vault.ts's assertOwnsDocument (Phase 4.4), so the
+  // caller doesn't need to remember which target type a given link is.
+  removeSocialLink: protectedProcedure.input(z.object({ id: z.string().uuid() })).mutation(async ({ ctx, input }) => {
+    const [row] = await ctx.db.select().from(socialLinks).where(eq(socialLinks.id, input.id)).limit(1);
+    if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Social link not found' });
+
+    if (row.memberId) {
+      const [member] = await ctx.db.select({ userId: members.userId }).from(members).where(eq(members.id, row.memberId)).limit(1);
+      if (!member || member.userId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+    } else if (row.businessId) {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, row.businessId)).limit(1);
+      if (!business || business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+    } else {
+      throw new TRPCError({ code: 'FORBIDDEN' });
+    }
+
+    await ctx.db.delete(socialLinks).where(eq(socialLinks.id, input.id));
+    return { id: input.id };
+  }),
+
+  // Public — same visibility tier as the rest of a directory listing's
+  // identity fields (photo, cover image); not gated by profile_visibility.
+  getSocialLinks: publicProcedure
+    .input(z.union([z.object({ memberId: z.string().uuid() }), z.object({ businessId: z.string().uuid() })]))
+    .query(async ({ ctx, input }) => {
+      if ('memberId' in input) {
+        return ctx.db.select().from(socialLinks).where(eq(socialLinks.memberId, input.memberId)).orderBy(asc(socialLinks.platform));
+      }
+      return ctx.db.select().from(socialLinks).where(eq(socialLinks.businessId, input.businessId)).orderBy(asc(socialLinks.platform));
+    }),
 });

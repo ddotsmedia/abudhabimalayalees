@@ -20,3 +20,4 @@ export * from './business-documents';
 export * from './verification-badges';
 export * from './compliance';
 export * from './document-vault';
+export * from './social-links';

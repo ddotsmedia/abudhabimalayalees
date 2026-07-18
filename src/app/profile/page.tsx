@@ -7,6 +7,7 @@ import { ProfileForm } from '@/components/profile/profile-form';
 import { ProfileVisibilitySection } from '@/components/profile/profile-visibility-section';
 import { ComplianceSection } from '@/components/profile/compliance-section';
 import { MemberCoverSection } from '@/components/profile/member-cover-section';
+import { MemberSocialLinksSection } from '@/components/profile/member-social-links-section';
 
 export const metadata: Metadata = { title: 'My Profile | Abu Dhabi Malayalees' };
 
@@ -25,6 +26,7 @@ export default function ProfilePage() {
           <MemberCoverSection />
           <ProfileForm />
           <ProfileVisibilitySection />
+          <MemberSocialLinksSection />
           <ComplianceSection />
           <Link
             href="/profile/vault"

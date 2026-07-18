@@ -12,6 +12,7 @@ import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
 import { ShareProfileButton } from '@/components/directory/share-profile-button';
 import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
+import { SocialLinksDisplay } from '@/components/directory/social-links-display';
 
 export default async function MemberDetailPage({
   params,
@@ -41,6 +42,11 @@ export default async function MemberDetailPage({
   // null — see members.ts schema) and for a restricted profile the
   // viewer can't see, same reasoning as skills above.
   const badges = member.restricted || !member.userId ? [] : await caller.profile.getVerifications({ userId: member.userId });
+  // Registration Phase 6.4 — same "empty for a restricted profile" gate
+  // as skills/badges above; social links are identity-level display, not
+  // gated by profile_visibility itself, but a restricted viewer shouldn't
+  // see anything past the top-level card at all.
+  const socialLinks = member.restricted ? [] : await caller.profile.getSocialLinks({ memberId: member.id });
   // Host, not a hardcoded domain — this app is still live-routed on
   // preview.abudhabimalayalees.com and an sslip.io host too (see
   // CLAUDE.md's own note on this, and classifieds/[id]/page.tsx for the
@@ -131,6 +137,7 @@ export default async function MemberDetailPage({
             )}
 
             <ShareProfileButton url={shareUrl} />
+            <SocialLinksDisplay links={socialLinks} />
 
             <div className="w-full border-t border-border pt-4">
               {member.restricted ? (

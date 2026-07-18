@@ -178,3 +178,10 @@ export const alertFrequencyEnum = pgEnum('alert_frequency', ALERT_FREQUENCY_VALU
 // doesn't fit the business-license-oriented 3-value set.
 export const DOCUMENT_VAULT_TYPE_VALUES = ['license', 'certificate', 'registration', 'other'] as const;
 export const documentVaultTypeEnum = pgEnum('document_vault_type', DOCUMENT_VAULT_TYPE_VALUES);
+
+// Registration Phase 6.4 — social media links, shared by members and
+// businesses. Task 1's own enum list (6 values) is wider than the
+// brief's own title ("Instagram, Facebook, TikTok, LinkedIn") — followed
+// the literal, more specific task 1 list rather than the shorter title.
+export const SOCIAL_PLATFORM_VALUES = ['instagram', 'facebook', 'tiktok', 'linkedin', 'twitter', 'youtube'] as const;
+export const socialPlatformEnum = pgEnum('social_platform', SOCIAL_PLATFORM_VALUES);
