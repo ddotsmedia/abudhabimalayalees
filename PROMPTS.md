@@ -3693,3 +3693,79 @@ Next candidate prompts:
   address, not just a UAE-area enum value), that would be its own,
   larger phase — not a natural extension of this one, per BLOCKERS.md
   #124.
+
+## Registration Phase 7.3 — Admin bulk CSV import (2026-07-18)
+
+CSV bulk import for members and businesses, admin-only, all-or-nothing.
+No migration — `members.userId`/`businesses.ownerId` were already
+nullable, and the user chose members-only accounts over manufacturing
+real login credentials for imported people (asked directly first).
+
+Shipped:
+- `src/server/trpc/routers/admin.ts`: `bulkImportMembers`/
+  `bulkImportBusinesses` (admin-only). Every row is validated first
+  (required fields, phone format, enum values against
+  `CAREER_LEVEL_VALUES`/`UAE_AREA_VALUES`/`BUSINESS_CATEGORY_VALUES`,
+  email/name dedup against both the DB and the rest of the file) — if
+  any row has a real error, nothing is written at all; a `duplicate` row
+  is excluded from the batch but doesn't block the rest. All inserts for
+  a passing batch run inside one `db.transaction`, not a per-row loop,
+  so "no partial imports" holds even if something fails mid-transaction.
+  One request per import (not auto-batched across several, unlike
+  Classifieds Phase 6's own bulk upload) — batching here would let an
+  earlier batch commit before a later one fails.
+- `/admin/import` (`admin-bulk-import.tsx`): a two-way Members/Businesses
+  toggle, CSV upload (`papaparse`, already a dependency), a 10-row
+  preview table, an Import button, and a results table with a
+  created/failed/duplicate summary and per-row error messages. Added to
+  `AdminSidebar`.
+
+**A real bug was caught and fixed during this phase's own live
+verification, not left for later**: the business dedup check built its
+query as `sql\`lower(name) = ANY(${candidateNames})\`` — a plain JS array
+interpolated into a `sql` template's `ANY(...)` doesn't produce a
+Postgres array literal via this app's postgres-js driver; it expands
+into separate positional parameters, and `ANY($1, $2)` is a genuine SQL
+syntax error. Invisible to `tsc`/lint; only surfaced once the business
+half of live verification ran a batch with more than one candidate name.
+Fixed with an OR-chain of individual case-insensitive equality checks.
+See BLOCKERS.md #125.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean, both before and
+after the bug fix. Deployed via `rm -rf .next` → `pnpm build` →
+`pm2 restart adm-web` (online, 0 unstable restarts across two deploys).
+Verified live via `createCaller` against the real DB, using the existing
+throwaway admin-capable test account, with all synthetic data cleaned up
+afterward:
+- A non-admin caller is correctly rejected with `FORBIDDEN`.
+- A member batch with one valid row plus a bad-phone-format row and a
+  missing-name row correctly imported **nothing** (`created: 0`) — real
+  proof of all-or-nothing, not just the absence of a thrown error.
+- A clean member batch correctly created the valid rows, correctly
+  identified a row reusing an *existing* DB member's email and a *second
+  occurrence of the same email within the file* as duplicates (excluded,
+  not errors), and every created row had `userId: null` — confirmed
+  directly against the raw DB rows, not just the mutation's return
+  value.
+- The identical pattern was verified for businesses: an invalid
+  `category` value correctly blocked the whole batch (`imported: false`,
+  `created: 0`), and a clean batch with two rows sharing the same name
+  correctly created one and flagged the second as a duplicate — this is
+  the exact path the `ANY(array)` bug lived in, confirmed working after
+  the fix.
+- Confirmed `/admin/import` still correctly redirects an unauthenticated
+  request to `/login`, same real session+role check as every other
+  `/admin/*` page.
+- All synthetic test members/businesses created during verification were
+  deleted afterward; the pre-existing member whose email was reused for
+  the duplicate-detection test was confirmed still present and untouched.
+No lingering test data from this phase.
+
+Next candidate prompts:
+- A downloadable CSV template file (the UI already has a "copy header
+  row" button, but an actual `.csv` template with example rows would be
+  a friendlier starting point for an admin's first import).
+- If a future phase wants imported members to eventually get real
+  accounts, a "claim this profile" flow keyed by email would be the
+  natural next step — nothing like that exists in this app yet, so it
+  wasn't invented here.
