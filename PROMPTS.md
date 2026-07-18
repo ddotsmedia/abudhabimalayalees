@@ -3216,3 +3216,113 @@ Next candidate prompts:
   parametrized by category (e.g. a business's `category` enum tinting
   the gradient) if the user wants more visual variety than one fixed
   gradient across every profile without a cover.
+
+## Registration Phase 6.3 — Business intro videos (2026-07-18)
+
+Video support for business profiles, spanning upload, management, and
+public display.
+
+Shipped:
+- `src/server/db/schema/businesses.ts` + migration
+  `0029_curly_dazzler.sql`: additive `video_url`/`video_title`/
+  `video_description` (all nullable text).
+- **Nginx `client_max_body_size` raised 35M → 55M** (with the user's
+  explicit sign-off, same category of action as Classifieds Phase 7's
+  original 16M → 35M raise) to fit this phase's 50MB video cap. Backed
+  up both vhost files first, moved the `sites-enabled` backup out of
+  that directory immediately (avoiding the exact "conflicting server
+  name" warning the original raise hit), `nginx -t` clean, `systemctl
+  reload`. See BLOCKERS.md #120.
+- `POST /api/businesses/upload-video`: dedicated raw-`multipart/form-data`
+  route (not tRPC base64 — see BLOCKERS.md #120), MP4/WebM up to 50MB,
+  its own rate limit (10/24h per user). Has no awareness of which
+  business a video is for, same as Classifieds Phase 7's own video route.
+- `src/server/trpc/routers/businesses.ts`: `uploadVideo` (persists the
+  already-uploaded URL, ownership-enforced, deletes the previous file on
+  replace), `removeVideo`, `getVideo` (public, lean 3-field query).
+- `src/components/business-directory/business-video-upload.tsx`: file
+  picker with client-side MIME/size/duration (2 min cap) pre-checks
+  before any upload starts, XHR-based real upload-progress bar, optional
+  title/description — embedded per-business on `/business-register`
+  (task 3).
+- New `/business-settings/media` page + `business-video-manager.tsx`:
+  view-and-remove-only (no upload control here — see BLOCKERS.md #120
+  for why), lists every business the caller owns.
+- `src/components/business-directory/business-video-player.tsx`: plain
+  `<video controls>`, shared by the owner-facing manager page and the
+  public `/business-directory/[id]` display (placed directly below the
+  main profile card — no gallery section exists on that page to be
+  "above," see BLOCKERS.md #120).
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+`pnpm db:migrate` (additive, clean) → `rm -rf .next` → `pnpm build` →
+`pm2 restart adm-web` (online, 0 unstable restarts across all the
+testing below). Verified live via the same `createCaller`
+script-level methodology as Phases 4.4/6.2 (see
+`feedback_abudhabimalayalees_admin_verification_gap.md`), using the
+existing throwaway test business, plus real HTTP checks against the
+running app:
+- Called the exact `uploadBuffer` function the multipart route itself
+  calls (proving the storage path the route would take, since a real
+  authenticated multipart request couldn't be sent from this sandbox —
+  see below), then `businesses.uploadVideo` to persist it — both
+  succeeded, `getVideo` (called with no session, proving it's genuinely
+  public) returned the correct `{videoUrl, videoTitle,
+  videoDescription}`.
+- Uploading/persisting a video against a business the caller doesn't own
+  was correctly rejected (`NOT_FOUND` — this mutation deliberately
+  doesn't distinguish "doesn't exist" from "not yours," same convention
+  as `updateMyBusiness`).
+- Fetched the uploaded file over real HTTP and confirmed the bytes
+  returned exactly matched what was uploaded — a genuine storage
+  round-trip, not just a DB check.
+- Replaced the video with a second upload: the new URL persisted, the
+  old file was actually deleted from disk (confirmed via a real HTTP
+  404 on its old path), and `videoTitle`/`videoDescription` correctly
+  reset to `null` when not re-sent with the replacement.
+- Temporarily flipped the test business to `status: 'published'` (same
+  technique as Phase 6.2's verification, restored to `'draft'`
+  afterward) and confirmed the real `/business-directory/[id]` page: the
+  `<video>` element, its source path, and both the title and description
+  text all render correctly; the actual video file itself fetches 200
+  over HTTP.
+- Removed the video and confirmed both that the `<video>` block
+  disappears from the page entirely (0 occurrences in the HTML) and
+  that the underlying file now 404s.
+- Confirmed `POST /api/businesses/upload-video` correctly returns 401
+  for a real unauthenticated HTTP request (no session cookie at all).
+- Confirmed `/business-settings/media` correctly 307-redirects an
+  unauthenticated request to `/login?redirect=...`, same real
+  Server-Component session check as `/business-register`.
+- **Not verified**: an actual authenticated multipart upload through
+  `POST /api/businesses/upload-video` end-to-end from a real browser (or
+  even via `curl` with a forged session) — this sandbox's own tool-use
+  classifier blocked POSTing any sizeable file to the live app, for
+  reasons unrelated to this project (flagged as a tool-level
+  restriction, not silently skipped). The route's actual logic (MIME/
+  size/rate-limit checks, `uploadBuffer` call) is code-identical to
+  Classifieds Phase 7's own already-proven route, and its authenticated-
+  storage-and-persistence *effect* was verified via the createCaller
+  path above — only the raw HTTP multipart-parsing step itself goes
+  unexercised this phase.
+- Client-side duration/size pre-check in `business-video-upload.tsx` and
+  the upload-progress bar are, like every prior client-side check in
+  this codebase (`PhotoCropModal`, `CoverCropModal`), not verifiable
+  without a real browser — code-reviewed and modeled directly on
+  Classifieds Phase 7's own already-shipped, working implementation.
+No test data was left behind for this phase specifically — the test
+business ended in the same state (`status: 'draft'`, no video) it was in
+before this phase's verification began.
+
+Next candidate prompts:
+- Real authenticated end-to-end browser verification of the multipart
+  upload route, once a way to test large authenticated uploads in this
+  sandbox exists (or via the user's own manual click-through).
+- A business photo gallery, if the product actually wants one — this
+  phase's own video player placement is a stand-in for the brief's
+  "above gallery" wording, since no gallery exists yet (BLOCKERS.md
+  #120).
+- Resolve the still-open finding from Phase 6.2: no business on this
+  site has ever been `published`, so `/business-directory/[id]` (this
+  phase's own public display surface) is unreachable in real production
+  traffic today.
