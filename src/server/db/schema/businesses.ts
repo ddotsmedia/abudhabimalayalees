@@ -50,6 +50,10 @@ export const businesses = pgTable('businesses', {
   // `business_hours` compliance check has real data to check against;
   // nothing else in this phase's brief needed it. See BLOCKERS.md.
   businessHours: text('business_hours'),
+  // Registration Phase 6.2 — hero banner on /business-directory/[id],
+  // same shape/fallback as members.coverImageUrl above.
+  coverImageUrl: text('cover_image_url'),
+  coverImageAttribution: text('cover_image_attribution'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

@@ -14,6 +14,7 @@ import { CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES } from '@/server/db/schem
 import { computeCompletenessScore, MAX_ACHIEVABLE_COMPLETENESS } from '@/lib/profile-completeness';
 import { CAREER_LEVEL_LABELS, CAREER_LEVEL_DESCRIPTIONS } from '@/lib/career-level';
 import { PhotoCropModal, type CroppedPhoto } from '@/components/profile/photo-crop-modal';
+import { CoverImageSection } from '@/components/profile/cover-image-section';
 import { ComplianceSection } from '@/components/profile/compliance-section';
 
 const PHOTO_ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
@@ -38,6 +39,8 @@ type OwnProfile = {
   lookingFor: string | null;
   interestsAreas: string | null;
   profileHandle: string | null;
+  coverImageUrl: string | null;
+  coverImageAttribution: string | null;
 };
 
 export function CompleteProfileForm() {
@@ -317,6 +320,26 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
       </div>
 
       <SkillsSection skills={mySkills.data ?? []} isLoading={mySkills.isLoading && !!profile?.id} />
+
+      {/* Registration Phase 6.2 task 3's "optional step" — auto-saves
+          independently (same pattern as SkillsSection/ComplianceSection
+          above), never gates "Save & continue" or "Skip for now". Only
+          shown once a member row exists (profile.id), since a brand-new
+          visitor who hasn't saved anything yet has nowhere for
+          uploadCoverImage to attach a cover to — see BLOCKERS.md. */}
+      <div className="flex flex-col gap-1.5">
+        <p className="text-xs text-text-secondary">This step is entirely optional — skip it any time.</p>
+        {profile?.id ? (
+          <CoverImageSection
+            target={{ type: 'member' }}
+            coverImageUrl={profile.coverImageUrl}
+            coverImageAttribution={profile.coverImageAttribution}
+            onSaved={() => utils.members.getOwnProfile.invalidate()}
+          />
+        ) : (
+          <p className="text-xs text-text-secondary">Save your profile once below, then come back to add a cover photo.</p>
+        )}
+      </div>
 
       <ComplianceSection onStatusChange={setComplianceAccepted} />
 

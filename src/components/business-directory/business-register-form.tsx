@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
+import { CoverImageSection } from '@/components/profile/cover-image-section';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -23,7 +24,15 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
-type MyBusiness = { id: string; name: string; category: string; status: string; businessHours: string | null };
+type MyBusiness = {
+  id: string;
+  name: string;
+  category: string;
+  status: string;
+  businessHours: string | null;
+  coverImageUrl: string | null;
+  coverImageAttribution: string | null;
+};
 
 export function BusinessRegisterForm() {
   const { data: myBusinesses, isLoading } = trpc.businesses.getMyBusinesses.useQuery();
@@ -93,6 +102,12 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
               {business.status === 'published' ? 'Live in the directory' : 'Pending admin review'}
             </p>
           </div>
+          <CoverImageSection
+            target={{ type: 'business', businessId: business.id }}
+            coverImageUrl={business.coverImageUrl}
+            coverImageAttribution={business.coverImageAttribution}
+            onSaved={() => utils.businesses.getMyBusinesses.invalidate()}
+          />
           <VerificationStatusBanner businessId={business.id} />
           <BusinessHoursEditor businessId={business.id} businessHours={business.businessHours} />
           <LicenseUploadSection businessId={business.id} businessName={business.name} />

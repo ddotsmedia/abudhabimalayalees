@@ -6,6 +6,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { ProfileForm } from '@/components/profile/profile-form';
 import { ProfileVisibilitySection } from '@/components/profile/profile-visibility-section';
 import { ComplianceSection } from '@/components/profile/compliance-section';
+import { MemberCoverSection } from '@/components/profile/member-cover-section';
 
 export const metadata: Metadata = { title: 'My Profile | Abu Dhabi Malayalees' };
 
@@ -21,6 +22,7 @@ export default function ProfilePage() {
               This is what other community members see about you in the directory.
             </p>
           </div>
+          <MemberCoverSection />
           <ProfileForm />
           <ProfileVisibilitySection />
           <ComplianceSection />

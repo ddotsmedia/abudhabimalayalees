@@ -58,6 +58,15 @@ export const members = pgTable('members', {
   // column only ever evaluates on non-null values in Postgres, so this
   // doesn't reject the (very common, pre-Phase-2.4) NULL rows.
   profileHandle: varchar('profile_handle', { length: 20 }).unique(),
+  // Registration Phase 6.2 — hero banner shown above the profile on
+  // /directory/[id]. Nullable/additive; falls back to a gold-gradient
+  // placeholder (src/components/directory/cover-banner.tsx) when unset,
+  // same "null means use the fallback" shape as `photo`. Attribution is
+  // only ever set together with a new cover upload (profile.
+  // uploadCoverImage) — there's no separate "edit credit text only"
+  // endpoint, see BLOCKERS.md.
+  coverImageUrl: text('cover_image_url'),
+  coverImageAttribution: text('cover_image_attribution'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 }, (table) => [

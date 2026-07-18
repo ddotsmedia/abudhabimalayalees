@@ -11,6 +11,7 @@ import { auth } from '@/lib/auth';
 import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
 import { ShareProfileButton } from '@/components/directory/share-profile-button';
 import { VerificationBadges } from '@/components/directory/verification-badges';
+import { CoverBanner } from '@/components/directory/cover-banner';
 
 export default async function MemberDetailPage({
   params,
@@ -58,7 +59,9 @@ export default async function MemberDetailPage({
             &larr; Back to directory
           </Link>
 
-          <div className="mt-6 flex flex-col items-center gap-4 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
+          <CoverBanner coverImageUrl={member.coverImageUrl} coverImageAttribution={member.coverImageAttribution} alt={`${member.name}'s cover photo`} />
+
+          <div className="mt-4 flex flex-col items-center gap-4 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
             <div className="relative">
               <div className="flex size-24 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
                 {member.photo ? (

@@ -1,9 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { TRPCError } from '@trpc/server';
 import { sql, and, asc, eq, gt, isNull, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { verificationBadges, user, account, userComplianceStatus } from '@/server/db/schema';
+import { verificationBadges, user, account, userComplianceStatus, members, businesses } from '@/server/db/schema';
 import { BADGE_TYPE_VALUES } from '@/server/db/schema/enums';
+import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 
 // Registration Phase 4.1 task 4's precedence: email/phone/linkedin are
 // "auto-granted on verification" — there's no dedicated event/webhook to
@@ -54,6 +57,32 @@ async function ensureAutoBadges(db: typeof Db, userId: string) {
 // (most badges never expire), so a row counts as active whenever
 // expiresAt is null OR still in the future.
 const notExpired = or(isNull(verificationBadges.expiresAt), gt(verificationBadges.expiresAt, new Date()));
+
+// Registration Phase 6.2 — cover images span both a member's own profile
+// and any business they own, same "target" union shape as vault.ts's
+// uploadDocument (Phase 4.4) — deliberately not shared/imported from
+// there, matching this codebase's existing precedent of small
+// ownership-check helpers living locally in whichever router uses them
+// (vault.ts's own helpers aren't exported either).
+const MAX_COVER_UPLOAD_BYTES = 10 * 1024 * 1024;
+const COVER_MIME_TO_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' };
+
+const coverTargetInput = z.union([
+  z.object({ target: z.literal('member') }),
+  z.object({ target: z.literal('business'), businessId: z.string().uuid() }),
+]);
+
+async function resolveOwnMemberId(db: typeof Db, userId: string): Promise<string> {
+  const [row] = await db.select({ id: members.id }).from(members).where(eq(members.userId, userId)).limit(1);
+  if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile before adding a cover photo' });
+  return row.id;
+}
+
+async function assertOwnsBusiness(db: typeof Db, businessId: string, userId: string): Promise<void> {
+  const [row] = await db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, businessId)).limit(1);
+  if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+  if (row.ownerId !== userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+}
 
 export const profileRouter = createTRPCRouter({
   // Spans both directories (task 3: "/directory/[id] and
@@ -130,4 +159,81 @@ export const profileRouter = createTRPCRouter({
         .returning();
       return result;
     }),
+
+  // Task 2 — JPEG/PNG up to 10MB, resized client-side to 1200x300 by
+  // CoverCropModal before it ever reaches here (same "no server-side
+  // image library exists in this codebase" limitation as
+  // members.updateCompleteProfile's photo field — see BLOCKERS.md).
+  // `attribution` is only ever set together with a new upload; there's
+  // no separate "edit the credit text alone" endpoint.
+  uploadCoverImage: protectedProcedure
+    .input(
+      z
+        .object({
+          attribution: z.string().trim().max(200).optional(),
+          file: z.object({
+            filename: z.string().trim().min(1).max(255),
+            contentType: z.enum(['image/jpeg', 'image/png']),
+            dataBase64: z.string().min(1),
+          }),
+        })
+        .and(coverTargetInput)
+    )
+    .mutation(async ({ ctx, input }) => {
+      const buffer = Buffer.from(input.file.dataBase64, 'base64');
+      if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Cover photo is empty' });
+      if (buffer.length > MAX_COVER_UPLOAD_BYTES) {
+        throw new TRPCError({ code: 'PAYLOAD_TOO_LARGE', message: 'Cover photo must be 10MB or smaller' });
+      }
+      const ext = COVER_MIME_TO_EXT[input.file.contentType];
+      const key = `covers/${randomUUID()}.${ext}`;
+      const coverImageUrl = await uploadBuffer(buffer, key, input.file.contentType);
+      const coverImageAttribution = input.attribution ?? null;
+
+      if (input.target === 'member') {
+        const memberId = await resolveOwnMemberId(ctx.db, ctx.userId);
+        const [existing] = await ctx.db.select({ coverImageUrl: members.coverImageUrl }).from(members).where(eq(members.id, memberId)).limit(1);
+        const [result] = await ctx.db
+          .update(members)
+          .set({ coverImageUrl, coverImageAttribution, updatedAt: new Date() })
+          .where(eq(members.id, memberId))
+          .returning();
+        if (existing?.coverImageUrl) await deleteStoredFile(existing.coverImageUrl);
+        return result;
+      }
+
+      await assertOwnsBusiness(ctx.db, input.businessId, ctx.userId);
+      const [existing] = await ctx.db.select({ coverImageUrl: businesses.coverImageUrl }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      const [result] = await ctx.db
+        .update(businesses)
+        .set({ coverImageUrl, coverImageAttribution, updatedAt: new Date() })
+        .where(eq(businesses.id, input.businessId))
+        .returning();
+      if (existing?.coverImageUrl) await deleteStoredFile(existing.coverImageUrl);
+      return result;
+    }),
+
+  removeCoverImage: protectedProcedure.input(coverTargetInput).mutation(async ({ ctx, input }) => {
+    if (input.target === 'member') {
+      const memberId = await resolveOwnMemberId(ctx.db, ctx.userId);
+      const [existing] = await ctx.db.select({ coverImageUrl: members.coverImageUrl }).from(members).where(eq(members.id, memberId)).limit(1);
+      const [result] = await ctx.db
+        .update(members)
+        .set({ coverImageUrl: null, coverImageAttribution: null, updatedAt: new Date() })
+        .where(eq(members.id, memberId))
+        .returning();
+      if (existing?.coverImageUrl) await deleteStoredFile(existing.coverImageUrl);
+      return result;
+    }
+
+    await assertOwnsBusiness(ctx.db, input.businessId, ctx.userId);
+    const [existing] = await ctx.db.select({ coverImageUrl: businesses.coverImageUrl }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    const [result] = await ctx.db
+      .update(businesses)
+      .set({ coverImageUrl: null, coverImageAttribution: null, updatedAt: new Date() })
+      .where(eq(businesses.id, input.businessId))
+      .returning();
+    if (existing?.coverImageUrl) await deleteStoredFile(existing.coverImageUrl);
+    return result;
+  }),
 });

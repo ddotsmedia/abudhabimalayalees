@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { getServerCaller } from '@/lib/trpc/server';
 import { VerificationBadges } from '@/components/directory/verification-badges';
+import { CoverBanner } from '@/components/directory/cover-banner';
 
 export default async function BusinessDetailPage({
   params,
@@ -35,7 +36,9 @@ export default async function BusinessDetailPage({
             &larr; Back to business directory
           </Link>
 
-          <div className="mt-6 flex flex-col items-center gap-4 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
+          <CoverBanner coverImageUrl={business.coverImageUrl} coverImageAttribution={business.coverImageAttribution} alt={`${business.name}'s cover photo`} />
+
+          <div className="mt-4 flex flex-col items-center gap-4 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
             <div className="relative">
               <div className="flex size-24 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
                 {business.logoUrl ? (

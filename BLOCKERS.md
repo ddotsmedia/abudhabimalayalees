@@ -3189,3 +3189,71 @@ instruction and may need revisiting.
        script-level exercise of the real business logic, not a browser
        click-through, since that distinction matters and shouldn't be
        blurred.
+
+119. **Registration Phase 6.2 — no "Phase 6.1" exists in this repo (this
+     is the first entry in that numbering track), the brief's "gold/teal
+     theme" doesn't match this app's actual gold-only design system, and
+     cover-image attribution can only ever be set together with a new
+     upload.**
+     - The brief refers to this as "Phase 6.2," but no "Registration
+       Phase 6.1" appears anywhere in PROMPTS.md/BLOCKERS.md — this is
+       simply the first prompt seen under that numbering track (distinct
+       from the plain-numbered track, which is already up to Phase 8 —
+       see PROMPTS.md's own "News feature," "Classifieds," etc.
+       sections). Logged under the brief's own name rather than
+       renumbered, same "don't assume a Registration Phase prompt
+       continues the plain-numbered track's sequence" precedent noted in
+       the Phase 4.3 entry above.
+     - Task 4's "gradient based on primary color (gold/teal theme)" — no
+       `teal` token exists anywhere in `src/app/globals.css` (the file's
+       own comment marks its gold/gold-secondary pair as "Brand design
+       tokens, source of truth per Phase 1 design spec"); this app's real
+       theme is gold-only. Rather than inventing an unreviewed third
+       brand color to satisfy a brief that doesn't match this codebase's
+       actual design system, the fallback (`CoverBanner`,
+       `CoverImageSection`) is a `from-gold to-gold-secondary` gradient —
+       still literally "based on primary color," just without a teal
+       that was never established here.
+     - `document_vault`'s Phase 4.4 precedent doesn't apply directly
+       here: cover images aren't a new table, just two additive nullable
+       columns per entity (`cover_image_url`/`cover_image_attribution` on
+       both `members` and `businesses`), migration
+       `0028_perpetual_energizer.sql`. `profile.uploadCoverImage`/
+       `removeCoverImage` reuse the same member-or-owned-business
+       `target` union shape as `vault.ts`'s `uploadDocument` (Phase 4.4)
+       but as a genuinely new, separately-authored router addition —
+       `vault.ts`'s own local ownership-check helpers aren't imported
+       from, matching this codebase's existing precedent that these
+       small helpers live locally per-router rather than being factored
+       into a shared module.
+     - Task 2 only names two mutations (`uploadCoverImage`,
+       `removeCoverImage`) — there is deliberately no third "edit the
+       credit text alone" endpoint. `coverImageAttribution` is captured
+       inside `CoverCropModal` itself (an input alongside the crop/zoom
+       controls) and can only ever change together with a new cover
+       upload; changing just the credit text without re-uploading the
+       same image isn't supported. A real, disclosed scope boundary, not
+       an oversight.
+     - "Auto-resize to 1200x300px" is enforced by `CoverCropModal`
+       client-side only (plain `<canvas>`, generalized from
+       `PhotoCropModal`'s square-only pan/zoom math to separate width/
+       height) — same "no image-processing library exists anywhere in
+       this codebase" limitation Phase 2.3's photo crop already
+       disclosed; the server trusts whatever bytes arrive up to the
+       10MB/JPEG-PNG check, same as every other upload path here.
+     - Cover images are not gated by `profile_visibility`/
+       `visibilityRules` at all — `applyVisibility` (members.ts) never
+       touches `coverImageUrl`/`coverImageAttribution`, so they pass
+       through unmodified even for a fully restricted viewer, same
+       treatment as `photo`/`name` (identity-level fields), not the
+       stricter tier bio/location/contact get. Not an oversight —
+       matching the existing precedent for what counts as "identity" vs.
+       "contact/private" on this table.
+     - `/complete-profile`'s optional cover-image step only renders the
+       real upload UI once `profile.id` exists (i.e., the member has
+       saved at least once) — a brand-new visitor who hasn't saved
+       anything yet sees a one-line "save first, then come back" message
+       instead of a upload control that would otherwise 404 against a
+       member row that doesn't exist yet (`uploadCoverImage`'s
+       `resolveOwnMemberId` requires one). This mirrors `SkillsSection`'s
+       own `!!profile?.id` gate on the same page, not a new pattern.
