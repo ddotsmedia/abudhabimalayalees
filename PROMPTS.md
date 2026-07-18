@@ -4084,3 +4084,89 @@ Next candidate prompts:
 - A real Lighthouse CI run (or Playwright + axe-core) once a headless
   browser is available, to get an actual numeric score instead of
   markup-level verification.
+
+## Registration Phase 8.3 — Dark mode for registration forms (2026-07-19)
+
+No migration — CSS/component-only. Added `next-themes` (the brief's own
+named library): `attribute="class"` + `defaultTheme="system"` +
+`enableSystem` gives task 1's localStorage persistence and task 4's
+system-preference detection entirely for free. Targets the `.dark`
+class + `@custom-variant dark` this app's globals.css has carried since
+the Phase 0 scaffold but which no toggle ever reached until now.
+
+Shipped:
+- `ThemeToggle` (moon/sun, `next-themes`' `useTheme()`) in `SiteHeader`
+  (desktop + mobile) for every page that renders it.
+- **A real gap was found and fixed in the same turn, before this ever
+  reached PROMPTS.md as done**: `/login` and `/register` — two of this
+  task's own four named pages — don't render `SiteHeader` at all; they
+  share a separate, header-less `(auth)/layout.tsx` (also used by
+  verify-email/phone, 2FA, forgot/reset-password). The toggle never
+  reached them. Fixed by adding `ThemeToggle` directly into that shared
+  layout (top-end corner, logical `end-4` for RTL), so all of those
+  pages gained it too, not just the two named ones.
+- A new fixed `--gold-foreground: #1E1E1E` token plus one CSS rule
+  (`.dark .bg-gold.text-foreground { color: var(--gold-foreground); }`)
+  fixing a real, previously-inert contrast bug: every `bg-gold` button
+  across the whole app (53 files) pairs it with literal
+  `text-foreground`, which flips light-on-dark for ordinary body text —
+  breaking every gold button (light-on-light-gold) the instant dark
+  mode became reachable. One compound-selector rule fixes every existing
+  call site at once; no per-file edits needed.
+- Real dark-mode values added for `--text-secondary`/`--success`/
+  `--error`/`--gold-text` (none had ever been overridden in `.dark`
+  before — same "always inert" story as the gold-button bug, checked
+  individually against this file's own dark background to clear 4.5:1:
+  ~6.4:1/~9:1/~5:1/~10.5:1 respectively). `--gold`/`--gold-secondary`
+  themselves are untouched — task 3's own "gold accent = unchanged."
+- Everything else needed no changes: a grep across every component
+  rendered by `/complete-profile`, `/business-register`, `/login`,
+  `/register` for hardcoded non-semantic colors (`bg-white`, `bg-gray-*`,
+  etc.) found none — this app has used semantic tokens consistently
+  since Phase 1, and the shared `Input`/`Select`/`Textarea` primitives
+  already had real `dark:` variants from the original shadcn scaffold.
+
+**A real eslint-hooks rejection was hit and fixed before this reached
+the VPS**: next-themes' own docs recommend a `useEffect(() =>
+setMounted(true), [])` guard to avoid a hydration mismatch (the server
+has no OS theme preference to render from). This repo's
+`eslint-plugin-react-hooks` config rejects that exact pattern
+(`react-hooks/set-state-in-effect`) — the same wall Phase 8.1's
+`LocaleProvider` hit. Used `useSyncExternalStore` with a no-op subscribe
+and a client/server snapshot split instead — React's own primitive for
+this exact "differs between server and client, resolve after hydration"
+case, with no manual `setState` call at all.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean (both times —
+before and after the auth-layout fix). Deployed via `pnpm install`
+(new dependency) → `rm -rf .next` → `pnpm build` → `pm2 restart
+adm-web` (two restarts across the two commits, restart count +1 each
+time, stable, clean error logs both times). Verified live:
+- Real `curl` checks confirmed the `ThemeToggle` button (`"Toggle color
+  theme"` aria-label, the SSR-safe fallback before client hydration
+  resolves the real theme) now renders on `/login`, `/register`, and
+  `/directory` (a `SiteHeader`-based page, standing in for
+  `/complete-profile`/`/business-register`, which redirect an
+  unauthenticated `curl` request the same as every prior phase).
+- Confirmed the exact compiled CSS output on the live server contains
+  `--gold-foreground:#1e1e1e`, the `.dark .bg-gold.text-foreground`
+  override rule, and the new dark-mode `--text-secondary`/`--success`/
+  `--error` hex values — proof the token math and the compound-selector
+  fix both actually shipped, not just source-reviewed.
+- **One honest, disclosed verification gap, same as Phase 8.2**: no
+  headless browser exists in this sandbox, so an actual visual toggle
+  click-through, a live Chrome DevTools contrast check, and a real
+  mobile-viewport dark-mode render could not be captured here.
+  Verification instead relied on (a) confirming the real compiled
+  CSS/HTML ships the intended values, and (b) code-level WCAG contrast
+  computation against this app's actual dark-mode CSS values (not
+  estimated) for every new/changed color. A real browser pass is the
+  natural next step to close this gap.
+
+Next candidate prompts:
+- A real Chrome DevTools / Lighthouse dark-mode contrast pass once a
+  headless browser is available in this environment.
+- Extend the `next-themes` toggle's *tested* coverage beyond the 4 named
+  pages to the rest of the app (it already works everywhere `SiteHeader`
+  or the `(auth)` layout renders, since the class is global — this would
+  just be broader manual QA, not new code).
