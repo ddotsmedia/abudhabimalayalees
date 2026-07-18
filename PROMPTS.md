@@ -3982,3 +3982,105 @@ Next candidate prompts:
 - Server-side error-message translation (every `TRPCError` a mutation
   throws) would need locale threaded into `createTRPCContext` — a
   bigger, cross-cutting change deliberately out of this phase's scope.
+
+## Registration Phase 8.2 — WCAG 2.1 AA accessibility compliance (2026-07-19)
+
+No migration — UI/markup only. Ran a dedicated research-agent audit
+first (task 1's own 4 dimensions plus focus-indicators and skip-link),
+covering every Phase 1-4 page, not just the two task 3 names by name
+(login, register, verify-email, verify-phone, 2FA, MFA setup,
+complete-profile, business-register, profile, visibility, compliance,
+cover/social-links, document vault) — then fixed every finding in this
+same phase rather than splitting across prompts.
+
+Shipped:
+- Skip-to-main-content link (translated, first focusable element in
+  `<body>`) targeting a new `id="main-content"` on every in-scope page.
+- Real `<h1>` on every auth page — `AuthCard` (shared by login/register/
+  verify-email/verify-phone/2FA) previously rendered its title via
+  shadcn's non-semantic `CardTitle` `<div>`, so none of those 5 pages
+  had a heading element anywhere.
+- New `--gold-text`/`text-gold-text` color token (`#7A5D1A`, ~5.8-6.2:1
+  against this app's light backgrounds) for every plain-text/link use
+  of gold that was failing AA contrast (~2.1:1) — the brand `--gold`
+  token itself is untouched and stays exactly as-is for buttons/badges,
+  where dark-text-on-gold already passes at ~7.9:1. Success/confirmation
+  text that had used gold switched to the existing `text-success` token
+  instead (the already-correct pattern one widget already used).
+- Keyboard access for two pointer-only drag-and-drop upload zones
+  (business license, vault documents) and both photo/cover crop-modal
+  canvases (arrow-key repositioning added alongside the existing
+  pointer-drag).
+- Every `<Select>` missing a real label association fixed (career
+  level, business category, UAE area, profile visibility, vault
+  target/document type, social platform); every dangling `<Label>` with
+  no control converted to plain text or a real `<fieldset>/<legend>`.
+- `role="alert"` + `aria-describedby` on every form's error message;
+  `aria-live="polite"` on every save/success confirmation. Countdown
+  timers (OTP resend) deliberately don't announce every tick — only the
+  one meaningful "you can resend now" transition, via a separate
+  one-shot message.
+- `DropdownMenuTrigger` (the shared primitive) gained a default
+  `focus-visible` ring — it previously shipped `outline-none` with no
+  replacement, which made `SiteHeader`'s "More" nav item (and Phase
+  8.1's own new `LanguageSelector`) keyboard-invisible when focused.
+
+**A real, pre-existing structural bug was found and fixed**:
+`/complete-profile` lived under the `(auth)` route group, whose shared
+`layout.tsx` wraps every page in its own `<main>` + centered logo —
+correct for login/register/verify-*/2fa (none of which render their own
+header), but `complete-profile/page.tsx` already rendered its own full
+`SiteHeader`/`main`/`SiteFooter` shell like every other top-level page,
+producing a `<main>` nested inside another `<main>` plus a duplicated
+logo link. Fixed with a plain `git mv` out of the route group to
+`src/app/complete-profile` — route groups are URL-invisible in Next.js,
+so nothing about the page's behavior changed, only its file location.
+
+**Two disclosed, deliberately out-of-scope gaps**: the skills-suggestion
+dropdown and `PlacesAutocompleteInput`'s suggestion list both gained
+proper `combobox`/`listbox`/`option` ARIA roles but not full arrow-key
+navigation between suggestions (a complete accessible-combobox
+implementation is materially bigger than this pass's scope); and
+server-thrown `TRPCError` messages remain English-only regardless of
+locale, the same boundary Phase 8.1 already documented.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+`rm -rf .next` → `pnpm build` → `pm2 restart adm-web` (restart count +1,
+stable, clean error logs). Verified live via real HTTP `curl` checks
+against the running app plus direct inspection of the compiled output:
+- `/login` and `/directory`'s actual server-rendered HTML contain a real
+  `<h1>`, the skip link, and `id="main-content"` — confirmed by fetching
+  the live pages, not just reading the source.
+- The `--gold-text`/`text-gold-text` token compiled into the live CSS
+  bundle with the exact intended hex value.
+- Every new ARIA id introduced by this phase's fixes (`email-error`,
+  `handle-reason`, `mfa-enable-error`, `socialLinkError`, etc.) and every
+  new keyboard-accessible drop-zone's `aria-label` ("Upload trade
+  license", "Upload a document", "Photo crop area"...) are present in
+  the compiled client JS bundle — proof they actually shipped, not just
+  source-reviewed.
+- Confirmed the `/complete-profile` → `/login` redirect and the Phase
+  8.1 Arabic/Malayalam `dir`/`lang`/heading behavior both still work
+  correctly post-move — no regression from the route-group change.
+- **One honest, disclosed verification gap**: no headless browser or
+  Lighthouse binary is available in this sandbox (the same "no headless
+  browser" limitation disclosed in Phases 6.5/7.2 and elsewhere), so an
+  actual numeric Lighthouse accessibility score, a live keyboard-only
+  Tab/Enter/Shift+Tab walkthrough, and a real NVDA/JAWS run could not be
+  produced here. Every fix was instead verified by (a) confirming the
+  exact markup/attributes render in the live server response or compiled
+  bundle, per the checks above, and (b) code-level contrast computation
+  against this app's actual CSS custom-property values (not estimated).
+  A real Lighthouse/screen-reader pass on a real browser is the natural
+  next step to close this gap, flagged here rather than assumed.
+
+Next candidate prompts:
+- Full arrow-key navigation for the two combobox-style suggestion lists
+  (skills, places autocomplete) — deferred this phase as a materially
+  larger feature.
+- Extend the accessibility pass to Phases 5-8's other pages
+  (classifieds, jobs, events, gallery, admin) — this phase was scoped to
+  Phase 1-4 registration flows only, per the brief's own task 3.
+- A real Lighthouse CI run (or Playwright + axe-core) once a headless
+  browser is available, to get an actual numeric score instead of
+  markup-level verification.
