@@ -3341,9 +3341,27 @@ instruction and may need revisiting.
 
 121. **Registration Phase 6.4 — a pre-existing, unrelated `members.
      socialLinks` jsonb column already had this exact name, a real brand-
-     icon dependency was added rather than hand-drawn SVGs, and
+     icon dependency was added rather than hand-drawn SVGs,
      "/business-settings" (no "/media") is a second sibling page under
-     Phase 6.3's same hub, not a rename of it.**
+     Phase 6.3's same hub, and a real Drizzle `onConflictDoUpdate`
+     bug was caught and fixed during this phase's own live verification.**
+     - **A real bug was caught and fixed during this phase's own live
+       verification, not left for later**: `addSocialLink`'s upsert used
+       `onConflictDoUpdate({ target, where, set })` — `where` is not the
+       option that targets a *partial* unique index in this Drizzle
+       version; `admin.ts`'s own `runComplianceAudit` (Phase 4.3) already
+       established the correct option name, `targetWhere`, for the exact
+       same partial-index-upsert shape, but this mutation was written
+       fresh without cross-checking that precedent first. The bug was
+       invisible to `tsc`/lint (both options type-check fine — `where`
+       is a real, valid option, just for a different purpose: filtering
+       which conflicting rows get updated, not selecting which partial
+       index to target) and only surfaced as a live Postgres error
+       ("no unique or exclusion constraint matching the ON CONFLICT
+       specification") the moment `addSocialLink` was actually called —
+       caught immediately by this phase's own live verification script,
+       fixed by changing `where` to `targetWhere` in both branches,
+       re-verified working afterward.
      - `members.socialLinks` (DB column `social_links`, a jsonb field)
        already existed from the Phase 0 scaffold — checked before
        building anything, and confirmed via `grep` that it's never read,

@@ -277,8 +277,8 @@ export const profileRouter = createTRPCRouter({
         })
         .onConflictDoUpdate(
           input.target === 'member'
-            ? { target: [socialLinks.memberId, socialLinks.platform], where: sql`${socialLinks.memberId} IS NOT NULL`, set: { profileUrl: input.profileUrl } }
-            : { target: [socialLinks.businessId, socialLinks.platform], where: sql`${socialLinks.businessId} IS NOT NULL`, set: { profileUrl: input.profileUrl } }
+            ? { target: [socialLinks.memberId, socialLinks.platform], targetWhere: sql`${socialLinks.memberId} IS NOT NULL`, set: { profileUrl: input.profileUrl } }
+            : { target: [socialLinks.businessId, socialLinks.platform], targetWhere: sql`${socialLinks.businessId} IS NOT NULL`, set: { profileUrl: input.profileUrl } }
         )
         .returning();
       return result;
