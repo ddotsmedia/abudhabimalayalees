@@ -3423,3 +3423,77 @@ Next candidate prompts:
   Instagram/Facebook/LinkedIn but not individually live-tested this
   phase (all 6 share the exact same code path, verified via the 3
   platforms actually exercised).
+
+## Registration Phase 6.5 — QR code sharing (2026-07-18)
+
+QR codes for member and business profiles, no DB changes (task 1's own
+instruction).
+
+Shipped:
+- `src/server/trpc/routers/profile.ts`: `generateQR` (public) resolves
+  `memberId`/`businessId` to the canonical share URL — handle-or-id for
+  members (identical logic to `directory/[id]/page.tsx`'s existing
+  `shareUrl`), `/business-directory/[id]` for businesses — and
+  Redis-caches the resolved string for 24h (`qr:member:<id>`/
+  `qr:business:<id>`), called lazily only when the QR modal is opened.
+- `src/components/directory/profile-qr-button.tsx`: a top-right icon
+  button (next to the existing "Back to..." link) on both
+  `/directory/[id]` and `/business-directory/[id]`, opening a modal with
+  a client-side-rendered QR (`qrcode.react` — already a dependency,
+  already used twice elsewhere in this app, so no new library needed),
+  a Download button, and a `wa.me/?text=...` WhatsApp share link with no
+  fixed recipient (opens WhatsApp's own contact picker, unlike
+  Classifieds Phase 7's per-listing `wa.me/<phone>` link).
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+`rm -rf .next` → `pnpm build` → `pm2 restart adm-web` (online, 0 unstable
+restarts) — no migration step needed. Verified live via `createCaller`
+with real request-shaped headers (a `Host` header, since `generateQR`
+reads it the same way the page component does) plus real HTTP checks:
+- A member with no claimed handle resolved to
+  `https://abudhabimalayalees.com/directory/<id>`; a *different* test
+  member who has claimed a handle (`priya_nair_test`) resolved to
+  `https://abudhabimalayalees.com/priya_nair_test` — fetched that path
+  directly and confirmed it 307-redirects to the correct canonical
+  `/directory/<id>` page (Phase 2.4's own established handle-resolution
+  behavior), the practical equivalent of "scan with phone, confirm it
+  opens the correct profile" without an actual physical scan.
+- Confirmed the resolved URL is genuinely cached in Redis with a TTL of
+  86400 seconds (24h, exactly the requested window), and that a second
+  call returns the identical cached value.
+- A nonexistent member ID correctly 404s ("Member not found").
+- Business QR resolution (`/business-directory/<id>`) verified the same
+  way, including fetching the real page over HTTP (temporarily flipped
+  the test business to `status: 'published'`, same technique as Phases
+  6.2/6.3/6.4, restored to `'draft'` afterward) and confirming the QR
+  button's `aria-label="Show QR code"` actually renders in the live
+  page HTML on both `/directory/[id]` and `/business-directory/[id]`.
+- **Not verified**: an actual phone camera scanning the rendered QR
+  image, and the Download button's `canvas.toDataURL()` action — both
+  are real-browser-only behaviors (`qrcode.react` renders to an actual
+  `<canvas>` client-side; no headless browser was used this phase).
+  The *encoded value* going into that canvas was verified correct and
+  resolvable above; the rendering/scanning/download steps themselves are
+  code-reviewed against `ListingQrCode`'s and the MFA setup card's
+  already-working, already-shipped use of the identical library and
+  download technique, not independently re-tested.
+- The WhatsApp share link's construction (`wa.me/?text=<encoded
+  message+url>`) was verified by inspecting the resolved URL feeding
+  into it above; `wa.me` itself is an existing, already-used external
+  entrypoint (Classifieds Phase 7), not something this phase needed to
+  probe directly.
+No new test data was left behind — the business ended in the same
+`status: 'draft'` state it was in before this phase's checks, and the
+Redis cache entries created during verification are real, correct
+values for real test rows (left to expire naturally, not test
+pollution).
+
+Next candidate prompts:
+- Headless-browser (e.g. Playwright) verification of the actual
+  `qrcode.react` canvas render and download action, if this sandbox
+  ever gets one — closes the one remaining gap in this phase's own
+  verification.
+- A QR button on `/profile`/`/business-settings` themselves (viewing
+  your own QR without navigating to the public directory page), if
+  that turns out to be a real want beyond the two public pages task 3
+  named.
