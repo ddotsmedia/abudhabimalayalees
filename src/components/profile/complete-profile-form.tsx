@@ -17,6 +17,7 @@ import { PhotoCropModal, type CroppedPhoto } from '@/components/profile/photo-cr
 import { CoverImageSection } from '@/components/profile/cover-image-section';
 import { ComplianceSection } from '@/components/profile/compliance-section';
 import { CompletionProgressWidget } from '@/components/profile/completion-progress-widget';
+import { useTranslations } from '@/lib/i18n/context';
 
 const PHOTO_ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -62,6 +63,7 @@ export function CompleteProfileForm() {
 }
 
 function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) {
+  const { t } = useTranslations();
   const utils = trpc.useUtils();
   const saveProfile = trpc.members.updateCompleteProfile.useMutation({
     onSuccess: () => utils.members.getOwnProfile.invalidate(),
@@ -119,11 +121,11 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
     setPhotoError(null);
     if (!file) return;
     if (!(PHOTO_ACCEPTED_TYPES as readonly string[]).includes(file.type)) {
-      setPhotoError('Photo must be JPEG or PNG.');
+      setPhotoError(t('completeProfile.errors.photoType'));
       return;
     }
     if (file.size > MAX_PHOTO_BYTES) {
-      setPhotoError('Photo must be 5MB or smaller.');
+      setPhotoError(t('completeProfile.errors.photoSize'));
       return;
     }
     setCropFile(file);
@@ -157,11 +159,11 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
     setFormError(null);
     setSaved(false);
     if (pendingPhoto && !photoAltText.trim()) {
-      setFormError('Add alt text for your photo.');
+      setFormError(t('completeProfile.errors.altTextRequired'));
       return;
     }
     if (!complianceAccepted) {
-      setFormError('Accept the Privacy Policy and Terms of Service to continue.');
+      setFormError(t('completeProfile.errors.complianceRequired'));
       return;
     }
     try {
@@ -182,7 +184,7 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
       }
       setSaved(true);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not save your profile. Check your inputs.');
+      setFormError(err instanceof Error ? err.message : t('completeProfile.errors.saveFailed'));
     }
   };
 
@@ -211,7 +213,7 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
           )}
         </div>
         <div className="flex flex-1 flex-col gap-2">
-          <Label htmlFor="photoFile">Professional photo</Label>
+          <Label htmlFor="photoFile">{t('completeProfile.professionalPhoto')}</Label>
           <input
             id="photoFile"
             ref={fileInputRef}
@@ -223,17 +225,17 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
             }}
             className="text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gold"
           />
-          <p className="text-xs text-text-secondary">JPEG or PNG, up to 5MB. You&apos;ll crop it to a square next.</p>
+          <p className="text-xs text-text-secondary">{t('completeProfile.photoHint')}</p>
           {photoError && <p className="text-sm text-error">{photoError}</p>}
           {pendingPhoto && (
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="photoAltText">Photo description (for screen readers)</Label>
+              <Label htmlFor="photoAltText">{t('completeProfile.photoAltLabel')}</Label>
               <Input
                 id="photoAltText"
                 value={photoAltText}
                 onChange={(e) => setPhotoAltText(e.target.value)}
                 maxLength={300}
-                placeholder="e.g. Headshot of Priya smiling, wearing a blue blazer"
+                placeholder={t('completeProfile.photoAltPlaceholder')}
                 required
               />
             </div>
@@ -254,10 +256,10 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
       <HandleSection currentHandle={profile?.profileHandle ?? null} />
 
       <div className="flex flex-col gap-1.5">
-        <Label>Career level</Label>
+        <Label>{t('completeProfile.careerLevel')}</Label>
         <Select value={careerLevel} onValueChange={(v) => setCareerLevel((v as typeof careerLevel) || '')}>
           <SelectTrigger className="w-full">
-            <SelectValue placeholder="Choose your career stage" />
+            <SelectValue placeholder={t('completeProfile.careerLevelPlaceholder')} />
           </SelectTrigger>
           <SelectContent>
             {CAREER_LEVEL_VALUES.map((level) => (
@@ -271,38 +273,38 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="professionalSummary">Professional summary</Label>
+        <Label htmlFor="professionalSummary">{t('completeProfile.professionalSummary')}</Label>
         <Textarea
           id="professionalSummary"
           value={professionalSummary}
           onChange={(e) => setProfessionalSummary(e.target.value)}
           rows={3}
           maxLength={200}
-          placeholder="A couple of sentences about what you do"
+          placeholder={t('completeProfile.professionalSummaryPlaceholder')}
         />
         <span className="self-end text-xs text-text-secondary">{professionalSummary.length}/200</span>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="lookingFor">What are you looking for?</Label>
+        <Label htmlFor="lookingFor">{t('completeProfile.lookingFor')}</Label>
         <Input
           id="lookingFor"
           value={lookingFor}
           onChange={(e) => setLookingFor(e.target.value)}
           maxLength={500}
-          placeholder="e.g. mentorship, job leads, business partners"
+          placeholder={t('completeProfile.lookingForPlaceholder')}
         />
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="interestsAreas">Areas of interest</Label>
+        <Label htmlFor="interestsAreas">{t('completeProfile.interestsAreas')}</Label>
         <Textarea
           id="interestsAreas"
           value={interestsAreas}
           onChange={(e) => setInterestsAreas(e.target.value)}
           rows={2}
           maxLength={1000}
-          placeholder="e.g. real estate, tech startups, community events"
+          placeholder={t('completeProfile.interestsAreasPlaceholder')}
         />
       </div>
 
@@ -334,7 +336,7 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
       {saved && (
         <p className="flex items-center gap-1.5 text-sm text-gold">
           <CheckCircle2 className="size-4" />
-          Profile saved.
+          {t('completeProfile.profileSaved')}
         </p>
       )}
 
@@ -344,10 +346,10 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
           disabled={!canSubmit || saveProfile.isPending}
           className="w-full bg-gold text-foreground hover:bg-gold/85 disabled:opacity-50 sm:w-auto"
         >
-          {saveProfile.isPending ? 'Saving...' : 'Save & continue'}
+          {saveProfile.isPending ? t('completeProfile.saving') : t('completeProfile.saveAndContinue')}
         </Button>
         <Button type="button" variant="ghost" render={<Link href="/" />} className="w-full text-text-secondary sm:w-auto">
-          Skip for now
+          {t('completeProfile.skipForNow')}
         </Button>
       </div>
       {!canSubmit && (
@@ -435,10 +437,10 @@ function HandleSection({ currentHandle }: { currentHandle: string | null }) {
             }}
             maxLength={20}
             placeholder="your-handle"
-            className="pr-7"
+            className="pe-7"
           />
           {showStatus && (
-            <span className="absolute top-1/2 right-2 -translate-y-1/2">
+            <span className="absolute top-1/2 end-2 -translate-y-1/2">
               {isAvailable ? (
                 <CheckCircle2 className="size-4 text-gold" />
               ) : (
@@ -447,7 +449,7 @@ function HandleSection({ currentHandle }: { currentHandle: string | null }) {
             </span>
           )}
           {!showStatus && handleInput.trim().length >= 3 && availability.isFetching && (
-            <Loader2 className="absolute top-1/2 right-2 size-4 -translate-y-1/2 animate-spin text-text-secondary" />
+            <Loader2 className="absolute top-1/2 end-2 size-4 -translate-y-1/2 animate-spin text-text-secondary" />
           )}
         </div>
         <Button type="button" variant="outline" disabled={!isAvailable || !showStatus || claimHandle.isPending} onClick={onClaim}>
@@ -480,6 +482,7 @@ type ProfileSkill = { skillId: string; name: string; slug: string; proficiencyLe
 // this is rendered) — there's no local "unsaved" skill state to manage,
 // the list shown here always reflects what's actually persisted.
 function SkillsSection({ skills, isLoading }: { skills: ProfileSkill[]; isLoading: boolean }) {
+  const { t } = useTranslations();
   const utils = trpc.useUtils();
   const catalog = trpc.members.listSkillsCatalog.useQuery();
   const addSkill = trpc.members.addSkill.useMutation({
@@ -525,7 +528,7 @@ function SkillsSection({ skills, isLoading }: { skills: ProfileSkill[]; isLoadin
 
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor="skillSearch">Skills ({skills.length}/{MAX_SKILLS})</Label>
+      <Label htmlFor="skillSearch">{t('completeProfile.skillsLabel')} ({skills.length}/{MAX_SKILLS})</Label>
       <div className="relative">
         <div className="flex gap-2">
           <Input
@@ -538,7 +541,7 @@ function SkillsSection({ skills, isLoading }: { skills: ProfileSkill[]; isLoadin
                 addByName(suggestions[0]?.name ?? query);
               }
             }}
-            placeholder={atLimit ? `Maximum ${MAX_SKILLS} skills reached` : 'Search or type a skill, e.g. Project Management'}
+            placeholder={atLimit ? `Maximum ${MAX_SKILLS} skills reached` : t('completeProfile.skillsSearchPlaceholder')}
             disabled={atLimit}
           />
           <Button
@@ -547,7 +550,7 @@ function SkillsSection({ skills, isLoading }: { skills: ProfileSkill[]; isLoadin
             disabled={atLimit || !query.trim() || addSkill.isPending}
             onClick={() => addByName(query)}
           >
-            Add
+            {t('completeProfile.addSkill')}
           </Button>
         </div>
         {suggestions.length > 0 && (

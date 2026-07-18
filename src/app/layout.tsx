@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { Playfair_Display, Inter } from 'next/font/google';
 import { TRPCProvider } from '@/lib/trpc/client';
+import { LocaleProvider } from '@/lib/i18n/context';
+import { getServerLocale, dirForLocale } from '@/lib/i18n/server';
 import './globals.css';
 
 const playfair = Playfair_Display({
@@ -18,18 +20,23 @@ export const metadata: Metadata = {
   description: 'Find everything Malayalees need in Abu Dhabi.',
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const locale = await getServerLocale();
+
   return (
     <html
-      lang="en"
+      lang={locale}
+      dir={dirForLocale(locale)}
       className={`${playfair.variable} ${inter.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background">
-        <TRPCProvider>{children}</TRPCProvider>
+        <TRPCProvider>
+          <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
+        </TRPCProvider>
       </body>
     </html>
   );

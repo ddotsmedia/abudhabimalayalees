@@ -1,0 +1,79 @@
+{
+  "common": {
+    "language": "اللغة",
+    "english": "الإنجليزية",
+    "arabic": "العربية",
+    "malayalam": "المالايالامية"
+  },
+  "directory": {
+    "heading": "دليل الأعضاء",
+    "subheading": "تواصل مع المحترفين الماليباريين في جميع أنحاء أبوظبي.",
+    "searchPlaceholder": "ابحث بالاسم أو المهنة...",
+    "allAreas": "جميع مناطق أبوظبي",
+    "noResults": "لا يوجد أعضاء يطابقون بحثك.",
+    "filteringBySkill": "التصفية حسب المهارة",
+    "previous": "السابق",
+    "next": "التالي",
+    "pageOf": "صفحة {page} من {totalPages}"
+  },
+  "completeProfile": {
+    "heading": "أنت على وشك الانضمام",
+    "subheading": "بعض التفاصيل الإضافية تساعد الأعضاء الآخرين على العثور عليك والتواصل معك.",
+    "professionalPhoto": "صورة احترافية",
+    "photoHint": "بصيغة JPEG أو PNG، بحد أقصى 5 ميغابايت. ستقوم بقصها إلى مربع بعد ذلك.",
+    "photoAltLabel": "وصف الصورة (لقارئات الشاشة)",
+    "photoAltPlaceholder": "مثال: صورة شخصية لبريا وهي تبتسم، ترتدي بليزر أزرق",
+    "careerLevel": "المستوى الوظيفي",
+    "careerLevelPlaceholder": "اختر مرحلتك المهنية",
+    "professionalSummary": "الملخص المهني",
+    "professionalSummaryPlaceholder": "بضع جمل عما تقوم به",
+    "lookingFor": "ماذا تبحث عنه؟",
+    "lookingForPlaceholder": "مثال: الإرشاد، فرص العمل، شركاء العمل",
+    "interestsAreas": "مجالات الاهتمام",
+    "interestsAreasPlaceholder": "مثال: العقارات، الشركات التقنية الناشئة، فعاليات المجتمع",
+    "skillsLabel": "المهارات",
+    "skillsSearchPlaceholder": "ابحث أو اكتب مهارة، مثال: إدارة المشاريع",
+    "addSkill": "إضافة",
+    "saveAndContinue": "حفظ ومتابعة",
+    "saving": "جارٍ الحفظ...",
+    "skipForNow": "تخطي الآن",
+    "profileSaved": "تم حفظ الملف الشخصي.",
+    "errors": {
+      "photoType": "يجب أن تكون الصورة بصيغة JPEG أو PNG.",
+      "photoSize": "يجب ألا يتجاوز حجم الصورة 5 ميغابايت.",
+      "altTextRequired": "أضف نصًا بديلاً لصورتك.",
+      "complianceRequired": "يرجى قبول سياسة الخصوصية وشروط الخدمة للمتابعة.",
+      "saveFailed": "تعذر حفظ ملفك الشخصي. تحقق من المدخلات."
+    }
+  },
+  "businessRegister": {
+    "heading": "سجّل نشاطك التجاري",
+    "subheading": "أدرج نشاطك التجاري في دليل المجتمع وقم بتحميل رخصتك التجارية للتحقق.",
+    "registerAnotherBusiness": "تسجيل نشاط تجاري آخر",
+    "businessDetails": "تفاصيل النشاط التجاري",
+    "businessName": "اسم النشاط التجاري",
+    "category": "الفئة",
+    "description": "الوصف",
+    "phone": "الهاتف",
+    "email": "البريد الإلكتروني",
+    "area": "المنطقة",
+    "areaPlaceholder": "مثال: مدينة خليفة",
+    "registerBusiness": "تسجيل النشاط التجاري",
+    "registering": "جارٍ التسجيل...",
+    "tradeLicense": "الرخصة التجارية",
+    "licenseDropHint": "اسحب وأفلت رخصتك التجارية هنا، أو انقر للتصفح (JPEG/PNG، حتى 10 ميغابايت)",
+    "licenseReading": "جارٍ قراءة رخصتك (قد يستغرق ذلك بضع ثوانٍ)...",
+    "saveLicenseDetails": "حفظ تفاصيل الرخصة",
+    "savingLicense": "جارٍ الحفظ...",
+    "licenseSaved": "تم حفظ تفاصيل الرخصة — سيقوم أحد المسؤولين بالتحقق منها قريبًا.",
+    "errors": {
+      "nameRequired": "أضف اسم نشاطك التجاري.",
+      "licenseType": "يجب أن تكون الرخصة صورة بصيغة JPEG أو PNG.",
+      "licenseSize": "يجب ألا يتجاوز حجم الملف 10 ميغابايت.",
+      "licenseNumberRequired": "أضف رقم الرخصة.",
+      "registerFailed": "تعذر تسجيل نشاطك التجاري.",
+      "licenseProcessFailed": "تعذرت معالجة هذا الملف.",
+      "licenseSaveFailed": "تعذر حفظ تفاصيل الرخصة."
+    }
+  }
+}

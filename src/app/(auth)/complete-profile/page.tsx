@@ -5,6 +5,7 @@ import { auth } from '@/lib/auth';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CompleteProfileForm } from '@/components/profile/complete-profile-form';
+import { CompleteProfileHeading } from '@/components/profile/complete-profile-heading';
 
 export const metadata: Metadata = { title: 'Complete your profile | Abu Dhabi Malayalees' };
 
@@ -27,10 +28,7 @@ export default async function CompleteProfilePage() {
       <main className="flex flex-1 flex-col bg-background px-4 py-12 sm:px-6">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
           <div>
-            <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">You&apos;re almost in</h1>
-            <p className="mt-1 text-text-secondary">
-              A few more details help other members find and connect with you.
-            </p>
+            <CompleteProfileHeading />
           </div>
           <CompleteProfileForm />
         </div>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ChevronDown, Menu, Search, X } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import { UserMenu } from '@/components/auth/user-menu';
+import { LanguageSelector } from '@/components/language-selector';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -70,6 +71,7 @@ export function SiteHeader() {
           >
             <Search className="size-4.5" />
           </button>
+          <LanguageSelector />
           <UserMenu />
         </div>
 
@@ -121,6 +123,7 @@ export function SiteHeader() {
             >
               <Search className="size-4.5" />
             </button>
+            <LanguageSelector />
             <UserMenu />
           </div>
         </div>

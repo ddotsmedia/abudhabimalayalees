@@ -14,6 +14,7 @@ import { BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
 import { CoverImageSection } from '@/components/profile/cover-image-section';
 import { BusinessVideoUpload } from '@/components/business-directory/business-video-upload';
 import { PlacesAutocompleteInput } from '@/components/ui/places-autocomplete-input';
+import { useTranslations } from '@/lib/i18n/context';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -55,6 +56,7 @@ export function BusinessRegisterForm() {
 }
 
 function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }) {
+  const { t } = useTranslations();
   const utils = trpc.useUtils();
   const [showNewForm, setShowNewForm] = useState(myBusinesses.length === 0);
   const registerBusiness = trpc.businesses.registerBusiness.useMutation({
@@ -78,7 +80,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
     e.preventDefault();
     setFormError(null);
     if (name.trim().length < 1) {
-      setFormError('Add your business name.');
+      setFormError(t('businessRegister.errors.nameRequired'));
       return;
     }
     try {
@@ -100,7 +102,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
       setPlaceLatitude(null);
       setPlaceLongitude(null);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not register your business.');
+      setFormError(err instanceof Error ? err.message : t('businessRegister.errors.registerFailed'));
     }
   };
 
@@ -147,16 +149,16 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
       {showNewForm ? (
         <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
           <h2 className="font-heading text-lg font-semibold text-foreground">
-            {myBusinesses.length > 0 ? 'Register another business' : 'Business details'}
+            {myBusinesses.length > 0 ? t('businessRegister.registerAnotherBusiness') : t('businessRegister.businessDetails')}
           </h2>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="bizName">Business name</Label>
+            <Label htmlFor="bizName">{t('businessRegister.businessName')}</Label>
             <Input id="bizName" value={name} onChange={(e) => setName(e.target.value)} required />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label>Category</Label>
+            <Label>{t('businessRegister.category')}</Label>
             <Select value={category} onValueChange={(v) => setCategory(v as typeof category)}>
               <SelectTrigger className="w-full">
                 <SelectValue />
@@ -172,23 +174,23 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="bizDescription">Description</Label>
+            <Label htmlFor="bizDescription">{t('businessRegister.description')}</Label>
             <Textarea id="bizDescription" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={4000} />
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="bizPhone">Phone</Label>
+              <Label htmlFor="bizPhone">{t('businessRegister.phone')}</Label>
               <Input id="bizPhone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="bizEmail">Email</Label>
+              <Label htmlFor="bizEmail">{t('businessRegister.email')}</Label>
               <Input id="bizEmail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="bizArea">Area</Label>
+            <Label htmlFor="bizArea">{t('businessRegister.area')}</Label>
             <PlacesAutocompleteInput
               id="bizArea"
               value={area}
@@ -202,7 +204,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
                 setPlaceLatitude(place.latitude);
                 setPlaceLongitude(place.longitude);
               }}
-              placeholder="e.g. Khalifa City"
+              placeholder={t('businessRegister.areaPlaceholder')}
             />
           </div>
 
@@ -213,12 +215,12 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             disabled={registerBusiness.isPending}
             className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
           >
-            {registerBusiness.isPending ? 'Registering...' : 'Register business'}
+            {registerBusiness.isPending ? t('businessRegister.registering') : t('businessRegister.registerBusiness')}
           </Button>
         </form>
       ) : (
         <Button type="button" variant="outline" className="self-start" onClick={() => setShowNewForm(true)}>
-          Register another business
+          {t('businessRegister.registerAnotherBusiness')}
         </Button>
       )}
     </div>
@@ -290,6 +292,7 @@ function BusinessHoursEditor({ businessId, businessHours }: { businessId: string
 type LicenseRow = { id: string; licenseNumber: string; issuer: string | null; expiryDate: Date | null; isVerified: boolean };
 
 function LicenseUploadSection({ businessId, businessName }: { businessId: string; businessName: string }) {
+  const { t } = useTranslations();
   const utils = trpc.useUtils();
   const licenses = trpc.businesses.getLicenses.useQuery({ businessId });
   const uploadLicense = trpc.businesses.uploadLicense.useMutation();
@@ -315,11 +318,11 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
     setSaved(false);
     if (!file) return;
     if (!(ACCEPTED_TYPES as readonly string[]).includes(file.type)) {
-      setUploadError('License must be a JPEG or PNG image.');
+      setUploadError(t('businessRegister.errors.licenseType'));
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      setUploadError('File must be 10MB or smaller.');
+      setUploadError(t('businessRegister.errors.licenseSize'));
       return;
     }
     setPreviewUrl(URL.createObjectURL(file));
@@ -335,7 +338,7 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
       setIssuer(fields?.issuer ?? '');
       setExpiryDate(fields?.expiryDate ?? '');
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Could not process that file.');
+      setUploadError(err instanceof Error ? err.message : t('businessRegister.errors.licenseProcessFailed'));
     }
   };
 
@@ -348,7 +351,7 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
   const onSaveDetails = async () => {
     setUploadError(null);
     if (!licenseNumber.trim()) {
-      setUploadError('Add the license number.');
+      setUploadError(t('businessRegister.errors.licenseNumberRequired'));
       return;
     }
     try {
@@ -363,7 +366,7 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
       }
       setSaved(true);
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Could not save license details.');
+      setUploadError(err instanceof Error ? err.message : t('businessRegister.errors.licenseSaveFailed'));
     }
   };
 
@@ -372,7 +375,7 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
 
   return (
     <div className="flex flex-col gap-3">
-      <Label>Trade license</Label>
+      <Label>{t('businessRegister.tradeLicense')}</Label>
 
       {latestLicense && !previewUrl && (
         <p className="text-sm text-text-secondary">
@@ -401,7 +404,7 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
         ) : (
           <UploadCloud className="size-8 text-text-secondary" strokeWidth={1.5} />
         )}
-        <p className="text-sm text-text-secondary">Drag & drop your trade license, or click to browse (JPEG/PNG, up to 10MB)</p>
+        <p className="text-sm text-text-secondary">{t('businessRegister.licenseDropHint')}</p>
         <input
           ref={fileInputRef}
           type="file"
@@ -415,7 +418,7 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
       {isExtracting && (
         <p className="flex items-center gap-1.5 text-sm text-text-secondary">
           <Loader2 className="size-4 animate-spin" />
-          Reading your license (this can take a few seconds)...
+          {t('businessRegister.licenseReading')}
         </p>
       )}
 
@@ -443,7 +446,7 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
           {saved && (
             <p className="flex items-center gap-1.5 text-sm text-gold">
               <CheckCircle2 className="size-4" />
-              License details saved — an admin will verify it shortly.
+              {t('businessRegister.licenseSaved')}
             </p>
           )}
           <Button
@@ -452,7 +455,7 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
             onClick={onSaveDetails}
             className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
           >
-            {saveLicenseDetails.isPending ? 'Saving...' : 'Save license details'}
+            {saveLicenseDetails.isPending ? t('businessRegister.savingLicense') : t('businessRegister.saveLicenseDetails')}
           </Button>
         </div>
       )}

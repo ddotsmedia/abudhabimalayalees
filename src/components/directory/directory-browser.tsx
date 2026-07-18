@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/select';
 import { MemberCard } from '@/components/directory/member-card';
 import { DirectoryDiscoverySections } from '@/components/directory/directory-discovery-sections';
+import { useTranslations } from '@/lib/i18n/context';
 
 const UAE_AREAS = [
   'Abu Dhabi City',
@@ -29,6 +30,7 @@ const UAE_AREAS = [
 ] as const;
 
 export function DirectoryBrowser() {
+  const { t } = useTranslations();
   const searchParams = useSearchParams();
   const initialSkill = searchParams.get('skill');
   const [searchInput, setSearchInput] = useState('');
@@ -58,13 +60,13 @@ export function DirectoryBrowser() {
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
       <div className="mb-8 flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-secondary" />
+          <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-text-secondary" />
           <Input
             type="search"
-            placeholder="Search by name or profession..."
+            placeholder={t('directory.searchPlaceholder')}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            className="h-11 rounded-lg bg-card pl-9 text-sm"
+            className="h-11 rounded-lg bg-card ps-9 text-sm"
           />
         </div>
         <Select
@@ -75,10 +77,10 @@ export function DirectoryBrowser() {
           }}
         >
           <SelectTrigger className="h-11 w-full rounded-lg bg-card sm:w-56">
-            <SelectValue placeholder="All Abu Dhabi areas" />
+            <SelectValue placeholder={t('directory.allAreas')} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Abu Dhabi areas</SelectItem>
+            <SelectItem value="all">{t('directory.allAreas')}</SelectItem>
             {UAE_AREAS.map((a) => (
               <SelectItem key={a} value={a}>
                 {a}
@@ -94,7 +96,7 @@ export function DirectoryBrowser() {
           grid below looks different from a plain browse. */}
       {skill && (
         <div className="mb-6 flex items-center gap-2 text-sm text-text-secondary">
-          Filtering by skill
+          {t('directory.filteringBySkill')}
           <button
             type="button"
             onClick={() => {
@@ -122,7 +124,7 @@ export function DirectoryBrowser() {
       ) : !data || data.items.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-20 text-center">
           <Users className="size-10 text-text-secondary" strokeWidth={1.5} />
-          <p className="text-text-secondary">No members match your search.</p>
+          <p className="text-text-secondary">{t('directory.noResults')}</p>
         </div>
       ) : (
         <>
@@ -141,17 +143,17 @@ export function DirectoryBrowser() {
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
               >
-                Previous
+                {t('directory.previous')}
               </Button>
               <span className="text-sm text-text-secondary">
-                Page {data.page} of {data.totalPages}
+                {t('directory.pageOf', { page: data.page, totalPages: data.totalPages })}
               </span>
               <Button
                 variant="outline"
                 disabled={page >= data.totalPages}
                 onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
               >
-                Next
+                {t('directory.next')}
               </Button>
             </div>
           )}

@@ -52,6 +52,12 @@ export const careerLevelEnum = pgEnum('career_level', CAREER_LEVEL_VALUES);
 export const SKILL_PROFICIENCY_VALUES = ['beginner', 'intermediate', 'expert'] as const;
 export const skillProficiencyEnum = pgEnum('skill_proficiency', SKILL_PROFICIENCY_VALUES);
 
+// Registration Phase 8.1 — language toggle. `src/lib/i18n` depends on
+// this exact value set (one dictionary file per locale); adding a locale
+// later means both a new enum value and a new dictionary together.
+export const LOCALE_VALUES = ['en', 'ar', 'ml'] as const;
+export const localeEnum = pgEnum('locale', LOCALE_VALUES);
+
 export const adTypeEnum = pgEnum('ad_type', ['banner_top', 'banner_bottom', 'sidebar', 'sponsored_post', 'event_sponsor', 'newsletter']);
 export const adPlacementEnum = pgEnum('ad_placement', ['homepage', 'events', 'news', 'gallery', 'members', 'all_pages']);
 export const adPackageEnum = pgEnum('ad_package', ['bronze', 'silver', 'gold', 'platinum', 'custom']);

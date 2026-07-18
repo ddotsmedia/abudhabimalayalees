@@ -3731,3 +3731,104 @@ instruction and may need revisiting.
        not a second, business-specific "area" concept — so a business
        owner and a plain member see the same "your area" signal
        regardless of which directory page they're browsing.
+
+127. **Registration Phase 8.1 — built a custom i18n context instead of
+     next-intl/i18next (the brief's own two suggestions), scoped
+     translation coverage to "core registration strings" rather than the
+     whole app, resolved locale server-side via a plain cookie read (not
+     Edge middleware), and derived the active locale inline instead of
+     via a `setState`-in-effect this repo's stricter eslint-hooks config
+     rejects outright.**
+     - No `[locale]` URL segment was introduced. next-intl's normal
+       integration wants every route under `app/[locale]/...`, which
+       would restructure every existing page in this app for a task whose
+       own task 3 ("persisted in localStorage + user preferences") never
+       asks for locale-prefixed URLs at all — that phrasing only makes
+       sense if the locale is *not* part of the route. A URL-prefixed
+       setup is also the kind of sweeping, high-blast-radius change "one
+       feature per prompt" rules out on its own.
+     - Built `src/lib/i18n` instead: three hand-authored JSON
+       dictionaries (`en`/`ar`/`ml`), a `LocaleProvider` React context
+       (`useTranslations()` → `{ locale, dir, setLocale, t }`), and a
+       server-side `getServerLocale()` cookie reader for RootLayout. This
+       isn't a rejection of next-intl/i18next on principle — either would
+       work for a routed setup — it's that neither library's supported
+       "no i18n routing" mode saves meaningfully over a ~100-line context
+       for a 3-dictionary, non-routed scope, and a plain context avoids
+       pulling in a library whose primary integration path this app
+       isn't using.
+     - Locale is resolved server-side via `next/headers` `cookies()` in
+       `RootLayout` (now `async`), not Edge middleware — this app already
+       has a documented, hard-learned reason to avoid session logic in
+       middleware (BLOCKERS.md #17: reading the session cookie there
+       pulled in Better Auth's edge/kysely adapter instead of the real
+       Drizzle/postgres.js one). A plain cookie value carries none of
+       that risk and gives the very first server-rendered `<html
+       lang dir>` the correct value with no flash of the wrong direction.
+     - Persistence is layered: `localStorage` (written on every
+       `setLocale`, per task 3's literal wording) + a `locale` cookie
+       (mirrors localStorage so the *next* SSR response starts correct —
+       localStorage alone is invisible to the server) + a new
+       `user_preferences` table (additive migration `0033_careful_thor_
+       girl.sql`, one row per user) once a session exists. The DB
+       preference takes priority for a signed-in user (so a language
+       choice follows them to a new device); a plain cookie/localStorage
+       choice is all an anonymous visitor gets, same as task 3 only
+       naming "user preferences... for signed-in users."
+     - The active locale in `LocaleProvider` is computed as a plain
+       derived expression each render (`manualOverride ?? storedLocale ??
+       initialLocale`), not written into state by an effect. The first
+       draft used `useRef`+`useEffect` to apply the signed-in user's
+       fetched DB preference once — this repo's eslint config (`eslint-
+       plugin-react-hooks`'s stricter `react-hooks/refs` and `react-
+       hooks/set-state-in-effect` rules) rejects both reading a ref
+       during render and calling `setState` synchronously inside a plain
+       effect, even for this legitimate "apply async data once it
+       arrives" case. Rather than suppress the rule, the fix was to not
+       need the effect: `manualOverride` (set only by the user's own
+       `setLocale` call) takes priority over the query's `data` once
+       loaded, which takes priority over the SSR-provided default — all
+       three read directly in the render body, so React's own re-render
+       on data-arrival does the "apply once loaded" work for free.
+     - Translation coverage is intentionally bounded to task 2's own
+       "core registration strings, form labels, validation messages,
+       success messages" — not full-page-verbatim translation of
+       `/complete-profile`'s and `/business-register`'s every micro-copy
+       string. Translated: page headings/subheadings, every top-level
+       field label + primary placeholder, submit/skip/register buttons,
+       save-confirmation messages, and the client-side validation
+       messages this app throws before ever calling the server (photo/
+       license type & size, required-field checks, compliance
+       acceptance). Left in English, disclosed rather than silently
+       skipped: deeply-nested micro-copy (handle-availability reason
+       text, skill-suggestion category labels, license-preview field
+       sub-labels) and any `TRPCError` message a mutation throws
+       server-side (e.g. "That handle is reserved") — translating server
+       error strings would mean threading locale into every mutation
+       across `members`/`businesses`, a much larger change than one
+       feature's reasonable scope. Flagged as a next-candidate for a
+       follow-up phase, not treated as done.
+     - RTL support is deliberately not a full logical-properties rewrite
+       of every existing class on `/complete-profile`, `/business-
+       register`, and `/directory` — set `dir="rtl"` on `<html>` for
+       Arabic and let the browser's native RTL behavior (text alignment,
+       flex-row reversal, form control mirroring) handle the vast
+       majority of it for free, the same as any other RTL site. Only the
+       few spots that used a *physical* `left-*`/`right-*`/`pl-*`/`pr-*`
+       utility for something that visibly breaks under native RTL
+       (the `/directory` search icon + its input's padding, the
+       `/complete-profile` handle-availability status icon) were switched
+       to Tailwind's logical `start-*`/`end-*`/`ps-*`/`pe-*` utilities,
+       which flip automatically with `dir` with no extra JS. A full audit
+       of every physical-direction utility across these 3 pages was out
+       of scope for one feature; nothing found broken beyond those two
+       spots during this phase's own review.
+     - Scope is exactly task 5's own list: `/complete-profile`,
+       `/business-register`, `/directory`, plus the global `SiteHeader`
+       language selector (task 3) and `RootLayout`'s `dir`/`lang`. No
+       other page (`/jobs`, `/classifieds`, `/events`, admin, etc.) has
+       any translation keys or RTL guarantee — they stay English/LTR
+       exactly as task 5 says, and `useTranslations()` would throw if
+       called outside `LocaleProvider`, which only wraps the whole app
+       intentionally (so those pages still render correctly — they
+       simply never call `t()` at all).

@@ -4,8 +4,8 @@ import { TRPCError } from '@trpc/server';
 import { sql, and, asc, count, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks, memberSkills } from '@/server/db/schema';
-import { BADGE_TYPE_VALUES, SOCIAL_PLATFORM_VALUES } from '@/server/db/schema/enums';
+import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks, memberSkills, userPreferences } from '@/server/db/schema';
+import { BADGE_TYPE_VALUES, SOCIAL_PLATFORM_VALUES, LOCALE_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { validateSocialUrl } from '@/lib/social-links';
 import { redis } from '@/lib/redis';
@@ -439,4 +439,24 @@ export const profileRouter = createTRPCRouter({
 
     return { member: memberProgress, businesses: businessProgress };
   }),
+
+  // Registration Phase 8.1 task 3 — "persisted... in user preferences
+  // table (for signed-in users)." Anonymous visitors' locale choice
+  // lives in a cookie/localStorage only (src/lib/i18n); this is
+  // consulted once a session exists, same "create on save, no row means
+  // defaults" shape as getComplianceStatus above.
+  getLocalePreference: protectedProcedure.query(async ({ ctx }) => {
+    const [row] = await ctx.db.select({ locale: userPreferences.locale }).from(userPreferences).where(eq(userPreferences.userId, ctx.userId)).limit(1);
+    return { locale: row?.locale ?? null };
+  }),
+
+  updateLocalePreference: protectedProcedure
+    .input(z.object({ locale: z.enum(LOCALE_VALUES) }))
+    .mutation(async ({ ctx, input }) => {
+      await ctx.db
+        .insert(userPreferences)
+        .values({ userId: ctx.userId, locale: input.locale })
+        .onConflictDoUpdate({ target: userPreferences.userId, set: { locale: input.locale, updatedAt: new Date() } });
+      return { locale: input.locale };
+    }),
 });
