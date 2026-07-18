@@ -3769,3 +3769,109 @@ Next candidate prompts:
   accounts, a "claim this profile" flow keyed by email would be the
   natural next step — nothing like that exists in this app yet, so it
   wasn't invented here.
+
+## Registration Phase 7.4 — Recommendations engine (smart discovery) (2026-07-18)
+
+Additive migration: new `members.views` column (mirrors the pre-existing
+`businesses.views`, which — discovered via a full-codebase grep before
+adding this — had existed since Phase 4 but was never actually
+incremented anywhere; fixed alongside this phase by wiring the same
+increment-on-read call into both `members.getById` and
+`businesses.getById`).
+
+Shipped:
+- `src/server/trpc/routers/discovery.ts` (new router, registered in
+  `root.ts`): `getRecommendations` (member-or-business union input,
+  scored: +2/shared skill, +2 same area, +1 same career level, +3
+  verified badge — businesses substitute "same category" for skills and
+  drop career level, no equivalent exists), `getPopularProfiles`
+  (`type: 'members'|'businesses'`, optional `area` filter, sorted by the
+  now-real `views` column), `getTrendingSkills` (top skills by usage
+  across public members only). "Mutual connections if available" was
+  dropped — no connections/follow system exists anywhere in this app
+  (confirmed via grep); the brief's own "if available" phrasing
+  anticipates that gap. Every output reuses the existing
+  `showOnDirectory && isPubliclyVisible && profileVisibility='public'`
+  gate `members.list` already enforces — no new privacy rule invented.
+- `members.list` gained an optional `skill` (slug) filter, making the
+  new "Trending skills" tags genuinely clickable narrow-by-skill filters
+  rather than decoration; an unmatched slug explicitly returns zero rows
+  (`sql\`false\`` guard) rather than relying on how `inArray` happens to
+  render an empty array.
+- `/directory`: `DirectoryDiscoverySections` — "Recommended for you"
+  (falls back to "Popular in the community" for anonymous visitors or
+  signed-in members with nothing scored yet), "Trending in {area}" (only
+  shown once the viewer has a `uaeArea` set), and clickable "Trending
+  skills" tags linking to `?skill=slug`. Required wrapping
+  `<DirectoryBrowser />` in `<Suspense>` in `/directory/page.tsx` (it now
+  calls `useSearchParams()` for the first time), matching the same
+  pattern `/business-directory` already used.
+- `/business-directory`: `BusinessDiscoverySections`, same shape. "Recommended
+  for you" is keyed off the viewer's *first owned business* (business-to-
+  business similarity) since businesses have no skills/interests of
+  their own to recommend from directly; "Trending in your area" reuses
+  the viewer's own *member* `uaeArea`, not a business's own `area` field
+  — "your area" is a personal preference tied to the person browsing,
+  not a second business-specific concept. See BLOCKERS.md #126 for the
+  full reasoning on every interpretive call in this phase.
+- `CardCarousel`: plain scroll-snap flex row, no new JS carousel
+  dependency (none exists in this codebase).
+
+A genuine TypeScript limitation, not a workaround for a bug: both
+`getRecommendations` and `getPopularProfiles` return structurally
+different shapes depending on which branch of their input executes, but
+TS infers the output as the union of both regardless of the literal
+input at any given call site — it can't narrow a shared procedure's
+return type from a caller's literal argument. Fixed with local type
+aliases (`MemberDiscoveryCard`/`BusinessDiscoveryCard`) and `as` casts at
+the point of use in both discovery-section components, documented
+inline.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+migration → `rm -rf .next` → `pnpm build` → `pm2 restart adm-web`
+(restart count +1, stable, clean error logs). Verified live with a
+`createCaller`-based script against the real DB (18/18 checks passed),
+using real pre-existing test accounts with temporary, fully-restored
+mutations:
+- Gave an existing test member (0 prior skills/area/career level) 3
+  skills shared with a skills-rich test account, matched their area and
+  career level, and added a verification badge — `getRecommendations`
+  returned it with the exact expected score (3×2 + 2 + 1 + 3 = 12), sorted
+  above a second real test member who only matched on area+career
+  (scored exactly 3, no shared skills/badge), confirming the scoring
+  formula and sort order against real, hand-verifiable data rather than
+  synthetic fixtures.
+- Temporarily published two draft test businesses with matching
+  category, area, and verified status — `getRecommendations(businessId)`
+  returned the expected score (2 + 2 + 3 = 7).
+- Confirmed `members.getById`/`businesses.getById` genuinely increment
+  `views` (5 calls → `views` +5), and `getPopularProfiles` sort reflects
+  it — proof the previously-dead `businesses.views` column is now real.
+- Confirmed `getPopularProfiles({area})` returns only members in that
+  area, and `getTrendingSkills` reflects real `member_skills` usage
+  counts.
+- Confirmed `members.list({skill})` genuinely narrows results for a real
+  slug and returns zero rows (no SQL error) for a nonexistent one.
+- Flipped a real test member's `profileVisibility` to `'private'` and
+  confirmed it disappeared from `getPopularProfiles` — the shared
+  visibility gate holds for every discovery output, not just
+  `members.list`.
+- Confirmed the new discovery-section markup/strings are present in the
+  compiled client JS bundle. `/directory` and `/business-directory` are
+  both statically prerendered with a Suspense fallback shell (pre-existing
+  architecture, unchanged by this phase) — the discovery sections are
+  client-hydrated and so don't appear in a plain `curl`'d static HTML
+  response; this matches the exact same behavior `/business-directory`'s
+  pre-existing `?category=` filter has always had, not a regression.
+- Every mutated field (`careerLevel`, `uaeArea`, `views`, business
+  `status`/`category`/`verificationStatus`) and every inserted row
+  (`member_skills`, `verification_badges`) was restored/deleted after
+  verification; confirmed by re-querying the DB directly — no lingering
+  test-data changes from this phase.
+
+Next candidate prompts:
+- A real connections/follow system would let "mutual connections" become
+  a genuine scoring criterion instead of a dropped one.
+- Business-side skill-equivalent tags (services offered?) would let
+  `/business-directory` grow its own "trending tags" section the way
+  `/directory` now has trending skills.
