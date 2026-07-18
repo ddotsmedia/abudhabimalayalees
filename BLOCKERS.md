@@ -3593,8 +3593,26 @@ instruction and may need revisiting.
      import should create real login accounts (it chose members-only),
      "no partial imports" plus "skipped duplicates" as its own outcome
      category needed reconciling, businesses have no natural dedup key,
-     and this phase's enum validation is deliberately stricter than
-     Classifieds Phase 6's own bulk-upload precedent.**
+     this phase's enum validation is deliberately stricter than
+     Classifieds Phase 6's own bulk-upload precedent, and a real
+     Postgres array-parameter bug was caught and fixed during this
+     phase's own live verification.**
+     - **A real bug was caught and fixed during this phase's own live
+       verification, not left for later**: the business dedup check
+       built its query as `` sql`lower(name) = ANY(${candidateNames})` ``
+       — passing a plain JS array into a `sql` template's `ANY(...)`
+       does not produce a Postgres array literal via this app's
+       postgres-js driver; it expands into separate positional
+       parameters instead, so `ANY($1, $2, ...)` is a genuine SQL syntax
+       error ("op ANY/ALL (array) requires array on right side"), not
+       something `tsc`/lint could catch. Invisible until the business
+       half of live verification actually ran a batch with more than one
+       row. Fixed by replacing it with an OR-chain of individual
+       case-insensitive equality checks
+       (`or(...names.map(n => eq(sql\`lower(name)\`, n)))`) — this also
+       sidesteps a second, smaller risk the `ANY` version didn't even
+       have yet: `ILIKE`-based exact matching would have treated a
+       literal `%`/`_` in a real business name as a wildcard.
      - Task 1's "creates users + members in batch" would mean
        manufacturing real Better Auth login credentials for people who
        never signed themselves up and have no way to know a password —

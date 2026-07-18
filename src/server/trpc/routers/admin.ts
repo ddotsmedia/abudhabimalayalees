@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { count, eq, desc, inArray, sql } from 'drizzle-orm';
+import { count, eq, desc, inArray, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, adminProcedure } from '@/server/trpc/trpc';
 import {
   members,
@@ -490,9 +490,21 @@ export const adminRouter = createTRPCRouter({
   bulkImportBusinesses: adminProcedure
     .input(z.object({ rows: z.array(z.record(z.string(), z.string())).min(1).max(MAX_IMPORT_ROWS) }))
     .mutation(async ({ ctx, input }) => {
+      // Note: passing a JS array straight into a `sql` template's ANY(...)
+      // does NOT produce a Postgres array literal via postgres-js — it
+      // expands into separate positional parameters, and `ANY($1, $2)`
+      // is a syntax error ("op ANY/ALL (array) requires array on right
+      // side"), a real bug caught during this phase's own live
+      // verification. An OR-chain of individual case-insensitive equality
+      // checks sidesteps the array-literal question entirely (and avoids
+      // ILIKE's wildcard-injection risk if a real business name ever
+      // contains a literal `%`/`_`). See BLOCKERS.md.
       const candidateNames = input.rows.map((r) => r.name?.trim().toLowerCase()).filter((n): n is string => !!n);
       const existingRows = candidateNames.length
-        ? await ctx.db.select({ name: businesses.name }).from(businesses).where(sql`lower(${businesses.name}) = ANY(${candidateNames})`)
+        ? await ctx.db
+            .select({ name: businesses.name })
+            .from(businesses)
+            .where(or(...candidateNames.map((n) => eq(sql`lower(${businesses.name})`, n))))
         : [];
       const existingNames = new Set(existingRows.map((r) => r.name.toLowerCase()));
 
