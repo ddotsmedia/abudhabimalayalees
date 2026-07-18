@@ -3588,3 +3588,60 @@ instruction and may need revisiting.
        Google could still return a non-UAE result if nothing local
        matches; this is a ranking hint, not a hard filter, so it doesn't
        need its own fallback path.
+
+125. **Registration Phase 7.3 — asked the user directly whether bulk
+     import should create real login accounts (it chose members-only),
+     "no partial imports" plus "skipped duplicates" as its own outcome
+     category needed reconciling, businesses have no natural dedup key,
+     and this phase's enum validation is deliberately stricter than
+     Classifieds Phase 6's own bulk-upload precedent.**
+     - Task 1's "creates users + members in batch" would mean
+       manufacturing real Better Auth login credentials for people who
+       never signed themselves up and have no way to know a password —
+       a real security/consent question, not a technical detail, so the
+       user was asked directly before writing any code rather than
+       defaulting silently. They chose members-only: `members.userId`
+       stays `null`, the same "admin-curated, unclaimed directory row"
+       shape this schema already supports (nullable since Phase 0) and
+       the one the legacy Mongo data migration itself produced.
+       Bulk-imported businesses are the same — `ownerId` stays `null`,
+       consistent with how every business existed before Phase 3.1's
+       self-service registration.
+     - Reconciled "no partial imports (all-or-nothing)" with the results
+       summary's own separate "Z skipped duplicates" category: a
+       genuine validation *error* (missing required field, bad phone
+       format, invalid enum value) blocks the entire import — zero rows
+       get written, matching "all-or-nothing" literally — but a
+       *duplicate* (existing email/business name, or a repeat within
+       the same file) is excluded from the batch rather than treated as
+       a blocking error, since the brief's own three-way outcome split
+       ("created / failed / skipped duplicates") only makes sense if
+       duplicates don't count as failures. The actual inserts run
+       inside one `db.transaction`, not a request-level loop over
+       already-validated rows, so a failure partway through a batch
+       that passed validation still can't leave a partial result.
+     - Sends every row in a single request rather than auto-batching
+       across several (Classifieds Phase 6's own bulk-upload does batch
+       across requests) — batching here would let an earlier batch
+       commit before a later one fails, which is exactly the partial-
+       import outcome this task rules out. Capped at `MAX_IMPORT_ROWS`
+       (500) to keep one request/transaction bounded.
+     - Members' dedup key is `email` (task 3's own "email unique").
+       Businesses have no equivalent natural identifier — `name`
+       (case-insensitive, checked both against existing rows and
+       within the file) is the closest stand-in, a judgment call since
+       task 3 doesn't name one for businesses.
+     - Task 1's own member CSV header is "areas" (plural), but
+       `members.uaeArea` is a single enum value, not a list — read as
+       the same field Phase 2.1 already built, not a new multi-value
+       one. "primary_location" (the businesses header) maps directly
+       onto the existing free-text `businesses.area` column — same
+       field, brief's own name for it.
+     - Invalid `career_level`/`areas`/`category` values are hard
+       validation errors here ("Row N: invalid career_level \"x\"
+       (expected one of: ...)"), not silently defaulted the way
+       Classifieds Phase 6's own `normalizeEnum` falls back to the raw
+       string when nothing matches. Deliberately stricter: this is an
+       admin-only, higher-stakes bulk tool whose own task 3 explicitly
+       emphasizes "validates all rows," unlike the lighter self-service
+       classifieds bulk upload.

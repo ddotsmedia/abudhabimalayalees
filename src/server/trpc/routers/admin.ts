@@ -17,7 +17,7 @@ import {
   complianceAudits,
   documentVault,
 } from '@/server/db/schema';
-import { COMPLIANCE_CHECK_TYPE_VALUES } from '@/server/db/schema/enums';
+import { COMPLIANCE_CHECK_TYPE_VALUES, CAREER_LEVEL_VALUES, UAE_AREA_VALUES, BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
 import { setBusinessBadge } from '@/lib/badges';
 import { sendEmail } from '@/lib/email';
 
@@ -26,6 +26,86 @@ const ADMIN_PAGE_SIZE = 30;
 // periodic re-audit cadence; the brief doesn't say how often, so 90 days
 // (a quarterly cadence) is a judgment call, not a literal spec value.
 const COMPLIANCE_RECHECK_DAYS = 90;
+
+// Registration Phase 7.3 — bulk CSV import. A single request (not
+// Classifieds Phase 6's own auto-batched-across-multiple-requests
+// pattern) capped at a sane size, since "no partial imports" (task 3)
+// means every row has to live inside one DB transaction — batching
+// across separate requests would let an earlier batch commit before a
+// later one fails, which is exactly the partial-import outcome this
+// task rules out.
+const MAX_IMPORT_ROWS = 500;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_REGEX = /^\+?[0-9\s-]{7,20}$/;
+
+type RowOutcome = { row: number; status: 'valid' | 'error' | 'duplicate'; errors: string[] };
+
+function matchEnumValue(raw: string, values: readonly string[]): string | undefined {
+  return values.find((v) => v.toLowerCase() === raw.toLowerCase());
+}
+
+// Members: name, email, phone, career_level, areas. Task 3's "email
+// unique" is the dedup key, so — unlike every optional field below —
+// email is treated as required here even though `members.email` itself
+// is a nullable column; a bulk-import row with no email has nothing to
+// de-duplicate against. Task 1's own literal header is "areas" (plural)
+// but `members.uaeArea` is a single enum value, not a list — read as the
+// same field, not a new multi-value one; see BLOCKERS.md.
+function validateMemberRow(raw: Record<string, string>, row: number) {
+  const errors: string[] = [];
+  const name = raw.name?.trim();
+  const email = raw.email?.trim().toLowerCase();
+  const phone = raw.phone?.trim() || undefined;
+  const careerLevelRaw = raw.career_level?.trim();
+  const areaRaw = raw.areas?.trim();
+
+  if (!name) errors.push('name is required');
+  if (!email) errors.push('email is required');
+  else if (!EMAIL_REGEX.test(email)) errors.push('invalid email format');
+  if (phone && !PHONE_REGEX.test(phone)) errors.push('invalid phone format');
+
+  let careerLevel: string | undefined;
+  if (careerLevelRaw) {
+    careerLevel = matchEnumValue(careerLevelRaw, CAREER_LEVEL_VALUES);
+    if (!careerLevel) errors.push(`invalid career_level "${careerLevelRaw}" (expected one of: ${CAREER_LEVEL_VALUES.join(', ')})`);
+  }
+
+  let uaeArea: string | undefined;
+  if (areaRaw) {
+    uaeArea = matchEnumValue(areaRaw, UAE_AREA_VALUES);
+    if (!uaeArea) errors.push(`invalid areas value "${areaRaw}" (expected one of: ${UAE_AREA_VALUES.join(', ')})`);
+  }
+
+  if (errors.length > 0) return { outcome: { row, status: 'error', errors } as RowOutcome, data: null };
+  return { outcome: null, data: { name: name!, email: email!, phone, careerLevel, uaeArea } };
+}
+
+// Businesses: name, category, phone, primary_location, business_hours.
+// No natural unique identifier exists for a business the way email does
+// for a member — `name` (case-insensitive) is the closest stand-in for
+// "duplicate," a judgment call since task 3 doesn't say. `primary_location`
+// maps directly onto the existing free-text `businesses.area` column
+// (task 1's own name for it, not a second/different field).
+function validateBusinessRow(raw: Record<string, string>, row: number) {
+  const errors: string[] = [];
+  const name = raw.name?.trim();
+  const phone = raw.phone?.trim() || undefined;
+  const categoryRaw = raw.category?.trim();
+  const area = raw.primary_location?.trim() || undefined;
+  const businessHours = raw.business_hours?.trim() || undefined;
+
+  if (!name) errors.push('name is required');
+  if (phone && !PHONE_REGEX.test(phone)) errors.push('invalid phone format');
+
+  let category: string | undefined;
+  if (categoryRaw) {
+    category = matchEnumValue(categoryRaw, BUSINESS_CATEGORY_VALUES);
+    if (!category) errors.push(`invalid category "${categoryRaw}" (expected one of: ${BUSINESS_CATEGORY_VALUES.join(', ')})`);
+  }
+
+  if (errors.length > 0) return { outcome: { row, status: 'error', errors } as RowOutcome, data: null };
+  return { outcome: null, data: { name: name!, phone, category, area, businessHours } };
+}
 
 // Counts span every domain table, so this lives on its own router rather
 // than being bolted onto one of members/businesses/jobs/gallery/events.
@@ -339,5 +419,121 @@ export const adminRouter = createTRPCRouter({
         total,
         totalPages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)),
       };
+    }),
+
+  // Registration Phase 7.3 task 1 — "creates users + members" is
+  // implemented as members-only, no linked Better Auth account.
+  // Bulk-manufacturing real login credentials for people who never
+  // signed themselves up isn't something to default into silently — the
+  // user was asked directly and chose members-only, same "admin-curated,
+  // unclaimed directory row" shape `members.userId` (nullable) already
+  // supports and the legacy Mongo migration itself used. See BLOCKERS.md.
+  //
+  // "No partial imports" (task 3) — every row is validated first; if
+  // any row has a real error, nothing is written at all (a `duplicate`
+  // row doesn't count as an error and doesn't block the rest). The
+  // actual inserts run inside one `db.transaction`, not a request-level
+  // loop, so a failure partway through a "no errors reported" batch
+  // still can't leave a partial result.
+  bulkImportMembers: adminProcedure
+    .input(z.object({ rows: z.array(z.record(z.string(), z.string())).min(1).max(MAX_IMPORT_ROWS) }))
+    .mutation(async ({ ctx, input }) => {
+      const candidateEmails = input.rows.map((r) => r.email?.trim().toLowerCase()).filter((e): e is string => !!e && EMAIL_REGEX.test(e));
+      const existingRows = candidateEmails.length
+        ? await ctx.db.select({ email: members.email }).from(members).where(inArray(members.email, candidateEmails))
+        : [];
+      const existingEmails = new Set(existingRows.map((r) => r.email?.toLowerCase()).filter((e): e is string => !!e));
+
+      const seenInFile = new Set<string>();
+      const validData: { name: string; email: string; phone?: string; careerLevel?: string; uaeArea?: string }[] = [];
+      const results: RowOutcome[] = input.rows.map((raw, i) => {
+        const rowNumber = i + 1;
+        const { outcome, data } = validateMemberRow(raw, rowNumber);
+        if (outcome) return outcome;
+
+        if (existingEmails.has(data.email) || seenInFile.has(data.email)) {
+          return { row: rowNumber, status: 'duplicate', errors: ['email already exists'] };
+        }
+        seenInFile.add(data.email);
+        validData.push(data);
+        return { row: rowNumber, status: 'valid', errors: [] };
+      });
+
+      const failed = results.filter((r) => r.status === 'error').length;
+      const duplicates = results.filter((r) => r.status === 'duplicate').length;
+
+      if (failed > 0) {
+        return { imported: false, created: 0, failed, duplicates, results };
+      }
+
+      if (validData.length > 0) {
+        await ctx.db.transaction(async (tx) => {
+          for (const row of validData) {
+            await tx.insert(members).values({
+              name: row.name,
+              email: row.email,
+              phone: row.phone ?? null,
+              careerLevel: (row.careerLevel as (typeof CAREER_LEVEL_VALUES)[number] | undefined) ?? null,
+              uaeArea: (row.uaeArea as (typeof UAE_AREA_VALUES)[number] | undefined) ?? null,
+            });
+          }
+        });
+      }
+
+      return { imported: true, created: validData.length, failed: 0, duplicates, results };
+    }),
+
+  // No natural per-row identity to dedupe businesses against (unlike
+  // members' email) — `name` (case-insensitive, both against existing
+  // rows and within the file) is the stand-in. Same all-or-nothing shape
+  // as bulkImportMembers above.
+  bulkImportBusinesses: adminProcedure
+    .input(z.object({ rows: z.array(z.record(z.string(), z.string())).min(1).max(MAX_IMPORT_ROWS) }))
+    .mutation(async ({ ctx, input }) => {
+      const candidateNames = input.rows.map((r) => r.name?.trim().toLowerCase()).filter((n): n is string => !!n);
+      const existingRows = candidateNames.length
+        ? await ctx.db.select({ name: businesses.name }).from(businesses).where(sql`lower(${businesses.name}) = ANY(${candidateNames})`)
+        : [];
+      const existingNames = new Set(existingRows.map((r) => r.name.toLowerCase()));
+
+      const seenInFile = new Set<string>();
+      const validData: { name: string; phone?: string; category?: string; area?: string; businessHours?: string }[] = [];
+      const results: RowOutcome[] = input.rows.map((raw, i) => {
+        const rowNumber = i + 1;
+        const { outcome, data } = validateBusinessRow(raw, rowNumber);
+        if (outcome) return outcome;
+
+        const nameKey = data.name.toLowerCase();
+        if (existingNames.has(nameKey) || seenInFile.has(nameKey)) {
+          return { row: rowNumber, status: 'duplicate', errors: ['a business with this name already exists'] };
+        }
+        seenInFile.add(nameKey);
+        validData.push(data);
+        return { row: rowNumber, status: 'valid', errors: [] };
+      });
+
+      const failed = results.filter((r) => r.status === 'error').length;
+      const duplicates = results.filter((r) => r.status === 'duplicate').length;
+
+      if (failed > 0) {
+        return { imported: false, created: 0, failed, duplicates, results };
+      }
+
+      if (validData.length > 0) {
+        await ctx.db.transaction(async (tx) => {
+          for (const row of validData) {
+            await tx.insert(businesses).values({
+              name: row.name,
+              phone: row.phone ?? null,
+              category: (row.category as (typeof BUSINESS_CATEGORY_VALUES)[number] | undefined) ?? 'other',
+              area: row.area ?? null,
+              businessHours: row.businessHours ?? null,
+              status: 'draft',
+            });
+          }
+        });
+      }
+
+      return { imported: true, created: validData.length, failed: 0, duplicates, results };
     }),
 });
