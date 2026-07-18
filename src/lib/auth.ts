@@ -213,6 +213,23 @@ export const auth = betterAuth({
       }
     }),
   },
+  // Better Auth ships its own built-in rate limiter (enabled by default
+  // in production) with a stricter, undocumented-in-config built-in
+  // threshold for sensitive paths like `/sign-up/email` — confirmed live
+  // during this phase's own verification: a 4th real signup request in
+  // quick succession was blocked with Better Auth's own generic "Too
+  // many requests" message, before the custom `hooks.before` above ever
+  // ran (its own Redis counter had only reached 3, not 4). Task 1's own
+  // "reuse src/lib/rate-limit.ts" means *this app's* limiter should be
+  // the one actually enforcing — and showing its own specific retry-after
+  // message — for this path, so Better Auth's built-in one is disabled
+  // here specifically (not globally: sign-in/password-reset keep
+  // whatever built-in protection they already had, untouched).
+  rateLimit: {
+    customRules: {
+      '/sign-up/email': false,
+    },
+  },
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL,
   // baseURL's own origin (production domain) plus any EXTRA_TRUSTED_ORIGINS
