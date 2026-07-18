@@ -3,6 +3,7 @@
 import { useRef, useState, type DragEvent, type FormEvent } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, Loader2, UploadCloud } from 'lucide-react';
+import HCaptcha from '@hcaptcha/react-hcaptcha';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -18,6 +19,10 @@ import { useTranslations } from '@/lib/i18n/context';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+// Registration Phase 8.4 task 3 — same "inert until the user provisions
+// a real hCaptcha site" posture as register-form.tsx.
+const HCAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY;
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -75,6 +80,12 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
   const [placeLatitude, setPlaceLatitude] = useState<number | null>(null);
   const [placeLongitude, setPlaceLongitude] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  // Registration Phase 8.4 — same "remount via key bump instead of a ref"
+  // reasoning as register-form.tsx, to avoid this repo's eslint-hooks
+  // `react-hooks/refs` flagging a ref read inside an async submit
+  // handler.
+  const [captchaKey, setCaptchaKey] = useState(0);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -93,6 +104,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
         area: area.trim() || undefined,
         latitude: placeLatitude ?? undefined,
         longitude: placeLongitude ?? undefined,
+        captchaToken: captchaToken ?? undefined,
       });
       setName('');
       setDescription('');
@@ -101,8 +113,11 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
       setArea('');
       setPlaceLatitude(null);
       setPlaceLongitude(null);
+      setCaptchaToken(null);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : t('businessRegister.errors.registerFailed'));
+      setCaptchaToken(null);
+      setCaptchaKey((k) => k + 1);
     }
   };
 
@@ -208,6 +223,10 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             />
           </div>
 
+          {HCAPTCHA_SITE_KEY && (
+            <HCaptcha key={captchaKey} sitekey={HCAPTCHA_SITE_KEY} onVerify={setCaptchaToken} onExpire={() => setCaptchaToken(null)} />
+          )}
+
           {formError && (
             <p role="alert" className="text-sm text-error">
               {formError}
@@ -216,8 +235,8 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
 
           <Button
             type="submit"
-            disabled={registerBusiness.isPending}
-            className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
+            disabled={registerBusiness.isPending || (!!HCAPTCHA_SITE_KEY && !captchaToken)}
+            className="w-full bg-gold text-gold-foreground hover:bg-gold/85 disabled:opacity-50 sm:w-auto sm:self-start"
           >
             {registerBusiness.isPending ? t('businessRegister.registering') : t('businessRegister.registerBusiness')}
           </Button>

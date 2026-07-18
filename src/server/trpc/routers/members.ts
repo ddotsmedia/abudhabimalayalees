@@ -11,6 +11,30 @@ import { getRelationship, canView, effectiveFieldTier, type VisibilityField } fr
 import { computeCompletenessScore } from '@/lib/profile-completeness';
 import { slugify } from '@/lib/slugify';
 import { isValidHandleFormat, isReservedHandle, suggestHandleBase, suggestHandleFallback } from '@/lib/handle';
+import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+
+// Registration Phase 8.4 task 1 — "profile.addPhotos (10 per day per
+// user)" doesn't literally exist anywhere in this router (checked via a
+// full-router grep before writing this); photo upload for a member's own
+// profile happens inside `updateOwnProfile` and `updateCompleteProfile`
+// instead, each accepting one optional `photo` field alongside several
+// unrelated ones. Rate-limiting either *entire* procedure at 10/day would
+// wrongly block a member editing their bio 11 times in a day — the real
+// intent (bot/abuse prevention on photo uploads specifically) only
+// applies when `input.photo` is actually present, so both procedures
+// call this shared, per-user-keyed check right before doing any upload
+// work, and it's a no-op whenever a save has no photo attached. See
+// BLOCKERS.md.
+const PHOTO_UPLOAD_DAILY_LIMIT = 10;
+async function checkPhotoUploadRateLimit(userId: string) {
+  const { allowed, retryAfterSeconds } = await checkRateLimit(`photo-upload:${userId}`, PHOTO_UPLOAD_DAILY_LIMIT, 24 * 60 * 60);
+  if (!allowed) {
+    throw new TRPCError({
+      code: 'TOO_MANY_REQUESTS',
+      message: `Too many photo uploads today. Try again in ${formatRetryAfter(retryAfterSeconds)}.`,
+    });
+  }
+}
 
 // Postgres unique_violation — backstops the pre-check in claimHandle
 // against a race between two concurrent claims of the same handle. Same
@@ -459,6 +483,7 @@ export const membersRouter = createTRPCRouter({
 
       let photoUrl: string | undefined;
       if (input.photo) {
+        await checkPhotoUploadRateLimit(ctx.userId);
         const buffer = Buffer.from(input.photo.dataBase64, 'base64');
         if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Photo is empty' });
         if (buffer.length > MAX_UPLOAD_BYTES) {
@@ -556,6 +581,7 @@ export const membersRouter = createTRPCRouter({
       // photo on every keystroke the way it does for the text fields).
       let photoUrl: string | undefined;
       if (input.photo) {
+        await checkPhotoUploadRateLimit(ctx.userId);
         const buffer = Buffer.from(input.photo.dataBase64, 'base64');
         if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Photo is empty' });
         if (buffer.length > MAX_UPLOAD_BYTES) {

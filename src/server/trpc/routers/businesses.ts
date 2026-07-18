@@ -8,6 +8,8 @@ import { BUSINESS_CATEGORY_VALUES, businessStatusEnum } from '@/server/db/schema
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
 import { setBusinessBadge } from '@/lib/badges';
+import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+import { verifyCaptcha, isCaptchaConfigured } from '@/lib/hcaptcha';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -172,9 +174,38 @@ export const businessesRouter = createTRPCRouter({
         // graceful fallback.
         latitude: z.number().min(-90).max(90).optional(),
         longitude: z.number().min(-180).max(180).optional(),
+        // Registration Phase 8.4 task 2 — optional because it's only
+        // actually required once `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` is set
+        // (the client-side widget doesn't render at all otherwise, task
+        // 3's "user to provision" posture); required whenever hCaptcha
+        // *is* configured, enforced below rather than in the schema
+        // itself since that check depends on server-side env state.
+        captchaToken: z.string().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
+      // Registration Phase 8.4 task 1 — "reuse src/lib/rate-limit.ts,"
+      // 3/hour/IP, same shape as the `/sign-up/email` limit in
+      // src/lib/auth.ts. This procedure is already `protectedProcedure`
+      // (a real session is required), but session creation itself is
+      // free and unlimited, so an IP-keyed limit here still matters —
+      // it's what actually stops a scripted signup+business-spam loop.
+      const rateLimitKey = `business-register:${ctx.clientIp}`;
+      const { allowed, retryAfterSeconds } = await checkRateLimit(rateLimitKey, 3, 60 * 60);
+      if (!allowed) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: `Too many business registrations from this network. Try again in ${formatRetryAfter(retryAfterSeconds)}.`,
+        });
+      }
+
+      if (isCaptchaConfigured()) {
+        const captchaOk = await verifyCaptcha(input.captchaToken ?? '', ctx.clientIp);
+        if (!captchaOk) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'CAPTCHA verification failed. Please try again.' });
+        }
+      }
+
       const [result] = await ctx.db
         .insert(businesses)
         .values({

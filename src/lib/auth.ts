@@ -1,11 +1,14 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { emailOTP, phoneNumber, twoFactor } from 'better-auth/plugins';
+import { emailOTP, phoneNumber, twoFactor, captcha } from 'better-auth/plugins';
+import { createAuthMiddleware, APIError } from 'better-auth/api';
 import { Resend } from 'resend';
 import { db } from '@/server/db';
 import { user, session, account, verification, members, twoFactor as twoFactorTable } from '@/server/db/schema';
 import { sendMessage, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { sendSms, isSmsConfigured } from '@/lib/sms';
+import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+import { getClientIp } from '@/lib/get-client-ip';
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -165,7 +168,51 @@ export const auth = betterAuth({
       issuer: 'Abu Dhabi Malayalees',
       allowPasswordless: true,
     }),
+    // Registration Phase 8.4 task 2 — official `captcha` plugin rather
+    // than hand-verifying hCaptcha tokens inside a custom `/sign-up`
+    // wrapper: same "reuse official plugin machinery" precedent as
+    // Phases 1.2-1.4 (BLOCKERS.md #106-108). `endpoints` is narrowed to
+    // just `/sign-up/email` — the plugin's own default also covers
+    // `/sign-in/email` and `/request-password-reset`, but task 2 only
+    // asks for registration forms, and gating sign-in behind a CAPTCHA
+    // would be a real UX change this task never asked for. Omitted
+    // entirely (not registered with an empty secret) when
+    // `HCAPTCHA_SECRET` isn't set yet — task 3's own "user to provision
+    // on hcaptcha.com" — so `/register` keeps working, CAPTCHA-free,
+    // until a real key exists; see BLOCKERS.md.
+    ...(process.env.HCAPTCHA_SECRET
+      ? [
+          captcha({
+            provider: 'hcaptcha',
+            secretKey: process.env.HCAPTCHA_SECRET,
+            siteKey: process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY,
+            endpoints: ['/sign-up/email'],
+          }),
+        ]
+      : []),
   ],
+  // Registration Phase 8.4 task 1 — "reuse src/lib/rate-limit.ts,"
+  // applied to `/sign-up/email` specifically (not every auth path) via
+  // Better Auth's own `hooks.before` integration point, the correct
+  // place to intercept a request before its real handler runs, rather
+  // than fighting the framework with a parallel custom route. Keyed by
+  // IP (task 1's own "per IP"), same trusted-X-Real-IP reasoning
+  // `createTRPCContext` already uses for every other IP-keyed limit in
+  // this app.
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== '/sign-up/email') return;
+      const rawHeaders = ctx.request?.headers ?? ctx.headers;
+      const headers = rawHeaders instanceof Headers ? rawHeaders : new Headers(rawHeaders as HeadersInit | undefined);
+      const ip = getClientIp(headers);
+      const { allowed, retryAfterSeconds } = await checkRateLimit(`register:${ip}`, 3, 60 * 60);
+      if (!allowed) {
+        throw new APIError('TOO_MANY_REQUESTS', {
+          message: `Too many registration attempts from this network. Try again in ${formatRetryAfter(retryAfterSeconds)}.`,
+        });
+      }
+    }),
+  },
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL,
   // baseURL's own origin (production domain) plus any EXTRA_TRUSTED_ORIGINS

@@ -4041,3 +4041,88 @@ instruction and may need revisiting.
        CSS/component-only. Live verification (toggle behavior, contrast
        on `/complete-profile`/`/business-register`, mobile dark mode) is
        recorded in PROMPTS.md.
+
+130. **Registration Phase 8.4 — `profile.addPhotos` doesn't exist (photo
+     upload is a field on two much-bigger procedures, not its own
+     endpoint); used Better Auth's own official `captcha` plugin for
+     `/register` instead of hand-verifying tokens, but hand-verified for
+     `/business-register` since that's a plain tRPC procedure the plugin
+     can't reach; extracted a shared `getClientIp` so Better Auth's own
+     request pipeline and tRPC's context build the same trusted-IP value
+     the same way; and swapped an imperative CAPTCHA-reset ref for a
+     `key`-bump remount to dodge this repo's `react-hooks/refs` rule.**
+     - **`profile.addPhotos (10/day/user)` doesn't exist anywhere** —
+       checked via a full-router grep before writing anything. A
+       member's own profile photo is uploaded as one optional field on
+       `members.updateOwnProfile` and `members.updateCompleteProfile`,
+       each of which also sets several unrelated fields (name, bio,
+       career level, etc.). Rate-limiting either *entire* procedure at
+       10/day would wrongly block ordinary profile edits; instead, a
+       shared `checkPhotoUploadRateLimit(userId)` (10/day, keyed
+       `photo-upload:{userId}`) is called only inside the `if
+       (input.photo)` branch of both procedures — a no-op on any save
+       that doesn't include a new photo.
+     - **`/register`'s rate limit and CAPTCHA both live in `src/lib/
+       auth.ts`, not a custom API route** — `/register`'s actual
+       submission goes through Better Auth's own `signUp.email` client
+       call, which posts to Better Auth's internal `/sign-up/email`
+       route; there's no Next.js route handler of this app's own to add
+       logic to. Task 1's own "reuse src/lib/rate-limit.ts" is satisfied
+       via Better Auth's `hooks.before` integration point (a
+       `createAuthMiddleware` that inspects `ctx.path` and calls this
+       app's own `checkRateLimit`/`formatRetryAfter`) rather than Better
+       Auth's own separate, un-Redis-backed rate-limit config — the
+       correct *place* to intercept the request, but still this app's
+       own rate-limit module underneath, matching the task's literal ask
+       and this app's one existing Redis-backed rate-limit story.
+       CAPTCHA verification for the same endpoint uses Better Auth's
+       *official* `captcha` plugin (hCaptcha is one of its four built-in
+       providers) — same "reuse official plugin machinery over hand-
+       rolling" precedent as Phases 1.2-1.4 (BLOCKERS.md #106-108) — with
+       `endpoints: ['/sign-up/email']` explicitly narrowing it from the
+       plugin's own wider default (which also covers `/sign-in/email`
+       and `/request-password-reset`, neither asked for here).
+     - **`/business-register`'s rate limit and CAPTCHA are hand-rolled**,
+       unlike `/register`'s — `businesses.registerBusiness` is a plain
+       `protectedProcedure`, not a Better Auth endpoint, so the official
+       plugin (which only intercepts Better Auth's own routes) can't
+       reach it. `checkRateLimit` is called directly at the top of the
+       resolver (3/hour/`ctx.clientIp`, same shape as `/register`'s), and
+       a new `src/lib/hcaptcha.ts` posts the same
+       `https://api.hcaptcha.com/siteverify` request Better Auth's
+       plugin makes internally (confirmed by reading its own verify-
+       handler source), keeping both endpoints' bot-prevention
+       equivalent even though the *mechanism* differs for a structural
+       reason, not an inconsistency.
+     - **`getClientIp` extracted from `trpc.ts` into `src/lib/get-client-
+       ip.ts`** so `auth.ts`'s new IP-keyed rate limit and
+       `createTRPCContext`'s existing one trust X-Real-IP identically,
+       rather than a second copy of the same trust reasoning drifting
+       out of sync over time.
+     - **hCaptcha env vars use `NEXT_PUBLIC_HCAPTCHA_SITE_KEY`, not the
+       task's own literal `HCAPTCHA_SITE_KEY`** — a site key is designed
+       to be public (every CAPTCHA provider's own model), but Next.js
+       only inlines an env var into the client bundle when it carries
+       the `NEXT_PUBLIC_` prefix; without it the widget's `sitekey` prop
+       would always be `undefined` in the browser. Not a workaround, a
+       hard Next.js requirement — `HCAPTCHA_SECRET` (genuinely sensitive,
+       server-only) keeps its literal task-given name. Both are blank in
+       `.env.example`, same "user provisions later" posture as
+       `GOOGLE_PLACES_API_KEY` (Phase 7.2) — the widget doesn't render
+       and no verification is required on either endpoint until both are
+       set; task 4's "disable submit until CAPTCHA passed" only applies
+       once there's a CAPTCHA to pass.
+     - **A real eslint-hooks rejection, same family as Phases 8.1/8.3**:
+       resetting the hCaptcha widget after a failed submission is
+       normally done via an imperative `ref.resetCaptcha()` call inside
+       the async submit handler — `react-hooks/refs` flags any ref read
+       inside a callback passed to an external function (here,
+       react-hook-form's `handleSubmit`), since it can't statically prove
+       that callback never runs during render. Rather than suppress it,
+       both forms track a `captchaKey` counter and bump it on failure
+       instead — remounting the widget via a changed `key` clears its
+       internal state exactly like `resetCaptcha()` would, with no ref
+       involved at all.
+     - **Verified**: `tsc --noEmit` and `pnpm lint` clean. No migration.
+       Live verification (a real 4th submission within an hour actually
+       blocked, real CAPTCHA gating) is recorded in PROMPTS.md.
