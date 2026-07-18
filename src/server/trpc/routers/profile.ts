@@ -180,6 +180,14 @@ export const profileRouter = createTRPCRouter({
         .and(coverTargetInput)
     )
     .mutation(async ({ ctx, input }) => {
+      // Resolve/validate the target BEFORE touching storage — uploading
+      // first and checking ownership after would write an orphan file
+      // to disk (no DB row ever references it) on every rejected
+      // request, a real bug caught during this phase's own live
+      // verification (see BLOCKERS.md).
+      const memberId = input.target === 'member' ? await resolveOwnMemberId(ctx.db, ctx.userId) : null;
+      if (input.target === 'business') await assertOwnsBusiness(ctx.db, input.businessId, ctx.userId);
+
       const buffer = Buffer.from(input.file.dataBase64, 'base64');
       if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Cover photo is empty' });
       if (buffer.length > MAX_COVER_UPLOAD_BYTES) {
@@ -191,18 +199,16 @@ export const profileRouter = createTRPCRouter({
       const coverImageAttribution = input.attribution ?? null;
 
       if (input.target === 'member') {
-        const memberId = await resolveOwnMemberId(ctx.db, ctx.userId);
-        const [existing] = await ctx.db.select({ coverImageUrl: members.coverImageUrl }).from(members).where(eq(members.id, memberId)).limit(1);
+        const [existing] = await ctx.db.select({ coverImageUrl: members.coverImageUrl }).from(members).where(eq(members.id, memberId!)).limit(1);
         const [result] = await ctx.db
           .update(members)
           .set({ coverImageUrl, coverImageAttribution, updatedAt: new Date() })
-          .where(eq(members.id, memberId))
+          .where(eq(members.id, memberId!))
           .returning();
         if (existing?.coverImageUrl) await deleteStoredFile(existing.coverImageUrl);
         return result;
       }
 
-      await assertOwnsBusiness(ctx.db, input.businessId, ctx.userId);
       const [existing] = await ctx.db.select({ coverImageUrl: businesses.coverImageUrl }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
       const [result] = await ctx.db
         .update(businesses)

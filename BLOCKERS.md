@@ -3192,9 +3192,10 @@ instruction and may need revisiting.
 
 119. **Registration Phase 6.2 — no "Phase 6.1" exists in this repo (this
      is the first entry in that numbering track), the brief's "gold/teal
-     theme" doesn't match this app's actual gold-only design system, and
+     theme" doesn't match this app's actual gold-only design system,
      cover-image attribution can only ever be set together with a new
-     upload.**
+     upload, and a real orphan-file bug was caught and fixed during this
+     phase's own live verification.**
      - The brief refers to this as "Phase 6.2," but no "Registration
        Phase 6.1" appears anywhere in PROMPTS.md/BLOCKERS.md — this is
        simply the first prompt seen under that numbering track (distinct
@@ -3257,3 +3258,18 @@ instruction and may need revisiting.
        member row that doesn't exist yet (`uploadCoverImage`'s
        `resolveOwnMemberId` requires one). This mirrors `SkillsSection`'s
        own `!!profile?.id` gate on the same page, not a new pattern.
+     - **A real bug was caught and fixed during this phase's own live
+       verification, not left for later**: `uploadCoverImage`'s first
+       draft called `uploadBuffer` (writing the file to disk) BEFORE
+       `assertOwnsBusiness`'s ownership check for the `business` target
+       — a rejected upload attempt against a business the caller doesn't
+       own still silently wrote a real file to `public/uploads/covers/`
+       with no DB row ever referencing it. Caught directly: a deliberate
+       negative-path test (uploading to a business ID owned by a
+       *different* test account) correctly returned "Not your business,"
+       but a matching orphan file appeared on disk anyway. Fixed by
+       moving `resolveOwnMemberId`/`assertOwnsBusiness` before any
+       buffer/storage work, so a rejected request never touches storage
+       at all. The one orphan file created during testing was deleted
+       manually; no automatic sweep was added since this was the only
+       occurrence (the bug is closed at the source, not papered over).
