@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, asc, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { businesses, businessDocuments, licenses } from '@/server/db/schema';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum } from '@/server/db/schema/enums';
@@ -96,6 +96,16 @@ export const businessesRouter = createTRPCRouter({
         .limit(1);
 
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+
+      // Registration Phase 7.4 — `views` existed on this table since
+      // Phase 4 but was never actually incremented anywhere (checked via
+      // a full-codebase grep before writing this); every business had
+      // been stuck at 0 the whole time. Same increment-on-read pattern
+      // events/jobs/news already use.
+      await ctx.db
+        .update(businesses)
+        .set({ views: sql`${businesses.views} + 1` })
+        .where(eq(businesses.id, input.id));
 
       return toDetail(row, !!ctx.session?.user);
     }),

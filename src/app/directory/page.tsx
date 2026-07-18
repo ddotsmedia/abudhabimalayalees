@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { DirectoryBrowser } from '@/components/directory/directory-browser';
@@ -21,7 +22,9 @@ export default function DirectoryPage() {
             Connect with Malayalee professionals across Abu Dhabi.
           </p>
         </div>
-        <DirectoryBrowser />
+        <Suspense fallback={null}>
+          <DirectoryBrowser />
+        </Suspense>
       </main>
       <SiteFooter />
     </>

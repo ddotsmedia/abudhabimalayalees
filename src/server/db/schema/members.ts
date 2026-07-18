@@ -67,6 +67,13 @@ export const members = pgTable('members', {
   // endpoint, see BLOCKERS.md.
   coverImageUrl: text('cover_image_url'),
   coverImageAttribution: text('cover_image_attribution'),
+  // Registration Phase 7.4 — feeds discovery.getPopularProfiles'
+  // "most-viewed" sort. `businesses.views` (Phase 4) already had an
+  // identical column that was never actually incremented anywhere in
+  // this codebase — checked before adding this, since duplicating a
+  // dead pattern would be pointless. Both `members.getById` and
+  // `businesses.getById` now increment on read; see BLOCKERS.md.
+  views: integer('views').notNull().default(0),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 }, (table) => [

@@ -3663,3 +3663,71 @@ instruction and may need revisiting.
        admin-only, higher-stakes bulk tool whose own task 3 explicitly
        emphasizes "validates all rows," unlike the lighter self-service
        classifieds bulk upload.
+
+126. **Registration Phase 7.4 — `businesses.views` has existed since
+     Phase 4 but was never once incremented anywhere in this codebase
+     (found and fixed alongside adding the same column to `members`),
+     "mutual connections" was dropped entirely (no such system exists),
+     "shared skills" is the one scoring criterion scaled by count rather
+     than flat, and both new discovery procedures needed a manual type
+     cast where a single procedure's return shape depends on which
+     union-input branch actually ran.**
+     - Checked every other `views` column in this schema (`events`,
+       `jobs`, `posts`) before writing anything — all three are
+       incremented in their own `getById` (`sql\`${col} + 1\``), but
+       `businesses.views` was defined back in Phase 4 and never wired to
+       an increment anywhere, so every business had been permanently
+       stuck at 0 since it was created. Fixed it (same increment-on-read
+       pattern) rather than building "most-viewed businesses" against a
+       column that could never move — the exact kind of dead-column gap
+       Phase 6.4 found in `members.socialLinks`, just on the write side
+       this time instead of the read side. `members.views` didn't exist
+       at all before this phase; added it the same way (additive,
+       migration `0032_happy_bloodaxe.sql`).
+     - "Mutual connections if available" (task 1) — no connections/
+       follow system exists anywhere in this app (checked via grep
+       before writing the scoring logic); the brief's own "if available"
+       already anticipates this, so it's dropped entirely rather than
+       inventing a connections feature this phase never asked for.
+     - Task 2's point values read as flat per-criterion for three of the
+       four ("same area" +2, "similar career_level" +1, "verified" +3),
+       but "shared skills" is scored `2 × (number of shared skills)`
+       instead — the only criterion that's genuinely a multi-valued
+       overlap rather than a single yes/no fact, and this phase's own
+       title ("ML-style... smart discovery") reads as wanting real
+       differentiation between "shares 1 skill" and "shares 5," which a
+       flat +2 wouldn't give. Businesses have no skills/career_level
+       equivalent — "same category" stands in as their own flat +2
+       criterion instead (a business has exactly one category, nothing
+       to scale by count).
+     - `discovery.getRecommendations` (member-or-business union input)
+       and `discovery.getPopularProfiles` (`type: 'members' |
+       'businesses'`) both return a member-shaped or business-shaped row
+       depending on which literal input variant is passed at the call
+       site — TypeScript infers each procedure's output as the union of
+       both shapes regardless, since it has no way to narrow a shared
+       return type from a caller's literal argument. Every call site in
+       this phase's own UI only ever passes one branch, so a documented
+       type assertion (not a runtime check) tells TS what's already true;
+       this isn't a workaround for a bug, just TypeScript's real
+       limitation with input-conditional return shapes on a single
+       procedure.
+     - Recommendations, popular profiles, and trending skills all reuse
+       the exact same public-profile gate `members.list`/`getById`
+       already enforce (`showOnDirectory && isPubliclyVisible &&
+       profileVisibility = 'public'`) — task 4's "no personal data
+       leaked... public profiles only" is the same visibility rule this
+       app already had, not a new one invented for this phase.
+     - "Trending skills" tags are genuinely clickable filters (task 3's
+       own wording), not decoration — `members.list` gained an optional
+       `skill` (slug) parameter backing them, since no skill-filtering
+       capability existed on `/directory` before this phase.
+     - "Recommended for you" on `/business-directory` is scored against
+       the viewer's *first owned business* (business-to-business
+       similarity) when they own one; a business has no skills/interests
+       of its own to base a personalized recommendation on any other
+       way. "Trending in your area" on both directory pages reuses the
+       viewer's own *member* profile's `uaeArea` — a personal preference,
+       not a second, business-specific "area" concept — so a business
+       owner and a plain member see the same "your area" signal
+       regardless of which directory page they're browsing.

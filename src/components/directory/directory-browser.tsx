@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Search, Users } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { Search, Users, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -14,6 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { MemberCard } from '@/components/directory/member-card';
+import { DirectoryDiscoverySections } from '@/components/directory/directory-discovery-sections';
 
 const UAE_AREAS = [
   'Abu Dhabi City',
@@ -27,9 +29,12 @@ const UAE_AREAS = [
 ] as const;
 
 export function DirectoryBrowser() {
+  const searchParams = useSearchParams();
+  const initialSkill = searchParams.get('skill');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [area, setArea] = useState<string | undefined>(undefined);
+  const [skill, setSkill] = useState<string | undefined>(initialSkill ?? undefined);
   const [page, setPage] = useState(1);
 
   // Debounce the search box — matches the old site's live-filter feel
@@ -46,6 +51,7 @@ export function DirectoryBrowser() {
     page,
     search: search || undefined,
     area: area as (typeof UAE_AREAS)[number] | undefined,
+    skill,
   });
 
   return (
@@ -80,6 +86,31 @@ export function DirectoryBrowser() {
             ))}
           </SelectContent>
         </Select>
+      </div>
+
+      {/* Registration Phase 7.4 — clicking a "Trending skills" tag lands
+          here with `?skill=<slug>` already applied; shown as a dismissable
+          pill rather than silently filtering with no indication why the
+          grid below looks different from a plain browse. */}
+      {skill && (
+        <div className="mb-6 flex items-center gap-2 text-sm text-text-secondary">
+          Filtering by skill
+          <button
+            type="button"
+            onClick={() => {
+              setSkill(undefined);
+              setPage(1);
+            }}
+            className="flex items-center gap-1 rounded-full bg-gold/10 px-2.5 py-1 font-medium text-foreground/90 hover:bg-gold/20"
+          >
+            {skill}
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
+
+      <div className="mb-10">
+        <DirectoryDiscoverySections />
       </div>
 
       {isLoading ? (

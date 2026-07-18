@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, asc, count, desc, eq, ilike, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
 import { members, skills, memberSkills } from '@/server/db/schema';
@@ -116,6 +116,10 @@ export const membersRouter = createTRPCRouter({
         page: z.number().int().min(1).default(1),
         search: z.string().trim().max(100).optional(),
         area: z.enum(UAE_AREA_VALUES).optional(),
+        // Registration Phase 7.4 — makes the "trending skills" tags on
+        // /directory genuinely clickable filters (task 3's own wording),
+        // not just decoration; matches a skill by slug via `member_skills`.
+        skill: z.string().trim().max(100).optional(),
       })
     )
     .query(async ({ ctx, input }) => {
@@ -124,6 +128,19 @@ export const membersRouter = createTRPCRouter({
       if (input.search) {
         const term = `%${input.search}%`;
         conditions.push(or(ilike(members.name, term), ilike(members.occupation, term))!);
+      }
+      if (input.skill) {
+        const skillMemberRows = await ctx.db
+          .select({ memberId: memberSkills.memberId })
+          .from(memberSkills)
+          .innerJoin(skills, eq(memberSkills.skillId, skills.id))
+          .where(eq(skills.slug, input.skill));
+        const skillMemberIds = skillMemberRows.map((r) => r.memberId);
+        // An unmatched slug means zero results, not "ignore the filter" —
+        // spelled out explicitly rather than relying on how `inArray`
+        // happens to render an empty array (not guaranteed valid SQL
+        // across every drizzle/driver combination).
+        conditions.push(skillMemberIds.length > 0 ? inArray(members.id, skillMemberIds) : sql`false`);
       }
       // Registration Phase 1.5 task 5 — 'members_only' rows only show to
       // a signed-in viewer; 'private' rows only show to their own owner
@@ -204,6 +221,14 @@ export const membersRouter = createTRPCRouter({
         .limit(1);
 
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
+
+      // Registration Phase 7.4 — feeds discovery.getPopularProfiles'
+      // "most-viewed" sort. Same increment-on-read pattern
+      // events/jobs/news already use.
+      await ctx.db
+        .update(members)
+        .set({ views: sql`${members.views} + 1` })
+        .where(eq(members.id, input.id));
 
       return applyVisibility(row, ctx.userId);
     }),

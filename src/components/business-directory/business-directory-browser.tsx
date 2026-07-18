@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { BusinessCard, CATEGORY_LABELS, CATEGORY_VALUES } from '@/components/business-directory/business-card';
+import { BusinessDiscoverySections } from '@/components/business-directory/business-discovery-sections';
 
 export function BusinessDirectoryBrowser() {
   const searchParams = useSearchParams();
@@ -75,6 +76,10 @@ export function BusinessDirectoryBrowser() {
             ))}
           </SelectContent>
         </Select>
+      </div>
+
+      <div className="mb-10">
+        <BusinessDiscoverySections />
       </div>
 
       {isLoading ? (
