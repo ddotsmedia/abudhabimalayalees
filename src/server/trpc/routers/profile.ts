@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { sql, and, asc, eq, gt, isNull, or } from 'drizzle-orm';
+import { sql, and, asc, count, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks } from '@/server/db/schema';
+import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks, memberSkills } from '@/server/db/schema';
 import { BADGE_TYPE_VALUES, SOCIAL_PLATFORM_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { validateSocialUrl } from '@/lib/social-links';
 import { redis } from '@/lib/redis';
+import { computeCompletenessScore, buildCompletenessBreakdown, MAX_ACHIEVABLE_COMPLETENESS } from '@/lib/profile-completeness';
+import { computeBusinessCompletenessScore, buildBusinessCompletenessBreakdown, MAX_ACHIEVABLE_BUSINESS_COMPLETENESS } from '@/lib/business-completeness';
 
 // Registration Phase 4.1 task 4's precedence: email/phone/linkedin are
 // "auto-granted on verification" — there's no dedicated event/webhook to
@@ -361,4 +363,80 @@ export const profileRouter = createTRPCRouter({
       await redis.set(cacheKey, url, 'EX', 24 * 60 * 60);
       return { url };
     }),
+
+  // Registration Phase 7.1 task 2 — one call returns the caller's own
+  // member progress (if a member row exists) plus every business they
+  // own, rather than a target-union input like the cover-image/vault
+  // mutations — /dashboard is this procedure's only real caller (see
+  // BLOCKERS.md) and needs both at once, not one target per call.
+  // `recommendedNextActions` is the incomplete subset of `breakdown` plus
+  // `bonusActions`, ordered highest-points-first — bonus items (worth 0
+  // score points, e.g. "verify your phone") are still worth recommending
+  // even though they don't move the scored percentage.
+  getCompletionProgress: protectedProcedure.query(async ({ ctx }) => {
+    const [memberRow] = await ctx.db.select().from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    const [userRow] = await ctx.db.select({ phoneNumberVerified: user.phoneNumberVerified }).from(user).where(eq(user.id, ctx.userId)).limit(1);
+
+    let memberProgress = null;
+    if (memberRow) {
+      const [skillsRow] = await ctx.db.select({ total: count() }).from(memberSkills).where(eq(memberSkills.memberId, memberRow.id));
+      const skillsCount = skillsRow?.total ?? 0;
+
+      const score = computeCompletenessScore({
+        photo: memberRow.photo,
+        uaeArea: memberRow.uaeArea,
+        careerLevel: memberRow.careerLevel,
+        professionalSummary: memberRow.professionalSummary,
+        interestsAreas: memberRow.interestsAreas,
+        skillsCount,
+      });
+      const breakdown = buildCompletenessBreakdown({
+        photo: memberRow.photo,
+        uaeArea: memberRow.uaeArea,
+        careerLevel: memberRow.careerLevel,
+        professionalSummary: memberRow.professionalSummary,
+        interestsAreas: memberRow.interestsAreas,
+        skillsCount,
+      });
+      // Bonus tips — real, useful next steps (task 3's own "Upload cover
+      // image"/"Verify phone" examples) that aren't part of the Phase 2.1
+      // scoring formula this task says to reuse unchanged; worth 0 points,
+      // kept clearly separate from `breakdown` rather than silently folded
+      // into the score. See BLOCKERS.md.
+      const bonusActions = [
+        { key: 'coverImage', label: 'Add a cover photo', complete: !!memberRow.coverImageUrl, points: 0 },
+        { key: 'phoneVerified', label: 'Verify your phone number', complete: !!userRow?.phoneNumberVerified, points: 0 },
+      ];
+      const recommendedNextActions = [...breakdown, ...bonusActions]
+        .filter((item) => !item.complete)
+        .sort((a, b) => b.points - a.points)
+        .map((item) => item.label);
+
+      memberProgress = { score, maxScore: MAX_ACHIEVABLE_COMPLETENESS, breakdown, bonusActions, recommendedNextActions };
+    }
+
+    const ownedBusinesses = await ctx.db.select().from(businesses).where(eq(businesses.ownerId, ctx.userId));
+    const businessIds = ownedBusinesses.map((b) => b.id);
+    const socialLinkRows = businessIds.length
+      ? await ctx.db.select({ businessId: socialLinks.businessId }).from(socialLinks).where(inArray(socialLinks.businessId, businessIds))
+      : [];
+    const businessIdsWithSocialLinks = new Set(socialLinkRows.map((r) => r.businessId));
+
+    const businessProgress = ownedBusinesses.map((b) => {
+      const score = computeBusinessCompletenessScore(b);
+      const breakdown = buildBusinessCompletenessBreakdown(b);
+      const bonusActions = [
+        { key: 'video', label: 'Add an intro video', complete: !!b.videoUrl, points: 0 },
+        { key: 'socialLinks', label: 'Add your social media links', complete: businessIdsWithSocialLinks.has(b.id), points: 0 },
+      ];
+      const recommendedNextActions = [...breakdown, ...bonusActions]
+        .filter((item) => !item.complete)
+        .sort((x, y) => y.points - x.points)
+        .map((item) => item.label);
+
+      return { businessId: b.id, name: b.name, score, maxScore: MAX_ACHIEVABLE_BUSINESS_COMPLETENESS, breakdown, bonusActions, recommendedNextActions };
+    });
+
+    return { member: memberProgress, businesses: businessProgress };
+  }),
 });

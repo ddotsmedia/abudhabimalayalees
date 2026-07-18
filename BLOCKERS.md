@@ -3459,3 +3459,70 @@ instruction and may need revisiting.
      - No DB migration this phase, per task 1's own "no DB changes
        needed" — the only new persistent state is the Redis cache key
        (`qr:member:<id>` / `qr:business:<id>`), not a table.
+
+123. **Registration Phase 7.1 — task 1 is internally contradictory ("no
+     new migrations needed" immediately followed by "add similar score
+     to businesses," which doesn't exist as a column anywhere), "staff"
+     has no backing field, the member score is recomputed live rather
+     than trusting the persisted (documented-stale) column, and
+     /complete-profile's widget deliberately does NOT switch to the new
+     `getCompletionProgress` procedure.**
+     - Resolved the "no migrations" vs. "business score" contradiction
+       by computing the business score **on the fly**, same as the
+       member score now does (see below) — no new `businesses` column,
+       satisfying task 1's explicit instruction literally, while still
+       giving businesses a real, live completeness score.
+     - Task 1's business field list is "photo + hours + category +
+       location + description + staff" — `staff` has no corresponding
+       column anywhere on `businesses` (checked before writing
+       `business-completeness.ts`), and adding one would need the
+       migration task 1 explicitly says not to add. Dropped, weights
+       redistributed across the other 5 fields to still sum to 100. See
+       `business-completeness.ts`'s own comment.
+     - `category`'s "complete" check is `category !== 'other'`, not a
+       plain truthiness check — `businesses.category` is a NOT NULL enum
+       defaulting to `'other'`, so `!!category` would always be true and
+       give zero real signal; "complete" here means the owner picked an
+       actual category, not left the generic default.
+     - Task 1's "reuse profile_completeness_score" is read as "reuse the
+       Phase 2.1 scoring *formula*," not "trust the persisted column
+       as-is" — that column is documented (Phase 2.1, BLOCKERS.md) as
+       only updated by `updateCompleteProfile`, going stale the moment
+       `updateOwnProfile` changes a scored field (e.g. location) without
+       a follow-up `/complete-profile` save. `getCompletionProgress`
+       recomputes fresh from the live member row + a live skills count
+       every call instead of reading the stale column, which is both
+       more correct and is what actually makes "confirm progress updates
+       live" (this task's own verify checklist) true.
+     - Task 3's own example recommended actions ("Upload cover image,"
+       "Verify phone") aren't part of the Phase 2.1 scoring formula this
+       task says to reuse unchanged — added as separate, explicitly
+       zero-point "bonus" actions (`bonusActions`, distinct from the real
+       scored `breakdown`) so the numeric score keeps meaning exactly
+       what Phase 2.1 defined, while the checklist UI still surfaces
+       these genuinely useful tips. Businesses get their own bonus tips
+       in the same spirit (add an intro video, add social links).
+     - `getCompletionProgress` takes **no input** and returns both the
+       caller's own member progress and every business they own in one
+       call — not the member-or-business target union every other
+       cross-entity mutation in this app uses (cover images, vault,
+       social links) — because `/dashboard` (this procedure's only real
+       caller) needs both at once, and "protected, no target" already
+       unambiguously means "the caller's own stuff."
+     - **`/complete-profile`'s widget deliberately still computes its
+       breakdown from local, unsaved form state, not from
+       `getCompletionProgress`** — Phase 2.1 built that live-as-you-type
+       preview specifically so the score reflects photo/career/summary/
+       interests fields before they're ever saved, which a server query
+       structurally cannot do (the server only knows the last-saved
+       row). Reused `buildCompletenessBreakdown` (a new shared export
+       alongside the existing `computeCompletenessScore`) so the same
+       labels/weights back both call sites, but /complete-profile keeps
+       its own local inputs rather than switching to the new procedure —
+       switching would have been a real regression, not a simplification.
+     - Color thresholds (red <50%, yellow 50-75%, green 75%+) and the
+       100%-celebration use only pre-existing design tokens
+       (`--success`, Tailwind's stock `amber-500`, `--error`) and the
+       already-imported `tw-animate-css` utility classes (`animate-in
+       fade-in-0 zoom-in-95`, the same ones `dialog.tsx` already uses) —
+       no new dependency.

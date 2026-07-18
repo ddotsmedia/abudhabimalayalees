@@ -41,3 +41,32 @@ export function computeCompletenessScore(inputs: CompletenessInputs): number {
   if (inputs.uaeArea) score += COMPLETENESS_WEIGHTS.location;
   return score;
 }
+
+export type CompletenessBreakdownItem = { key: string; label: string; complete: boolean; points: number };
+
+// Registration Phase 7.1 — same "one function, shared by client and
+// server" reasoning as `computeCompletenessScore` above: this just adds
+// per-field labels/completion flags on top of the identical checks, so
+// the /complete-profile live preview and the new profile.
+// getCompletionProgress procedure can never disagree on what a field is
+// called or whether it counts as done.
+export function buildCompletenessBreakdown(inputs: CompletenessInputs): CompletenessBreakdownItem[] {
+  return [
+    { key: 'photo', label: 'Add a profile photo', complete: !!inputs.photo, points: COMPLETENESS_WEIGHTS.photo },
+    { key: 'careerLevel', label: 'Set your career level', complete: !!inputs.careerLevel, points: COMPLETENESS_WEIGHTS.careerLevel },
+    {
+      key: 'professionalSummary',
+      label: 'Write a professional summary',
+      complete: !!inputs.professionalSummary?.trim(),
+      points: COMPLETENESS_WEIGHTS.professionalSummary,
+    },
+    {
+      key: 'interestsAreas',
+      label: 'Add your areas of interest',
+      complete: !!inputs.interestsAreas?.trim(),
+      points: COMPLETENESS_WEIGHTS.interestsAreas,
+    },
+    { key: 'skills', label: 'Add at least one skill', complete: inputs.skillsCount > 0, points: COMPLETENESS_WEIGHTS.skills },
+    { key: 'location', label: 'Set your UAE location', complete: !!inputs.uaeArea, points: COMPLETENESS_WEIGHTS.location },
+  ];
+}

@@ -11,11 +11,12 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES } from '@/server/db/schema/enums';
-import { computeCompletenessScore, MAX_ACHIEVABLE_COMPLETENESS } from '@/lib/profile-completeness';
+import { computeCompletenessScore, buildCompletenessBreakdown, MAX_ACHIEVABLE_COMPLETENESS } from '@/lib/profile-completeness';
 import { CAREER_LEVEL_LABELS, CAREER_LEVEL_DESCRIPTIONS } from '@/lib/career-level';
 import { PhotoCropModal, type CroppedPhoto } from '@/components/profile/photo-crop-modal';
 import { CoverImageSection } from '@/components/profile/cover-image-section';
 import { ComplianceSection } from '@/components/profile/compliance-section';
+import { CompletionProgressWidget } from '@/components/profile/completion-progress-widget';
 
 const PHOTO_ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -132,23 +133,23 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
   // the unsaved form state (photo included, now that it's editable here
   // too) plus the location this page doesn't edit itself (set via
   // /profile) and the live skills count.
-  const score = computeCompletenessScore({
+  const completenessInputs = {
     photo: photoPreviewUrl,
     uaeArea: profile?.uaeArea ?? null,
     careerLevel: careerLevel || null,
     professionalSummary,
     interestsAreas,
     skillsCount,
-  });
+  };
+  const score = computeCompletenessScore(completenessInputs);
+  // Registration Phase 7.1 — the checklist itself now comes from
+  // `buildCompletenessBreakdown` (shared with profile.
+  // getCompletionProgress on the server), replacing this page's own
+  // ad-hoc `missingHere` string list. Compliance acceptance isn't part
+  // of it — it's not a scored completeness field, just a separate submit
+  // gate ComplianceSection below already makes clear on its own.
+  const breakdown = buildCompletenessBreakdown(completenessInputs);
   const canSubmit = score >= SUBMIT_THRESHOLD && complianceAccepted;
-  const missingHere = [
-    !photoPreviewUrl && 'a profile photo',
-    !careerLevel && 'career level',
-    !professionalSummary.trim() && 'a professional summary',
-    !interestsAreas.trim() && 'your areas of interest',
-    skillsCount === 0 && 'at least one skill',
-    !complianceAccepted && 'accepting the Privacy Policy and Terms of Service below',
-  ].filter((v): v is string => Boolean(v));
   const missingFromProfilePage = !profile?.uaeArea;
 
   const onSubmit = async (e: FormEvent) => {
@@ -188,28 +189,14 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
       <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between text-sm">
-          <span className="font-medium text-foreground">Profile completeness</span>
-          <span className="text-text-secondary">{score}% complete</span>
-        </div>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-border">
-          <div
-            className="h-full rounded-full bg-gold transition-[width] duration-300"
-            style={{ width: `${Math.min(100, score)}%` }}
-          />
-        </div>
-        {(missingHere.length > 0 || missingFromProfilePage) && (
+        <CompletionProgressWidget title="Profile completeness" score={score} maxScore={MAX_ACHIEVABLE_COMPLETENESS} breakdown={breakdown} />
+        {missingFromProfilePage && (
           <p className="text-xs text-text-secondary">
-            {missingHere.length > 0 && <>Still missing: {missingHere.join(', ')}. </>}
-            {missingFromProfilePage && (
-              <>
-                Add your location from{' '}
-                <Link href="/profile" className="text-gold underline">
-                  your profile page
-                </Link>{' '}
-                for extra credit.
-              </>
-            )}
+            Add your location from{' '}
+            <Link href="/profile" className="text-gold underline">
+              your profile page
+            </Link>{' '}
+            for extra credit.
           </p>
         )}
       </div>

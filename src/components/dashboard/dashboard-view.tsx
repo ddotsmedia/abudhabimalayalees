@@ -9,6 +9,7 @@ import { MyClassifiedsSection } from '@/components/dashboard/my-classifieds-sect
 import { MyJobsSection } from '@/components/dashboard/my-jobs-section';
 import { MyFavoritesSection } from '@/components/dashboard/my-favorites-section';
 import { SellerAnalyticsSection } from '@/components/dashboard/seller-analytics-section';
+import { CompletionProgressSection } from '@/components/dashboard/completion-progress-section';
 
 const SECTIONS = [
   { key: 'classifieds' as const, label: 'My Classifieds', icon: Tag },
@@ -29,7 +30,11 @@ export function DashboardView() {
         {session?.user?.name || session?.user?.email} — everything you&apos;ve posted, in one place.
       </p>
 
-      <div className="mt-6 flex gap-1 overflow-x-auto border-b border-border">
+      <div className="mt-6">
+        <CompletionProgressSection />
+      </div>
+
+      <div className="flex gap-1 overflow-x-auto border-b border-border">
         {SECTIONS.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
