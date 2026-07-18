@@ -3606,3 +3606,90 @@ Next candidate prompts:
 - Extending `getCompletionProgress`'s bonus-tip set as new profile
   features ship, the same way Phase 6.2-6.5's own fields (cover image,
   video, social links) were folded in as bonus tips this phase.
+
+## Registration Phase 7.2 — Google Places location autocomplete (2026-07-18)
+
+Location autocomplete for business registration, with a real, additive
+`latitude`/`longitude` pair on `businesses`. `GOOGLE_PLACES_API_KEY` left
+unset by the user's own explicit choice (asked directly before writing
+any code, per task 1's own "user to provide or skip").
+
+Shipped:
+- `src/server/db/schema/businesses.ts` + migration
+  `0031_bright_lady_deathstrike.sql`: additive `latitude`/`longitude`
+  (nullable `doublePrecision`), populated only when an owner picks a
+  real Places suggestion.
+- `src/server/trpc/routers/geo.ts`: `autocompletePlaces` (public,
+  UAE-biased via `components=country:ae`, IP-rate-limited at 30/min)
+  returns `{configured: false, suggestions: []}` when the API key is
+  unset — never throws for "not provisioned yet," same posture as every
+  other optional-integration stub in this app. `getPlaceDetails` (public,
+  same rate limit) — an unbriefed but structurally necessary second call,
+  since Google's Autocomplete predictions never include coordinates by
+  design; only a Place Details lookup by `place_id` does.
+- `src/components/ui/places-autocomplete-input.tsx`: reusable input +
+  dropdown (styled to match the existing skills-autocomplete pattern in
+  `complete-profile-form.tsx`). No special-case fallback code — an empty
+  `suggestions` array (whether from a missing key, an API error, or zero
+  real results) just means the dropdown never renders, so the same
+  component is a plain text input until/unless real suggestions come
+  back.
+- Wired into `/business-register`'s existing `area` field only.
+  `/complete-profile` has no location field of its own at all, and
+  `/profile`'s own `uaeArea` is a closed `Select` over Phase 3's UAE-area
+  enum, not a free-text field autocomplete can attach to — see
+  BLOCKERS.md #124 for why neither was force-fit into this feature.
+- `businesses.registerBusiness`: now accepts optional
+  `latitude`/`longitude`, persisted alongside `area`.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+`pnpm db:migrate` (additive, clean) → `rm -rf .next` → `pnpm build` →
+`pm2 restart adm-web` (online, 0 unstable restarts). Confirmed
+`GOOGLE_PLACES_API_KEY` is genuinely absent from the VPS `.env` (not just
+empty-string) before verifying, then exercised the real deployed
+procedures via `createCaller`:
+- `autocompletePlaces({query: 'Dubai'})` returned exactly
+  `{configured: false, suggestions: []}` — the literal graceful-fallback
+  contract task 4 asks for, not an error.
+- `getPlaceDetails` correctly rejects with a clean "Places autocomplete
+  is not configured" message rather than crashing when called with the
+  key unset.
+- Input validation (a 1-character query) correctly rejects before ever
+  reaching the fallback logic.
+- `registerBusiness` works correctly both without coordinates (the real,
+  common path while unconfigured — `latitude`/`longitude` persist as
+  `null`) and with them (simulating what a real Places selection would
+  send) — confirmed the stored values round-trip exactly
+  (`25.0805`/`55.1403`) by reading the raw DB row directly, not just the
+  mutation's own return value. The two throwaway test businesses created
+  for this check were deleted afterward (unlike other phases' test
+  artifacts, a bare business row with no other purpose isn't itself
+  demonstrating anything worth leaving behind); the pre-existing test
+  business was confirmed untouched.
+- Confirmed `/business-register` still correctly 307-redirects an
+  unauthenticated request to `/login`, i.e. no regression from editing
+  `business-register-form.tsx`.
+- **Not verified**: real Google Places suggestions actually appearing
+  for a query like "Dubai," and the click-to-prefill flow end-to-end in
+  a browser — impossible without a real API key, which the user chose
+  not to provide this session. Everything reachable *without* a key
+  (the exact fallback path task 4 describes, plus the full data-layer
+  plumbing for what happens *if* a suggestion were picked) was verified
+  directly above.
+No lingering test data — the two synthetic businesses created during
+verification were deleted, and the pre-existing test business was
+confirmed unchanged.
+
+Next candidate prompts:
+- Once a real `GOOGLE_PLACES_API_KEY` is available, a live end-to-end
+  pass (type "Dubai," confirm real suggestions, select one, confirm
+  address + coordinates populate) — the one thing this phase's own
+  verification structurally could not exercise.
+- Surfacing `businesses.latitude`/`longitude` somewhere (a map view, a
+  "near me" sort on `/business-directory`) now that real coordinates
+  can exist — nothing in this phase's own scope reads them back yet,
+  only writes them.
+- If `/profile`'s `uaeArea` ever needs richer location data (a real
+  address, not just a UAE-area enum value), that would be its own,
+  larger phase — not a natural extension of this one, per BLOCKERS.md
+  #124.
