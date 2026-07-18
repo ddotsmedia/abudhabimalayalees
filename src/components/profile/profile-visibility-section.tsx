@@ -36,7 +36,7 @@ function VisibilityPreview({ profileVisibility, rules }: { profileVisibility: Vi
   ];
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm">
+    <div aria-live="polite" className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm">
       {!canView(profileVisibility, 'anonymous') && !canView(profileVisibility, 'member') && (
         <p className="text-text-secondary">Only you can view this profile.</p>
       )}
@@ -123,9 +123,9 @@ function ProfileVisibilityFields({
       </div>
 
       <div className="flex flex-col gap-1.5 sm:w-64">
-        <Label>Who can view my profile</Label>
+        <Label htmlFor="profileVisibility">Who can view my profile</Label>
         <Select value={profileVisibility} onValueChange={(v) => setProfileVisibility(v as VisibilityTier)}>
-          <SelectTrigger className="w-full">
+          <SelectTrigger id="profileVisibility" className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -138,8 +138,8 @@ function ProfileVisibilityFields({
         </Select>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <Label>Hide specific fields from anyone but me</Label>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm leading-none font-medium">Hide specific fields from anyone but me</legend>
         {HIDEABLE_FIELDS.map(({ field, label }) => (
           <div key={field} className="flex items-center gap-2">
             <Checkbox
@@ -152,12 +152,12 @@ function ProfileVisibilityFields({
             </Label>
           </div>
         ))}
-      </div>
+      </fieldset>
 
       <VisibilityPreview profileVisibility={profileVisibility} rules={rules} />
 
       {saved && (
-        <p className="flex items-center gap-1.5 text-sm text-gold">
+        <p aria-live="polite" className="flex items-center gap-1.5 text-sm text-success">
           <CheckCircle2 className="size-4" />
           Visibility settings saved.
         </p>

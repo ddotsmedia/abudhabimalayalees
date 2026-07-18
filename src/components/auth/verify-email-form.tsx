@@ -41,7 +41,7 @@ export function VerifyEmailForm() {
   if (!email) {
     return (
       <AuthCard title="Missing email" description="We couldn't tell which account to verify.">
-        <Link href="/register" className="text-center text-sm font-medium text-gold hover:underline">
+        <Link href="/register" className="text-center text-sm font-medium text-gold-text hover:underline">
           Back to registration
         </Link>
       </AuthCard>
@@ -99,18 +99,35 @@ export function VerifyEmailForm() {
             placeholder="123456"
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            aria-invalid={!!error}
+            aria-describedby={error ? 'code-error' : undefined}
           />
         </div>
-        {error && <p className="text-sm text-error">{error}</p>}
-        {resendMessage && !error && <p className="text-sm text-text-secondary">{resendMessage}</p>}
+        {error && (
+          <p id="code-error" role="alert" className="text-sm text-error">
+            {error}
+          </p>
+        )}
+        {resendMessage && !error && (
+          <p aria-live="polite" className="text-sm text-text-secondary">
+            {resendMessage}
+          </p>
+        )}
         <Button type="submit" disabled={isVerifying} className="w-full bg-gold text-foreground hover:bg-gold/85">
           {isVerifying ? 'Verifying...' : 'Verify email'}
         </Button>
       </form>
       <div className="flex flex-col items-center gap-1 text-sm text-text-secondary">
+        {/* The ticking countdown itself is deliberately NOT a live region —
+            announcing every one-second tick would be constant screen-reader
+            noise. Only the one meaningful transition (cooldown reaching
+            zero) is announced, via the visually-hidden text below. */}
         <Button type="button" variant="ghost" disabled={cooldown > 0 || isResending} onClick={handleResend}>
           {isResending ? 'Resending...' : cooldown > 0 ? `Resend code in ${formatTimer(cooldown)}` : 'Resend code'}
         </Button>
+        <p aria-live="polite" className="sr-only">
+          {cooldown === 0 && !isResending ? 'You can resend the code now.' : ''}
+        </p>
         <Link href="/verify-phone" className="hover:underline">
           Skip for now
         </Link>

@@ -137,10 +137,10 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
 
       {myBusinesses.length > 0 && (
         <div className="flex flex-col gap-1">
-          <Link href="/business-settings/media" className="self-start text-sm text-gold hover:underline">
+          <Link href="/business-settings/media" className="self-start text-sm text-gold-text hover:underline">
             Manage your business media &rarr;
           </Link>
-          <Link href="/business-settings" className="self-start text-sm text-gold hover:underline">
+          <Link href="/business-settings" className="self-start text-sm text-gold-text hover:underline">
             Manage your social media links &rarr;
           </Link>
         </div>
@@ -158,9 +158,9 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label>{t('businessRegister.category')}</Label>
+            <Label htmlFor="bizCategory">{t('businessRegister.category')}</Label>
             <Select value={category} onValueChange={(v) => setCategory(v as typeof category)}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="bizCategory" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -208,7 +208,11 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             />
           </div>
 
-          {formError && <p className="text-sm text-error">{formError}</p>}
+          {formError && (
+            <p role="alert" className="text-sm text-error">
+              {formError}
+            </p>
+          )}
 
           <Button
             type="submit"
@@ -230,7 +234,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
 const VERIFICATION_STATUS_COPY: Record<string, { label: string; className: string }> = {
   unverified: { label: 'Not yet submitted for verification', className: 'text-text-secondary' },
   pending: { label: 'Verification pending admin review', className: 'text-amber-600' },
-  verified: { label: 'Verified Business', className: 'text-gold' },
+  verified: { label: 'Verified Business', className: 'text-success' },
   rejected: { label: 'Verification was not approved', className: 'text-error' },
 };
 
@@ -284,7 +288,11 @@ function BusinessHoursEditor({ businessId, businessHours }: { businessId: string
         maxLength={500}
         placeholder="e.g. Mon-Sat 9am-9pm, Fri 2pm-9pm"
       />
-      {saved && <p className="text-xs text-gold">Saved.</p>}
+      {saved && (
+        <p aria-live="polite" className="text-xs text-success">
+          Saved.
+        </p>
+      )}
     </div>
   );
 }
@@ -375,18 +383,21 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
 
   return (
     <div className="flex flex-col gap-3">
-      <Label>{t('businessRegister.tradeLicense')}</Label>
+      <p className="text-sm font-medium text-foreground">{t('businessRegister.tradeLicense')}</p>
 
       {latestLicense && !previewUrl && (
         <p className="text-sm text-text-secondary">
           On file: {latestLicense.licenseNumber} —{' '}
-          <span className={latestLicense.isVerified ? 'text-gold font-medium' : ''}>
+          <span className={latestLicense.isVerified ? 'text-success font-medium' : ''}>
             {latestLicense.isVerified ? 'Verified' : 'Pending review'}
           </span>
         </p>
       )}
 
       <div
+        role="button"
+        tabIndex={0}
+        aria-label="Upload trade license"
         onDragOver={(e) => {
           e.preventDefault();
           setDragOver(true);
@@ -394,7 +405,13 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
         onClick={() => fileInputRef.current?.click()}
-        className={`flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed p-6 text-center transition-colors ${
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            fileInputRef.current?.click();
+          }
+        }}
+        className={`flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed p-6 text-center transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
           dragOver ? 'border-gold bg-gold/5' : 'border-border'
         }`}
       >
@@ -413,10 +430,14 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
           onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
         />
       </div>
-      {uploadError && <p className="text-sm text-error">{uploadError}</p>}
+      {uploadError && (
+        <p role="alert" className="text-sm text-error">
+          {uploadError}
+        </p>
+      )}
 
       {isExtracting && (
-        <p className="flex items-center gap-1.5 text-sm text-text-secondary">
+        <p aria-live="polite" className="flex items-center gap-1.5 text-sm text-text-secondary">
           <Loader2 className="size-4 animate-spin" />
           {t('businessRegister.licenseReading')}
         </p>
@@ -444,7 +465,7 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
             </div>
           </div>
           {saved && (
-            <p className="flex items-center gap-1.5 text-sm text-gold">
+            <p aria-live="polite" className="flex items-center gap-1.5 text-sm text-success">
               <CheckCircle2 className="size-4" />
               {t('businessRegister.licenseSaved')}
             </p>

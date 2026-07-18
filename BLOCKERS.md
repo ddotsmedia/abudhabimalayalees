@@ -3832,3 +3832,124 @@ instruction and may need revisiting.
        called outside `LocaleProvider`, which only wraps the whole app
        intentionally (so those pages still render correctly — they
        simply never call `t()` at all).
+
+128. **Registration Phase 8.2 — WCAG 2.1 AA accessibility audit + fix
+     across every Phase 1-4 registration page, not just the two task 3
+     names by page: a full audit (via a dedicated research pass) found
+     issues across all of login/register/verify-email/verify-phone/2fa/
+     MFA/profile/vault/business-register, all fixed in this same phase;
+     found and fixed a genuine nested-`<main>` structural bug as part of
+     the fix; introduced a new AA-compliant "gold-as-text" color token
+     rather than touching the brand `--gold` token itself; left combobox
+     arrow-key navigation and server-thrown error-string translation as
+     disclosed, out-of-scope gaps.**
+     - No migration — this phase is UI/markup only.
+     - **A real, pre-existing structural bug was found and fixed**:
+       `/complete-profile` lived under the `(auth)` route group
+       (`src/app/(auth)/complete-profile/`), whose own `layout.tsx`
+       wraps every page in that group in a `<main>` + centered logo —
+       correct for login/register/verify-email/verify-phone/2fa/forgot-
+       password/reset-password (none of which render their own header),
+       but `complete-profile/page.tsx` already rendered its *own* full
+       `<SiteHeader/><main>...</main><SiteFooter/>` shell, the same as
+       every other top-level page in this app. That produced a `<main>`
+       nested inside another `<main>` (two landmarks, one of which is
+       invisible/unreachable to landmark-based AT navigation) plus a
+       duplicated logo link. Fixed by moving the folder out of the
+       `(auth)` group (`git mv`) to a plain top-level route — route
+       groups are purely organizational in Next.js App Router, so
+       `/complete-profile`'s URL, redirect logic, and middleware
+       matching are all unaffected.
+     - **Contrast**: `--gold` (`#D4AF37`) measures ~2.1:1 as plain text/
+       link/icon color on this app's light backgrounds — a real AA
+       failure (needs 4.5:1) — but is fully compliant (~7.9:1) as a
+       *button background* with dark text on top, which is how most of
+       this app already uses it. Rather than touch the shared token
+       (would re-color every gold button/badge site-wide, well beyond
+       this task), added a new `--gold-text` / `text-gold-text` token
+       (`#7A5D1A`, ~5.8–6.2:1 against `--background`/`--card`) and swapped
+       every plain-text/link usage of `text-gold` found during the audit
+       to it, across every file in scope. Success/confirmation text that
+       had been using `text-gold` (e.g. "Profile saved.", "Claimed!",
+       "Verified Business") was switched to the existing `text-success`
+       token instead — the semantically correct one, and the pattern
+       `completion-progress-widget.tsx` already used correctly.
+     - **Keyboard**: two pointer-only drag-and-drop file-upload zones
+       (`business-register-form.tsx`'s license uploader,
+       `vault-section.tsx`'s document uploader) were plain
+       `<div onClick>`s with no keyboard path at all — fixed with
+       `role="button"`/`tabIndex={0}`/`onKeyDown` (Enter/Space). Both
+       photo/cover crop-modal canvases (`photo-crop-modal.tsx`,
+       `cover-crop-modal.tsx`) were pointer-drag-only for repositioning —
+       added an arrow-key equivalent (`tabIndex={0}` + a keydown handler
+       moving the same `offset` state pointer-drag already uses) plus a
+       real `<label>` for the previously dangling zoom-slider `<span>`.
+     - **Labels**: every `<Select>` missing a real `<Label htmlFor>` +
+       `<SelectTrigger id>` pairing was fixed (career level, business
+       category, UAE area, profile visibility, vault store-under/
+       document-type, social-platform — the last given a visually-hidden
+       `sr-only` label since its layout has no room for a visible one).
+       Every "dangling" `<Label>` that had no control to associate with
+       (labeling a decorative preview, a static grid, or a group of
+       checkboxes) was converted to plain descriptive text instead —
+       `<Label>` implies a labelable control exists; where the real need
+       was a group heading for several checkboxes
+       (`profile-visibility-section.tsx`'s "Hide specific fields..."),
+       used a real `<fieldset>`/`<legend>` instead.
+     - **ARIA live regions**: every form's error message now has
+       `role="alert"` (assertive, appropriate for validation failures)
+       plus `aria-describedby` wiring from the corresponding input;
+       every "Saved"/"Claimed"/success confirmation got `aria-live="polite"`.
+       Ticking countdown timers (email/phone OTP resend) are deliberately
+       **not** live regions themselves — announcing every one-second tick
+       would be constant screen-reader noise, a known anti-pattern — only
+       the one meaningful transition (cooldown reaching zero) is announced,
+       via a separate visually-hidden one-shot message.
+       `security-mfa-card.tsx`'s multi-step wizard (enable → password →
+       QR/backup-codes → confirm, etc.) swaps its entire visible content
+       per step with no page navigation between steps; wrapped the step
+       content in `aria-live="polite"` *and* added a focus-move effect
+       (skipped on first mount, so it doesn't steal focus the moment the
+       page loads) so a screen-reader user both hears and lands on the
+       new step's first control.
+     - **Heading structure**: `AuthCard` (shared by every Phase 1.x auth
+       page) rendered its title via shadcn's `CardTitle`, a plain
+       non-semantic `<div>` — meaning login/register/verify-email/
+       verify-phone/2fa had *no heading element anywhere on the page*,
+       breaking the primary way screen-reader users navigate to content.
+       Fixed inside `AuthCard` itself (a real `<h1>`) rather than in the
+       shared `Card` primitive, which is used all over this app for
+       non-heading purposes and would have far wider blast radius to
+       change.
+     - **Skip link + focus indicator**: added a "Skip to main content"
+       link (translated, per Phase 8.1's i18n) as the first focusable
+       element in `<body>`, targeting a new `id="main-content"` +
+       `tabIndex={-1}` on every in-scope page's `<main>`. Separately,
+       `DropdownMenuTrigger` (`src/components/ui/dropdown-menu.tsx`)
+       shipped with `outline-none` and no default `focus-visible` style
+       at all — `site-header.tsx`'s "More" nav trigger inherited this and
+       was keyboard-invisible when focused; fixed at the primitive level
+       (a default `focus-visible:ring`, same as `user-menu.tsx`'s trigger
+       already had) so every dropdown trigger in the app — including
+       Phase 8.1's own `LanguageSelector`, which had the identical latent
+       gap — gets a visible focus ring for free.
+     - **Two disclosed, deliberately out-of-scope gaps**: the skills-
+       suggestion dropdown (`complete-profile-form.tsx`) and
+       `PlacesAutocompleteInput`'s suggestion list both got `role="combobox"`/
+       `"listbox"`/`"option"` + `aria-expanded`/`aria-controls` so a
+       screen reader announces them correctly, but neither got full
+       arrow-key navigation between suggestions (Enter still works via
+       the existing keydown handler, and mouse/Tab-then-Enter both still
+       reach every suggestion) — a complete accessible-combobox
+       implementation is a meaningfully bigger feature than this pass's
+       "audit and fix" scope. Server-thrown `TRPCError` messages (e.g. a
+       duplicate-handle rejection) remain English-only regardless of the
+       active locale — same disclosed boundary Phase 8.1 already
+       documented, unrelated to this phase's own fixes.
+     - **Verified**: `tsc --noEmit` and `pnpm lint` clean. No visual
+       regression expected — every fix is additive markup/attributes or
+       a 1:1 color-token swap on already-low-contrast text, not a layout
+       change (the drop-zone/canvas keyboard fixes and the route-group
+       move don't change any rendered pixel). Live verification (Lighthouse
+       accessibility score, real keyboard-only walkthrough, screen-reader
+       label spot-check) is recorded separately in PROMPTS.md.

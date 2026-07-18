@@ -60,6 +60,10 @@ export function PlacesAutocompleteInput({
     <div className="relative">
       <Input
         id={id}
+        role="combobox"
+        aria-expanded={suggestions.length > 0}
+        aria-controls={id ? `${id}-suggestions` : undefined}
+        aria-autocomplete="list"
         value={value}
         onChange={(e) => {
           onChange(e.target.value);
@@ -69,9 +73,9 @@ export function PlacesAutocompleteInput({
         autoComplete="off"
       />
       {suggestions.length > 0 && (
-        <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-border bg-card shadow-md">
+        <ul id={id ? `${id}-suggestions` : undefined} role="listbox" className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-border bg-card shadow-md">
           {suggestions.map((s) => (
-            <li key={s.placeId}>
+            <li key={s.placeId} role="option" aria-selected="false">
               <button
                 type="button"
                 onClick={() => onSelect(s.placeId)}

@@ -14,7 +14,7 @@ export default function DirectoryPage() {
   return (
     <>
       <SiteHeader />
-      <main className="flex flex-1 flex-col bg-background">
+      <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col bg-background outline-none">
         <div className="border-b border-border bg-card px-4 py-10 text-center sm:px-6">
           <DirectoryHeading />
         </div>

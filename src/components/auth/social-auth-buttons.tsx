@@ -90,7 +90,11 @@ export function SocialAuthButtons({ mode }: { mode: 'signin' | 'signup' }) {
           </Button>
         ))}
       </div>
-      {error && <p className="text-sm text-error">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-error">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

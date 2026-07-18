@@ -12,7 +12,7 @@ export default function AccountSecurityPage() {
   return (
     <>
       <SiteHeader />
-      <main className="flex flex-1 flex-col bg-background px-4 py-12 sm:px-6">
+      <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col bg-background px-4 py-12 sm:px-6 outline-none">
         <div className="mx-auto w-full max-w-2xl">
           <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Security</h1>
           <p className="mt-1 mb-6 text-text-secondary">Manage how you sign in to your account.</p>

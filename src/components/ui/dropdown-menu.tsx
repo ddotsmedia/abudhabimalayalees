@@ -14,8 +14,20 @@ function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {
   return <MenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />
 }
 
-function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
-  return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
+// Registration Phase 8.2 — ships a default focus-visible style so every
+// call site gets a visible keyboard-focus indicator for free (WCAG
+// 2.4.7). Before this, `site-header.tsx`'s "More" trigger set
+// `outline-none` with no replacement at all, since this primitive itself
+// had no default; `className` still merges in, so a call site that
+// wants its own ring (like user-menu.tsx already does) can override it.
+function DropdownMenuTrigger({ className, ...props }: MenuPrimitive.Trigger.Props) {
+  return (
+    <MenuPrimitive.Trigger
+      data-slot="dropdown-menu-trigger"
+      className={cn("outline-none focus-visible:ring-3 focus-visible:ring-ring/50", className)}
+      {...props}
+    />
+  )
 }
 
 function DropdownMenuContent({

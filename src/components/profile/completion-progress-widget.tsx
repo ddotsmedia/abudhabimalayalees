@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { CheckCircle2, Circle } from 'lucide-react';
 
 export type CompletionItem = { key: string; label: string; complete: boolean; points: number };
@@ -21,6 +22,7 @@ export function CompletionProgressWidget({
   breakdown: CompletionItem[];
   bonusActions?: CompletionItem[];
 }) {
+  const labelId = useId();
   const pct = maxScore > 0 ? Math.min(100, Math.round((score / maxScore) * 100)) : 0;
   // Task 3's own thresholds: red <50%, yellow 50-75%, green 75%+.
   const barColor = pct >= 75 ? 'bg-success' : pct >= 50 ? 'bg-amber-500' : 'bg-error';
@@ -30,10 +32,21 @@ export function CompletionProgressWidget({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between text-sm">
-        <span className="font-medium text-foreground">{title}</span>
-        <span className={`font-medium ${textColor}`}>{pct}% complete</span>
+        <span id={labelId} className="font-medium text-foreground">
+          {title}
+        </span>
+        <span aria-live="polite" className={`font-medium ${textColor}`}>
+          {pct}% complete
+        </span>
       </div>
-      <div className="h-2.5 w-full overflow-hidden rounded-full bg-border">
+      <div
+        role="progressbar"
+        aria-labelledby={labelId}
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-2.5 w-full overflow-hidden rounded-full bg-border"
+      >
         <div className={`h-full rounded-full transition-[width] duration-500 ease-out ${barColor}`} style={{ width: `${pct}%` }} />
       </div>
 

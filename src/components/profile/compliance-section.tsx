@@ -56,11 +56,11 @@ export function ComplianceSection({ onStatusChange }: { onStatusChange?: (bothAc
         />
         <Label htmlFor="agree-privacy" className="font-normal">
           I agree to the{' '}
-          <Link href="/privacy-policy" target="_blank" className="text-gold underline">
+          <Link href="/privacy-policy" target="_blank" className="text-gold-text underline">
             Privacy Policy
           </Link>
         </Label>
-        {privacyAccepted && <CheckCircle2 className="size-4 text-gold" />}
+        {privacyAccepted && <CheckCircle2 className="size-4 text-success" />}
       </div>
 
       <div className="flex items-center gap-2">
@@ -71,12 +71,16 @@ export function ComplianceSection({ onStatusChange }: { onStatusChange?: (bothAc
         />
         <Label htmlFor="agree-data-processing" className="font-normal">
           I consent to data processing as described in the{' '}
-          <Link href="/terms-of-service" target="_blank" className="text-gold underline">
+          <Link href="/terms-of-service" target="_blank" className="text-gold-text underline">
             Terms of Service
           </Link>
         </Label>
-        {dataProcessingAccepted && <CheckCircle2 className="size-4 text-gold" />}
+        {dataProcessingAccepted && <CheckCircle2 className="size-4 text-success" />}
       </div>
+
+      <p aria-live="polite" className="sr-only">
+        {update.isSuccess ? 'Preference saved.' : ''}
+      </p>
 
       {data?.agreedAt && (
         <p className="text-xs text-text-secondary">Agreed on {new Date(data.agreedAt).toLocaleDateString()}</p>

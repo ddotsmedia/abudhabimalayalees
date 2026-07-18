@@ -45,6 +45,9 @@ export function Login2faForm() {
       title="Two-factor verification"
       description={useBackupCode ? 'Enter one of your unused backup codes.' : 'Enter the 6-digit code from your authenticator app.'}
     >
+      <p aria-live="polite" className="sr-only">
+        {useBackupCode ? 'Switched to backup code entry.' : 'Switched to authenticator app code entry.'}
+      </p>
       <form onSubmit={handleVerify} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="2fa-code">{useBackupCode ? 'Backup code' : 'Authenticator code'}</Label>
@@ -57,9 +60,15 @@ export function Login2faForm() {
             placeholder={useBackupCode ? 'xxxx-xxxx' : '123456'}
             value={code}
             onChange={(e) => setCode(useBackupCode ? e.target.value : e.target.value.replace(/\D/g, '').slice(0, 6))}
+            aria-invalid={!!error}
+            aria-describedby={error ? '2fa-code-error' : undefined}
           />
         </div>
-        {error && <p className="text-sm text-error">{error}</p>}
+        {error && (
+          <p id="2fa-code-error" role="alert" className="text-sm text-error">
+            {error}
+          </p>
+        )}
         <Button type="submit" disabled={isVerifying} className="w-full bg-gold text-foreground hover:bg-gold/85">
           {isVerifying ? 'Verifying...' : 'Verify'}
         </Button>

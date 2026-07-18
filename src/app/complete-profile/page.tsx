@@ -25,7 +25,7 @@ export default async function CompleteProfilePage() {
   return (
     <>
       <SiteHeader />
-      <main className="flex flex-1 flex-col bg-background px-4 py-12 sm:px-6">
+      <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col bg-background px-4 py-12 sm:px-6 outline-none">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
           <div>
             <CompleteProfileHeading />

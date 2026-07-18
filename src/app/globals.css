@@ -53,6 +53,7 @@
   --color-text-secondary: var(--text-secondary);
   --color-success: var(--success);
   --color-error: var(--error);
+  --color-gold-text: var(--gold-text);
 }
 
 :root {
@@ -94,6 +95,14 @@
   --text-secondary: #6B6154;
   --success: #2E7D32;
   --error: #C62828;
+  /* Registration Phase 8.2 — `--gold` is only WCAG AA-compliant (4.5:1+)
+     as a *background* with dark text on top (e.g. buttons); as plain
+     text/link/icon color on this app's light backgrounds it measures
+     ~2.1:1, a real contrast failure. This is the same brand hue darkened
+     until it clears 4.5:1 against both --background and --card (~5.8:1
+     and ~6.2:1 respectively) — use `text-gold-text` wherever gold was
+     previously used as foreground text, never `text-gold`. */
+  --gold-text: #7A5D1A;
 }
 
 .dark {

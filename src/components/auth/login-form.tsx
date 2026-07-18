@@ -59,20 +59,46 @@ export function LoginForm() {
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="email">Email</Label>
-          <Input id="email" type="email" autoComplete="email" {...register('email')} />
-          {errors.email && <p className="text-xs text-error">{errors.email.message}</p>}
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            aria-invalid={!!errors.email}
+            aria-describedby={errors.email ? 'email-error' : undefined}
+            {...register('email')}
+          />
+          {errors.email && (
+            <p id="email-error" role="alert" className="text-xs text-error">
+              {errors.email.message}
+            </p>
+          )}
         </div>
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
             <Label htmlFor="password">Password</Label>
-            <Link href="/forgot-password" className="text-xs text-gold hover:underline">
+            <Link href="/forgot-password" className="text-xs text-gold-text hover:underline">
               Forgot password?
             </Link>
           </div>
-          <Input id="password" type="password" autoComplete="current-password" {...register('password')} />
-          {errors.password && <p className="text-xs text-error">{errors.password.message}</p>}
+          <Input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            aria-invalid={!!errors.password}
+            aria-describedby={errors.password ? 'password-error' : undefined}
+            {...register('password')}
+          />
+          {errors.password && (
+            <p id="password-error" role="alert" className="text-xs text-error">
+              {errors.password.message}
+            </p>
+          )}
         </div>
-        {formError && <p className="text-sm text-error">{formError}</p>}
+        {formError && (
+          <p role="alert" className="text-sm text-error">
+            {formError}
+          </p>
+        )}
         <Button type="submit" disabled={isSubmitting} className="w-full bg-gold text-foreground hover:bg-gold/85">
           {isSubmitting ? 'Signing in...' : 'Sign in'}
         </Button>
@@ -80,7 +106,7 @@ export function LoginForm() {
       <SocialAuthButtons mode="signin" />
       <p className="text-center text-sm text-text-secondary">
         Don&apos;t have an account?{' '}
-        <Link href="/register" className="font-medium text-gold hover:underline">
+        <Link href="/register" className="font-medium text-gold-text hover:underline">
           Register
         </Link>
       </p>

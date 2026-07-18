@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -97,6 +97,22 @@ export function CoverCropModal({
     dragRef.current = null;
   };
 
+  // Registration Phase 8.2 — same keyboard-pan equivalent as
+  // PhotoCropModal (WCAG 2.1.1); this canvas was pointer-only before.
+  const PAN_STEP = 10;
+  const onCanvasKeyDown = (e: KeyboardEvent<HTMLCanvasElement>) => {
+    const deltas: Partial<Record<string, { x: number; y: number }>> = {
+      ArrowLeft: { x: PAN_STEP, y: 0 },
+      ArrowRight: { x: -PAN_STEP, y: 0 },
+      ArrowUp: { x: 0, y: PAN_STEP },
+      ArrowDown: { x: 0, y: -PAN_STEP },
+    };
+    const delta = deltas[e.key];
+    if (!delta) return;
+    e.preventDefault();
+    setOffset((prev) => clampOffset({ x: prev.x + delta.x, y: prev.y + delta.y }, baseScale * zoom));
+  };
+
   const onZoomChange = (next: number) => {
     setZoom(next);
     setOffset((prev) => clampOffset(prev, baseScale * next));
@@ -127,16 +143,22 @@ export function CoverCropModal({
             ref={canvasRef}
             width={PREVIEW_W}
             height={PREVIEW_H}
+            tabIndex={0}
+            aria-label="Cover photo crop area. Drag with a pointer, or use arrow keys, to reposition."
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerLeave={onPointerUp}
-            className="w-full max-w-full cursor-move touch-none rounded-lg border border-border"
+            onKeyDown={onCanvasKeyDown}
+            className="w-full max-w-full cursor-move touch-none rounded-lg border border-border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             style={{ touchAction: 'none', aspectRatio: `${OUTPUT_W} / ${OUTPUT_H}` }}
           />
           <div className="flex w-full items-center gap-2">
-            <span className="text-xs text-text-secondary">Zoom</span>
+            <label htmlFor="coverCropZoom" className="text-xs text-text-secondary">
+              Zoom
+            </label>
             <input
+              id="coverCropZoom"
               type="range"
               min={1}
               max={3}
@@ -146,7 +168,7 @@ export function CoverCropModal({
               className="flex-1 accent-gold"
             />
           </div>
-          <p className="text-center text-xs text-text-secondary">Drag to reposition, use the slider to zoom.</p>
+          <p className="text-center text-xs text-text-secondary">Drag, or use arrow keys, to reposition. Use the slider to zoom.</p>
 
           <div className="flex w-full flex-col gap-1.5">
             <Label htmlFor="coverAttribution">Photo credit (optional)</Label>

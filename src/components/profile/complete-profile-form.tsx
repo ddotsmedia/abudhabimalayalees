@@ -195,7 +195,7 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
         {missingFromProfilePage && (
           <p className="text-xs text-text-secondary">
             Add your location from{' '}
-            <Link href="/profile" className="text-gold underline">
+            <Link href="/profile" className="text-gold-text underline">
               your profile page
             </Link>{' '}
             for extra credit.
@@ -223,10 +223,15 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
               onPhotoFileSelected(e.target.files?.[0] ?? null);
               if (fileInputRef.current) fileInputRef.current.value = '';
             }}
-            className="text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gold"
+            className="text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gold-text"
+            aria-describedby={photoError ? 'photo-error' : undefined}
           />
           <p className="text-xs text-text-secondary">{t('completeProfile.photoHint')}</p>
-          {photoError && <p className="text-sm text-error">{photoError}</p>}
+          {photoError && (
+            <p id="photo-error" role="alert" className="text-sm text-error">
+              {photoError}
+            </p>
+          )}
           {pendingPhoto && (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="photoAltText">{t('completeProfile.photoAltLabel')}</Label>
@@ -256,9 +261,9 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
       <HandleSection currentHandle={profile?.profileHandle ?? null} />
 
       <div className="flex flex-col gap-1.5">
-        <Label>{t('completeProfile.careerLevel')}</Label>
+        <Label htmlFor="careerLevel">{t('completeProfile.careerLevel')}</Label>
         <Select value={careerLevel} onValueChange={(v) => setCareerLevel((v as typeof careerLevel) || '')}>
-          <SelectTrigger className="w-full">
+          <SelectTrigger id="careerLevel" className="w-full">
             <SelectValue placeholder={t('completeProfile.careerLevelPlaceholder')} />
           </SelectTrigger>
           <SelectContent>
@@ -332,9 +337,13 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
 
       <ComplianceSection onStatusChange={setComplianceAccepted} />
 
-      {formError && <p className="text-sm text-error">{formError}</p>}
+      {formError && (
+        <p role="alert" className="text-sm text-error">
+          {formError}
+        </p>
+      )}
       {saved && (
-        <p className="flex items-center gap-1.5 text-sm text-gold">
+        <p aria-live="polite" className="flex items-center gap-1.5 text-sm text-success">
           <CheckCircle2 className="size-4" />
           {t('completeProfile.profileSaved')}
         </p>
@@ -355,7 +364,7 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
       {!canSubmit && (
         <p className="text-xs text-text-secondary">
           Fill in at least {SUBMIT_THRESHOLD}% ({MAX_ACHIEVABLE_COMPLETENESS}% max) to save, or skip and finish later from{' '}
-          <Link href="/profile" className="text-gold underline">
+          <Link href="/profile" className="text-gold-text underline">
             your profile
           </Link>
           . Skipping leaves your directory profile incomplete — some members may see less about you.
@@ -438,11 +447,16 @@ function HandleSection({ currentHandle }: { currentHandle: string | null }) {
             maxLength={20}
             placeholder="your-handle"
             className="pe-7"
+            aria-invalid={showStatus && !isAvailable}
+            aria-describedby={showStatus && reason ? 'handle-reason' : undefined}
           />
           {showStatus && (
             <span className="absolute top-1/2 end-2 -translate-y-1/2">
               {isAvailable ? (
-                <CheckCircle2 className="size-4 text-gold" />
+                <>
+                  <CheckCircle2 className="size-4 text-success" />
+                  <span className="sr-only">Handle available</span>
+                </>
               ) : (
                 <X className="size-4 text-error" />
               )}
@@ -456,10 +470,18 @@ function HandleSection({ currentHandle }: { currentHandle: string | null }) {
           {claimHandle.isPending ? 'Claiming...' : 'Claim'}
         </Button>
       </div>
-      {showStatus && reason && <p className="text-xs text-error">{HANDLE_UNAVAILABLE_REASONS[reason] ?? 'Not available.'}</p>}
-      {claimError && <p className="text-xs text-error">{claimError}</p>}
+      {showStatus && reason && (
+        <p id="handle-reason" role="alert" className="text-xs text-error">
+          {HANDLE_UNAVAILABLE_REASONS[reason] ?? 'Not available.'}
+        </p>
+      )}
+      {claimError && (
+        <p role="alert" className="text-xs text-error">
+          {claimError}
+        </p>
+      )}
       {claimed && (
-        <p className="flex items-center gap-1.5 text-xs text-gold">
+        <p aria-live="polite" className="flex items-center gap-1.5 text-xs text-success">
           <CheckCircle2 className="size-3.5" />
           Claimed! Your profile is now at {siteHost}/{debouncedHandle}
         </p>
@@ -533,6 +555,10 @@ function SkillsSection({ skills, isLoading }: { skills: ProfileSkill[]; isLoadin
         <div className="flex gap-2">
           <Input
             id="skillSearch"
+            role="combobox"
+            aria-expanded={suggestions.length > 0}
+            aria-controls="skill-suggestions"
+            aria-autocomplete="list"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -554,9 +580,9 @@ function SkillsSection({ skills, isLoading }: { skills: ProfileSkill[]; isLoadin
           </Button>
         </div>
         {suggestions.length > 0 && (
-          <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-border bg-card shadow-md">
+          <ul id="skill-suggestions" role="listbox" className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-border bg-card shadow-md">
             {suggestions.map((s) => (
-              <li key={s.id}>
+              <li key={s.id} role="option" aria-selected="false">
                 <button
                   type="button"
                   onClick={() => addByName(s.name)}
@@ -570,7 +596,11 @@ function SkillsSection({ skills, isLoading }: { skills: ProfileSkill[]; isLoadin
           </ul>
         )}
       </div>
-      {skillError && <p className="text-sm text-error">{skillError}</p>}
+      {skillError && (
+        <p role="alert" className="text-sm text-error">
+          {skillError}
+        </p>
+      )}
 
       {isLoading ? (
         <Skeleton className="h-9 rounded-lg" />

@@ -227,9 +227,9 @@ function ProfileFormFields({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
-          <Label>UAE area</Label>
+          <Label htmlFor="uaeArea">UAE area</Label>
           <Select value={uaeArea} onValueChange={(v) => setUaeArea((v as typeof uaeArea) || '')}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger id="uaeArea" className="w-full">
               <SelectValue placeholder="Choose an area" />
             </SelectTrigger>
             <SelectContent>
@@ -270,9 +270,13 @@ function ProfileFormFields({
         </Label>
       </div>
 
-      {formError && <p className="text-sm text-error">{formError}</p>}
+      {formError && (
+        <p role="alert" className="text-sm text-error">
+          {formError}
+        </p>
+      )}
       {saved && (
-        <p className="flex items-center gap-1.5 text-sm text-gold">
+        <p aria-live="polite" className="flex items-center gap-1.5 text-sm text-success">
           <CheckCircle2 className="size-4" />
           Profile saved.
         </p>

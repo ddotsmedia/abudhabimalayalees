@@ -57,11 +57,14 @@ export function SocialLinksSection({ target, onSaved }: { target: SocialLinksTar
 
   return (
     <div className="flex flex-col gap-3">
-      <Label>Social media</Label>
+      <p className="text-sm font-medium text-foreground">Social media</p>
 
       <div className="flex flex-col gap-2 sm:flex-row">
+        <Label htmlFor="socialPlatform" className="sr-only">
+          Platform
+        </Label>
         <Select value={platform} onValueChange={(v) => setPlatform((v as SocialPlatform) || 'instagram')}>
-          <SelectTrigger className="w-full sm:w-40">
+          <SelectTrigger id="socialPlatform" className="w-full sm:w-40">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -72,10 +75,15 @@ export function SocialLinksSection({ target, onSaved }: { target: SocialLinksTar
             ))}
           </SelectContent>
         </Select>
+        <Label htmlFor="socialProfileUrl" className="sr-only">
+          Profile URL
+        </Label>
         <Input
+          id="socialProfileUrl"
           value={profileUrl}
           onChange={(e) => setProfileUrl(e.target.value)}
           placeholder={SOCIAL_PLATFORM_CONFIG[platform].example}
+          aria-describedby={error ? 'socialLinkError' : undefined}
           className="flex-1"
         />
         <Button type="button" disabled={addLink.isPending} onClick={onAdd} className="bg-gold text-foreground hover:bg-gold/85">
@@ -83,7 +91,11 @@ export function SocialLinksSection({ target, onSaved }: { target: SocialLinksTar
         </Button>
       </div>
       <p className="text-xs text-text-secondary">e.g. {SOCIAL_PLATFORM_CONFIG[platform].example}</p>
-      {error && <p className="text-sm text-error">{error}</p>}
+      {error && (
+        <p id="socialLinkError" role="alert" className="text-sm text-error">
+          {error}
+        </p>
+      )}
 
       {isLoading ? (
         <Skeleton className="h-10 rounded-lg" />

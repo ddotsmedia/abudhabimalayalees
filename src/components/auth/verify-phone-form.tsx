@@ -86,18 +86,28 @@ export function VerifyPhoneForm() {
                 placeholder="501234567"
                 value={phoneDigits}
                 onChange={(e) => setPhoneDigits(e.target.value.replace(/\D/g, '').slice(0, 9))}
+                aria-invalid={!!error}
+                aria-describedby={error ? 'phone-error' : undefined}
               />
             </div>
           </div>
           {/* Delivery is chosen automatically server-side (WhatsApp first,
               SMS fallback) — this reflects what will actually be used
               rather than offering a real per-request override, which the
-              backend doesn't support. See BLOCKERS.md #107. */}
+              backend doesn't support. See BLOCKERS.md #107.
+              Registration Phase 8.2 — this is descriptive text, not a
+              labeled control, so it's a plain heading-style paragraph
+              rather than a dangling `<Label>` with nothing to associate
+              to. */}
           <div className="flex flex-col gap-1.5">
-            <Label>Delivery method</Label>
+            <p className="text-sm font-medium text-foreground">Delivery method</p>
             <p className="text-xs text-text-secondary">We&apos;ll send your code via WhatsApp if available, otherwise SMS.</p>
           </div>
-          {error && <p className="text-sm text-error">{error}</p>}
+          {error && (
+            <p id="phone-error" role="alert" className="text-sm text-error">
+              {error}
+            </p>
+          )}
           <Button
             type="button"
             disabled={sendOTP.isPending}
@@ -132,17 +142,27 @@ export function VerifyPhoneForm() {
             placeholder="123456"
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            aria-invalid={!!error}
+            aria-describedby={error ? 'phone-code-error' : undefined}
           />
         </div>
-        {error && <p className="text-sm text-error">{error}</p>}
+        {error && (
+          <p id="phone-code-error" role="alert" className="text-sm text-error">
+            {error}
+          </p>
+        )}
         <Button type="submit" disabled={verifyOTP.isPending} className="w-full bg-gold text-foreground hover:bg-gold/85">
           {verifyOTP.isPending ? 'Verifying...' : 'Verify phone'}
         </Button>
       </form>
       <div className="flex flex-col items-center gap-1 text-sm text-text-secondary">
+        {/* Same "don't announce every tick" reasoning as verify-email-form.tsx. */}
         <Button type="button" variant="ghost" disabled={cooldown > 0 || sendOTP.isPending} onClick={handleSend}>
           {sendOTP.isPending ? 'Resending...' : cooldown > 0 ? `Resend code in ${formatTimer(cooldown)}` : 'Resend code'}
         </Button>
+        <p aria-live="polite" className="sr-only">
+          {cooldown === 0 && !sendOTP.isPending ? 'You can resend the code now.' : ''}
+        </p>
         <Link href="/" className="hover:underline">
           Skip for now
         </Link>

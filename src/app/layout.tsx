@@ -3,6 +3,7 @@ import { Playfair_Display, Inter } from 'next/font/google';
 import { TRPCProvider } from '@/lib/trpc/client';
 import { LocaleProvider } from '@/lib/i18n/context';
 import { getServerLocale, dirForLocale } from '@/lib/i18n/server';
+import { SkipToContentLink } from '@/components/skip-to-content-link';
 import './globals.css';
 
 const playfair = Playfair_Display({
@@ -35,7 +36,10 @@ export default async function RootLayout({
     >
       <body className="min-h-full flex flex-col bg-background">
         <TRPCProvider>
-          <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
+          <LocaleProvider initialLocale={locale}>
+            <SkipToContentLink />
+            {children}
+          </LocaleProvider>
         </TRPCProvider>
       </body>
     </html>

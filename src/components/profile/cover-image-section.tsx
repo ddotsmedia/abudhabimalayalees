@@ -4,7 +4,6 @@ import { useRef, useState } from 'react';
 import { ImagePlus } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { CoverCropModal, type CroppedCover } from '@/components/profile/cover-crop-modal';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
@@ -82,7 +81,7 @@ export function CoverImageSection({
 
   return (
     <div className="flex flex-col gap-3">
-      <Label>Cover photo</Label>
+      <p className="text-sm font-medium text-foreground">Cover photo</p>
       <div className="relative h-28 w-full overflow-hidden rounded-lg sm:h-36">
         {coverImageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- local-storage upload, no configured image domain to optimize against
@@ -111,7 +110,11 @@ export function CoverImageSection({
           onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
         />
       </div>
-      {error && <p className="text-sm text-error">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-error">
+          {error}
+        </p>
+      )}
 
       <CoverCropModal file={pendingFile} onCancel={onCropCancel} onConfirm={onCropConfirm} />
     </div>

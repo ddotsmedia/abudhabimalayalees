@@ -114,9 +114,9 @@ export function VaultSection() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {myBusinesses && myBusinesses.length > 0 && (
             <div className="flex flex-col gap-1.5">
-              <Label>Store under</Label>
+              <Label htmlFor="vaultTarget">Store under</Label>
               <Select value={targetBusinessId} onValueChange={(v) => setTargetBusinessId(v ?? 'member')}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="vaultTarget" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -131,9 +131,9 @@ export function VaultSection() {
             </div>
           )}
           <div className="flex flex-col gap-1.5">
-            <Label>Document type</Label>
+            <Label htmlFor="vaultDocumentType">Document type</Label>
             <Select value={documentType} onValueChange={(v) => setDocumentType(v as typeof documentType)}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="vaultDocumentType" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -153,8 +153,17 @@ export function VaultSection() {
         </div>
 
         <div
+          role="button"
+          tabIndex={0}
+          aria-label="Upload a document"
           onClick={() => !uploadDocument.isPending && fileInputRef.current?.click()}
-          className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed border-border p-6 text-center transition-colors hover:border-gold/60"
+          onKeyDown={(e) => {
+            if ((e.key === 'Enter' || e.key === ' ') && !uploadDocument.isPending) {
+              e.preventDefault();
+              fileInputRef.current?.click();
+            }
+          }}
+          className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed border-border p-6 text-center transition-colors outline-none hover:border-gold/60 focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {uploadDocument.isPending ? (
             <Loader2 className="size-8 animate-spin text-text-secondary" />
@@ -171,12 +180,19 @@ export function VaultSection() {
             onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
           />
         </div>
-        {uploadError && <p className="text-sm text-error">{uploadError}</p>}
+        {uploadError && (
+          <p role="alert" className="text-sm text-error">
+            {uploadError}
+          </p>
+        )}
       </div>
 
       <div className="flex flex-col gap-2">
         {isLoading && (
           <>
+            <span role="status" className="sr-only">
+              Loading your documents…
+            </span>
             <Skeleton className="h-14 rounded-lg" />
             <Skeleton className="h-14 rounded-lg" />
           </>
@@ -206,6 +222,7 @@ export function VaultSection() {
               size="icon-sm"
               disabled={downloadingId === doc.id}
               onClick={() => handleDownload(doc.id)}
+              aria-label={`Download ${DOCUMENT_TYPE_LABELS[doc.documentType]}`}
               className="shrink-0"
             >
               {downloadingId === doc.id ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
