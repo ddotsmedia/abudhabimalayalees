@@ -3497,3 +3497,112 @@ Next candidate prompts:
   your own QR without navigating to the public directory page), if
   that turns out to be a real want beyond the two public pages task 3
   named.
+
+## Registration Phase 7.1 — Completeness progress widget (2026-07-18)
+
+Interactive completion widget for both member profiles and businesses,
+no migration.
+
+Shipped:
+- `src/lib/business-completeness.ts`: business-side sibling of Phase
+  2.1's `profile-completeness.ts`. Task 1's "photo + hours + category +
+  location + description + staff" — `staff` has no backing column
+  anywhere on `businesses` and this task explicitly says no new
+  migrations, so it's dropped; the other 5 weights redistribute to sum
+  to 100. `category` counts as "complete" only when it's not the generic
+  `'other'` default (a plain truthiness check would always pass, since
+  the column is NOT NULL).
+- `src/lib/profile-completeness.ts`: added `buildCompletenessBreakdown`
+  alongside the existing `computeCompletenessScore` — same inputs, same
+  weights, now also returning per-field labels/complete flags so both
+  `/complete-profile` and the server share one source of truth for what
+  each field is called.
+- `src/server/trpc/routers/profile.ts`: `getCompletionProgress`
+  (protected, no input) returns the caller's own member progress (if a
+  member row exists) plus every business they own, each with
+  `score`/`maxScore`/`breakdown`/`bonusActions`/`recommendedNextActions`.
+  Recomputes the member score **live** from the current DB row + a live
+  skills count, rather than trusting the persisted
+  `profileCompletenessScore` column — that column is documented (Phase
+  2.1) to go stale between saves, and reading it directly would have
+  made "confirm progress updates live" (this task's own verify
+  checklist) false. `bonusActions` covers task 3's own example tips
+  ("Upload cover image," "Verify phone" for members; "add an intro
+  video," "add social links" for businesses) — genuinely useful, but
+  explicitly worth 0 points since they aren't part of either scoring
+  formula.
+- `src/components/profile/completion-progress-widget.tsx`: shared
+  presentational widget — color-coded bar (red <50%, amber 50-75%,
+  green 75%+, task 3's own thresholds), a full checklist (checkmark vs.
+  empty circle per field, always visible so items visibly flip live as
+  fields complete), and a success message at 100%. No new dependency —
+  colors use existing design tokens, the 100% animation reuses
+  `tw-animate-css` classes already imported and used by `dialog.tsx`.
+- `/complete-profile` (`complete-profile-form.tsx`): swapped its old
+  ad-hoc inline bar for this shared widget, but **deliberately kept
+  feeding it from the page's own local, unsaved-form-state preview**
+  (now via `buildCompletenessBreakdown`) rather than switching to
+  `getCompletionProgress` — that live-as-you-type preview (score updates
+  before the user ever clicks Save) is a real Phase 2.1 feature a server
+  query can't replicate, and switching would have quietly regressed it.
+- `/dashboard` (`completion-progress-section.tsx`): new section right
+  below the page header (visible regardless of which tab is active),
+  fed by `getCompletionProgress`. Task 4's "subtle badge" ('Profile 60%
+  complete — add photo to boost visibility') is a one-line note above
+  each full widget, built from that entity's own top recommended action.
+
+**Verification:** `tsc --noEmit` and `pnpm lint` clean. Deployed via
+`rm -rf .next` → `pnpm build` → `pm2 restart adm-web` (online, 0 unstable
+restarts) — no migration step. Verified live via `createCaller` against
+the real DB, using the existing throwaway test account (member +
+business), with careful before/after state restoration since this
+phase's checks meant actually toggling real fields rather than just
+reading them:
+- Baseline matched hand-computed expectations exactly: member score 15
+  (only `uaeArea` set), business score 40 (`area` + `businessHours` set,
+  everything else empty) — confirmed against the raw DB row first, then
+  against `getCompletionProgress`'s own output.
+- **"Confirm progress updates live" directly exercised**: set the
+  member's `careerLevel` via a real DB write, re-called
+  `getCompletionProgress`, and confirmed the score jumped by exactly 15,
+  the `careerLevel` breakdown item flipped to `complete: true`, and it
+  dropped out of `recommendedNextActions` — all in the same call, no
+  cache or stale-column issue.
+- Simulated a near-complete member profile (85/100, every field but
+  skills) and a fully complete business profile (exactly 100/100,
+  `category` changed from `'other'` to a real value) — both computed
+  correctly, and the business's `recommendedNextActions` at 100
+  correctly showed only its one remaining *bonus* tip ("Add an intro
+  video"), not the scored fields (all satisfied) — the "add social
+  links" bonus tip was already absent, since that business genuinely has
+  a real social link from Phase 6.4's own test data.
+  All test-account field changes were reverted afterward — the account
+  ended in exactly the same state (score 15 / 40) it was in before this
+  phase's checks began.
+- Confirmed both `/dashboard` and `/complete-profile` still correctly
+  307-redirect an unauthenticated request to `/login`, i.e. no
+  regression from editing `complete-profile-form.tsx`.
+- **Not independently browser-verified**: the actual rendered widget's
+  visuals (bar color transition, checklist icons, the 100%-celebration
+  animation) — same real limitation as Phase 6.5's QR canvas, no
+  headless browser available in this sandbox. The underlying data
+  feeding those visuals (score, per-field complete flags, ordering) was
+  verified correct and live-updating above; the component itself is a
+  plain, type-checked presentational component with no data-fetching
+  logic of its own to hide a bug.
+Left the test account exactly as found — no residual test-data changes,
+since every mutation made during verification was explicitly reverted.
+
+Next candidate prompts:
+- A persisted `businesses.profileCompletenessScore`-equivalent column,
+  if a future phase needs to filter/sort/report on business
+  completeness at the DB level — this phase's own "no migrations"
+  instruction keeps it computed-on-read only, which doesn't scale to
+  admin-side bulk queries the way a real column would.
+- Headless-browser verification of the actual widget visuals (bar
+  color, checklist icons, celebration animation), same standing gap as
+  Phase 6.5's QR canvas — both would close with the same tooling
+  addition.
+- Extending `getCompletionProgress`'s bonus-tip set as new profile
+  features ship, the same way Phase 6.2-6.5's own fields (cover image,
+  video, social links) were folded in as bonus tips this phase.
