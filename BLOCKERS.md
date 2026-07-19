@@ -4235,3 +4235,69 @@ instruction and may need revisiting.
        `pnpm lint` clean; one additive migration
        (`0034_eager_thundra.sql`: `email_campaign_logs` table +
        `user.email_notifications` column, both nullable-safe/defaulted).
+132. **Classifieds Phase 8.1 — map view for location-based discovery. No
+     migration at all**, not just an additive one — `classifieds` has no
+     geocoded address anywhere in its schema, only the closed 8-value
+     `uaeArea` enum, so adding a real `latitude`/`longitude` column would
+     have needed a geocoding step this schema has never had. Instead
+     `src/lib/uae-area-coordinates.ts` maps each enum value to its
+     real-world centroid, then applies a small deterministic
+     (hash-of-listing-id, not random) jitter so listings sharing an area
+     don't collapse onto one identical point — same id always produces
+     the same offset, so coordinates never drift between requests without
+     needing to be stored.
+     - **Mapbox GL JS chosen over Google Maps** — task 1's own literal
+       either/or — since it ships without asking the user for a Google
+       Cloud billing account first. `NEXT_PUBLIC_MAPBOX_TOKEN` left unset
+       in `.env.example` (not provisioned), same "inert until configured"
+       posture as `GOOGLE_PLACES_API_KEY` (Phase 7.2) and
+       `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` (Phase 8.4) — task 1's own
+       "graceful fallback to list view if API unavailable" is implemented
+       for real: `ClassifiedsMap` renders the exact same `getMapListings`
+       data as a plain card grid instead of a blank/broken map when the
+       token is missing, and the same fallback fires if the Mapbox script
+       itself errors after loading.
+     - `classifieds.getMapListings` (public, no pagination — the map's
+       own clustering stands in for it) reuses `list`'s
+       `buildActiveListingConditions` so the map and grid views can never
+       silently disagree on which listings count as "active." Capped at
+       500 rows as a flat safety limit, not a real page size.
+     - There's no pre-existing list/grid toggle in `ClassifiedsBrowser`
+       for a "Map View" button to sit "next to" (task 2's own wording
+       presupposes one) — the existing single card grid *is* the list
+       view. Shipped as a two-way List View / Map View segmented toggle
+       instead, synced to the URL (`?view=map`) like every other filter
+       in this component.
+     - Clustering uses Mapbox GL's own native GeoJSON-source clustering
+       (`cluster: true` + circle/symbol layers), not a separate
+       clustering library — no extra dependency needed beyond `mapbox-gl`
+       itself. Clicking a cluster zooms to its expansion zoom; clicking an
+       individual pin looks the listing up from the live query-cache (via
+       a ref kept in sync by its own effect — direct ref mutation during
+       render tripped this repo's `react-hooks/refs` lint rule, same
+       family as Phases 8.1/8.3/8.4's `react-hooks/set-state-in-effect`
+       hits) and shows a bottom-anchored preview card (photo, category,
+       verified badge, price, "View Details" link) rather than a
+       pixel-anchored popup that would need repositioning on every pan/
+       zoom.
+     - **Verified live**: `tsc --noEmit`/`pnpm lint` clean both locally
+       and on the VPS; `rm -rf .next` → `pnpm build` clean; `pm2 restart
+       adm-web` came back online with no crash-loop. A `createCaller`
+       script (same script-level methodology as every phase since 4.4)
+       created 3 real throwaway listings across 2 areas: all 3 appeared
+       in `getMapListings` with coordinates within the expected jitter
+       radius of their area's real centroid; the 2 same-area listings got
+       distinct (non-overlapping) coordinates; repeat calls returned
+       byte-identical coordinates for the same listing (confirming the
+       "no storage needed" determinism claim); a `category` filter
+       correctly excluded all 3; all 3 deleted afterward and confirmed
+       gone. Confirmed via the compiled output that the List/Map toggle,
+       the clustering layers, the "View Details" preview card, and the
+       list-view fallback copy are all actually in the shipped client
+       bundle, not just source-reviewed. **One disclosed, unavoidable
+       gap, same family as Phases 6.5/7.2/8.2/8.3**: with no Mapbox token
+       provisioned and no headless browser in this sandbox, the actual
+       rendered map tiles/pins/clusters in a real browser are
+       code-reviewed against Mapbox GL's own documented API, not visually
+       observed — the fallback list path (what actually renders live
+       today) was the one directly verified end-to-end.

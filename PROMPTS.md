@@ -4346,3 +4346,70 @@ Next candidate prompts:
   migration's own spec but nothing populates them yet.
 - A `verify_phone` campaign sender, the third enum value with no sender
   built this phase.
+
+## Classifieds Phase 8.1 — Map view for location-based discovery (2026-07-19)
+
+Interactive map on `/classifieds` for browsing listings by location.
+
+Shipped:
+- **No migration.** `classifieds` has no geocoded address anywhere in
+  its schema — only the closed 8-value `uaeArea` enum — so
+  `src/lib/uae-area-coordinates.ts` maps each area to its real-world
+  centroid and applies a small deterministic (hash-of-listing-id)
+  jitter, rather than adding a `latitude`/`longitude` column with
+  nothing to populate it from. Same coordinates every time for the same
+  listing, no storage required.
+- `classifieds.getMapListings` (public, no pagination, 500-row safety
+  cap): reuses `list`'s own `buildActiveListingConditions` so map and
+  grid views can never disagree on which listings count as "active."
+- `ClassifiedsMap` (`src/components/classifieds/classifieds-map.tsx`):
+  Mapbox GL JS (task's own either/or — chosen over Google Maps since it
+  ships without a Google Cloud billing account) with native GeoJSON
+  clustering — cluster circles with a count badge at low zoom, individual
+  pins at high zoom, clicking a pin opens a bottom-anchored preview card
+  (photo, category, verified badge, price, "View Details" link).
+  Gated behind `NEXT_PUBLIC_MAPBOX_TOKEN` (left unset in `.env.example`,
+  not provisioned — same posture as `GOOGLE_PLACES_API_KEY`/
+  `NEXT_PUBLIC_HCAPTCHA_SITE_KEY`); when unset (or if the map script
+  itself errors), renders the exact same `getMapListings` data as a
+  plain card grid instead — task 1's "graceful fallback to list view"
+  implemented for real, not just claimed.
+- `ClassifiedsBrowser` gained a List View / Map View segmented toggle
+  (there was no pre-existing list/grid toggle for it to sit "next to" —
+  see BLOCKERS.md #132), synced to the URL (`?view=map`) like every
+  other filter in this component, so filters apply identically to both
+  views and the URL stays shareable.
+
+Full reasoning (Mapbox-over-Google, no-migration coordinate approach,
+the toggle-doesn't-pre-exist gap) in BLOCKERS.md #132.
+
+**Verified live**: `tsc --noEmit`/`pnpm lint` clean locally and on the
+VPS; `rm -rf .next` → `pnpm build` clean; `pm2 restart adm-web` came
+back online with no crash-loop, logs clean. A `createCaller` script
+created 3 real throwaway listings across 2 UAE areas and confirmed:
+all 3 appear in `getMapListings` with coordinates within the expected
+jitter radius of their area's real centroid; the 2 same-area listings
+got distinct, non-overlapping coordinates (individual pins stay
+separable at high zoom); repeat calls return byte-identical
+coordinates for the same listing (confirms the no-storage-needed
+determinism claim); a `category` filter correctly excludes all 3; all
+3 deleted afterward and confirmed gone from a follow-up query. A live
+`GET /classifieds` returns 200 and a real `getMapListings` tRPC call
+against production returns valid (empty, since no classifieds are
+currently active) JSON. Confirmed via the compiled build output that
+the List/Map toggle, the clustering layers, the preview card's "View
+Details" link, and the list-fallback copy are all present in the
+shipped client bundle, not just source-reviewed.
+
+**One disclosed gap, same family as Phases 6.5/7.2/8.2/8.3**: no Mapbox
+token is provisioned and no headless browser exists in this sandbox,
+so the actual rendered map tiles/pins/clusters in a real browser are
+code-reviewed against Mapbox GL's documented API, not visually
+observed — the fallback list path (what genuinely renders live today)
+was the one directly, end-to-end verified.
+
+Next candidate prompts:
+- A real `NEXT_PUBLIC_MAPBOX_TOKEN` to confirm actual tile/pin/cluster
+  rendering in a real browser.
+- A per-listing address/geocode field, if listings ever need finer
+  precision than area-centroid + jitter.
