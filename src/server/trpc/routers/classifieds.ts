@@ -1067,7 +1067,7 @@ export const classifiedsRouter = createTRPCRouter({
       const [deleted] = await ctx.db
         .delete(classifieds)
         .where(and(eq(classifieds.id, input.id), eq(classifieds.posterId, ctx.userId)))
-        .returning({ id: classifieds.id, photoUrls: classifieds.photoUrls, videoUrl: classifieds.videoUrl });
+        .returning({ id: classifieds.id, photoUrls: classifieds.photoUrls, videoUrl: classifieds.videoUrl, posterId: classifieds.posterId });
 
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
 
@@ -1075,6 +1075,15 @@ export const classifiedsRouter = createTRPCRouter({
         await deleteStoredFile(url);
       }
       if (deleted.videoUrl) await deleteStoredFile(deleted.videoUrl);
+
+      // Classifieds Phase 8.2 — an unbriefed but necessary third recompute
+      // trigger: deleting a sold/expired listing changes its seller's
+      // totalSales/completionRate too (ratings cascade-delete with it via
+      // classified_ratings' own FK), so skipping this would let the
+      // stored performance row drift stale in a way neither of the
+      // brief's two named triggers (rating add, mark sold) would ever fix.
+      await recomputeSellerPerformance(ctx.db, deleted.posterId);
+
       return { id: deleted.id };
     }),
 
