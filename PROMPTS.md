@@ -4413,3 +4413,74 @@ Next candidate prompts:
   rendering in a real browser.
 - A per-listing address/geocode field, if listings ever need finer
   precision than area-centroid + jitter.
+
+## Classifieds Phase 8.2 — Seller performance score (2026-07-19)
+
+Aggregated seller reputation metric beyond the existing per-listing
+star rating.
+
+Shipped:
+- Additive migration `0035_sloppy_lockjaw.sql`: new `seller_performance`
+  table (avgRating, totalRatings, completionRate, totalSales,
+  repeatBuyerCount, responseTimeHours, score, isTrusted), keyed on
+  sellerId.
+- `src/lib/seller-performance.ts`: `recomputeSellerPerformance` —
+  called from `classifieds.addRating`, `markSold`, and `delete` (the
+  third one unbriefed but necessary — deleting a sold/expired listing
+  changes totalSales/completionRate too). No cron job: this app has no
+  scheduling infrastructure at all, so recompute-on-write stood in for
+  "nightly cron OR lazy" per task 1's own either/or.
+- Scoring formula (task 3's literal weights): `avgRating(normalized to
+  0-100) * 0.4 + completionRate * 0.3 + repeatBuyerRatio * 0.2`.
+  `response_time_bonus * 0.1` is always 0 — no messaging system exists
+  anywhere in this app to measure a response time from — so the true
+  achievable ceiling is 90/100 today, not 100/100 (same disclosed-gap
+  shape as Registration Phase 2.1's completeness score). "Repeat buyer"
+  = a reviewer who rated 2+ of a seller's distinct listings (the
+  closest real signal to a repeat purchase this schema has, since
+  there's no order/transaction record independent of a rating).
+- tRPC: `getSellerPerformance` (public, reads the stored row, zeroed
+  default for a seller with no history — never a 404),
+  `updateSellerPerformance` (signed-in, manual recompute trigger — safe
+  to expose since it's idempotent and derives from already-public
+  data), `getSellerListings`/`getSellerReviews`/`getSellerProfile` (all
+  public, back the new seller page).
+- UI: mini score badge (gold star + number) on classified cards
+  wherever `list`/`getById` now join `seller_performance` in; a
+  `SellerPerformanceCard` on `/classifieds/[id]` with a click-to-reveal
+  breakdown (not a hover tooltip — this app has no Tooltip primitive
+  and hover doesn't work on touch, so it reuses the same disclosure
+  pattern as `ClassifiedsBrowser`'s "Advanced filters" button); a new
+  public `/classifieds/seller/[id]` page (header, contact gate, active
+  listings grid, reviews list) that never 404s.
+
+Full reasoning (no-cron decision, response-time gap, repeat-buyer
+definition, isTrusted threshold, why `/classifieds/seller/[id]` never
+404s) in BLOCKERS.md #133.
+
+**Verified live**: `tsc --noEmit`/`pnpm lint` clean locally and on the
+VPS; migration applied clean (one new table, no drops/alters);
+`rm -rf .next` → `pnpm build` clean; `pm2 restart adm-web` came back
+online with no crash-loop. A `createCaller` script built a full
+hand-computed scenario (a seller with 4 throwaway listings — 2 sold, 1
+force-expired, 1 active — and 4 ratings from 3 reviewers, one a repeat
+rater) and confirmed every derived number exactly: avgRating 4.25,
+completionRate 66.67%, totalSales 2, repeatBuyerCount 1, score 64/100,
+isTrusted false, maxAchievableScore 90. Also confirmed:
+`getSellerListings` correctly returns only the active listing;
+`getSellerReviews` returns all 4 with the right total; the mini score
+badge joined into `list`/`getById` matches the stored score exactly; a
+manual `updateSellerPerformance` call is idempotent; and deleting all 4
+listings correctly reset the row to genuine zeros via `delete`'s own
+recompute call. Confirmed live via real HTTP: `/classifieds` and
+`/classifieds/seller/[id]` both return 200, and a real
+`getSellerPerformance` tRPC call against production returns the
+correct post-cleanup zeroed JSON. All test data cleaned up.
+
+Next candidate prompts:
+- A messaging/conversation feature, which would let `response_time_hours`
+  finally close its own disclosed gap (same shape as Skills closing
+  Phase 2.1's completeness gap in Phase 2.2).
+- Recalibrating the `isTrusted` 70-point threshold once real classifieds
+  activity exists to calibrate against (currently zero active listings
+  site-wide).

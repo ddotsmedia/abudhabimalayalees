@@ -4301,3 +4301,105 @@ instruction and may need revisiting.
        code-reviewed against Mapbox GL's own documented API, not visually
        observed — the fallback list path (what actually renders live
        today) was the one directly verified end-to-end.
+133. **Classifieds Phase 8.2 — seller performance score, an aggregated
+     reputation metric beyond the existing per-listing star rating.**
+     One additive migration (`0035_sloppy_lockjaw.sql`): a single new
+     `seller_performance` table, keyed on `sellerId` (a natural key —
+     one row per seller, never a history of them) rather than a surrogate
+     uuid id.
+     - **No cron job was added.** Task 1 offered "nightly cron OR
+       recompute on rating add (lazy)" as alternatives — this app has no
+       cron/repeatable-job infrastructure anywhere (BullMQ, its only job
+       queue, is only ever used event-triggered, per Registration Phase
+       8.5), so standing up scheduling infra for one feature would be a
+       disproportionate lift. `recomputeSellerPerformance` (src/lib/
+       seller-performance.ts) is instead called from the two mutations
+       that actually change its inputs — `addRating` and `markSold` —
+       plus a third, unbriefed trigger: `delete`, since removing a sold/
+       expired listing changes totalSales/completionRate too and neither
+       named trigger would ever catch that drift on its own.
+     - **`response_time_hours` is schema'd (task 1's own literal column)
+       but never populated** — this app has no messaging/conversation
+       system anywhere (confirmed via grep; classifieds contact is a
+       plain phone number, not in-app messages), so there's no real
+       signal to compute a response time from. The formula's weights
+       (task 3's own literal 0.4/0.3/0.2/0.1) sum to 0.9 without it —
+       not redistributed across the other three, since that would
+       silently change what "40% rating weight" means. The true
+       achievable ceiling today is 90/100, not 100/100, same disclosed-
+       gap shape as Registration Phase 2.1's completeness score before
+       Phase 2.2 closed it (BLOCKERS.md #110).
+     - **"repeat buyers" has no real purchase/order record to count
+       from** — this schema's only trace of a buyer-seller interaction
+       is a rating. A "repeat buyer" is defined as a reviewer who has
+       rated 2+ of a seller's distinct listings; `repeatBuyerCount /
+       totalSales` is clamped at 100% since a reviewer can rate any
+       listing regardless of its sold status, so the raw ratio isn't
+       strictly bounded by the brief's own assumption.
+     - **`completionRate` only counts concluded listings** (sold +
+       expired) in its denominator, not active ones — a listing that
+       hasn't concluded yet shouldn't count against a seller's track
+       record. A brand-new seller with zero concluded listings gets 0%,
+       not a neutral default — an honest "no track record yet," not a
+       penalty.
+     - **`isTrusted` threshold (score >= 70) is an arbitrary, documented
+       choice**, not derived from any real score distribution — there
+       are currently zero active classifieds on this site (same finding
+       as Classifieds Phase 8.1), so no such distribution exists yet to
+       calibrate against.
+     - **`updateSellerPerformance` is exposed as an ordinary signed-in
+       mutation, not a truly "internal" one** — this app has no
+       internal-only procedure concept (every tRPC procedure is callable
+       by any client that knows its name). Safe as-is: recomputing is
+       idempotent and derives entirely from already-public data, so a
+       caller targeting an arbitrary sellerId can at most force a
+       redundant, harmless recompute. Same "manual trigger, real ops
+       tool" role as Registration Phase 8.5's `emailCampaigns`
+       procedures.
+     - **The mini score badge (task 4, classifieds list cards) is
+       joined from the stored row**, not computed live per row — a list
+       page of 12 cards costs one extra `leftJoin`, not 12 aggregate
+       queries. Hidden entirely (not shown as "0/100") for a seller with
+       no `seller_performance` row at all, since that reads as "no
+       badge earned yet," not a bad score.
+     - **The "breakdown tooltip" (task 4) is a click-to-reveal
+       disclosure, not a hover tooltip** — this app has no Tooltip UI
+       primitive yet, and hover-only interactions don't work on touch
+       devices at all. Reused the same disclosure pattern
+       `ClassifiedsBrowser`'s own "Advanced filters" button already
+       established, rather than introducing a new UI primitive for one
+       badge.
+     - **`/classifieds/seller/[id]` never 404s** — a sellerId with zero
+       listings/reviews/members row still renders a real, mostly-empty
+       page (same "zeroed, not an error" posture as
+       `getSellerPerformance` itself). "Contact info" (task 5) has no
+       single canonical field to show — `contactPhone` lives per-
+       listing, not on a seller profile — so the page shows the phone
+       from the seller's single most recent active listing, sign-in
+       gated identically to the per-listing contact gate on
+       `/classifieds/[id]`.
+     - Reviewer identity is deliberately not surfaced on the seller
+       reviews list — no existing rating UI in this app (getListingRating/
+       ClassifiedRating) shows one, so this stays consistent rather than
+       introducing reviewer-identity exposure for the first time here.
+     - **Verified live**: `tsc --noEmit`/`pnpm lint` clean both locally
+       and on the VPS; migration applied clean (`pnpm db:migrate`, one
+       new table, no drops/alters); `rm -rf .next` → `pnpm build` clean;
+       `pm2 restart adm-web` came back online with no crash-loop. A
+       `createCaller` script built a full scenario by hand (a seller
+       with 4 throwaway listings — 2 marked sold, 1 force-expired, 1
+       left active — and 4 ratings from 3 reviewers, one of whom rated 2
+       distinct listings) and confirmed the exact hand-computed
+       expected values: avgRating 4.25, completionRate 66.67%,
+       totalSales 2, repeatBuyerCount 1, score 64/100, isTrusted false,
+       maxAchievableScore 90. Also confirmed: `getSellerListings`
+       returns only the 1 active listing (not the 2 sold + 1 expired);
+       `getSellerReviews` returns all 4 with correct total; the mini
+       score badge joined into both `list` and `getById` matches the
+       stored score exactly; a manual `updateSellerPerformance` trigger
+       is idempotent (same score back); and deleting all 4 listings
+       correctly reset the seller's row to genuine zeros via the
+       `delete` mutation's own recompute call. Confirmed live via real
+       HTTP: `/classifieds` and `/classifieds/seller/[id]` both return
+       200, and a real `getSellerPerformance` tRPC call against
+       production returns the correct post-cleanup zeroed JSON.
