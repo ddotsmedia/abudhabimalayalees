@@ -4170,3 +4170,79 @@ Next candidate prompts:
   pages to the rest of the app (it already works everywhere `SiteHeader`
   or the `(auth)` layout renders, since the class is global — this would
   just be broader manual QA, not new code).
+
+## Registration Phase 8.4 — Rate limiting & CAPTCHA (2026-07-19)
+
+Rate limiting via the existing `src/lib/rate-limit.ts` (Redis fixed-window
+counter) on three surfaces:
+- `/register` — 3/hour/IP, enforced in `src/lib/auth.ts` via Better Auth's
+  `hooks.before` on `/sign-up/email` (the actual endpoint the client posts
+  to; this app has no route handler of its own to hook there). Better
+  Auth's own built-in rate limiter also had to be disabled for this one
+  path (`rateLimit.customRules`) — it was firing first and blocking the
+  4th request with a generic message before this app's own Redis counter
+  ever reached its threshold.
+- `/business-register` — 3/hour/IP, hand-checked inline at the top of
+  `businesses.registerBusiness` (a plain protected tRPC procedure, not a
+  Better Auth route).
+- Profile photo uploads — 10/day/user, applied only inside the photo
+  branch of `members.updateOwnProfile`/`updateCompleteProfile`, since no
+  standalone `profile.addPhotos` procedure exists anywhere in this router
+  (confirmed via a full-router grep before writing anything).
+
+hCaptcha:
+- Better Auth's official `captcha` plugin for `/register` (narrowed to
+  `endpoints: ['/sign-up/email']` only).
+- Hand-verified via a new `src/lib/hcaptcha.ts` for `/business-register`
+  (the official plugin only intercepts Better Auth's own routes, not a
+  plain tRPC procedure).
+- Both widgets (`@hcaptcha/react-hcaptcha`) render only when
+  `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` is set; submit stays disabled until a
+  token comes back; both forms remount the widget via a `key` bump
+  (rather than an imperative `ref.resetCaptcha()` call) after a failed
+  submit — a ref read inside react-hook-form's async `handleSubmit`
+  callback trips this repo's `react-hooks/refs` rule, same family as
+  Phases 8.1/8.3's own ref/effect workarounds.
+- `NEXT_PUBLIC_HCAPTCHA_SITE_KEY`/`HCAPTCHA_SECRET` added blank to both
+  `.env.example` and the live VPS `.env` — inert until the user
+  provisions a real hCaptcha site (hcaptcha.com); no code path requires
+  either to be set.
+
+**Verified live (2026-07-19, this session, closing out BLOCKERS.md #130's
+own "recorded in PROMPTS.md" note)**:
+- `/register`: 4 real signup POSTs straight to the running app with a
+  fixed test `X-Real-IP` header — the first 3 succeeded (HTTP 200, real
+  accounts created), the 4th returned HTTP 429 with the exact configured
+  message ("Too many registration attempts from this network. Try again
+  in an hour."), confirming both the custom Redis counter and the
+  `b0bc652` fix that disabled Better Auth's own competing built-in
+  limiter for this path. The 3 test accounts were deleted afterward.
+- `/business-register`: a `createCaller` script (same script-level
+  methodology as Phases 4.4/6.2/6.3/6.4/6.5/7.1/7.2/7.3/7.4, using a real
+  pre-existing test account and a fixed test `clientIp`) called
+  `registerBusiness` 4 times — the first 3 created real rows, the 4th
+  threw `TOO_MANY_REQUESTS` with the matching retry-after message. All 3
+  test businesses were deleted afterward.
+- Photo-upload rate limit: 11 calls against the same `checkRateLimit`
+  primitive with the real wiring's exact key/limit/window shape
+  (`photo-upload:{id}`, 10, 24h) — the first 10 were allowed, the 11th
+  was blocked with a 24-hour retry-after. The call-site wiring itself
+  (the `if (input.photo)` guard inside both member procedures) was
+  confirmed by direct code read rather than 11 real photo uploads, to
+  avoid writing throwaway storage/DB rows for what is otherwise a
+  well-isolated rate-limit primitive.
+- `tsc --noEmit` and `pnpm lint` clean (re-confirmed before closing out
+  this phase; no drift since the implementation commits).
+
+No migration. The feature itself shipped in commits `8e86a6d`/`b0bc652`
+(build + `pm2 restart adm-web` already done at that time); this session
+only added the `.env` placeholder lines (blank, no rebuild needed — a
+`NEXT_PUBLIC_` var only needs a rebuild when its actual value changes)
+and performed/recorded the live verification pass above.
+
+Next candidate prompts:
+- Real hCaptcha site provisioning (a user action, on hcaptcha.com) to
+  exercise the widget/verification code path live — only the "unset =
+  inert" branch is verifiable without real credentials.
+- Extending rate limiting to other public write endpoints (e.g.
+  classifieds listing creation) if real abuse patterns show up there.
