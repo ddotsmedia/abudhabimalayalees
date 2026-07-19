@@ -1,4 +1,4 @@
-import { pgTable, uuid, integer, text, timestamp, unique, check } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, integer, text, timestamp, unique, check, index } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { user } from './auth';
 import { classifieds } from './classifieds';
@@ -28,5 +28,15 @@ export const classifiedRatings = pgTable(
   (table) => [
     unique('classified_ratings_listing_reviewer_unique').on(table.listingId, table.reviewerId),
     check('classified_ratings_rating_range', sql`${table.rating} >= 1 AND ${table.rating} <= 5`),
+    // Optimization Phase 1 — task 3's own literal "ratings(listing_id,
+    // created_at)". The unique constraint above already gives a
+    // listingId-leading composite index that speeds up a plain
+    // `WHERE listing_id = X` (getListingRating's own query) on its own —
+    // this dedicated index adds real value mainly if a future query ever
+    // orders by createdAt within one listing's ratings, which none does
+    // today (getSellerReviews orders by createdAt too, but filters via
+    // the joined `classifieds.posterId`, not this table's own listingId).
+    // Added per the task's literal ask regardless. See BLOCKERS.md.
+    index('classified_ratings_listing_id_created_at_idx').on(table.listingId, table.createdAt),
   ]
 );

@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, boolean, timestamp, unique } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, boolean, timestamp, unique, index } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { classifieds } from './classifieds';
 
@@ -30,21 +30,44 @@ export const conversations = pgTable(
     // against `messages` on every load.
     lastMessageAt: timestamp('last_message_at').notNull().defaultNow(),
   },
-  (table) => [unique('conversations_listing_buyer_unique').on(table.listingId, table.buyerId)]
+  (table) => [
+    unique('conversations_listing_buyer_unique').on(table.listingId, table.buyerId),
+    // Optimization Phase 1 — unbriefed but directly relevant:
+    // `getConversations` looks up `or(eq(buyerId, ctx.userId),
+    // eq(sellerId, ctx.userId))` on every dashboard/messages-tab load —
+    // separate indexes let Postgres bitmap-OR them, which a single
+    // composite couldn't do as cleanly since either column alone needs
+    // to be searchable. See BLOCKERS.md.
+    index('conversations_buyer_id_idx').on(table.buyerId),
+    index('conversations_seller_id_idx').on(table.sellerId),
+  ]
 );
 
-export const messages = pgTable('messages', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  conversationId: uuid('conversation_id')
-    .notNull()
-    .references(() => conversations.id, { onDelete: 'cascade' }),
-  senderId: text('sender_id')
-    .notNull()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  receiverId: text('receiver_id')
-    .notNull()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  content: text('content').notNull(),
-  isRead: boolean('is_read').notNull().default(false),
-  createdAt: timestamp('created_at').notNull().defaultNow(),
-});
+export const messages = pgTable(
+  'messages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    senderId: text('sender_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    receiverId: text('receiver_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    content: text('content').notNull(),
+    isRead: boolean('is_read').notNull().default(false),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    // Optimization Phase 1 — task 3's own literal "messages(conversation_id,
+    // created_at)": `getMessages` always filters by conversationId AND
+    // orders by createdAt together, so a composite (not two separate
+    // indexes) matches that exact access pattern.
+    index('messages_conversation_id_created_at_idx').on(table.conversationId, table.createdAt),
+    // Unbriefed but directly relevant: `getConversations`' unread-count
+    // subquery filters receiverId + isRead=false together on every load.
+    index('messages_receiver_id_is_read_idx').on(table.receiverId, table.isRead),
+  ]
+);

@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, boolean, integer } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, boolean, integer, index } from 'drizzle-orm/pg-core';
 import { userRoleEnum } from './enums';
 
 // Better Auth core tables — field names/shapes follow Better Auth's Drizzle
@@ -19,20 +19,32 @@ import { userRoleEnum } from './enums';
 // today's behavior (all campaign emails allowed) until someone
 // unsubscribes.
 
-export const user = pgTable('user', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  email: text('email').notNull().unique(),
-  emailVerified: boolean('email_verified').notNull().default(false),
-  image: text('image'),
-  role: userRoleEnum('role').notNull().default('member'),
-  phoneNumber: text('phone_number').unique(),
-  phoneNumberVerified: boolean('phone_number_verified').notNull().default(false),
-  twoFactorEnabled: boolean('two_factor_enabled').notNull().default(false),
-  emailNotifications: boolean('email_notifications').notNull().default(true),
-  createdAt: timestamp('created_at').notNull().defaultNow(),
-  updatedAt: timestamp('updated_at').notNull().defaultNow(),
-});
+export const user = pgTable(
+  'user',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    email: text('email').notNull().unique(),
+    emailVerified: boolean('email_verified').notNull().default(false),
+    image: text('image'),
+    role: userRoleEnum('role').notNull().default('member'),
+    phoneNumber: text('phone_number').unique(),
+    phoneNumberVerified: boolean('phone_number_verified').notNull().default(false),
+    twoFactorEnabled: boolean('two_factor_enabled').notNull().default(false),
+    emailNotifications: boolean('email_notifications').notNull().default(true),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    // Optimization Phase 1 — task 3 literally asked for an index on
+    // "members(role, ...)", but `role` has never lived on `members`;
+    // it's this table's own field (Registration Phase 2b). Indexed here
+    // instead, since this is the column real queries actually filter on
+    // (e.g. fraud-detection.ts's admin-notification lookup,
+    // `eq(user.role, 'admin')`). See BLOCKERS.md.
+    index('user_role_idx').on(table.role),
+  ]
+);
 
 export const session = pgTable('session', {
   id: text('id').primaryKey(),

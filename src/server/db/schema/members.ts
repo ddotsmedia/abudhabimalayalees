@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, integer, boolean, jsonb, check } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, timestamp, integer, boolean, jsonb, check, index } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { user } from './auth';
 import { membershipTypeEnum, membershipStatusEnum, uaeAreaEnum, profileVisibilityEnum, careerLevelEnum } from './enums';
@@ -78,4 +78,13 @@ export const members = pgTable('members', {
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 }, (table) => [
   check('members_profile_handle_format', sql`${table.profileHandle} ~ '^[a-z0-9_]{3,20}$'`),
+  // Optimization Phase 1 — task 3's "members(role, area, career_level)".
+  // `uaeArea` is genuinely filtered (`members.list`'s own `eq(members.
+  // uaeArea, input.area)`). `careerLevel` isn't filtered by any current
+  // SQL query (discovery.ts's matching is done in JS after fetching) —
+  // indexed anyway per the task's literal ask, ready for whenever a
+  // real `WHERE career_level = ...` query exists. See BLOCKERS.md for
+  // why "role" became `user.role` instead (no such column here).
+  index('members_uae_area_idx').on(table.uaeArea),
+  index('members_career_level_idx').on(table.careerLevel),
 ]);

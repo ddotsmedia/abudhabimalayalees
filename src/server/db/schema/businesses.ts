@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, integer, boolean, doublePrecision } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, timestamp, integer, boolean, doublePrecision, index } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { businessCategoryEnum, businessStatusEnum, businessVerificationStatusEnum } from './enums';
 
@@ -11,7 +11,9 @@ import { businessCategoryEnum, businessStatusEnum, businessVerificationStatusEnu
 // and real legacy data doesn't consistently match the members enum's
 // spelling (e.g. "Mussafah" vs the member enum's "Musaffah"). Forcing it
 // into a closed enum here would lose fidelity to the source data.
-export const businesses = pgTable('businesses', {
+export const businesses = pgTable(
+  'businesses',
+  {
   id: uuid('id').primaryKey().defaultRandom(),
   ownerId: text('owner_id').references(() => user.id, { onDelete: 'set null' }),
   name: varchar('name', { length: 200 }).notNull(),
@@ -73,4 +75,17 @@ export const businesses = pgTable('businesses', {
   videoDescription: text('video_description'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
-});
+  },
+  (table) => [
+    // Optimization Phase 1 — task 3's "businesses(category, area,
+    // verification_status)". Note `area` is free-text and searched via
+    // `ilike('%term%')` (leading wildcard) in a couple of places — a
+    // plain btree index here helps exact-match/sort but not that
+    // wildcard search; a real fix would be a pg_trgm GIN index, which
+    // means enabling a Postgres extension (shared-infra change, needs
+    // sign-off, not done in this pass). See BLOCKERS.md.
+    index('businesses_category_idx').on(table.category),
+    index('businesses_area_idx').on(table.area),
+    index('businesses_verification_status_idx').on(table.verificationStatus),
+  ]
+);
