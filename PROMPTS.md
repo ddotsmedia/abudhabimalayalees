@@ -4484,3 +4484,56 @@ Next candidate prompts:
 - Recalibrating the `isTrusted` 70-point threshold once real classifieds
   activity exists to calibrate against (currently zero active listings
   site-wide).
+
+## Classifieds Phase 8.3 — Price heatmap (2026-07-19)
+
+Market trend visualization showing price patterns by category/area.
+
+Shipped:
+- Additive migration `0036_demonic_hammerhead.sql`: new `price_history`
+  table (classifiedId, priceSnapshot, recordedAt), captured on
+  `classifieds.create` (always) and `classifieds.update` (only when the
+  payload explicitly touches `price`).
+- `analytics` router (new top-level tRPC router): `getPriceHeatmap`
+  (public, category+area filters, fixed 100 AED bins widening past 30
+  bins to stay readable, returns bins + median + min/max + total —
+  reads live `classifieds.price`, not `price_history`, since it's a
+  distribution of current prices) and `getPriceTrend` (public, task 4's
+  optional trend line, weekly averages from `price_history`, empty
+  unless there's a real 30+ day span of history).
+- New public `/classifieds/analytics` page: category/area filter
+  dropdowns, a recharts bar chart of price bins, median/range/count
+  stat tiles, and the trend line chart when 30+ days of history exists.
+  Linked from `ClassifiedsBrowser`'s toolbar as a "Market Trends"
+  button.
+
+Full reasoning (why the heatmap doesn't read price_history, the fixed
+100 AED bin choice, frequency==listingCount, the 30-day trend gate) in
+BLOCKERS.md #134.
+
+**Verified live**: `tsc --noEmit`/`pnpm lint` clean locally and on the
+VPS; migration applied clean; `rm -rf .next` → `pnpm build` clean;
+`pm2 restart adm-web` came back online with no crash-loop. A
+`createCaller` script created 12 real throwaway listings (3 sellers × 4,
+staying under the 5/24h create limit) with prices chosen to land in 3
+known 100 AED bins, isolated to a distinct area to avoid contaminating
+the result, and confirmed exact hand-computed values: total 12, min 120,
+max 350, median 180, bin counts 7/4/1 all correct and summing to the
+total. Also confirmed wrong-category/wrong-area filters correctly
+exclude the test listings, an unfiltered call returns a superset, the
+trend endpoint correctly stays empty pre-30-days, a real price update
+produced exactly 2 price_history rows (create + update snapshots), and
+deleting all 12 listings cascaded their price_history rows too. Found
+and cleaned up 10 unrelated throwaway listings left behind by an
+earlier, rate-limit-interrupted verification attempt before running the
+final clean pass. Confirmed live via real HTTP: `/classifieds/analytics`
+returns 200 and a real `getPriceHeatmap` call against production returns
+the correct empty-state JSON (zero active classifieds site-wide
+currently, same finding as every phase since 8.1).
+
+Next candidate prompts:
+- Real trend-line data will only appear once 30+ real days of
+  `price_history` accumulate — nothing to verify further here until
+  then.
+- A "post a listing near this price range" nudge on `/classifieds/new`
+  using the heatmap's own median, if that's ever wanted.

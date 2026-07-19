@@ -4403,3 +4403,86 @@ instruction and may need revisiting.
        HTTP: `/classifieds` and `/classifieds/seller/[id]` both return
        200, and a real `getSellerPerformance` tRPC call against
        production returns the correct post-cleanup zeroed JSON.
+134. **Classifieds Phase 8.3 — price heatmap, a market-trend
+     visualization by category/area.** One additive migration
+     (`0036_demonic_hammerhead.sql`): a new `price_history` table
+     (classifiedId, priceSnapshot, recordedAt).
+     - **The core heatmap reads live `classifieds.price`, not
+       `price_history`** — task 2's histogram is a distribution of
+       *current* prices among active listings, not a history; the new
+       table exists to back task 4's optional trend line instead, which
+       genuinely needs price-over-time. Keeping the two data sources
+       separate means the heatmap never needs a first `price_history`
+       row to exist before it works.
+     - **Bin width is a literal, fixed 100 AED** (task 2's own example:
+       "100-200 AED bucket") rather than a dynamically-sized bin — it
+       only widens (in 100 AED multiples) past `MAX_BINS` (30) buckets,
+       so one outlier listing (e.g. a single AED 50,000 post among a
+       cluster of AED 100 ones) can't stretch the chart into hundreds of
+       mostly-empty bars.
+     - **`frequency` and `listingCount` are the same count**, kept as
+       two separate field names purely because the brief's own literal
+       return shape names both `frequency` and `listing_count`
+       alongside `price_point` — read as two labels for one number
+       (standard histogram terminology already calls a bin's count its
+       "frequency"), not two different measures, so no separate
+       percentage-share calculation was added.
+     - `price_history` is written from two triggers: `classifieds.create`
+       (always, even when no price was given — a null snapshot is real
+       "no price set yet" history) and `classifieds.update` (only when
+       the update payload explicitly includes `price`, checked against
+       `undefined` not truthiness, so an explicit "clear the price"
+       edit to `null` still logs).
+     - **Task 4 (explicitly optional/skippable) was built anyway**,
+       scoped tight: `analytics.getPriceTrend` groups `price_history`
+       into weekly averages via the same raw-`sql` `date_trunc` escape
+       hatch `classifieds.getSellerAnalytics` already established for
+       "no query-builder equivalent exists in Drizzle." Returns an empty
+       `points` array (not an error) whenever the real span between the
+       oldest and newest snapshot in scope is under 30 days — task 4's
+       own literal "if 30+ days history" condition, checked against
+       real timestamps rather than "if any history exists." Since
+       `price_history` is a brand-new table, every category/area
+       combination on this site will genuinely show no trend line until
+       30+ real days pass — disclosed, not a bug.
+     - **Task 5's "public, anonymized" holds by construction**: both
+       procedures return only aggregate numbers (bin counts, medians,
+       weekly averages) — no listing id, no posterId, no contact info
+       ever appears in either response shape, so there's no
+       seller-identifying data to accidentally leak, not an
+       access-control check bolted on after the fact.
+     - New `/classifieds/analytics` page, linked from
+       `ClassifiedsBrowser`'s toolbar as a small "Market Trends" button
+       (there's no existing convention of linking every classifieds
+       sub-page from the main browse page — e.g. `/classifieds/bulk`
+       isn't linked from there either — but a market-trends page
+       benefits from being discoverable while browsing, unlike a bulk-
+       upload tool).
+     - **Verified live**: `tsc --noEmit`/`pnpm lint` clean both locally
+       and on the VPS; migration applied clean (one new table, no
+       drops/alters); `rm -rf .next` → `pnpm build` clean; `pm2 restart
+       adm-web` came back online with no crash-loop. A `createCaller`
+       script created 12 real throwaway listings (3 sellers × 4, to
+       stay under the 5/24h create rate limit per user) with a
+       hand-picked price set landing in 3 known bins, isolated to a
+       distinct area ("Al Ain") to avoid any cross-contamination with
+       other live data, and confirmed exactly: totalListings 12, min
+       120, max 350, median 180, binWidth 100, and all three bin counts
+       (7/4/1) matching hand-computed expectations, bins summing to the
+       total. Also confirmed: a wrong-category filter and a wrong-area
+       filter both correctly return zero for these listings; an
+       unfiltered call returns a superset; `getPriceTrend` correctly
+       returns empty (no 30+ day span yet); a real price update
+       (`120` → `999`) produced exactly 2 `price_history` rows for that
+       listing (create snapshot + update snapshot); and deleting all 12
+       listings correctly cascaded their `price_history` rows too
+       (confirmed via a follow-up heatmap query returning zero). One
+       cleanup note: an earlier, interrupted verification attempt (hit
+       the create rate limit mid-run) left 10 throwaway listings behind
+       in the same area — found via a direct DB query and deleted
+       through the real `classifieds.delete` mutation before the final,
+       clean verification pass above. Confirmed live via real HTTP:
+       `/classifieds/analytics` returns 200, and a real
+       `getPriceHeatmap` call against production returns the correct
+       empty-state JSON (zero active classifieds site-wide currently,
+       consistent with every phase since 8.1's own finding).
