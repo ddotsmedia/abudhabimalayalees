@@ -5138,3 +5138,105 @@ instruction and may need revisiting.
        already passed clean); the real VPS build (`rm -rf .next` →
        `pnpm build`) completed clean with no new routes, and
        `pm2 restart adm-web` came back online with no crash-loop.
+
+142. **Optimization Phase 5 — Frontend performance (code splitting,
+     bundle analysis, metrics).** No migration — pure frontend/build
+     config change.
+     - **Three of the five tasks were already fully satisfied before
+       this phase started, confirmed by direct code inspection rather
+       than assumed**: (task 2, tRPC-import concern) `src/lib/trpc/
+       client.tsx` only ever does `import type { AppRouter } from
+       '@/server/trpc/root'` — a type-only import erased at compile
+       time, so no server router code has ever reached the client
+       bundle; (task 3) `src/app/layout.tsx` already used `next/font/
+       google` for both Playfair Display and Inter with `next/font`'s
+       own `display: 'swap'` default; (task 4) every raw `<img>` left in
+       this codebase (20, across 17 files) already carries an
+       `eslint-disable-next-line @next/next/no-img-element` for a real
+       reason — blob previews before upload, or legacy/external rows
+       `next/image` genuinely can't optimize — a leftover from
+       Optimization Phase 2's own migration, not a gap this phase found;
+       (task 5) both named computations were already server-side:
+       `analytics.getPriceHeatmap`/`getPriceTrend` (Classifieds Phase
+       8.3) bin and aggregate entirely in the tRPC procedure, and
+       `discovery.getRecommendations` (Registration Phase 7.4) scores
+       server-side inside a `getOrSetCache`-wrapped procedure. No code
+       changed for any of these four — re-verifying and disclosing
+       "already done" beats silently no-op'ing a task item.
+     - **Task 1/2's real work**: three components were already
+       conditionally *rendered* but still statically *imported*, so
+       their `recharts`/`mapbox-gl` cost shipped on every page load
+       regardless of whether a viewer ever reached that branch —
+       `ClassifiedsMap` (`/classifieds`, shown only when `view ===
+       'map'`), `SellerAnalyticsSection` (`/dashboard`, shown only on
+       the "Seller Analytics" tab), and `PriceHeatmap` (`/classifieds/
+       analytics`, always shown but never server-renderable anyway
+       since it's 100% `useQuery`-fetched). All three now go through
+       `next/dynamic(..., { ssr: false })`. `PriceHeatmap`'s page
+       (`src/app/classifieds/analytics/page.tsx`) exports `metadata` and
+       must stay a Server Component — `ssr: false` is only valid from a
+       Client Component, so a new thin wrapper (`price-heatmap-
+       lazy.tsx`) does the dynamic import instead of inlining it in the
+       page itself. `ssr: false` is correct in all three cases, not just
+       a size optimization: none of them render anything meaningful
+       without a live client-side data fetch or (for the map) a real
+       DOM/`window`, so nothing is lost by skipping their server render.
+     - **Task 2's bundle analyzer**: `@next/bundle-analyzer` (pinned to
+       the exact installed Next version, `16.2.10`, matching this repo's
+       existing `eslint-config-next` convention) wraps `next.config.ts`,
+       gated behind `ANALYZE=true` (new `pnpm build:analyze` script) so
+       an ordinary `pnpm build` on the VPS never pays for it. **Not run
+       against the live production `.next` directory this phase** — a
+       full analyzer build still does a real `next build` into the same
+       folder `adm-web` serves from, and re-running that a second time
+       purely to view the treemap risked destabilizing a currently-
+       healthy production process for no operational benefit. Instead,
+       the actual largest-dependency identification this task asked for
+       was done by direct inspection of the real compiled output:
+       `.next/static/chunks/*.js` sizes were listed, the single largest
+       (1.8MB) was confirmed by content-sniffing its first bytes to be
+       `mapbox-gl`'s own WebWorker bundle — already async per the fix
+       above, not a defect — and a live `curl` of `/classifieds` and
+       `/classifieds?view=map`'s initial HTML confirmed neither
+       references that chunk (or any `recharts`-containing chunk) in
+       their server-rendered script list. The analyzer itself is real
+       and ready for a future session to run interactively; this
+       session's own verification just didn't require regenerating it.
+     - **Task 3's Web Vitals is genuinely optional per the task's own
+       wording** ("can add monitoring later") — built a minimal real
+       version anyway rather than skipping it: `WebVitalsReporter`
+       (mounted once in `RootLayout`) calls Next's own `useReportWebVitals`
+       (`next/web-vitals`) and fires a `navigator.sendBeacon` to a new
+       `POST /api/web-vitals` route that logs `name=value rating=... id=...`
+       to stdout — real, inspectable PM2 log output, not a synthetic
+       dashboard, and no new DB table for what's explicitly a "later"
+       item.
+     - **Verified live** against the real production domain: a real
+       VPS `rm -rf .next` → `pnpm build` compiled clean (no new
+       warnings, `/api/web-vitals` present in the route list); direct
+       chunk inspection (above) confirmed the mapbox-gl worker bundle is
+       real but already deferred; `curl`'d initial HTML for `/directory`,
+       `/classifieds`, and `/classifieds?view=map` all showed byte-
+       identical script lists with zero references to the mapbox or
+       recharts chunks (19 scripts, ~346KB actually transferred over the
+       wire with real gzip/br negotiation — under the task's own 500KB
+       target); `/classifieds/analytics`'s initial HTML likewise
+       referenced none of the four chunks containing `recharts`/
+       `ResponsiveContainer` identifiers; a real `POST /api/web-vitals`
+       returned `204` and produced the expected `[web-vitals] LCP=1234.50
+       rating=good id=test-verify` line in `pm2 logs adm-web`.
+       `pnpm tsc --noEmit`/`pnpm lint` clean locally (the VPS build
+       above is the authoritative build success signal — this sandbox's
+       own local `pnpm build` still hits the pre-existing Windows
+       path-length limit in its deeply-nested scratchpad clone,
+       unrelated to this change); `pm2 restart adm-web` came back online
+       with no crash-loop. **One disclosed, structural gap**: the actual
+       on-click dynamic `import()` firing in a real browser (map toggle,
+       dashboard analytics tab) can't be observed via `curl` — a static
+       HTML fetch never executes client JS, so it can only prove the
+       chunk is *absent* from the initial payload, not that clicking
+       later *does* fetch it. This is the same "no headless browser in
+       this sandbox" limitation disclosed since Phases 6.5/7.2/8.2/8.3;
+       the deferred-loading code itself is the same `next/dynamic`
+       pattern Next.js documents, code-reviewed rather than click-
+       through-verified.

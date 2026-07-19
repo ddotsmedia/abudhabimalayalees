@@ -4948,3 +4948,61 @@ Next candidate prompts:
   serves genuinely different search-result content per locale.
 - CDN/edge caching in front of the public pages, now that they carry
   real `Cache-Control` values a CDN can honor.
+
+## Optimization Phase 5 — Frontend performance: code splitting, bundle analysis, Web Vitals (2026-07-20)
+
+No migration — pure frontend/build config change.
+
+- Tasks 2 (tRPC client type-only import), 3 (fonts already on
+  `next/font/google` with `display: swap`), 4 (every remaining raw
+  `<img>` already has a real, disclosed reason it can't be
+  `next/image`), and 5 (price-heatmap binning and recommendation
+  scoring were already server-side tRPC procedures) were all already
+  satisfied before this phase — confirmed by direct inspection, no code
+  changed for any of them.
+- `next/dynamic(..., { ssr: false })` on the three components that were
+  conditionally *rendered* but still statically *imported*:
+  `ClassifiedsMap` (`/classifieds`, Map View toggle), `SellerAnalyticsSection`
+  (`/dashboard`, Seller Analytics tab), `PriceHeatmap` (`/classifieds/
+  analytics`, via a new thin client wrapper since that page must stay a
+  Server Component for its `metadata` export).
+- `@next/bundle-analyzer` wired into `next.config.ts`, gated behind a
+  new `pnpm build:analyze` script (`ANALYZE=true`) — not run against the
+  live production build this phase (a full analyzer build still
+  re-builds the same `.next` directory `adm-web` serves from; real
+  largest-dependency identification was done instead via direct
+  inspection of the compiled chunks).
+- `WebVitalsReporter` (mounted in `RootLayout`) + `POST /api/web-vitals`
+  — a minimal real implementation of task 3's explicitly-optional Web
+  Vitals ask, logging each metric to PM2's stdout via `sendBeacon`.
+
+Full reasoning (why each "already done" item was verified rather than
+assumed, why the analyzer wasn't run against the live build, the
+`ssr: false`-from-a-Server-Component constraint) in BLOCKERS.md #142.
+
+**Verified live** against the real production domain: VPS `rm -rf .next`
+→ `pnpm build` compiled clean with the new `/api/web-vitals` route
+present; direct chunk inspection identified the single largest chunk
+(1.8MB) as `mapbox-gl`'s own WebWorker bundle, confirmed already
+deferred; `curl`'d initial HTML for `/directory`, `/classifieds`, and
+`/classifieds?view=map` showed identical script lists (19 scripts,
+~346KB real gzip/br-negotiated transfer — under the task's 500KB
+target) with zero references to the mapbox or recharts chunks;
+`/classifieds/analytics` likewise referenced none of the chunks
+containing `recharts` identifiers; a real `POST /api/web-vitals`
+returned `204` and logged `[web-vitals] LCP=1234.50 rating=good
+id=test-verify` in `pm2 logs adm-web`. `pnpm tsc --noEmit`/`pnpm lint`
+clean locally; `pm2 restart adm-web` came back online with no
+crash-loop. **One disclosed gap**: the actual on-click dynamic
+`import()` firing in a real browser can't be observed via `curl` (which
+never executes client JS) — only the chunk's *absence* from the initial
+payload was directly verified, same "no headless browser" limitation as
+prior phases.
+
+Next candidate prompts:
+- Run `pnpm build:analyze` interactively in a real terminal to view the
+  full treemap and look for smaller wins beyond the three components
+  addressed this phase.
+- Route-level `loading.tsx`/Suspense boundaries for the heavier
+  auth-gated pages, now that `next/dynamic` is an established pattern in
+  this codebase.
