@@ -4486,3 +4486,95 @@ instruction and may need revisiting.
        `getPriceHeatmap` call against production returns the correct
        empty-state JSON (zero active classifieds site-wide currently,
        consistent with every phase since 8.1's own finding).
+135. **Classifieds Phase 9.1 — in-app buyer/seller messaging.** The
+     first real messaging system anywhere in this app — every prior
+     phase that needed one disclosed its absence as a gap instead
+     (Classifieds Phase 8.2's `response_time_hours`, Registration
+     Phase 8.x's own missing-messaging notes). One additive migration
+     (`0037_small_hex.sql`, two new tables): `conversations` (one row
+     per (listing, buyer) pair — a real UNIQUE constraint on that pair,
+     not just an app-side check) and `messages`.
+     - **`sellerId` on `conversations` is denormalized off the
+       listing's own `posterId`** at conversation-creation time rather
+       than joined through `classifieds` on every read — safe because
+       this app has no listing-ownership-transfer feature anywhere for
+       it to ever drift out of sync.
+     - **One listing can have many conversations** — one per distinct
+       buyer, not one per listing. `sendMessage` reflects this
+       structurally: a buyer starts/continues one via `{listingId,
+       content}` (resolved to *their own* conversation with the
+       seller), but a seller replying must pass `{conversationId,
+       content}` — there's no way to address "which buyer" through
+       `listingId` alone once more than one buyer has messaged the same
+       listing. Verified live with exactly this scenario (two distinct
+       buyers messaging the same listing produced two separate
+       conversations, both visible to the seller).
+     - **Unread counts are a second grouped query merged in JS**, not a
+       correlated subquery per conversation row — same "two-step JS
+       merge" pattern this project's own `seller-performance.ts`
+       (`repeatBuyerCount`) already established, kept consistent rather
+       than reaching for a different technique here.
+     - **No socket.io / real transport** — task 3 explicitly offered
+       "BullMQ or simple polling ... for MVP just polling every 2s" as
+       alternatives; polling was chosen since it needs zero new
+       infrastructure (no WebSocket server, no BullMQ pub/sub wiring)
+       and satisfies the task's own literal MVP bar. `getMessages`
+       polls at the literal 2s the brief named; `getConversations` (the
+       dashboard list) polls at a slower 8s — that view only needs to
+       catch a new/unread conversation appearing, not feel live, so a
+       tighter interval would be pure wasted load. Both queries stop
+       polling the moment their component unmounts (closing the modal
+       or switching dashboard tabs), so there's no background polling
+       left running for a chat nobody's viewing.
+     - **An unbriefed but necessary `getConversationForListing` query**
+       — the "Message Seller" modal needs to know, before the buyer
+       types anything, whether a conversation already exists (to show
+       prior history) without side-effecting one into existence just by
+       opening the modal. Scoped to the caller as buyer, so it can never
+       be used to probe whether some other buyer has messaged a given
+       listing.
+     - **Permission checks return NOT_FOUND, not FORBIDDEN**, for a
+       non-participant hitting `getMessages`/`markAsRead`/`sendMessage`
+       with someone else's `conversationId` — same "can't distinguish
+       doesn't-exist from not-yours" posture as `classifieds.getById`'s
+       own owner check. Verified live: a non-participant's
+       `getMessages` call on a real conversation id came back
+       `NOT_FOUND`, not data or a distinguishing error.
+     - **A seller can't message themselves** about their own listing
+       via the `listingId` path (mirrors `classifieds.addRating`'s own
+       "can't rate your own listing" block) — verified live.
+     - `ConversationThread` is one shared component behind both the
+       `/classifieds/[id]` "Message Seller" modal and the new
+       `/dashboard` "Messages" tab, so there's exactly one chat UI/
+       polling implementation, not two that could quietly drift apart.
+     - **No global unread badge in the site nav/header** — task 4 only
+       asked for the badge "on conversations" (i.e. in the dashboard
+       list), and adding one to shared chrome (`SiteHeader`) is a
+       bigger, riskier touch than this single-feature prompt warrants.
+       Flagged as a natural next candidate, not silently skipped.
+     - **Verified live**: `tsc --noEmit`/`pnpm lint` clean both locally
+       and on the VPS; both migrations applied clean (two new tables,
+       no drops/alters); `rm -rf .next` → `pnpm build` clean (no new
+       route needed — messaging lives inside the existing
+       `/classifieds/[id]` and `/dashboard` routes); `pm2 restart
+       adm-web` came back online with no crash-loop. A `createCaller`
+       script ran the full brief scenario end-to-end with 3 real
+       throwaway accounts (1 seller, 2 buyers): buyer 1's first message
+       auto-created a conversation; the seller saw it with `unreadCount:
+       1`; the buyer's own view correctly showed 0 unread for their own
+       sent message; the seller's reply flipped the buyer's unread back
+       to 1; `getMessages` returned both messages in correct
+       oldest-to-newest order; `markAsRead` correctly zeroed the
+       buyer's unread count; a second, unrelated buyer got a real
+       `NOT_FOUND` trying to read the first conversation; that second
+       buyer's own message to the same listing created a genuinely
+       separate conversation (the seller then saw both); the seller's
+       own attempt to message their own listing was correctly rejected
+       with `BAD_REQUEST`; and deleting the listing cascaded away both
+       conversations and all messages, confirmed via a follow-up query
+       returning null. All test data cleaned up via the real
+       `classifieds.delete` mutation (cascade), nothing left behind.
+       Confirmed live via real HTTP: `/dashboard` correctly 307-redirects
+       an anonymous request to login, and a real anonymous
+       `messages.getConversations` call against production returns a
+       genuine 401 `UNAUTHORIZED`, not data.

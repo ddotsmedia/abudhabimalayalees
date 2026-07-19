@@ -4537,3 +4537,68 @@ Next candidate prompts:
   then.
 - A "post a listing near this price range" nudge on `/classifieds/new`
   using the heatmap's own median, if that's ever wanted.
+
+## Classifieds Phase 9.1 — In-app messaging (2026-07-19)
+
+Real-time-ish buyer/seller messaging as an alternative to WhatsApp/phone
+contact.
+
+Shipped:
+- One additive migration `0037_small_hex.sql`: `conversations` (one row
+  per listing+buyer pair, UNIQUE-constrained) and `messages`. The first
+  real messaging system anywhere in this app.
+- New `messages` tRPC router: `sendMessage` (buyer starts/continues via
+  `{listingId, content}`, auto-creating a conversation; anyone replies
+  via `{conversationId, content}` — a seller can't address "which buyer"
+  through listingId alone once a listing has multiple buyer
+  conversations), `getConversations` (paginated, with a per-conversation
+  unread count), `getMessages` (paginated, participant-only),
+  `markAsRead`, and an unbriefed `getConversationForListing` (lets the
+  "Message Seller" modal show prior history without side-effecting a
+  new conversation into existence just by opening).
+- Real-time: 2s polling on an open conversation (task 3's own literal
+  MVP spec), 8s polling on the conversation list — no socket.io/BullMQ
+  transport added, since polling alone met the brief's stated bar with
+  zero new infrastructure.
+- UI: a shared `ConversationThread` component behind both a "Message
+  Seller" button+modal on `/classifieds/[id]` and a new "Messages" tab
+  on `/dashboard` (conversation list with unread badges + inline thread
+  view, mobile-first single-column with a back button, two-column on
+  `sm:`+).
+- Permissions: every procedure checks the caller is a real participant
+  (buyer or seller) and returns NOT_FOUND (not FORBIDDEN) otherwise,
+  same posture as `classifieds.getById`'s owner check. A seller can't
+  message themselves about their own listing (mirrors
+  `classifieds.addRating`'s own self-rating block).
+
+Full reasoning (denormalized sellerId, one-conversation-per-buyer
+design, no realtime transport, NOT_FOUND-not-FORBIDDEN, no global nav
+badge) in BLOCKERS.md #135.
+
+**Verified live**: `tsc --noEmit`/`pnpm lint` clean locally and on the
+VPS; migration applied clean (two new tables, no drops/alters);
+`rm -rf .next` → `pnpm build` clean (no new route — messaging lives
+inside existing `/classifieds/[id]`/`/dashboard`); `pm2 restart adm-web`
+came back online with no crash-loop. A `createCaller` script ran the
+full brief scenario with 3 real throwaway accounts (1 seller, 2 buyers):
+buyer 1's first message auto-created a conversation and the seller saw
+it with `unreadCount: 1`; the seller's reply flipped the buyer's own
+unread to 1; `getMessages` returned both messages in correct order;
+`markAsRead` zeroed the unread count; a second, unrelated buyer got a
+real `NOT_FOUND` trying to read that conversation; that second buyer's
+own message to the same listing created a genuinely separate
+conversation (seller saw both); the seller's attempt to message their
+own listing was correctly rejected; and deleting the listing cascaded
+away both conversations and every message. All test data cleaned up via
+the real `classifieds.delete` mutation, nothing left behind. Confirmed
+live via real HTTP: `/dashboard` 307-redirects an anonymous request to
+login, and a real anonymous `messages.getConversations` call against
+production returns a genuine 401 UNAUTHORIZED.
+
+Next candidate prompts:
+- A global unread-message badge in the site header/nav (task 4 only
+  asked for it on the conversation list itself).
+- A real WebSocket/BullMQ pub-sub transport if 2s/8s polling ever proves
+  too slow or too costly at real traffic.
+- Push/email notification on a new message, mirroring the existing
+  re-engagement email pattern (Registration Phase 8.5).
