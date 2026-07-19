@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { and, avg, count, desc, eq, gte, ilike, lte, ne, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as dbInstance } from '@/server/db';
-import { classifieds, classifiedRatings, favorites, members, savedSearches, searchAlerts } from '@/server/db/schema';
+import { classifieds, classifiedRatings, favorites, members, savedSearches, searchAlerts, sellerPerformance } from '@/server/db/schema';
 import {
   ALERT_FREQUENCY_VALUES,
   CLASSIFIED_CATEGORY_VALUES,
@@ -15,6 +15,7 @@ import {
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { getListingCoordinates } from '@/lib/uae-area-coordinates';
+import { recomputeSellerPerformance, zeroSellerPerformance } from '@/lib/seller-performance';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -202,11 +203,19 @@ export const classifiedsRouter = createTRPCRouter({
             createdAt: classifieds.createdAt,
             posterIsVerified: members.isVerified,
             isFavorited: sql<boolean>`${favorites.id} is not null`,
+            // Classifieds Phase 8.2 — mini score badge. Left-joined from
+            // the stored `seller_performance` row (see
+            // src/lib/seller-performance.ts) rather than computed live
+            // per row, so a list page of 12 cards costs one join, not 12
+            // extra aggregate queries.
+            sellerScore: sellerPerformance.score,
+            sellerIsTrusted: sellerPerformance.isTrusted,
           })
           .from(classifieds)
           .leftJoin(members, eq(members.userId, classifieds.posterId))
           .leftJoin(ratingAgg, eq(ratingAgg.listingId, classifieds.id))
           .leftJoin(favorites, and(eq(favorites.classifiedId, classifieds.id), eq(favorites.userId, ctx.userId ?? NO_USER_SENTINEL)))
+          .leftJoin(sellerPerformance, eq(sellerPerformance.sellerId, classifieds.posterId))
           .where(where)
           .orderBy(desc(classifieds.createdAt))
           .limit(PAGE_SIZE)
@@ -280,9 +289,15 @@ export const classifiedsRouter = createTRPCRouter({
     .input(z.object({ id: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const [row] = await ctx.db
-        .select({ classified: classifieds, posterIsVerified: members.isVerified })
+        .select({
+          classified: classifieds,
+          posterIsVerified: members.isVerified,
+          sellerScore: sellerPerformance.score,
+          sellerIsTrusted: sellerPerformance.isTrusted,
+        })
         .from(classifieds)
         .leftJoin(members, eq(members.userId, classifieds.posterId))
+        .leftJoin(sellerPerformance, eq(sellerPerformance.sellerId, classifieds.posterId))
         .where(eq(classifieds.id, input.id))
         .limit(1);
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
@@ -305,7 +320,12 @@ export const classifiedsRouter = createTRPCRouter({
         .set({ viewCount: sql`${classifieds.viewCount} + 1` })
         .where(eq(classifieds.id, input.id));
 
-      return { ...toDetail(row.classified, !!ctx.session?.user), posterIsVerified: !!row.posterIsVerified };
+      return {
+        ...toDetail(row.classified, !!ctx.session?.user),
+        posterIsVerified: !!row.posterIsVerified,
+        sellerScore: row.sellerScore,
+        sellerIsTrusted: !!row.sellerIsTrusted,
+      };
     }),
 
   // Average + count for the star display, plus the caller's own existing
@@ -380,6 +400,11 @@ export const classifiedsRouter = createTRPCRouter({
           set: { rating: input.rating, reviewText: input.reviewText ?? null },
         })
         .returning();
+
+      // Classifieds Phase 8.2 — a rating changes this seller's
+      // avgRating/totalRatings/repeatBuyerCount, so their stored
+      // performance row would otherwise go stale until their next sale.
+      await recomputeSellerPerformance(ctx.db, listing.posterId);
 
       return result;
     }),
@@ -877,6 +902,13 @@ export const classifiedsRouter = createTRPCRouter({
         .returning();
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
+
+      // Classifieds Phase 8.2 — completionRate/totalSales are derived
+      // from status='sold' counts, so marking a listing sold is the
+      // other real trigger (alongside addRating) that changes this
+      // seller's stored performance row.
+      await recomputeSellerPerformance(ctx.db, updated.posterId);
+
       return updated;
     }),
 
@@ -1136,5 +1168,123 @@ export const classifiedsRouter = createTRPCRouter({
       }
       if (deleted.videoUrl) await deleteStoredFile(deleted.videoUrl);
       return { id: deleted.id };
+    }),
+
+  // Classifieds Phase 8.2 — reads the stored aggregate row (see
+  // src/lib/seller-performance.ts), never computes live: a seller with
+  // no rows yet (no ratings, no sales) gets a real zeroed breakdown
+  // rather than a 404, since "no track record yet" is a valid state for
+  // this page to render, not an error.
+  getSellerPerformance: publicProcedure
+    .input(z.object({ sellerId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db.select().from(sellerPerformance).where(eq(sellerPerformance.sellerId, input.sellerId)).limit(1);
+      if (!row) return zeroSellerPerformance(input.sellerId);
+      return { ...row, maxAchievableScore: 90 };
+    }),
+
+  // Task 2's own literal "internal, called after each rating/
+  // transaction" — this app has no true internal-only procedure
+  // concept (every tRPC procedure is reachable by any client that knows
+  // its name), so this is exposed as an ordinary signed-in mutation
+  // instead. Safe to expose as-is: recomputing is idempotent and
+  // derives entirely from already-public data (ratings, sold status),
+  // so there's nothing a caller could manipulate by targeting an
+  // arbitrary sellerId — at worst they just force a redundant recompute.
+  // The real, automatic triggers are addRating/markSold above; this
+  // exists for the same "manual trigger for testing/ops" role as
+  // Registration Phase 8.5's emailCampaigns procedures.
+  updateSellerPerformance: protectedProcedure
+    .input(z.object({ sellerId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => recomputeSellerPerformance(ctx.db, input.sellerId)),
+
+  // /classifieds/seller/[id] — a seller's active, not-yet-expired
+  // listings, same card shape as `list` (reuses ClassifiedCard). Sold/
+  // expired listings aren't shown here — a public seller page surfaces
+  // what's for sale now, not their full history (myListings already
+  // covers that for the seller themselves).
+  getSellerListings: publicProcedure
+    .input(z.object({ sellerId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      return ctx.db
+        .select({
+          id: classifieds.id,
+          title: classifieds.title,
+          category: classifieds.category,
+          price: classifieds.price,
+          uaeArea: classifieds.uaeArea,
+          condition: classifieds.condition,
+          photoUrls: classifieds.photoUrls,
+          contactPhone: classifieds.contactPhone,
+          createdAt: classifieds.createdAt,
+        })
+        .from(classifieds)
+        .where(and(eq(classifieds.posterId, input.sellerId), eq(classifieds.status, 'active'), notExpired))
+        .orderBy(desc(classifieds.createdAt))
+        .limit(50);
+    }),
+
+  // /classifieds/seller/[id]'s reviews section — every review left
+  // across this seller's listings, newest first. Reviewer identity is
+  // deliberately not surfaced (no existing rating UI in this app shows
+  // one — see getListingRating/ClassifiedRating — so this stays
+  // consistent rather than introducing reviewer-identity exposure for
+  // the first time here).
+  getSellerReviews: publicProcedure
+    .input(z.object({ sellerId: z.string().min(1), page: z.number().int().min(1).default(1) }))
+    .query(async ({ ctx, input }) => {
+      const REVIEWS_PAGE_SIZE = 10;
+      const where = eq(classifieds.posterId, input.sellerId);
+      const [rows, totalRows] = await Promise.all([
+        ctx.db
+          .select({
+            id: classifiedRatings.id,
+            rating: classifiedRatings.rating,
+            reviewText: classifiedRatings.reviewText,
+            createdAt: classifiedRatings.createdAt,
+            listingId: classifieds.id,
+            listingTitle: classifieds.title,
+          })
+          .from(classifiedRatings)
+          .innerJoin(classifieds, eq(classifieds.id, classifiedRatings.listingId))
+          .where(where)
+          .orderBy(desc(classifiedRatings.createdAt))
+          .limit(REVIEWS_PAGE_SIZE)
+          .offset((input.page - 1) * REVIEWS_PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(classifiedRatings).innerJoin(classifieds, eq(classifieds.id, classifiedRatings.listingId)).where(where),
+      ]);
+      const total = totalRows[0]?.total ?? 0;
+      return { items: rows, page: input.page, totalPages: Math.max(1, Math.ceil(total / REVIEWS_PAGE_SIZE)), total };
+    }),
+
+  // /classifieds/seller/[id]'s header — display name/photo (from
+  // `members`, when the seller has a row) plus a "sign in to view
+  // contact info" gate identical to the per-listing one on
+  // /classifieds/[id], sourced from the seller's single most recent
+  // active listing's contactPhone (this schema has no one canonical
+  // "seller phone" separate from a listing's own contact field).
+  getSellerProfile: publicProcedure
+    .input(z.object({ sellerId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      const [memberRow] = await ctx.db
+        .select({ name: members.name, photo: members.photo, isVerified: members.isVerified })
+        .from(members)
+        .where(eq(members.userId, input.sellerId))
+        .limit(1);
+
+      const [recentListing] = await ctx.db
+        .select({ contactPhone: classifieds.contactPhone })
+        .from(classifieds)
+        .where(and(eq(classifieds.posterId, input.sellerId), eq(classifieds.status, 'active'), notExpired))
+        .orderBy(desc(classifieds.createdAt))
+        .limit(1);
+
+      return {
+        name: memberRow?.name ?? 'Seller',
+        photo: memberRow?.photo ?? null,
+        isVerified: !!memberRow?.isVerified,
+        contactPhone: ctx.session?.user ? (recentListing?.contactPhone ?? null) : null,
+        contactInfoVisible: !!ctx.session?.user,
+      };
     }),
 });

@@ -246,6 +246,13 @@
       "when": 1784431930091,
       "tag": "0034_eager_thundra",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1784453644216,
+      "tag": "0035_sloppy_lockjaw",
+      "breakpoints": true
     }
   ]
 }

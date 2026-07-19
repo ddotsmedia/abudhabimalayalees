@@ -23,3 +23,4 @@ export * from './document-vault';
 export * from './social-links';
 export * from './user-preferences';
 export * from './email-campaigns';
+export * from './seller-performance';

@@ -8,7 +8,10 @@ import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 
-function StarRow({
+// Exported for reuse by the seller reviews list (Classifieds Phase
+// 8.2, /classifieds/seller/[id]) — same star-rendering logic, not
+// duplicated.
+export function StarRow({
   value,
   size = 'size-4',
   interactive,

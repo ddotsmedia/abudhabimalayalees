@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Tag, MapPin, ImageOff, BadgeCheck, Heart } from 'lucide-react';
+import { Tag, MapPin, ImageOff, BadgeCheck, Heart, Star } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { trpc } from '@/lib/trpc/client';
 import { authClient } from '@/lib/auth-client';
@@ -18,6 +18,10 @@ type ClassifiedCardData = {
   photoUrls: string[] | null;
   posterIsVerified?: boolean | null;
   isFavorited?: boolean | null;
+  // Classifieds Phase 8.2 — absent/null means this seller has no
+  // seller_performance row yet (no ratings or sales at all), which is
+  // shown as no badge rather than a misleading "0/100".
+  sellerScore?: number | null;
 };
 
 // The card became a client component for this (session check + the
@@ -92,6 +96,12 @@ export function ClassifiedCard({ item }: { item: ClassifiedCardData }) {
             <span className="flex w-fit items-center gap-1 text-xs font-medium text-gold">
               <BadgeCheck className="size-3.5" />
               Verified Seller
+            </span>
+          )}
+          {item.sellerScore != null && (
+            <span className="flex w-fit items-center gap-1 text-xs font-medium text-gold">
+              <Star className="size-3.5 fill-gold" strokeWidth={1.5} />
+              {item.sellerScore}
             </span>
           )}
           {price && <p className="font-medium text-gold">{price}</p>}
