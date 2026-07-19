@@ -1,8 +1,8 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, avg, count, desc, eq, gte, ilike, lte, ne, or, sql } from 'drizzle-orm';
-import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
+import { and, avg, count, desc, eq, gte, ilike, inArray, lte, ne, or, sql } from 'drizzle-orm';
+import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure, cachedProcedure } from '@/server/trpc/trpc';
 import type { db as dbInstance } from '@/server/db';
 import {
   classifieds,
@@ -30,11 +30,33 @@ import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { getListingCoordinates } from '@/lib/uae-area-coordinates';
 import { recomputeSellerPerformance, zeroSellerPerformance } from '@/lib/seller-performance';
 import { runCreateTimeFraudChecks, checkEditFrequency } from '@/lib/fraud-detection';
+import { getOrSetCache, hashInput, invalidateCachePattern } from '@/lib/cache';
+
+// Optimization Phase 3 task 4 — "on listing create/update/delete, flush
+// relevant cache keys." Cache keys are opaque hashes of a filter
+// combination, not decomposable back into "which area/category this
+// listing affects" without a reverse index — a full-namespace flush on
+// every write is simpler and, at this app's real traffic/listing
+// volume, cheap (see src/lib/cache.ts's own comment). Called from every
+// mutation that changes what a listing/search/trending result would
+// show: create, update, delete, markSold, adminUpdate, adminDelete —
+// not from rating/message/transaction mutations, which don't change
+// anything `list`/`getTrendingListings` themselves select.
+async function invalidateListingCaches(): Promise<void> {
+  await Promise.all([invalidateCachePattern('classifieds:search:*'), invalidateCachePattern('classifieds:trending:*')]);
+}
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
 const FAVORITES_PAGE_SIZE = 12;
 const RELATED_LIMIT = 5;
+
+// Optimization Phase 3 — task 3's own literal TTLs. Search is short
+// (users expect a just-posted listing to show up soon); trending is
+// longer (task's own "daily snapshots fine" — a view-count ranking
+// doesn't need to react within minutes).
+const SEARCH_CACHE_TTL_SECONDS = 5 * 60;
+const TRENDING_CACHE_TTL_SECONDS = 30 * 60;
 // "Top 5 most-viewed" is the homepage section's actual size — kept as
 // this endpoint's page size too (not PAGE_SIZE) so page 1 alone is
 // exactly the trending section, with pagination available if a future
@@ -184,7 +206,7 @@ function toDetail(row: typeof classifieds.$inferSelect, isAuthed: boolean) {
 const notExpired = gte(classifieds.expiresAt, new Date());
 
 export const classifiedsRouter = createTRPCRouter({
-  list: publicProcedure
+  list: cachedProcedure
     .input(
       z.object({
         page: z.number().int().min(1).default(1),
@@ -201,54 +223,90 @@ export const classifiedsRouter = createTRPCRouter({
       })
     )
     .query(async ({ ctx, input }) => {
-      // Derived table, not a GROUP BY on the outer query — this keeps the
-      // outer SELECT a plain per-row query (still joined to `members` and
-      // `favorites` per-row) instead of forcing every selected column into
-      // a GROUP BY just to compute one aggregate. See BLOCKERS.md.
-      const { conditions, ratingAgg } = buildActiveListingConditions(ctx.db, input);
-      const where = and(...conditions);
+      // Optimization Phase 3 — task 1's own literal
+      // "classifieds:search:{filters_hash}:{page}" key shape: the hash
+      // covers every filter *except* page (so the same filter set across
+      // pages shares one hash, just a different suffix, matching the
+      // task's own two-part key). Deliberately does NOT include
+      // ctx.userId — `isFavorited` is the one genuinely viewer-dependent
+      // field this query used to return, so it's excluded from what
+      // gets cached and computed live instead, right below. Caching the
+      // *whole* row set keyed only by filters would have leaked one
+      // user's favorite/heart state into every other user's cached
+      // response — a real correctness bug, not just a staleness one.
+      const { page, ...filters } = input;
+      const cacheKey = `classifieds:search:${hashInput(filters)}:${page}`;
 
-      const [rows, totalRows] = await Promise.all([
-        ctx.db
-          .select({
-            id: classifieds.id,
-            title: classifieds.title,
-            category: classifieds.category,
-            price: classifieds.price,
-            uaeArea: classifieds.uaeArea,
-            condition: classifieds.condition,
-            photoUrls: classifieds.photoUrls,
-            createdAt: classifieds.createdAt,
-            posterIsVerified: members.isVerified,
-            isFavorited: sql<boolean>`${favorites.id} is not null`,
-            // Classifieds Phase 8.2 — mini score badge. Left-joined from
-            // the stored `seller_performance` row (see
-            // src/lib/seller-performance.ts) rather than computed live
-            // per row, so a list page of 12 cards costs one join, not 12
-            // extra aggregate queries.
-            sellerScore: sellerPerformance.score,
-            sellerIsTrusted: sellerPerformance.isTrusted,
-          })
-          .from(classifieds)
-          .leftJoin(members, eq(members.userId, classifieds.posterId))
-          .leftJoin(ratingAgg, eq(ratingAgg.listingId, classifieds.id))
-          .leftJoin(favorites, and(eq(favorites.classifiedId, classifieds.id), eq(favorites.userId, ctx.userId ?? NO_USER_SENTINEL)))
-          .leftJoin(sellerPerformance, eq(sellerPerformance.sellerId, classifieds.posterId))
-          .where(where)
-          .orderBy(desc(classifieds.createdAt))
-          .limit(PAGE_SIZE)
-          .offset((input.page - 1) * PAGE_SIZE),
-        ctx.db
-          .select({ total: count() })
-          .from(classifieds)
-          .leftJoin(members, eq(members.userId, classifieds.posterId))
-          .leftJoin(ratingAgg, eq(ratingAgg.listingId, classifieds.id))
-          .where(where),
-      ]);
+      const { rows, total } = await getOrSetCache({
+        key: cacheKey,
+        namespace: 'classifieds:search',
+        ttlSeconds: SEARCH_CACHE_TTL_SECONDS,
+        marker: ctx.cacheEvent,
+        compute: async () => {
+          // Derived table, not a GROUP BY on the outer query — this keeps
+          // the outer SELECT a plain per-row query (still joined to
+          // `members` per-row) instead of forcing every selected column
+          // into a GROUP BY just to compute one aggregate. See BLOCKERS.md.
+          const { conditions, ratingAgg } = buildActiveListingConditions(ctx.db, input);
+          const where = and(...conditions);
 
-      const total = totalRows[0]?.total ?? 0;
+          const [rows, totalRows] = await Promise.all([
+            ctx.db
+              .select({
+                id: classifieds.id,
+                title: classifieds.title,
+                category: classifieds.category,
+                price: classifieds.price,
+                uaeArea: classifieds.uaeArea,
+                condition: classifieds.condition,
+                photoUrls: classifieds.photoUrls,
+                createdAt: classifieds.createdAt,
+                posterIsVerified: members.isVerified,
+                // Classifieds Phase 8.2 — mini score badge. Left-joined
+                // from the stored `seller_performance` row (see
+                // src/lib/seller-performance.ts) rather than computed
+                // live per row, so a list page of 12 cards costs one
+                // join, not 12 extra aggregate queries.
+                sellerScore: sellerPerformance.score,
+                sellerIsTrusted: sellerPerformance.isTrusted,
+              })
+              .from(classifieds)
+              .leftJoin(members, eq(members.userId, classifieds.posterId))
+              .leftJoin(ratingAgg, eq(ratingAgg.listingId, classifieds.id))
+              .leftJoin(sellerPerformance, eq(sellerPerformance.sellerId, classifieds.posterId))
+              .where(where)
+              .orderBy(desc(classifieds.createdAt))
+              .limit(PAGE_SIZE)
+              .offset((input.page - 1) * PAGE_SIZE),
+            ctx.db
+              .select({ total: count() })
+              .from(classifieds)
+              .leftJoin(members, eq(members.userId, classifieds.posterId))
+              .leftJoin(ratingAgg, eq(ratingAgg.listingId, classifieds.id))
+              .where(where),
+          ]);
+
+          return { rows, total: totalRows[0]?.total ?? 0 };
+        },
+      });
+
+      // Live per-viewer overlay — never cached, always fresh. Skipped
+      // entirely (not even a query) for a signed-out caller or an empty
+      // page, the two cases where it can only ever be `false` anyway.
+      const favoritedIds =
+        ctx.userId && rows.length > 0
+          ? new Set(
+              (
+                await ctx.db
+                  .select({ classifiedId: favorites.classifiedId })
+                  .from(favorites)
+                  .where(and(eq(favorites.userId, ctx.userId), inArray(favorites.classifiedId, rows.map((r) => r.id))))
+              ).map((f) => f.classifiedId)
+            )
+          : new Set<string>();
+
       return {
-        items: rows,
+        items: rows.map((row) => ({ ...row, isFavorited: favoritedIds.has(row.id) })),
         page: input.page,
         pageSize: PAGE_SIZE,
         total,
@@ -431,39 +489,67 @@ export const classifiedsRouter = createTRPCRouter({
   // (reuses ClassifiedCard on the client) plus viewCount for display.
   // Ties broken by newest first, so two listings with the same view
   // count don't jump around between requests.
-  getTrendingListings: publicProcedure
+  // Optimization Phase 3 — task 1's own literal key names
+  // "classifieds:trending:{area}", but this procedure has never taken
+  // an area filter (it's a site-wide top-viewed ranking, always has
+  // been) — keyed on `page` instead of a nonexistent area param. See
+  // BLOCKERS.md.
+  getTrendingListings: cachedProcedure
     .input(z.object({ page: z.number().int().min(1).default(1) }))
     .query(async ({ ctx, input }) => {
-      const where = and(eq(classifieds.status, 'active'), notExpired, eq(classifieds.needsReview, false));
+      const cacheKey = `classifieds:trending:${input.page}`;
 
-      const [rows, totalRows] = await Promise.all([
-        ctx.db
-          .select({
-            id: classifieds.id,
-            title: classifieds.title,
-            category: classifieds.category,
-            price: classifieds.price,
-            uaeArea: classifieds.uaeArea,
-            condition: classifieds.condition,
-            photoUrls: classifieds.photoUrls,
-            createdAt: classifieds.createdAt,
-            viewCount: classifieds.viewCount,
-            posterIsVerified: members.isVerified,
-            isFavorited: sql<boolean>`${favorites.id} is not null`,
-          })
-          .from(classifieds)
-          .leftJoin(members, eq(members.userId, classifieds.posterId))
-          .leftJoin(favorites, and(eq(favorites.classifiedId, classifieds.id), eq(favorites.userId, ctx.userId ?? NO_USER_SENTINEL)))
-          .where(where)
-          .orderBy(desc(classifieds.viewCount), desc(classifieds.createdAt))
-          .limit(TRENDING_PAGE_SIZE)
-          .offset((input.page - 1) * TRENDING_PAGE_SIZE),
-        ctx.db.select({ total: count() }).from(classifieds).where(where),
-      ]);
+      const { rows, total } = await getOrSetCache({
+        key: cacheKey,
+        namespace: 'classifieds:trending',
+        ttlSeconds: TRENDING_CACHE_TTL_SECONDS,
+        marker: ctx.cacheEvent,
+        compute: async () => {
+          const where = and(eq(classifieds.status, 'active'), notExpired, eq(classifieds.needsReview, false));
 
-      const total = totalRows[0]?.total ?? 0;
+          const [rows, totalRows] = await Promise.all([
+            ctx.db
+              .select({
+                id: classifieds.id,
+                title: classifieds.title,
+                category: classifieds.category,
+                price: classifieds.price,
+                uaeArea: classifieds.uaeArea,
+                condition: classifieds.condition,
+                photoUrls: classifieds.photoUrls,
+                createdAt: classifieds.createdAt,
+                viewCount: classifieds.viewCount,
+                posterIsVerified: members.isVerified,
+              })
+              .from(classifieds)
+              .leftJoin(members, eq(members.userId, classifieds.posterId))
+              .where(where)
+              .orderBy(desc(classifieds.viewCount), desc(classifieds.createdAt))
+              .limit(TRENDING_PAGE_SIZE)
+              .offset((input.page - 1) * TRENDING_PAGE_SIZE),
+            ctx.db.select({ total: count() }).from(classifieds).where(where),
+          ]);
+
+          return { rows, total: totalRows[0]?.total ?? 0 };
+        },
+      });
+
+      // Same live per-viewer overlay as `list` above — isFavorited is
+      // never part of the cached payload.
+      const favoritedIds =
+        ctx.userId && rows.length > 0
+          ? new Set(
+              (
+                await ctx.db
+                  .select({ classifiedId: favorites.classifiedId })
+                  .from(favorites)
+                  .where(and(eq(favorites.userId, ctx.userId), inArray(favorites.classifiedId, rows.map((r) => r.id))))
+              ).map((f) => f.classifiedId)
+            )
+          : new Set<string>();
+
       return {
-        items: rows,
+        items: rows.map((row) => ({ ...row, isFavorited: favoritedIds.has(row.id) })),
         page: input.page,
         pageSize: TRENDING_PAGE_SIZE,
         total,
@@ -839,6 +925,7 @@ export const classifiedsRouter = createTRPCRouter({
         photoContentHashes
       );
 
+      await invalidateListingCaches();
       return created;
     }),
 
@@ -924,9 +1011,15 @@ export const classifiedsRouter = createTRPCRouter({
         }
       }
 
+      const created = results.filter((r) => r.status === 'success').length;
+      // Unbriefed but necessary: this also creates listings (just N at
+      // once instead of one), so it needs the same cache flush as
+      // `create` — skipped only when every row in the batch failed.
+      if (created > 0) await invalidateListingCaches();
+
       return {
         results,
-        created: results.filter((r) => r.status === 'success').length,
+        created,
         failed: results.filter((r) => r.status === 'error').length,
       };
     }),
@@ -1008,6 +1101,7 @@ export const classifiedsRouter = createTRPCRouter({
       // performance row.
       await recomputeSellerPerformance(ctx.db, updated.posterId);
 
+      await invalidateListingCaches();
       return { ...updated, transactionCreated: !!resolvedBuyerId };
     }),
 
@@ -1258,6 +1352,7 @@ export const classifiedsRouter = createTRPCRouter({
       // Classifieds Phase 9.3 — task 2d's "edited >5 times in 24h."
       await checkEditFrequency(ctx.db, id, updated.title);
 
+      await invalidateListingCaches();
       return updated;
     }),
 
@@ -1285,6 +1380,7 @@ export const classifiedsRouter = createTRPCRouter({
       // brief's two named triggers (rating add, mark sold) would ever fix.
       await recomputeSellerPerformance(ctx.db, deleted.posterId);
 
+      await invalidateListingCaches();
       return { id: deleted.id };
     }),
 
@@ -1384,6 +1480,7 @@ export const classifiedsRouter = createTRPCRouter({
         .returning();
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
+      await invalidateListingCaches();
       return updated;
     }),
 
@@ -1430,6 +1527,7 @@ export const classifiedsRouter = createTRPCRouter({
         await deleteStoredFile(url);
       }
       if (deleted.videoUrl) await deleteStoredFile(deleted.videoUrl);
+      await invalidateListingCaches();
       return { id: deleted.id };
     }),
 

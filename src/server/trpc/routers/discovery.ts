@@ -1,10 +1,13 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { createTRPCRouter, publicProcedure } from '@/server/trpc/trpc';
+import { createTRPCRouter, publicProcedure, cachedProcedure } from '@/server/trpc/trpc';
 import { members, businesses, memberSkills, skills, verificationBadges } from '@/server/db/schema';
+import { getOrSetCache } from '@/lib/cache';
 
 const RECOMMENDATION_LIMIT = 10;
+// Optimization Phase 3 — task 3's own literal TTL ("slower to compute").
+const RECOMMENDATIONS_CACHE_TTL_SECONDS = 60 * 60;
 
 // Task 2's own point values. "Shared skills" is the one criterion scaled
 // by count rather than treated as a flat yes/no — the other three are
@@ -43,10 +46,30 @@ export const discoveryRouter = createTRPCRouter({
   // anticipates that gap), so this scores only the three criteria that
   // have real data behind them for members, or the business-appropriate
   // substitutes for businesses. See BLOCKERS.md.
-  getRecommendations: publicProcedure
+  // Optimization Phase 3 — task 1's key literally reads
+  // "classifieds:recommendations:{user_id}", but this is the shared
+  // member-or-business discovery engine (Registration Phase 7.4), not a
+  // classifieds feature — keyed under `discovery:recommendations`
+  // instead, with the target type folded into the key since the input
+  // is a `userId`-or-`businessId` union. Safe to cache purely by input
+  // with no viewer dimension: confirmed via a full grep of this file
+  // that neither branch ever reads `ctx.userId`, and
+  // `publicMemberWhere`'s own visibility gate already excludes every
+  // members-only/private profile unconditionally (not "unless it's the
+  // viewer's own"), so the result is identical for every caller. See
+  // BLOCKERS.md.
+  getRecommendations: cachedProcedure
     .input(z.union([z.object({ userId: z.string().trim().min(1) }), z.object({ businessId: z.string().uuid() })]))
     .query(async ({ ctx, input }) => {
-      if ('userId' in input) {
+      const cacheKey = 'userId' in input ? `discovery:recommendations:member:${input.userId}` : `discovery:recommendations:business:${input.businessId}`;
+
+      return getOrSetCache({
+        key: cacheKey,
+        namespace: 'discovery:recommendations',
+        ttlSeconds: RECOMMENDATIONS_CACHE_TTL_SECONDS,
+        marker: ctx.cacheEvent,
+        compute: async () => {
+          if ('userId' in input) {
         const [reference] = await ctx.db
           .select({ id: members.id, uaeArea: members.uaeArea, careerLevel: members.careerLevel })
           .from(members)
@@ -158,6 +181,8 @@ export const discoveryRouter = createTRPCRouter({
         isFeatured: c.isFeatured,
         score: c.score,
       }));
+        },
+      });
     }),
 
   // Task 1 — "trending/most-viewed." Both tables' `views` counters are

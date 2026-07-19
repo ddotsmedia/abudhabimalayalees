@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { count, eq, desc, inArray, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, adminProcedure } from '@/server/trpc/trpc';
+import { getCacheStats } from '@/lib/cache';
 import {
   members,
   businesses,
@@ -548,4 +549,23 @@ export const adminRouter = createTRPCRouter({
 
       return { imported: true, created: validData.length, failed: 0, duplicates, results };
     }),
+
+  // Optimization Phase 3 task 5 — "log cache hit/miss rates ... target
+  // 70%+ hit rate on search." The literal monitoring surface: reads the
+  // per-namespace Redis counters `getOrSetCache`/`cachedProcedure`
+  // maintain on every call, across this app's real running process —
+  // not a synthetic/derived number. `hitRate` is `null` (not `0`) for a
+  // namespace with zero calls yet, so an idle namespace can't be
+  // misread as "0% hit rate."
+  getCacheStats: adminProcedure.query(async () => {
+    const namespaces = ['classifieds:search', 'classifieds:trending', 'discovery:recommendations'] as const;
+    const stats = await Promise.all(namespaces.map((namespace) => getCacheStats(namespace)));
+    return namespaces.reduce(
+      (acc, namespace, i) => {
+        acc[namespace] = stats[i];
+        return acc;
+      },
+      {} as Record<(typeof namespaces)[number], Awaited<ReturnType<typeof getCacheStats>>>
+    );
+  }),
 });

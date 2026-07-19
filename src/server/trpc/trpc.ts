@@ -37,6 +37,28 @@ export const createTRPCRouter = t.router;
 export const createCallerFactory = t.createCallerFactory;
 export const publicProcedure = t.procedure;
 
+// Optimization Phase 3 task 5 — "log cache hit/miss rates via tRPC
+// middleware." Real middleware (measures wall-clock duration around
+// `next()`, the standard, safe use of tRPC middleware), but it doesn't
+// try to skip `next()` to serve a cached response itself — see
+// src/lib/cache.ts's own comment for why that response-hijacking
+// pattern relies on tRPC's undocumented internal middleware-result
+// shape rather than public API. The procedure body still does the
+// actual Redis get/compute/set via `getOrSetCache`; this middleware
+// just adds a `cacheEvent` marker onto ctx that call sets `.outcome`
+// on, then logs the outcome + real request duration once `next()`
+// resolves — genuine before/after instrumentation, not a guess.
+export const cachedProcedure = publicProcedure.use(async ({ path, next, ctx }) => {
+  const cacheEvent: { outcome: 'hit' | 'miss' | null } = { outcome: null };
+  const start = Date.now();
+  const result = await next({ ctx: { ...ctx, cacheEvent } });
+  if (cacheEvent.outcome) {
+    const durationMs = Date.now() - start;
+    console.log(`[cache] path=${path} outcome=${cacheEvent.outcome} durationMs=${durationMs}`);
+  }
+  return result;
+});
+
 export const protectedProcedure = publicProcedure.use(({ ctx, next }) => {
   if (!ctx.session?.user || !ctx.userId) {
     throw new TRPCError({ code: 'UNAUTHORIZED' });
