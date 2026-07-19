@@ -4652,3 +4652,91 @@ instruction and may need revisiting.
        genuine zero). Confirmed live via real HTTP: the seller page
        returns 200, and a real anonymous `getSellerTransactions` call
        against production returns a genuine 401 UNAUTHORIZED.
+137. **Classifieds Phase 9.3 — fraud detection.** One additive migration
+     (`0039_gigantic_morlun.sql`): a new `fraud_flag_type` enum, two new
+     tables (`fraud_flags`, plus unbriefed-but-necessary `photo_hashes`
+     — see below), and one new column (`classifieds.needs_review`).
+     - **"AI flags suspicious listings" (this phase's own title) is a
+       plain keyword/statistics match, not an actual AI/LLM call** —
+       task 2's own literal mechanism for every one of the 4 rules is a
+       deterministic check (median comparison, hash match, substring
+       match, event count), and this app has no LLM-calling
+       infrastructure to spend a live API call on per listing post.
+       Followed the literal task 2 spec over the phase title.
+     - **`photo_hashes` is unbriefed but necessary**: uploaded photos get
+       a random UUID storage key (Classifieds Phase 7), so two uploads
+       of the same physical image never share a URL — only a content
+       hash (SHA-256, computed once at upload time, in `create`, the
+       only point this mutation ever holds the raw buffer) can catch a
+       genuine re-upload. Without this table, "duplicate_photos" (task
+       2b) would have no real signal to check at all.
+     - **`too_many_edits` reuses `checkRateLimit` as a pure counter**,
+       not a second rate-limiting implementation — the same atomic
+       Redis INCRBY+EXPIRE Lua script this app already uses for real
+       rate limits is exactly the "count events in a rolling window"
+       primitive this check needs. `!allowed` here just means "this
+       edit pushed the count past 5," not "reject the request" — the
+       edit itself always still succeeds.
+     - **`classifieds.needs_review` is a separate boolean, not a new
+       `status` enum value** — "hidden from search pending review" is
+       orthogonal to active/expired/sold, and every existing status-
+       based query would otherwise need to special-case a new status
+       value rather than just adding one more `AND` condition.
+     - **Task 4's "hidden from public search" was read narrowly**: every
+       list/search-type query (`list`, `getMapListings`,
+       `getTrendingListings`, `getRelated`, `getSellerListings`, the
+       category-median baseline query in fraud-detection.ts itself) now
+       excludes `needsReview` listings, but `getById` (direct link) does
+       not — task 4's own "shows 'Under Review' badge **if visible**"
+       phrasing presupposes a still-visible path, which only a direct
+       link provides once every list surface excludes it. Verified live:
+       the flagged listing was absent from a real `list()` call but
+       still fully readable via `getById` by an anonymous caller.
+     - **A single low-weight rule (scam_keywords, +20) deliberately
+       cannot cross the 70-point hide threshold alone** — task 2's own
+       point values (30/40/20/15) mean real-world fraud detection here
+       requires 2+ co-occurring signals, matching how actual scams
+       usually look (a suspicious price AND suspicious language AND
+       reused photos, not just one). Verified live with both shapes: a
+       scam-keywords-only listing (risk 20) stayed fully public; a
+       listing combining all three create-time signals (risk 90)
+       was correctly hidden.
+     - **The category-median baseline (rule a) requires 3+ other real,
+       priced, active, non-flagged listings** in the same category
+       before it runs at all — comparing against a 1- or 2-listing
+       "median" would be statistically meaningless, and (per every
+       phase since Classifieds 8.1) there are usually close to zero
+       real active listings on this site, so this check is inert most
+       of the time in production today. Not a bug — a correct,
+       disclosed consequence of there being no real baseline data yet.
+     - **Admin email notification (task 5) could not be observed firing
+       for real** — checked directly, there are currently zero
+       `role='admin'` rows in `user` at all in this environment (the
+       same standing, structural gap this project's memory already
+       tracks across many prior phases as "no admin session
+       obtainable"). `notifyAdminsOfHighRisk` correctly no-ops when it
+       finds no admins rather than erroring; the `needsReview` flip
+       (the actual user-visible behavior) was verified live instead,
+       and the email code was reviewed, not independently re-tested
+       against a real recipient.
+     - **Verified live**: `tsc --noEmit`/`pnpm lint` clean both locally
+       and on the VPS; migration applied clean (2 new tables, 1 new
+       enum, 1 new column, no drops/alters); `rm -rf .next` → `pnpm
+       build` clean; `pm2 restart adm-web` came back online with no
+       crash-loop. A `createCaller` script built a full scenario: 3 real
+       baseline listings (one carrying a photo later reused) established
+       a genuine category median; a scam-keywords-only listing correctly
+       got exactly 1 flag (risk 20) and stayed fully public; a second
+       listing combining a >2×-median price from a <3-sale seller, a
+       reused photo, and scam language correctly got exactly 3 flags
+       (30+40+20=90), was hidden from a real `list()` call while
+       remaining reachable via `getById`, and showed the right
+       riskScore/flagCount (90/3) in `adminList`; an admin approval
+       (`adminUpdate({needsReview:false})`) correctly restored it to
+       `list()`; 6 rapid edits on the same listing correctly added a
+       4th flag (`too_many_edits`); and every throwaway listing was
+       deleted afterward with no leftovers confirmed via a follow-up
+       `list()` call. Confirmed live via real HTTP: `/admin/classifieds`
+       307-redirects an anonymous request to login, and a real anonymous
+       `getFraudFlags` call against production returns a genuine 401
+       UNAUTHORIZED.

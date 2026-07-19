@@ -4659,3 +4659,67 @@ Next candidate prompts:
 - A real checkout/payment flow, if this app ever needs one — would
   replace the conversations-as-buyer-signal heuristic with a genuine
   purchase record.
+
+## Classifieds Phase 9.3 — Fraud detection (2026-07-19)
+
+AI-flagging (in practice: deterministic keyword/statistics matching —
+task 2's own literal mechanism, not an LLM call) for suspicious
+classifieds listings.
+
+Shipped:
+- One additive migration `0039_gigantic_morlun.sql`: `fraud_flag_type`
+  enum, `fraud_flags` table, unbriefed-but-necessary `photo_hashes`
+  table (a content-hash index — uploaded photos get random UUID storage
+  keys, so only a hash can catch a genuine photo re-upload across
+  listings), and `classifieds.needs_review` (a separate boolean, not a
+  new `status` value).
+- `src/lib/fraud-detection.ts`: 4 rules per task 2's own point values —
+  new_seller_high_price (+30, <3 completed sales + price > 2× category
+  median, needs 3+ real comparison listings to run at all),
+  duplicate_photos (+40, SHA-256 content-hash match against other
+  listings), scam_keywords (+20, plain substring match — no AI/LLM call
+  anywhere), too_many_edits (+15, reuses `checkRateLimit` as a pure
+  counter, not a second rate-limiter). Total risk >70 sets
+  `needsReview=true` and emails every real admin user (Resend-or-log
+  stub, same posture as every other notification email in this app).
+- Every list/search-type classifieds query now excludes `needsReview`
+  listings (task 4); `getById` (direct link) does not, so a flagged
+  listing stays reachable by URL with an "Under Review" badge — task
+  4's own "shows the badge **if visible**" phrasing.
+- Admin panel: a color-coded Risk Score badge (task 3's own red>60/
+  yellow 40-60/green<40 thresholds) on flagged listings, a click-through
+  flag-detail dialog (per-flag review + notes, an "Approve — restore to
+  public search" action), `getFraudFlags`/`adminReviewFraudFlag`
+  procedures, and `adminUpdate` extended with `needsReview`.
+
+Full reasoning (why photo_hashes was necessary, the narrow reading of
+"hidden from public search," why a single low-weight rule can't cross
+the hide threshold alone, the admin-email verification gap) in
+BLOCKERS.md #137.
+
+**Verified live**: `tsc --noEmit`/`pnpm lint` clean locally and on the
+VPS; migration applied clean (2 tables, 1 enum, 1 column, no drops/
+alters); `rm -rf .next` → `pnpm build` clean; `pm2 restart adm-web` came
+back online with no crash-loop. A `createCaller` script built a full
+scenario: 3 real baseline listings established a genuine category
+median; a scam-keywords-only listing got exactly 1 flag (risk 20) and
+stayed fully public; a combined-signal listing (high price from a new
+seller + a reused photo + scam language) got exactly 3 flags summing to
+90, was hidden from a real `list()` call while still reachable via
+`getById`, and showed the correct riskScore/flagCount in `adminList`; an
+admin approval restored it to `list()`; 6 rapid edits added a 4th flag
+(`too_many_edits`); and all test data was cleaned up with no leftovers
+confirmed by a follow-up query. Confirmed live via real HTTP:
+`/admin/classifieds` redirects an anonymous request to login, and a
+real anonymous `getFraudFlags` call returns a genuine 401 UNAUTHORIZED.
+**One disclosed gap**: zero real admin users exist in this environment
+(the standing, structural gap this project has tracked since Registration
+Phase 3.1), so the admin-email step itself couldn't be observed firing
+for real — the `needsReview` flip (the actual user-visible behavior) was
+the one directly verified.
+
+Next candidate prompts:
+- A real admin account to confirm the notification email actually
+  fires and renders correctly.
+- Extending scam-keyword coverage, or adding a per-admin "false
+  positive" feedback loop that tunes the keyword list over time.
