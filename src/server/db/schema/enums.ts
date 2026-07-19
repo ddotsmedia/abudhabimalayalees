@@ -198,3 +198,10 @@ export const socialPlatformEnum = pgEnum('social_platform', SOCIAL_PLATFORM_VALU
 // 'profile_incomplete' are actually sent) — see BLOCKERS.md.
 export const EMAIL_CAMPAIGN_TYPE_VALUES = ['welcome', 'profile_incomplete', 'verify_phone'] as const;
 export const emailCampaignTypeEnum = pgEnum('email_campaign_type', EMAIL_CAMPAIGN_TYPE_VALUES);
+
+// Classifieds Phase 9.2 — transaction history. 'cancelled' is part of
+// this migration's own literal 3-value spec even though no UI/mutation
+// sets it yet this phase (only completed -> disputed is wired, via
+// classifieds.markTransactionDisputed) — see BLOCKERS.md.
+export const TRANSACTION_STATUS_VALUES = ['completed', 'disputed', 'cancelled'] as const;
+export const transactionStatusEnum = pgEnum('transaction_status', TRANSACTION_STATUS_VALUES);

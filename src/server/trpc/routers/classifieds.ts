@@ -4,7 +4,19 @@ import { TRPCError } from '@trpc/server';
 import { and, avg, count, desc, eq, gte, ilike, lte, ne, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as dbInstance } from '@/server/db';
-import { classifieds, classifiedRatings, favorites, members, savedSearches, searchAlerts, sellerPerformance, priceHistory } from '@/server/db/schema';
+import {
+  classifieds,
+  classifiedRatings,
+  favorites,
+  members,
+  savedSearches,
+  searchAlerts,
+  sellerPerformance,
+  priceHistory,
+  conversations,
+  transactions,
+  user,
+} from '@/server/db/schema';
 import {
   ALERT_FREQUENCY_VALUES,
   CLASSIFIED_CATEGORY_VALUES,
@@ -893,12 +905,30 @@ export const classifiedsRouter = createTRPCRouter({
       };
     }),
 
+  // Classifieds Phase 9.2 — owner-only, feeds the "who bought it?"
+  // picker in MarkSoldButton. Sourced from Phase 9.1's `conversations`
+  // (this app has no checkout/payment flow to source a buyer from
+  // otherwise) — every distinct buyer who's messaged the seller about
+  // this specific listing.
+  getListingBuyers: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [listing] = await ctx.db.select({ posterId: classifieds.posterId }).from(classifieds).where(eq(classifieds.id, input.id)).limit(1);
+      if (!listing || listing.posterId !== ctx.userId) throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
+
+      return ctx.db
+        .select({ buyerId: conversations.buyerId, buyerName: user.name })
+        .from(conversations)
+        .innerJoin(user, eq(user.id, conversations.buyerId))
+        .where(eq(conversations.listingId, input.id));
+    }),
+
   // Owner-only — checked against ctx.userId, not just "any signed-in
   // user." A non-owner gets the same NOT_FOUND as a nonexistent id
   // rather than a distinguishing FORBIDDEN, so this can't be used to
   // probe which ids exist.
   markSold: protectedProcedure
-    .input(z.object({ id: z.string().uuid() }))
+    .input(z.object({ id: z.string().uuid(), buyerId: z.string().min(1).optional() }))
     .mutation(async ({ ctx, input }) => {
       const [updated] = await ctx.db
         .update(classifieds)
@@ -908,11 +938,139 @@ export const classifiedsRouter = createTRPCRouter({
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
 
-      // Classifieds Phase 8.2 — completionRate/totalSales are derived
-      // from status='sold' counts, so marking a listing sold is the
-      // other real trigger (alongside addRating) that changes this
-      // seller's stored performance row.
+      // Classifieds Phase 9.2 — resolve the buyer from `conversations`,
+      // same source as getListingBuyers above. An explicit `buyerId`
+      // must match a real conversation participant for this listing —
+      // not an arbitrary user id — so a transaction can't be fabricated
+      // for someone who never actually contacted the seller. With no
+      // buyerId given: exactly one conversation auto-selects that buyer;
+      // zero conversations marks the listing sold with no transaction
+      // record (a real, disclosed gap — e.g. sold via WhatsApp/offline);
+      // 2+ conversations requires the caller to specify which one. See
+      // BLOCKERS.md.
+      const listingConversations = await ctx.db
+        .select({ buyerId: conversations.buyerId })
+        .from(conversations)
+        .where(eq(conversations.listingId, input.id));
+
+      let resolvedBuyerId: string | null = null;
+      if (input.buyerId) {
+        if (!listingConversations.some((c) => c.buyerId === input.buyerId)) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'That buyer never messaged you about this listing.' });
+        }
+        resolvedBuyerId = input.buyerId;
+      } else if (listingConversations.length === 1) {
+        resolvedBuyerId = listingConversations[0].buyerId;
+      } else if (listingConversations.length > 1) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Multiple buyers messaged about this listing — specify which one you sold it to.' });
+      }
+
+      if (resolvedBuyerId) {
+        // onConflictDoNothing on the listingId unique constraint keeps a
+        // repeat markSold call (already-sold listing) idempotent rather
+        // than throwing on the second attempt.
+        await ctx.db
+          .insert(transactions)
+          .values({ listingId: input.id, buyerId: resolvedBuyerId, sellerId: ctx.userId, status: 'completed' })
+          .onConflictDoNothing({ target: transactions.listingId });
+      }
+
+      // completionRate is derived from transaction/listing outcomes
+      // (see src/lib/seller-performance.ts), so marking a listing sold
+      // is one of the triggers — alongside addRating and
+      // markTransactionDisputed — that changes this seller's stored
+      // performance row.
       await recomputeSellerPerformance(ctx.db, updated.posterId);
+
+      return { ...updated, transactionCreated: !!resolvedBuyerId };
+    }),
+
+  // Classifieds Phase 9.2 — task 5's privacy rule ("buyer/seller can see
+  // ... admin can see all; public cannot") as an access check, not just
+  // a UI convention: FORBIDDEN (not NOT_FOUND) for a signed-in caller
+  // who isn't the seller or an admin, since a seller's own existence is
+  // already public (their profile page), only their transaction list
+  // isn't — matching adminProcedure's own FORBIDDEN posture elsewhere in
+  // this router. "Last 10, chronological" per task 3's own wording — a
+  // flat cap, not full pagination, since a per-seller sales history is
+  // small enough that a deeper page 2 isn't worth the extra UI yet.
+  getSellerTransactions: protectedProcedure
+    .input(z.object({ sellerId: z.string().min(1).optional() }))
+    .query(async ({ ctx, input }) => {
+      const sellerId = input.sellerId ?? ctx.userId;
+      if (sellerId !== ctx.userId && ctx.session.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: "You can't view this seller's transaction history." });
+      }
+
+      return ctx.db
+        .select({
+          id: transactions.id,
+          listingId: transactions.listingId,
+          listingTitle: classifieds.title,
+          buyerId: transactions.buyerId,
+          buyerName: user.name,
+          status: transactions.status,
+          completedAt: transactions.completedAt,
+          transactionNotes: transactions.transactionNotes,
+        })
+        .from(transactions)
+        .innerJoin(classifieds, eq(classifieds.id, transactions.listingId))
+        .innerJoin(user, eq(user.id, transactions.buyerId))
+        .where(eq(transactions.sellerId, sellerId))
+        .orderBy(desc(transactions.completedAt))
+        .limit(10);
+    }),
+
+  // Same NOT_FOUND-not-FORBIDDEN posture as messages.getMessages — a
+  // specific transaction id's existence is sensitive (unlike a seller's
+  // list above), so a non-participant can't distinguish "doesn't exist"
+  // from "not yours."
+  getTransactionDetail: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select({
+          id: transactions.id,
+          listingId: transactions.listingId,
+          listingTitle: classifieds.title,
+          buyerId: transactions.buyerId,
+          sellerId: transactions.sellerId,
+          status: transactions.status,
+          completedAt: transactions.completedAt,
+          transactionNotes: transactions.transactionNotes,
+        })
+        .from(transactions)
+        .innerJoin(classifieds, eq(classifieds.id, transactions.listingId))
+        .where(eq(transactions.id, input.id))
+        .limit(1);
+
+      const isParticipantOrAdmin = row && (row.buyerId === ctx.userId || row.sellerId === ctx.userId || ctx.session.user.role === 'admin');
+      if (!row || !isParticipantOrAdmin) throw new TRPCError({ code: 'NOT_FOUND', message: 'Transaction not found' });
+      return row;
+    }),
+
+  // Task 3's "mark as disputed if any issue" — either participant can
+  // raise it (a buyer flagging a bad sale is just as real a signal as a
+  // seller doing so), not seller-only. Only 'completed' -> 'disputed' is
+  // wired this phase; 'cancelled' has no mutation setting it yet (see
+  // the enum's own comment in schema/enums.ts).
+  markTransactionDisputed: protectedProcedure
+    .input(z.object({ id: z.string().uuid(), notes: z.string().trim().max(1000).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db.select().from(transactions).where(eq(transactions.id, input.id)).limit(1);
+      if (!existing || (existing.buyerId !== ctx.userId && existing.sellerId !== ctx.userId)) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Transaction not found' });
+      }
+
+      const [updated] = await ctx.db
+        .update(transactions)
+        .set({ status: 'disputed', transactionNotes: input.notes ?? existing.transactionNotes })
+        .where(eq(transactions.id, input.id))
+        .returning();
+
+      // A disputed sale should pull down the seller's completionRate —
+      // same trigger reasoning as markSold/addRating above.
+      await recomputeSellerPerformance(ctx.db, existing.sellerId);
 
       return updated;
     }),

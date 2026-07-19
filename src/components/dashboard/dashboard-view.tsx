@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Tag, Briefcase, User, ExternalLink, Heart, BarChart3, MessageCircle } from 'lucide-react';
+import { Tag, Briefcase, User, ExternalLink, Heart, BarChart3, MessageCircle, Receipt } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { MyClassifiedsSection } from '@/components/dashboard/my-classifieds-section';
@@ -11,10 +11,12 @@ import { MyFavoritesSection } from '@/components/dashboard/my-favorites-section'
 import { SellerAnalyticsSection } from '@/components/dashboard/seller-analytics-section';
 import { CompletionProgressSection } from '@/components/dashboard/completion-progress-section';
 import { MessagesSection } from '@/components/dashboard/messages-section';
+import { TransactionHistory } from '@/components/classifieds/transaction-history';
 
 const SECTIONS = [
   { key: 'classifieds' as const, label: 'My Classifieds', icon: Tag },
   { key: 'messages' as const, label: 'Messages', icon: MessageCircle },
+  { key: 'my-sales' as const, label: 'My Sales', icon: Receipt },
   { key: 'analytics' as const, label: 'Seller Analytics', icon: BarChart3 },
   { key: 'favorites' as const, label: 'My Favorites', icon: Heart },
   { key: 'jobs' as const, label: 'My Job Posts', icon: Briefcase },
@@ -57,6 +59,7 @@ export function DashboardView() {
       <div className="mt-6">
         {active === 'classifieds' && <MyClassifiedsSection />}
         {active === 'messages' && <MessagesSection />}
+        {active === 'my-sales' && <TransactionHistory />}
         {active === 'analytics' && <SellerAnalyticsSection />}
         {active === 'favorites' && <MyFavoritesSection />}
         {active === 'jobs' && <MyJobsSection />}

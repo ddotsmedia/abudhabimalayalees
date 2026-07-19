@@ -1,6 +1,6 @@
 import { avg, count, eq, sql } from 'drizzle-orm';
 import type { db as dbInstance } from '@/server/db';
-import { classifieds, classifiedRatings, sellerPerformance } from '@/server/db/schema';
+import { classifieds, classifiedRatings, sellerPerformance, transactions } from '@/server/db/schema';
 
 // A seller is "trusted" once their computed score clears this bar — an
 // arbitrary but documented threshold (task 4's own "Trusted Seller
@@ -59,12 +59,25 @@ export async function recomputeSellerPerformance(
   db: typeof dbInstance,
   sellerId: string
 ): Promise<SellerPerformanceBreakdown> {
+  // Classifieds Phase 9.2 — left-joined to `transactions` (at most one
+  // per listing) so completionRate reflects real transaction outcomes,
+  // not just raw `classifieds.status`. A sold listing with no
+  // transaction row at all (no in-app conversation existed to resolve a
+  // buyer from — see classifieds.markSold) still counts as a completed
+  // sale here; one whose transaction was later disputed/cancelled does
+  // not, even though the listing itself stays 'sold' forever (no
+  // "un-sell" action exists). `totalSales` stays the raw sold count
+  // (task 3's own separate field, unaffected by dispute status) —
+  // completionRate is the only metric this phase changes.
   const [totals] = await db
     .select({
       sold: sql<number>`count(*) filter (where ${classifieds.status} = 'sold')`,
       expired: sql<number>`count(*) filter (where ${classifieds.status} = 'expired')`,
+      completedSales: sql<number>`count(*) filter (where ${classifieds.status} = 'sold' and (${transactions.status} is null or ${transactions.status} = 'completed'))`,
+      disputedOrCancelledSales: sql<number>`count(*) filter (where ${classifieds.status} = 'sold' and ${transactions.status} in ('disputed', 'cancelled'))`,
     })
     .from(classifieds)
+    .leftJoin(transactions, eq(transactions.listingId, classifieds.id))
     .where(eq(classifieds.posterId, sellerId));
 
   const [ratingAgg] = await db
@@ -92,13 +105,15 @@ export async function recomputeSellerPerformance(
 
   const soldCount = Number(totals?.sold ?? 0);
   const expiredCount = Number(totals?.expired ?? 0);
-  const concludedCount = soldCount + expiredCount;
+  const completedSalesCount = Number(totals?.completedSales ?? 0);
+  const disputedOrCancelledCount = Number(totals?.disputedOrCancelledSales ?? 0);
+  const concludedCount = completedSalesCount + disputedOrCancelledCount + expiredCount;
   const avgRating = ratingAgg?.average != null ? Number(ratingAgg.average) : 0;
   const totalRatings = ratingAgg?.count ?? 0;
   // No concluded listings yet (brand new seller, or every listing still
   // active) — 0, not a neutral default, since there's genuinely no track
   // record to credit yet.
-  const completionRate = concludedCount > 0 ? (soldCount / concludedCount) * 100 : 0;
+  const completionRate = concludedCount > 0 ? (completedSalesCount / concludedCount) * 100 : 0;
   // Clamped at 100 — a reviewer can rate any listing regardless of its
   // sold status, so repeatBuyerCount isn't strictly bounded by
   // totalSales the way the brief's literal ratio assumes.

@@ -1,13 +1,16 @@
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import type { Metadata } from 'next';
 import { User, BadgeCheck, Phone, Lock } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { Button } from '@/components/ui/button';
+import { auth } from '@/lib/auth';
 import { getServerCaller } from '@/lib/trpc/server';
 import { ClassifiedCard } from '@/components/classifieds/classified-card';
 import { SellerPerformanceCard } from '@/components/classifieds/seller-performance-card';
 import { StarRow } from '@/components/classifieds/classified-rating';
+import { TransactionHistory } from '@/components/classifieds/transaction-history';
 
 export const metadata: Metadata = {
   title: 'Seller Profile | Abu Dhabi Malayalees',
@@ -27,6 +30,14 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
     caller.classifieds.getSellerListings({ sellerId: id }),
     caller.classifieds.getSellerReviews({ sellerId: id, page: 1 }),
   ]);
+
+  // Classifieds Phase 9.2 — task 5's privacy rule: only the seller
+  // themselves or an admin gets the Transaction History section on this
+  // otherwise-public page. Checked server-side (not just left to the
+  // client's own FORBIDDEN handling) so a non-owner viewer never even
+  // sees the section heading with nothing under it.
+  const session = await auth.api.getSession({ headers: await headers() });
+  const canViewTransactions = session?.user?.id === id || session?.user?.role === 'admin';
 
   return (
     <>
@@ -121,6 +132,15 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
               </div>
             )}
           </section>
+
+          {canViewTransactions && (
+            <section className="mt-10">
+              <h2 className="font-heading text-lg font-semibold text-foreground">Transaction History</h2>
+              <div className="mt-4">
+                <TransactionHistory sellerId={id} />
+              </div>
+            </section>
+          )}
         </div>
       </main>
       <SiteFooter />
