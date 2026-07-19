@@ -14,6 +14,7 @@ import {
 } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+import { getListingCoordinates } from '@/lib/uae-area-coordinates';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -149,6 +150,11 @@ const BULK_DAILY_WINDOW_SECONDS = 24 * 60 * 60;
 const CREATE_LIMIT = 5;
 const CREATE_WINDOW_SECONDS = 24 * 60 * 60;
 
+// Classifieds Phase 8.1 — map view has no pagination UI of its own (a
+// cluster count badge stands in for it), so this is a flat safety cap
+// rather than a real page size.
+const MAP_LISTINGS_LIMIT = 500;
+
 // Same contactInfoVisible pattern as members/businesses/jobs — reused
 // deliberately, not reinvented.
 function toDetail(row: typeof classifieds.$inferSelect, isAuthed: boolean) {
@@ -221,6 +227,53 @@ export const classifiedsRouter = createTRPCRouter({
         total,
         totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
       };
+    }),
+
+  // Classifieds Phase 8.1 — map view. Same filters as `list` (minus
+  // pagination — the map plots everything matching at once, clustering
+  // handles density) reusing `buildActiveListingConditions` so map and
+  // grid views can never silently disagree on which listings count as
+  // "active." Coordinates aren't stored anywhere (see
+  // src/lib/uae-area-coordinates.ts) — computed here from each row's
+  // `uaeArea` + `id` instead of persisted, so no migration was needed.
+  getMapListings: publicProcedure
+    .input(
+      z.object({
+        search: z.string().trim().max(100).optional(),
+        category: z.enum(CLASSIFIED_CATEGORY_VALUES).optional(),
+        uaeArea: z.enum(UAE_AREA_VALUES).optional(),
+        condition: z.enum(CLASSIFIED_CONDITION_VALUES).optional(),
+        priceMin: z.number().int().min(0).optional(),
+        priceMax: z.number().int().min(0).optional(),
+        minRating4Plus: z.boolean().optional(),
+        verifiedOnly: z.boolean().optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const { conditions, ratingAgg } = buildActiveListingConditions(ctx.db, input);
+      const where = and(...conditions);
+
+      const rows = await ctx.db
+        .select({
+          id: classifieds.id,
+          title: classifieds.title,
+          category: classifieds.category,
+          price: classifieds.price,
+          uaeArea: classifieds.uaeArea,
+          photoUrls: classifieds.photoUrls,
+          posterIsVerified: members.isVerified,
+        })
+        .from(classifieds)
+        .leftJoin(members, eq(members.userId, classifieds.posterId))
+        .leftJoin(ratingAgg, eq(ratingAgg.listingId, classifieds.id))
+        .where(where)
+        .orderBy(desc(classifieds.createdAt))
+        .limit(MAP_LISTINGS_LIMIT);
+
+      return rows.map((row) => ({
+        ...row,
+        ...getListingCoordinates(row.uaeArea, row.id),
+      }));
     }),
 
   getById: publicProcedure

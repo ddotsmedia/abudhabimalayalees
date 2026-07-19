@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Tag, Search, SlidersHorizontal } from 'lucide-react';
+import { Tag, Search, SlidersHorizontal, List, Map as MapIcon } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { authClient } from '@/lib/auth-client';
 import { Input } from '@/components/ui/input';
@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/select';
 import { ClassifiedCard } from '@/components/classifieds/classified-card';
 import { SaveSearchButton } from '@/components/classifieds/save-search-button';
+import { ClassifiedsMap } from '@/components/classifieds/classifieds-map';
 import {
   CLASSIFIED_CATEGORY_LABELS,
   CLASSIFIED_CATEGORY_VALUES,
@@ -52,6 +53,12 @@ export function ClassifiedsBrowser() {
   const [minRating4Plus, setMinRating4Plus] = useState(searchParams.get('rating') === '4plus');
   const [verifiedOnly, setVerifiedOnly] = useState(searchParams.get('verified') === '1');
   const [page, setPage] = useState(Math.max(1, Number(searchParams.get('page')) || 1));
+  // Classifieds Phase 8.1 — Map View toggle. There's no pre-existing
+  // list/grid distinction in this component (the "list" the brief
+  // presupposes a toggle sits "next to" is just the one card grid
+  // below) — see BLOCKERS.md — so this is a two-way List/Map toggle,
+  // synced to the URL like every other filter here for a shareable link.
+  const [view, setView] = useState<'list' | 'map'>(searchParams.get('view') === 'map' ? 'map' : 'list');
   // Opens by default when a shared link already has advanced filters
   // active, so whoever opens it can see why the results are filtered
   // instead of the panel hiding the reason.
@@ -81,12 +88,12 @@ export function ClassifiedsBrowser() {
     if (minRating4Plus) params.set('rating', '4plus');
     if (verifiedOnly) params.set('verified', '1');
     if (page > 1) params.set('page', String(page));
+    if (view === 'map') params.set('view', 'map');
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  }, [search, category, uaeArea, condition, priceMin, priceMax, minRating4Plus, verifiedOnly, page, pathname, router]);
+  }, [search, category, uaeArea, condition, priceMin, priceMax, minRating4Plus, verifiedOnly, page, view, pathname, router]);
 
-  const { data, isLoading, isFetching } = trpc.classifieds.list.useQuery({
-    page,
+  const sharedFilters = {
     search: search || undefined,
     category: category as (typeof CLASSIFIED_CATEGORY_VALUES)[number] | undefined,
     uaeArea: uaeArea as (typeof UAE_AREA_VALUES)[number] | undefined,
@@ -95,7 +102,12 @@ export function ClassifiedsBrowser() {
     priceMax: priceMax ? Number(priceMax) : undefined,
     minRating4Plus: minRating4Plus || undefined,
     verifiedOnly: verifiedOnly || undefined,
-  });
+  };
+
+  const { data, isLoading, isFetching } = trpc.classifieds.list.useQuery(
+    { page, ...sharedFilters },
+    { enabled: view === 'list' }
+  );
 
   const activeFilterCount = [condition, priceMin, priceMax, minRating4Plus, verifiedOnly].filter(Boolean).length;
   const currentFilters = { q: search, category, area: uaeArea, condition, priceMin, priceMax, rating: minRating4Plus ? ('4plus' as const) : undefined, verified: verifiedOnly ? ('1' as const) : undefined };
@@ -160,6 +172,31 @@ export function ClassifiedsBrowser() {
             ))}
           </SelectContent>
         </Select>
+      </div>
+
+      <div className="mb-4 flex items-center gap-1 rounded-lg border border-border bg-card p-1 sm:w-fit">
+        <Button
+          type="button"
+          variant={view === 'list' ? 'default' : 'ghost'}
+          size="sm"
+          onClick={() => setView('list')}
+          aria-pressed={view === 'list'}
+          className={view === 'list' ? 'flex-1 bg-gold text-foreground hover:bg-gold/85 sm:flex-none' : 'flex-1 sm:flex-none'}
+        >
+          <List className="size-3.5" />
+          List View
+        </Button>
+        <Button
+          type="button"
+          variant={view === 'map' ? 'default' : 'ghost'}
+          size="sm"
+          onClick={() => setView('map')}
+          aria-pressed={view === 'map'}
+          className={view === 'map' ? 'flex-1 bg-gold text-foreground hover:bg-gold/85 sm:flex-none' : 'flex-1 sm:flex-none'}
+        >
+          <MapIcon className="size-3.5" />
+          Map View
+        </Button>
       </div>
 
       <div className="mb-8">
@@ -265,7 +302,9 @@ export function ClassifiedsBrowser() {
         Post a Listing
       </Button>
 
-      {isLoading ? (
+      {view === 'map' ? (
+        <ClassifiedsMap filters={sharedFilters} />
+      ) : isLoading ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
           {Array.from({ length: 8 }).map((_, i) => (
             <Skeleton key={i} className="h-56 rounded-lg" />
