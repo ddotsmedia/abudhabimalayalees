@@ -4853,3 +4853,111 @@ instruction and may need revisiting.
        with no crash-loop. `/classifieds`, `/directory`, and
        `/business-directory` all confirmed live at HTTP 200 after
        deploy.
+139. **Optimization Phase 2 — image optimization (compression, lazy
+     loading, responsive, video thumbnails).** One additive migration
+     (`0041_equal_bishop.sql`, 3 new nullable columns, no drops/alters):
+     `gallery_images.width`/`height` and `businesses.video_thumbnail_url`.
+     Also the first native dependency (`sharp`) in this repo.
+     - **This is what actually unblocks `next/image`.** Every image
+       component in this app before this phase used a plain `<img>`
+       with the exact same recurring comment ("no configured image
+       domain to optimize against") — but same-origin relative
+       `/uploads/...` paths never needed `remotePatterns` config at all;
+       the real blocker was that self-hosted (non-Vercel) Next.js image
+       optimization requires `sharp` to be installed, and none existed
+       anywhere in this repo until this phase added it for upload
+       compression. The two concerns (compression, next/image) share one
+       dependency — confirmed by installing it and having every
+       migrated component start serving real AVIF/WebP/JPEG negotiated
+       output with zero remotePatterns entries added.
+     - **Task 1's "convert to WebP if the browser supports it" is
+       implemented at *serve* time, not upload time** — `src/lib/image-
+       processing.ts`'s `compressImage` only resizes/re-encodes into
+       the *same* format the upload arrived in (JPEG stays JPEG at
+       q80, PNG stays PNG with an 8-bit palette — never force-converted
+       to JPEG, so a transparent PNG upload doesn't silently lose its
+       alpha channel; WebP stays WebP). The actual per-request Accept-
+       header negotiation is Next's own built-in `/_next/image` proxy
+       (`next.config.ts`'s `images.formats: ["image/avif", "image/webp"]`,
+       AVIF listed first since more browsers now support it than not).
+       Storing a second pre-generated WebP file per upload would have
+       just duplicated what Next already does live. Verified live with
+       three real curl requests against the same stored JPEG: an
+       `Accept: image/avif` request got back `Content-Type: image/avif`,
+       an `Accept: image/webp`-only request got `image/webp`, and a
+       plain `Accept: image/jpeg` request got the untouched original —
+       real, working content negotiation, not a claim.
+     - **Animated GIFs are left completely untouched** — sharp's default
+       pipeline only ever processes a single frame, so resizing/
+       recompressing one would silently flatten it into a static image.
+       Not asked for in the brief, but a real, disclosed correctness
+       call rather than a silent bug.
+     - **`uploadRemoteImage` (the admin/legacy-migration remote-URL
+       import path) was deliberately NOT compressed this phase** — it
+       has no declared content type to gate on cheaply and is a rare,
+       admin-only path, not the regular-user upload flow task 1 is
+       really about. Flagged as a real scope cut, not an oversight.
+     - **The gallery's masonry grid needed real stored dimensions to
+       use `next/image` at all** — `next/image`'s `fill` mode needs a
+       *pre-sized* parent, which a true CSS-columns masonry layout
+       structurally doesn't have (each image's own aspect ratio
+       determines its height). Rather than skip the gallery entirely or
+       break the masonry effect, added `getImageDimensions()` (computes
+       the *final*, post-resize width/height mathematically from the
+       original buffer's own metadata — mirrors `compressImage`'s exact
+       resize rule, including the EXIF-orientation swap for sideways
+       photos — without needing to re-read the already-compressed file
+       back off disk) and two new columns to store it. `next/image` in
+       real intrinsic (width/height) mode only applies when a row has
+       both stored dimensions *and* a same-origin URL (`startsWith('/')`)
+       — a pre-existing row, or this table's own genuinely-external
+       hotlinked/legacy-migration URLs (confirmed real via the
+       lightbox's own `onError` fallback handling), falls through to the
+       original plain `<img>` instead of guessing dimensions or letting
+       Next's optimizer proxy an arbitrary external host (which would
+       need a `remotePatterns` wildcard — a real security/abuse surface,
+       not something to open silently). `gallery-lightbox.tsx` and
+       `admin-gallery-manager.tsx` were left as `<img>` entirely for the
+       same external-hotlink reason plus (for the lightbox) an unknown-
+       until-render aspect ratio.
+     - **Video thumbnails (task 4) use a client-side `<video>`+`<canvas>`
+       first-frame capture**, not a server-side extraction — there is no
+       ffmpeg/ffprobe anywhere on this VPS (confirmed directly, same gap
+       Classifieds Phase 7's own video-duration check already disclosed).
+       Seeks to `min(0.1s, duration/2)` rather than exactly `0` before
+       drawing to canvas, since seeking to frame 0 can yield a black/
+       undecoded frame in some browsers. Resolves `null` (not a
+       rejection) on any failure — a missing poster never blocks the
+       actual video upload. The captured JPEG rides along in the same
+       multipart request as the video itself (`/api/businesses/upload-
+       video`), then flows through the same `uploadBuffer` entry point
+       as every other image in this app, so it gets this phase's own
+       compression too. Verified live end-to-end via `businesses.
+       uploadVideo`/`getVideo`/`removeVideo` with a real throwaway
+       business: the thumbnail URL round-trips correctly and
+       `removeVideo` clears it alongside the video.
+     - **Task 5's R2/CDN consideration needed zero new code** — the
+       `STORAGE_DRIVER`-driven local/R2 abstraction (src/lib/storage.ts)
+       already existed for exactly this swap; compressing inside
+       `uploadBuffer`, before either driver ever sees the bytes, means
+       both get the same smaller file with no duplicated logic. Still
+       not provisioned (no R2 credentials on this VPS, same standing gap
+       as every prior phase that touched storage).
+     - **Verified live**: `tsc --noEmit`/`pnpm lint` clean both locally
+       and on the VPS; `sharp` installed cleanly on the VPS (Linux x64
+       prebuilt binary, no compilation needed); migration applied clean
+       (3 new nullable columns, no drops/alters); `rm -rf .next` →
+       `pnpm build` clean; `pm2 restart adm-web` came back online with
+       no crash-loop. A `createCaller` script uploaded a real, synthetic
+       1600×1200 JPEG and a 1000×700 semi-transparent PNG through the
+       actual `classifieds.create` flow and confirmed, by reading the
+       stored files back off disk with `sharp` itself: both resized to
+       exactly 800px-wide (the JPEG to 800×600, the PNG to 800×560,
+       correct aspect-ratio preservation), the PNG stayed PNG with
+       `hasAlpha: true` (not silently flattened to JPEG), and both were
+       genuinely smaller in bytes than the originals. Confirmed the
+       compiled bundle actually ships the migrated `next/image` `sizes`
+       strings and the video-thumbnail capture's own `onseeked`/canvas
+       logic — proof they shipped, not just source-reviewed. `/classifieds`,
+       `/directory`, `/business-directory`, and `/gallery` all confirmed
+       live at HTTP 200 after deploy.

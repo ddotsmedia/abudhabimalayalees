@@ -4784,3 +4784,64 @@ Next candidate prompts:
 - A `pg_trgm` GIN index on `businesses.area` (and any other `ilike`
   wildcard search column) — needs a Postgres extension, so needs
   sign-off first.
+
+## Optimization Phase 2 — Image optimization (2026-07-19)
+
+Compression, lazy loading, responsive images, video thumbnails across
+classifieds/profiles/galleries.
+
+Shipped:
+- `sharp` — this repo's first native dependency. `src/lib/image-
+  processing.ts`: `compressImage` (resize to max 800px width, JPEG q80,
+  PNG kept as PNG with an 8-bit palette, WebP re-compressed in place,
+  animated GIFs untouched, EXIF auto-orient-then-strip), wired into
+  `storage.ts`'s `uploadBuffer` so every upload call site (classifieds,
+  gallery, member/business photos) gets it uniformly.
+- `next.config.ts`: `images.deviceSizes` (400/800/1200) + `formats:
+  [avif, webp]` — this is what actually unblocks `next/image` for this
+  app's self-hosted output, which requires `sharp` server-side (the
+  real reason every image component used a plain `<img>` before this
+  phase, not the "no configured domain" comment's literal wording).
+- Migrated to `next/image`: `ClassifiedCard` (every list surface that
+  reuses it), `classified-gallery.tsx` (detail page, `priority` on the
+  true first frame), `member-card`/`business-card` avatars,
+  `cover-banner.tsx` (shared member+business hero, `priority`),
+  business detail page logos, and the gallery masonry grid (needed two
+  new columns — `gallery_images.width`/`height` — computed
+  mathematically from sharp's own metadata, since `next/image`'s `fill`
+  mode can't work in a true masonry layout).
+- Business intro videos: client-side `<video>`+`<canvas>` first-frame
+  capture (no ffmpeg on this VPS) rides along in the existing video
+  upload request, stored in a new `businesses.video_thumbnail_url`
+  column, served as the `<video poster>`.
+- R2/CDN (task 5): zero new code — the existing `STORAGE_DRIVER`
+  abstraction already supports it.
+
+Full reasoning (why next/image was blocked before, WebP-at-serve-time
+vs pre-generation, the masonry/external-hotlink gallery scope, video
+thumbnail approach) in BLOCKERS.md #139.
+
+**Verified live**: `tsc --noEmit`/`pnpm lint` clean locally and on the
+VPS; `sharp` installed cleanly (Linux x64 prebuilt binary); migration
+applied clean (3 new nullable columns); `rm -rf .next` → `pnpm build`
+clean; `pm2 restart adm-web` came back online with no crash-loop. A
+`createCaller` script uploaded a real synthetic 1600×1200 JPEG and a
+1000×700 semi-transparent PNG through `classifieds.create` and, reading
+the stored files back with `sharp` itself, confirmed: both resized to
+exactly 800px wide with correct aspect ratio, the PNG kept its alpha
+channel (not flattened to JPEG), both genuinely smaller in bytes. Three
+real curl requests against the same stored file with different `Accept`
+headers got back `image/avif`, `image/webp`, and the untouched
+`image/jpeg` respectively — real, live content negotiation. A second
+`createCaller` script confirmed `businesses.uploadVideo`/`getVideo`/
+`removeVideo` correctly round-trip and clear the new thumbnail column.
+Confirmed the compiled bundle ships the new `next/image` `sizes` strings
+and the video-thumbnail capture's own canvas logic. `/classifieds`,
+`/directory`, `/business-directory`, `/gallery` all live at HTTP 200.
+
+Next candidate prompts:
+- Real R2 credentials, if the user ever provisions Cloudflare R2 — the
+  abstraction is already ready.
+- A `pg_trgm` GIN index (flagged in Optimization Phase 1) would also
+  help if `businesses.area`'s `ilike` search ever needs it alongside
+  these image changes.
