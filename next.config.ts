@@ -1,4 +1,13 @@
 import type { NextConfig } from "next";
+import withBundleAnalyzerInit from "@next/bundle-analyzer";
+
+// Optimization Phase 5 task 2 — `ANALYZE=true pnpm build` (or `pnpm
+// build:analyze`) opens the real webpack/turbopack stats treemap;
+// disabled by default so a normal `pnpm build` on the VPS never pays
+// for it.
+const withBundleAnalyzer = withBundleAnalyzerInit({
+  enabled: process.env.ANALYZE === "true",
+});
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -99,4 +108,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withBundleAnalyzer(nextConfig);

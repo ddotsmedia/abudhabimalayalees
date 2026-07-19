@@ -2,16 +2,28 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { Tag, Briefcase, User, ExternalLink, Heart, BarChart3, MessageCircle, Receipt } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { MyClassifiedsSection } from '@/components/dashboard/my-classifieds-section';
 import { MyJobsSection } from '@/components/dashboard/my-jobs-section';
 import { MyFavoritesSection } from '@/components/dashboard/my-favorites-section';
-import { SellerAnalyticsSection } from '@/components/dashboard/seller-analytics-section';
 import { CompletionProgressSection } from '@/components/dashboard/completion-progress-section';
 import { MessagesSection } from '@/components/dashboard/messages-section';
 import { TransactionHistory } from '@/components/classifieds/transaction-history';
+
+// Optimization Phase 5 task 2 — this was already conditionally *rendered*
+// only when the "Seller Analytics" tab is active, but it was still
+// statically imported, so its `recharts` bundle shipped on every
+// dashboard load regardless of which tab a viewer actually opens.
+// `next/dynamic` makes that deferral real at the bundle level, not just
+// at render time.
+const SellerAnalyticsSection = dynamic(
+  () => import('@/components/dashboard/seller-analytics-section').then((m) => m.SellerAnalyticsSection),
+  { ssr: false, loading: () => <Skeleton className="h-64 rounded-lg" /> },
+);
 
 const SECTIONS = [
   { key: 'classifieds' as const, label: 'My Classifieds', icon: Tag },

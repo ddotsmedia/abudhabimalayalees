@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
-import { PriceHeatmap } from '@/components/classifieds/price-heatmap';
+import { PriceHeatmapLazy } from '@/components/classifieds/price-heatmap-lazy';
 
 export const metadata: Metadata = {
   title: 'Market Trends | Abu Dhabi Malayalees Classifieds',
@@ -24,7 +24,7 @@ export default function ClassifiedsAnalyticsPage() {
             Price patterns across active classifieds — filter by category and area to see how listings are priced.
           </p>
           <div className="mt-8">
-            <PriceHeatmap />
+            <PriceHeatmapLazy />
           </div>
         </div>
       </main>

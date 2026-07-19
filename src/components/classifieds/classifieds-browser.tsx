@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Tag, Search, SlidersHorizontal, List, Map as MapIcon, LineChart } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
@@ -20,13 +21,24 @@ import {
 } from '@/components/ui/select';
 import { ClassifiedCard } from '@/components/classifieds/classified-card';
 import { SaveSearchButton } from '@/components/classifieds/save-search-button';
-import { ClassifiedsMap } from '@/components/classifieds/classifieds-map';
 import {
   CLASSIFIED_CATEGORY_LABELS,
   CLASSIFIED_CATEGORY_VALUES,
   CLASSIFIED_CONDITION_LABELS,
 } from '@/components/classifieds/classified-constants';
 import { CLASSIFIED_CONDITION_VALUES, UAE_AREA_VALUES } from '@/server/db/schema/enums';
+
+// Optimization Phase 5 task 1 — `mapbox-gl` itself was already lazy-
+// loaded inside classifieds-map.tsx (Classifieds Phase 8.1), but the
+// component's own module (plus its static `mapbox-gl.css` import) was
+// still part of this page's initial bundle even though most visitors
+// never leave the default List View. `ssr: false` is correct, not just
+// an optimization: the component needs `window`/a real DOM to mount the
+// map at all, so nothing is lost by skipping server rendering for it.
+const ClassifiedsMap = dynamic(() => import('@/components/classifieds/classifieds-map').then((m) => m.ClassifiedsMap), {
+  ssr: false,
+  loading: () => <Skeleton className="h-[500px] rounded-lg" />,
+});
 
 // Filter state is read from the URL once at mount (via useSearchParams,
 // a hook — not an effect) and written back to the URL whenever it
