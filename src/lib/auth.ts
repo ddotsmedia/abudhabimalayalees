@@ -9,6 +9,7 @@ import { sendMessage, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { sendSms, isSmsConfigured } from '@/lib/sms';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { getClientIp } from '@/lib/get-client-ip';
+import { enqueueSignupCampaigns } from '@/server/jobs/email-campaigns';
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -36,6 +37,18 @@ export const auth = betterAuth({
         type: ['member', 'admin'],
         input: false, // server-owned — never settable via signUp/updateUser
         defaultValue: 'member',
+      },
+      // Registration Phase 8.5 — plain app-level preference, not a Better
+      // Auth plugin field, registered here anyway so it round-trips onto
+      // `session.user` for free like every other additional field in this
+      // app. `input: false` for the same reason as `role`: it should only
+      // change via the dedicated unsubscribe link or
+      // `profile.updateEmailNotifications`, never through a raw
+      // signUp/updateUser payload.
+      emailNotifications: {
+        type: 'boolean',
+        input: false,
+        defaultValue: true,
       },
     },
   },
@@ -85,6 +98,13 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (createdUser) => {
+          // Registration Phase 8.5 task 2 — unconditional, unlike the
+          // avatar-sync block below: both email/password and OAuth
+          // signups get the welcome + (delayed) incomplete-profile
+          // reminder campaigns, task 2 doesn't scope this to one signup
+          // method. See BLOCKERS.md.
+          await enqueueSignupCampaigns(createdUser.id);
+
           if (!createdUser.image) return;
           await db
             .insert(members)

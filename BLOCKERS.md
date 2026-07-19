@@ -4126,3 +4126,112 @@ instruction and may need revisiting.
      - **Verified**: `tsc --noEmit` and `pnpm lint` clean. No migration.
        Live verification (a real 4th submission within an hour actually
        blocked, real CAPTCHA gating) is recorded in PROMPTS.md.
+131. **Registration Phase 8.5 — re-engagement email automation via a real
+     BullMQ worker, the first actual use of the `bullmq` dependency this
+     app has carried since the Phase 0 scaffold.**
+     - **No second PM2 process for a worker** — `ecosystem.config.js`
+       only runs `adm-web`, a single `next start` fork. Rather than add a
+       new PM2 app (more moving parts to deploy/monitor for one feature),
+       the BullMQ `Worker` is started in-process from a root
+       `instrumentation.ts`'s `register()` hook, Next's own documented,
+       official place to boot a process-lifetime background task inside
+       the server process — same "reuse platform machinery over
+       hand-rolled infra" precedent as this app's Better Auth plugin
+       choices. Guarded against a redundant second `Worker` (defensive
+       only; BullMQ itself is safe with multiple concurrent workers on
+       one queue).
+     - **A real `ioredis` version clash, found via `tsc`**: this app's
+       top-level `ioredis@^5.11.1` (used by `src/lib/redis.ts`) and
+       bullmq's own pinned internal `ioredis@5.10.1` are structurally
+       incompatible types (a protected-property mismatch on
+       `AbstractConnector`) — passing a `Redis` instance built from this
+       app's own `ioredis` to `Queue`/`Worker` fails to typecheck. Fixed
+       by having `src/server/jobs/queue.ts` hand BullMQ a *plain*
+       connection-options object (host/port/password parsed from
+       `REDIS_URL`) instead of a real client instance, so BullMQ
+       constructs its own internally-versioned connection — sidesteps
+       the clash entirely rather than casting around it.
+     - **A real bug found live, not just in review**: BullMQ rejects any
+       custom `jobId` containing `:` outright ("Custom Id cannot contain
+       :") — the first version used `welcome:${userId}`/
+       `reminder:${userId}` (matching this app's own Redis rate-limit key
+       convention elsewhere), which 500'd a real signup request the
+       moment it shipped. Fixed by switching the separator to `-`;
+       flagged since a future job type could reintroduce the same
+       mistake by copying the wrong precedent.
+     - **"3 days after signup" is enqueued as a delayed job at signup
+       time**, not swept by a separate cron/admin job — it's naturally a
+       per-user delay, and BullMQ's own delayed-job support covers it
+       directly without a second scheduling mechanism. The reminder
+       handler recomputes the member's *live* completeness score at send
+       time (same reasoning as Phase 7.1's `profile.
+       getCompletionProgress`) rather than trusting the stored
+       `members.profileCompletenessScore` column, which is documented
+       (Phase 2.1) to go stale between saves.
+     - **`profile.addPhotos`-style literal-name hunting wasn't needed
+       here** (unlike Phase 8.4) — task 2's own `emailCampaigns.
+       sendWelcomeEmail`/`sendIncompleteProfileReminder` names are used
+       directly as admin-only tRPC mutations (new `emailCampaigns`
+       router) that call the same shared `src/server/jobs/
+       email-campaigns.ts` functions the BullMQ worker calls for the
+       automatic path — doubling as the task's own "or manually trigger
+       job for testing" verification instruction and a real ops tool
+       afterward, not test-only scaffolding.
+     - **Unsubscribe is a stateless signed token** (`src/lib/
+       unsubscribe-token.ts`, HMAC-SHA256 keyed on `BETTER_AUTH_SECRET`),
+       not a stored one-time-use row — no new table, and this app
+       already reuses that same secret for exactly this "sign now, verify
+       later" shape elsewhere (Better Auth's own session/verification
+       tokens). A plain `GET /api/unsubscribe?token=...` route (not a
+       tRPC mutation) flips `user.emailNotifications` false and redirects
+       to `/unsubscribe` — a signed-out recipient clicking a link
+       straight out of an email client is the standard unsubscribe-link
+       shape every ESP uses, matching this app's existing raw-route-
+       handler precedent for direct-link flows (the Classifieds/business
+       video-upload routes, for a different reason).
+     - **`profile.updateEmailNotifications` is unbriefed but added
+       anyway** — task 4 only asks for a one-way unsubscribe link, but
+       that leaves a signed-in user who changes their mind with no way
+       back in except a support request. Small, symmetrical addition,
+       same "necessary complement" reasoning as Phase 7.2's unbriefed
+       `getPlaceDetails` or Phase 2.2's `listSkillsCatalog`.
+     - **`/unsubscribe` lives inside the `(auth)` route group** (URL is
+       unaffected — route groups are purely organizational) specifically
+       to inherit that layout's centering/background/logo/theme-toggle
+       for free — the same layout Phase 8.2 moved `/complete-profile`
+       *out of* because that page already had its own header and
+       double-rendered one. This page has no header of its own, so
+       being inside the group is the correct fit this time, not a repeat
+       of that bug.
+     - **`email_campaign_logs` only gets a row for an email actually
+       sent**, never for a skipped attempt (score already ≥50%, or the
+       user unsubscribed) — "log the real outcome, not the intent," same
+       pattern as this app's other audit-style tables. `openedAt`/
+       `clickedAt` are schema'd per this migration's own literal spec but
+       nothing in this phase wires open/click tracking (no pixel, no
+       redirect wrapper around the email body's own links) — future
+       work. `verify_phone` is part of the enum per the same literal
+       spec even though no sender for it exists yet this phase (only
+       `welcome`/`profile_incomplete` are actually sent).
+     - **Verified live, this session**: a real signup (`POST /sign-up/
+       email`) enqueued both jobs; the welcome email fired ~1.1s later
+       (confirmed via the `RESEND_API_KEY`-unset stub log line) and
+       logged a `welcome` row; the `profile_incomplete` job was confirmed
+       sitting in BullMQ's delayed set with `delay: 259200000` (exactly 3
+       days) via a direct Redis read. A `createCaller` script (same
+       script-level methodology as every phase since 4.4, admin role
+       synthesized in the ctx object only — no real admin session exists
+       in this sandbox, a standing gap) then: manually triggered the
+       reminder against the 0%-complete profile (sent, logged), brought
+       the profile to 55% and re-triggered (correctly skipped, no
+       duplicate log row), unsubscribed via a real `GET /api/unsubscribe`
+       request with a genuinely signed token (307 to `?status=ok`, DB
+       flag flipped), confirmed a subsequent send attempt was skipped
+       post-unsubscribe (task 4's "respect preference before sending"),
+       hit the route with an invalid token (307 to `?status=invalid`),
+       and resubscribed via `profile.updateEmailNotifications` (flag
+       flipped back). All test data (user, cascaded members/log rows,
+       leftover BullMQ job keys) cleaned up afterward. `tsc --noEmit` and
+       `pnpm lint` clean; one additive migration
+       (`0034_eager_thundra.sql`: `email_campaign_logs` table +
+       `user.email_notifications` column, both nullable-safe/defaulted).

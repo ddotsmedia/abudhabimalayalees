@@ -13,6 +13,11 @@ import { userRoleEnum } from './enums';
 // additive columns rather than a separate table. See BLOCKERS.md #107.
 // `twoFactorEnabled` (Registration Phase 1.4) is the `two-factor` plugin's
 // own field, same pattern again — see BLOCKERS.md #108.
+// `emailNotifications` (Registration Phase 8.5) is a plain app-level
+// preference, not a Better Auth plugin field — same additive-column
+// pattern regardless, defaulting `true` so every existing row keeps
+// today's behavior (all campaign emails allowed) until someone
+// unsubscribes.
 
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
@@ -24,6 +29,7 @@ export const user = pgTable('user', {
   phoneNumber: text('phone_number').unique(),
   phoneNumberVerified: boolean('phone_number_verified').notNull().default(false),
   twoFactorEnabled: boolean('two_factor_enabled').notNull().default(false),
+  emailNotifications: boolean('email_notifications').notNull().default(true),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

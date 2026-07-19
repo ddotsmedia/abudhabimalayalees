@@ -1,0 +1,101 @@
+import { eq, count } from 'drizzle-orm';
+import { db } from '@/server/db';
+import { user, members, memberSkills, emailCampaignLogs } from '@/server/db/schema';
+import { sendEmail } from '@/lib/email';
+import { computeCompletenessScore } from '@/lib/profile-completeness';
+import { signUnsubscribeToken } from '@/lib/unsubscribe-token';
+import { emailCampaignQueue } from '@/server/jobs/queue';
+
+const WELCOME_DELAY_MS = 1000;
+const REMINDER_DELAY_MS = 3 * 24 * 60 * 60 * 1000;
+const REMINDER_THRESHOLD = 50;
+
+function appUrl(): string {
+  return process.env.NEXT_PUBLIC_APP_URL ?? 'https://abudhabimalayalees.com';
+}
+
+function unsubscribeFooter(userId: string): string {
+  const token = signUnsubscribeToken(userId);
+  const url = `${appUrl()}/api/unsubscribe?token=${encodeURIComponent(token)}`;
+  return `<p style="color:#888888;font-size:12px;margin-top:24px">Don't want these emails? <a href="${url}">Unsubscribe</a>.</p>`;
+}
+
+// Registration Phase 8.5 task 2 — called unconditionally from
+// src/lib/auth.ts's existing `databaseHooks.user.create.after` hook for
+// every new signup. Both jobs are enqueued together at signup time
+// (rather than the reminder being scheduled by a separate cron sweep)
+// since "3 days after signup" is naturally a per-user delay, not a batch
+// condition — BullMQ's own delayed-job support covers it directly.
+// Stable per-user job IDs make a duplicate call a no-op (BullMQ ignores
+// an `add` with a jobId already present in the queue) rather than a
+// double-send. Hit a real bug writing this: BullMQ rejects a custom
+// jobId containing `:` outright ("Custom Id cannot contain :", confirmed
+// live — a real signup 500'd on it), so the separator is `-`, not the
+// `:` used elsewhere in this app for Redis rate-limit keys (a different
+// system with no such restriction).
+export async function enqueueSignupCampaigns(userId: string): Promise<void> {
+  await emailCampaignQueue.add('welcome', { userId }, { jobId: `welcome-${userId}`, delay: WELCOME_DELAY_MS });
+  await emailCampaignQueue.add('profile_incomplete', { userId }, { jobId: `reminder-${userId}`, delay: REMINDER_DELAY_MS });
+}
+
+async function getUserRow(userId: string) {
+  const [row] = await db.select().from(user).where(eq(user.id, userId)).limit(1);
+  return row ?? null;
+}
+
+async function logSend(userId: string, campaignType: 'welcome' | 'profile_incomplete') {
+  await db.insert(emailCampaignLogs).values({ userId, campaignType });
+}
+
+export async function sendWelcomeEmail(userId: string): Promise<{ sent: boolean }> {
+  const u = await getUserRow(userId);
+  if (!u || !u.emailNotifications) return { sent: false };
+
+  const completeProfileUrl = `${appUrl()}/complete-profile`;
+  await sendEmail({
+    to: u.email,
+    subject: `Welcome to Abu Dhabi Malayalees, ${u.name}!`,
+    html: `<p>Hi ${u.name},</p><p>Welcome to the Abu Dhabi Malayalees community! Let's get your profile set up so other members can find and connect with you.</p><p><a href="${completeProfileUrl}">Complete your profile &rarr;</a></p>${unsubscribeFooter(userId)}`,
+  });
+  await logSend(userId, 'welcome');
+  return { sent: true };
+}
+
+// Registration Phase 8.5 task 1 — the live score, not the stored
+// `members.profileCompletenessScore` column, for the same reason
+// Phase 7.1's `profile.getCompletionProgress` recomputes it live: that
+// column is documented (Phase 2.1) to go stale between saves, which
+// would make "3 days after signup if profile < 50%" check a stale
+// number instead of the member's real current completeness.
+async function getLiveMemberScore(userId: string): Promise<number> {
+  const [memberRow] = await db.select().from(members).where(eq(members.userId, userId)).limit(1);
+  if (!memberRow) return 0;
+
+  const [skillsRow] = await db.select({ total: count() }).from(memberSkills).where(eq(memberSkills.memberId, memberRow.id));
+
+  return computeCompletenessScore({
+    photo: memberRow.photo,
+    uaeArea: memberRow.uaeArea,
+    careerLevel: memberRow.careerLevel,
+    professionalSummary: memberRow.professionalSummary,
+    interestsAreas: memberRow.interestsAreas,
+    skillsCount: skillsRow?.total ?? 0,
+  });
+}
+
+export async function sendIncompleteProfileReminder(userId: string): Promise<{ sent: boolean; score: number }> {
+  const u = await getUserRow(userId);
+  if (!u || !u.emailNotifications) return { sent: false, score: -1 };
+
+  const score = await getLiveMemberScore(userId);
+  if (score >= REMINDER_THRESHOLD) return { sent: false, score };
+
+  const completeProfileUrl = `${appUrl()}/complete-profile`;
+  await sendEmail({
+    to: u.email,
+    subject: `Your profile is ${score}% complete — finish it to get discovered`,
+    html: `<p>Hi ${u.name},</p><p>Your Abu Dhabi Malayalees profile is only ${score}% complete. Members with a complete profile get discovered more often in the directory.</p><p><a href="${completeProfileUrl}">Finish your profile &rarr;</a></p>${unsubscribeFooter(userId)}`,
+  });
+  await logSend(userId, 'profile_incomplete');
+  return { sent: true, score };
+}

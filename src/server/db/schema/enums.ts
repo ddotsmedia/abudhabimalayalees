@@ -191,3 +191,10 @@ export const documentVaultTypeEnum = pgEnum('document_vault_type', DOCUMENT_VAUL
 // the literal, more specific task 1 list rather than the shorter title.
 export const SOCIAL_PLATFORM_VALUES = ['instagram', 'facebook', 'tiktok', 'linkedin', 'twitter', 'youtube'] as const;
 export const socialPlatformEnum = pgEnum('social_platform', SOCIAL_PLATFORM_VALUES);
+
+// Registration Phase 8.5 — re-engagement email automation. 'verify_phone'
+// is part of this migration's own literal 3-value spec even though no
+// campaign sender for it exists yet this phase (only 'welcome' and
+// 'profile_incomplete' are actually sent) — see BLOCKERS.md.
+export const EMAIL_CAMPAIGN_TYPE_VALUES = ['welcome', 'profile_incomplete', 'verify_phone'] as const;
+export const emailCampaignTypeEnum = pgEnum('email_campaign_type', EMAIL_CAMPAIGN_TYPE_VALUES);

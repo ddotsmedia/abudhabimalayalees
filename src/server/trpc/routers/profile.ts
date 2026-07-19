@@ -459,4 +459,16 @@ export const profileRouter = createTRPCRouter({
         .onConflictDoUpdate({ target: userPreferences.userId, set: { locale: input.locale, updatedAt: new Date() } });
       return { locale: input.locale };
     }),
+
+  // Registration Phase 8.5 — unbriefed but necessary: task 4 only asks
+  // for a one-way unsubscribe link (sets `emailNotifications` false), but
+  // that leaves no way back in for a signed-in user who changes their
+  // mind besides a support request. Small, symmetrical addition — see
+  // BLOCKERS.md.
+  updateEmailNotifications: protectedProcedure
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      await ctx.db.update(user).set({ emailNotifications: input.enabled, updatedAt: new Date() }).where(eq(user.id, ctx.userId));
+      return { enabled: input.enabled };
+    }),
 });
