@@ -4902,3 +4902,49 @@ Next candidate prompts:
   model has a real per-viewer-scope cache key design.
 - A small admin UI panel for `getCacheStats` (currently tRPC-only, no
   dedicated page built this phase).
+
+## Optimization Phase 4 — HTTP cache headers & API response caching (2026-07-20)
+
+No migration — pure HTTP-layer change.
+
+- `next.config.ts`'s `headers()` (not middleware — the existing
+  `middleware.ts` only does an optimistic cookie-presence redirect, see
+  BLOCKERS.md #17): `public, max-age=3600, must-revalidate` on
+  `/directory/:path*` and `/business-directory/:path*`; `public,
+  max-age=300, must-revalidate` on the exact `/classifieds` path only
+  (not `/classifieds/new`, `/classifieds/bulk`, or `/classifieds/[id]`);
+  `private, no-cache` on `/dashboard/:path*`, `/profile/:path*`,
+  `/admin/:path*`.
+- `_next/static/*` confirmed already `public, max-age=31536000,
+  immutable` via Next's own default — no change needed (task 4).
+- `src/app/api/trpc/[trpc]/route.ts`'s `GET` handler now computes a
+  sha256-based `ETag` and honors `If-None-Match` (real `304 Not
+  Modified`, empty body) **only** for `classifieds.list`/
+  `classifieds.getTrendingListings` — the same two procedures already
+  Redis-cached and confirmed viewer-independent in Phase 3. Every other
+  GET (e.g. `members.list`, whose output is masked per-viewer) instead
+  gets an explicit `Cache-Control: private, no-store`.
+
+Full reasoning (why middleware wasn't used, why the SSR shell is safe
+to cache even though hydrated data isn't, why the ETag allowlist is
+scoped this narrowly, why 304 has to be built in the route handler
+instead of tRPC's `responseMeta`) in BLOCKERS.md #141.
+
+**Verified live** against the real production domain: `curl -I`
+confirmed every `Cache-Control` value above on `/directory`,
+`/business-directory`, `/classifieds`, `/dashboard`, `/profile`,
+`/admin`; a real GET on `/api/trpc/classifieds.list` returned `200` +
+`ETag`, and replaying it with a matching `If-None-Match` returned a
+genuine `304` with an empty body; the same shape of request against
+`/api/trpc/members.list` came back `private, no-store` with no `ETag`,
+confirming the allowlist excludes it. `tsc --noEmit`/`pnpm lint` clean
+locally (local `pnpm build` hit a pre-existing Windows path-length
+limit unrelated to this change, in this sandbox's deeply-nested
+scratchpad clone); VPS `rm -rf .next` → `pnpm build` clean, `pm2
+restart adm-web` back online with no crash-loop.
+
+Next candidate prompts:
+- Vary tRPC ETag caching by `Accept-Language`/locale if this app ever
+  serves genuinely different search-result content per locale.
+- CDN/edge caching in front of the public pages, now that they carry
+  real `Cache-Control` values a CDN can honor.

@@ -5061,3 +5061,80 @@ instruction and may need revisiting.
        `classifieds:trending`: 1 hit / 1 miss) — genuine, inspectable
        monitoring data, not a synthetic number. `/classifieds` and
        `/directory` both confirmed live at HTTP 200 after deploy.
+
+141. **Optimization Phase 4 — HTTP cache headers & API response caching.**
+     No migration — pure HTTP-layer change, no schema or tRPC procedure
+     signature touched.
+     - **Page-level headers use `next.config.ts`'s `headers()`, not
+       middleware** — this app's existing `middleware.ts` only does an
+       optimistic session-*cookie-presence* redirect (BLOCKERS.md #17:
+       calling `auth.api.getSession()` there pulls in Better Auth's
+       edge/kysely adapter instead of the real Drizzle one and 500s), so
+       it was left untouched; `next.config.ts`'s own path-matched
+       `headers()` is the officially-documented mechanism for exactly
+       this and needed no new machinery.
+     - **Confirmed safe before applying `public` to any page**: this
+       app's `RootLayout` reads a locale cookie server-side (forces
+       every route dynamic, per Registration Phase 8.1), but
+       `SiteHeader`'s actual auth-state rendering (`UserMenu`) is a
+       `'use client'` component that calls `authClient.useSession()`
+       *after* hydration — the server-rendered HTML for `/directory`,
+       `/business-directory`, and `/classifieds` never bakes in
+       anything viewer-specific; personalization and any per-viewer
+       masking (e.g. `members.list`'s field-tier logic, per #140) happen
+       entirely through separate client-side tRPC fetches that this
+       header never touches. Caching the document shell is therefore
+       safe even
+       though the *data* rendered inside it after hydration is not
+       uniformly cacheable.
+     - **`/classifieds` is an exact path, not `/classifieds/:path*`** —
+       the task named only the list/search page; `/classifieds/new` and
+       `/classifieds/bulk` are protected routes (per `middleware.ts`'s
+       own `PROTECTED_PREFIXES`) and `/classifieds/[id]` detail pages
+       weren't in scope, so neither gets a `public` header by accident.
+     - **Task 5's ETag/304 scope is deliberately narrow**: only
+       `classifieds.list` and `classifieds.getTrendingListings` — the
+       same two procedures Redis-cached and confirmed viewer-independent
+       in #140 — get `Cache-Control: public` + `ETag` on their tRPC GET
+       responses. This matters because `httpBatchLink` sends real HTTP
+       GET for every `.query()` call (confirmed: `@trpc/client`'s
+       `METHOD` map is `{query: "GET", mutation: "POST"}`), and a shared/
+       proxy cache keys purely on URL, not the session cookie — so
+       `members.list` (viewer-masked per #140) or any other query
+       procedure getting a `public` header here would let one user's
+       personalized/masked result be served back to a different viewer.
+       Every non-allow-listed GET (and any non-200) instead gets an
+       explicit `Cache-Control: private, no-store` from the route
+       handler itself, closing that risk rather than leaving it to
+       whatever Next's un-set default would have been.
+     - **304 is generated at the route-handler layer, not inside tRPC's
+       `responseMeta`** — `fetchRequestHandler` still executes the query
+       and serializes a body internally; constructing a `Response` with
+       a non-null body and `status: 304` throws (304 is a spec-mandated
+       null-body status). Instead the route handler awaits the full
+       `fetchRequestHandler` response, hashes the body (sha256, same
+       `node:crypto` primitive as `hashInput` in `cache.ts`) into an
+       ETag, and — only on an exact `If-None-Match` match — returns a
+       fresh `new Response(null, { status: 304, ... })` with
+       `content-length` stripped, never reusing the original body.
+     - **Verified live** against the real production domain:
+       `curl -I` confirmed `Cache-Control: public, max-age=3600,
+       must-revalidate` on `/directory` and `/business-directory`,
+       `public, max-age=300, must-revalidate` on `/classifieds`, and
+       `private, no-cache` on `/dashboard`, `/profile`, `/admin`; a real
+       `/_next/static/chunks/*.js` asset pulled from the live page's own
+       HTML already returned `public, max-age=31536000, immutable`
+       (task 4 — pre-existing, Next's own default, no change needed). A
+       real GET against `/api/trpc/classifieds.list` returned `200` with
+       an `ETag` and `public, max-age=300`; replaying the exact same
+       request with `If-None-Match` set to that ETag returned a genuine
+       `304 Not Modified` with an empty body and the same ETag echoed
+       back; a same-shape GET against `/api/trpc/members.list` returned
+       `private, no-store` with no `ETag`, confirming the allowlist
+       actually excludes it. `pnpm tsc --noEmit`/`pnpm lint` clean
+       locally; local `pnpm build` hit a pre-existing Windows path-length
+       limit in this sandbox's deeply-nested scratchpad clone (a
+       filesystem artifact, unrelated to this change — `tsc`/`lint`
+       already passed clean); the real VPS build (`rm -rf .next` →
+       `pnpm build`) completed clean with no new routes, and
+       `pm2 restart adm-web` came back online with no crash-loop.
