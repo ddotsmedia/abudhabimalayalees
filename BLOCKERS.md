@@ -5240,3 +5240,112 @@ instruction and may need revisiting.
        the deferred-loading code itself is the same `next/dynamic`
        pattern Next.js documents, code-reviewed rather than click-
        through-verified.
+
+143. **Business Directory Phase 1.2 — review moderation & spam
+     detection.** First prompt under a new "Business Directory Phase"
+     track. Additive migration creates `business_reviews` plus task 1's
+     own literal moderation columns.
+     - **`business_reviews` itself is an unbriefed but necessary
+       prerequisite** — task 1's migration (moderation columns on an
+       existing `business_reviews` table) presupposes a base reviews
+       table that didn't exist anywhere in this schema before this
+       phase, same "brief presupposes a feature that has to be built
+       first" gap as Registration Phase 3.1's `registerBusiness`.
+       Modeled on `classified_ratings` (one rating per (target,
+       reviewer), CHECK-backstopped 1-5 range). `businesses.
+       submitReview`/`getReviews` and `businesses.respondToReview` were
+       likewise unbriefed but necessary — the task named the moderation
+       and reply procedures but never a submission path, even though the
+       task's own verify step ("submit review that triggers spam
+       detection") requires one to exist.
+     - **Task 2(a) ("reviewer has 0 transactions with business = spam
+       risk +50") has no real signal to check against** — confirmed by
+       reading `transactions.ts`: that table only relates a classifieds
+       listing's buyer/seller (Classifieds Phase 9.2), and this app has
+       no booking/purchase/checkout concept for businesses anywhere in
+       its schema at all — a business directory listing is contact
+       info, not a marketplace item a reviewer could transact through.
+       Substituted with a different, real anti-spam signal at the same
+       +50 weight: the reviewer's account being brand new (<24h old) at
+       review time, a standard heuristic for fake/incentivized reviews.
+       Rules (b)/(c)/(d) are implemented exactly as specified (`src/lib/
+       review-spam-detection.ts`): spam keywords (+40), >5 reviews same
+       calendar day by the same reviewer across any business (+30),
+       exact-text duplicate against any existing review (+50).
+     - **`riskScore` is an unbriefed but necessary column** — task 3/4's
+       "risk score" (`admin.getModeratedReviews` returns it, task 5's
+       thresholds read it) has to be persisted somewhere; task 1's own
+       column list doesn't name one, computed once at submission time
+       rather than recomputed on every read (same "compute once at
+       write time" choice as Classifieds Phase 8.2's `seller_performance`
+       — this app still has no cron/scheduling sweep to run it later).
+     - **Task 5's two named thresholds, and the deliberately undefined
+       middle**: score >60 is flagged immediately at submission (task
+       1's `flagged` status); score <30 gets a real BullMQ delayed job
+       (2h, `src/server/jobs/review-moderation-worker.ts` — a second
+       queue/worker alongside Registration Phase 8.5's email-campaigns
+       one, same "no second PM2 process, boot from `instrumentation.ts`"
+       reasoning, same non-`:` jobId lesson learned there) that
+       auto-approves *only if the review is still `pending`* — an admin
+       who already acted in that 2h window is never overridden. A
+       mid-range score (30-60) has no named auto-transition at all, so
+       it just stays `pending` for manual triage indefinitely — not a
+       gap, the task simply never specified one.
+     - **API namespace**: task 3 names `business.respondToReview`, but
+       this app's actual router is registered as `businesses` (plural,
+       matching every existing `businesses.*` procedure) — implemented
+       as `businesses.respondToReview`/`submitReview`/`getReviews`
+       rather than forking a new singular router over a naming
+       mismatch. `admin.getModeratedReviews`/`approveReview`/
+       `rejectReview` do live in the existing `adminRouter` exactly as
+       the task named them.
+     - **Task 4's "batch actions"** are parallel client-side calls to
+       the same single-review `approveReview`/`rejectReview` mutations
+       (`Promise.all`), not a dedicated bulk procedure — this queue is a
+       handful of rows per page (`ADMIN_PAGE_SIZE`), not a scale that
+       needs its own batched SQL statement.
+     - **`respondToReview` is gated to already-`approved` reviews** —
+       replying to a still-pending/rejected review is a wasted action
+       since task 4 never surfaces anything but approved reviews
+       publicly anyway; an owner reviewing/replying to their own
+       business is rejected outright (not literally briefed, an obvious
+       integrity gap otherwise).
+     - **Verified live** via a `createCaller` script (25/25 checks) plus
+       real HTTP checks, since no admin browser session is obtainable in
+       this sandbox (same recurring gap as
+       [[feedback_abudhabimalayalees_admin_verification_gap]]): a
+       genuine <24h-old real test account + a spam keyword produced a
+       90 risk score, immediately `flagged`, reason `fake`; an established
+       account with clean text scored 0 and stayed `pending`, with a
+       real BullMQ delayed job confirmed enqueued via `redis.keys()`
+       against the live `bull:review-moderation:*` namespace; a second
+       reviewer submitting byte-identical text scored exactly 50
+       (duplicate-text rule) and correctly stayed `pending` (mid-range,
+       no auto-transition); a repeat submission from the same reviewer
+       was rejected `CONFLICT`; an owner reviewing their own business
+       was rejected `FORBIDDEN`; `admin.getModeratedReviews` returned
+       all three test reviews sorted by risk descending;
+       `admin.approveReview`/`rejectReview` both flipped status and
+       recorded `reviewedByAdminId` correctly; manually invoking the
+       job handler directly confirmed it approves a still-pending
+       low-risk review with `reviewedByAdminId` staying null (system
+       action, distinguishable from an admin's), and confirmed it is a
+       no-op against the review already admin-approved in the step
+       before (no override); `businesses.getReviews` (public) returned
+       exactly the two approved reviews and excluded the rejected one;
+       an owner reply persisted and was rejected on a non-approved
+       review and for a non-owner. Real HTTP: `/business-directory/[id]`
+       404s while the test business stays in its real `draft` status (a
+       standing operational fact since Registration Phase 6.2 — still
+       true), a temporary flip to `published` (restored immediately
+       after) showed a real `200` with the "Reviews" heading rendered
+       server-side and a raw GET on `/api/trpc/businesses.getReviews`
+       returning a clean empty array post-cleanup; `/admin/reviews`
+       redirects an unauthenticated request. `pnpm tsc --noEmit`/`pnpm
+       lint` clean locally (local `pnpm build` hit the same pre-existing
+       Windows path-length limit as every recent phase, unrelated to
+       this change); VPS `pnpm db:migrate` applied cleanly, `rm -rf
+       .next` → `pnpm build` clean with `/admin/reviews` in the route
+       list, `pm2 restart adm-web` came back online with both the
+       `email-campaigns` and new `review-moderation` BullMQ workers
+       starting cleanly, no crash-loop.

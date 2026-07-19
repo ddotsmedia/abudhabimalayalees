@@ -5006,3 +5006,62 @@ Next candidate prompts:
 - Route-level `loading.tsx`/Suspense boundaries for the heavier
   auth-gated pages, now that `next/dynamic` is an established pattern in
   this codebase.
+
+## Business Directory Phase 1.2 — Review moderation & spam detection (2026-07-20)
+
+First prompt under a new "Business Directory Phase" track. Additive
+migration adds `business_reviews` (an unbriefed but necessary
+prerequisite — no reviews table existed anywhere before this phase) plus
+task 1's own moderation columns.
+
+- `businesses.submitReview`/`getReviews`/`respondToReview` (namespace is
+  `businesses`, matching this app's real router — the task said
+  `business.*`) and `admin.getModeratedReviews`/`approveReview`/
+  `rejectReview` exactly as the task named them.
+- Spam detection (`src/lib/review-spam-detection.ts`) runs synchronously
+  at submission: spam keywords (+40), >5 reviews same day (+30),
+  duplicate text (+50) implemented as specified. Task 2(a)'s "0
+  transactions with business" has no real signal anywhere in this
+  schema (no booking/checkout concept for businesses at all) —
+  substituted with a same-weight "reviewer account <24h old" heuristic.
+- Score >60 flags immediately; score <30 gets a real BullMQ delayed job
+  (2h) that auto-approves only if still pending (never overrides a
+  manual admin decision) — a new queue/worker alongside Registration
+  Phase 8.5's email-campaigns one. Mid-range (30-60) has no named
+  auto-transition, stays pending for manual triage.
+- `/admin/reviews` — risk-sorted queue, single and batch (parallel
+  client-side calls, no new bulk procedure) approve/reject. Owner
+  replies (max 500 chars) gated to already-approved reviews, surfaced
+  on `/business-directory/[id]` next to a submission form.
+
+Full reasoning (why business_reviews had to be built first, the
+transactions-signal substitution, the API namespace reconciliation, why
+mid-range scores have no defined transition) in BLOCKERS.md #143.
+
+**Verified live** via a `createCaller` script (25/25 checks — no admin
+browser session obtainable in this sandbox) plus real HTTP checks: a
+genuine <24h-old test account + spam keyword scored 90 and flagged
+immediately with reason `fake`; a clean established-account review
+scored 0, stayed pending, and a real BullMQ job was confirmed enqueued
+via `redis.keys()`; a byte-identical duplicate scored exactly 50 and
+correctly stayed pending (no transition defined); repeat-submission
+`CONFLICT`, self-review `FORBIDDEN`, both admin actions correctly
+recorded `reviewedByAdminId`; manually invoking the auto-approve job
+handler confirmed it approves a still-pending low-risk review (system
+action, null `reviewedByAdminId`) and is a no-op against an
+already-admin-decided one; public `getReviews` excluded the rejected
+review; owner reply persisted and was correctly blocked on a
+non-approved review and for a non-owner. Real HTTP: `/business-
+directory/[id]` 404s in the test business's real (pre-existing) `draft`
+status, a temporary publish-then-restore showed a real `200` with the
+"Reviews" heading server-rendered; `/admin/reviews` redirects
+unauthenticated. `pnpm tsc --noEmit`/`pnpm lint` clean locally; VPS
+`pnpm db:migrate` clean, `rm -rf .next` → `pnpm build` clean, `pm2
+restart adm-web` back online with both BullMQ workers starting cleanly.
+
+Next candidate prompts:
+- An edit/delete path for a member's own review (currently one-shot —
+  a duplicate resubmission is just rejected, not offered as an update).
+- Surfacing rejected/flagged review counts per business to its owner,
+  so an owner knows moderation is happening even though they never see
+  the actual rejected content.
