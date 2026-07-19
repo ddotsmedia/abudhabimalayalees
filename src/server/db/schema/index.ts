@@ -24,3 +24,4 @@ export * from './social-links';
 export * from './user-preferences';
 export * from './email-campaigns';
 export * from './seller-performance';
+export * from './price-history';

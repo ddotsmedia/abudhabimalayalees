@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { and, avg, count, desc, eq, gte, ilike, lte, ne, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as dbInstance } from '@/server/db';
-import { classifieds, classifiedRatings, favorites, members, savedSearches, searchAlerts, sellerPerformance } from '@/server/db/schema';
+import { classifieds, classifiedRatings, favorites, members, savedSearches, searchAlerts, sellerPerformance, priceHistory } from '@/server/db/schema';
 import {
   ALERT_FREQUENCY_VALUES,
   CLASSIFIED_CATEGORY_VALUES,
@@ -796,6 +796,11 @@ export const classifiedsRouter = createTRPCRouter({
         })
         .returning({ id: classifieds.id });
 
+      // Classifieds Phase 8.3 — first price snapshot, captured
+      // regardless of whether a price was actually given (a null
+      // snapshot is real history too — "no price set at posting time").
+      await ctx.db.insert(priceHistory).values({ classifiedId: created.id, priceSnapshot: input.price ?? null });
+
       return created;
     }),
 
@@ -1057,6 +1062,15 @@ export const classifiedsRouter = createTRPCRouter({
         .returning();
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
+
+      // Classifieds Phase 8.3 — only when this update actually touched
+      // price (checked against `undefined`, not truthiness — an
+      // explicit `price: null` edit is real history too), not on every
+      // unrelated field edit.
+      if (input.price !== undefined) {
+        await ctx.db.insert(priceHistory).values({ classifiedId: id, priceSnapshot: input.price });
+      }
+
       return updated;
     }),
 

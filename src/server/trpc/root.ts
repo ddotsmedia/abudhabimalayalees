@@ -16,6 +16,7 @@ import { vaultRouter } from '@/server/trpc/routers/vault';
 import { geoRouter } from '@/server/trpc/routers/geo';
 import { discoveryRouter } from '@/server/trpc/routers/discovery';
 import { emailCampaignsRouter } from '@/server/trpc/routers/email-campaigns';
+import { analyticsRouter } from '@/server/trpc/routers/analytics';
 
 export const appRouter = createTRPCRouter({
   auth: authRouter,
@@ -35,6 +36,7 @@ export const appRouter = createTRPCRouter({
   geo: geoRouter,
   discovery: discoveryRouter,
   emailCampaigns: emailCampaignsRouter,
+  analytics: analyticsRouter,
 });
 
 export type AppRouter = typeof appRouter;

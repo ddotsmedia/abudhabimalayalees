@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Tag, Search, SlidersHorizontal, List, Map as MapIcon } from 'lucide-react';
+import { Tag, Search, SlidersHorizontal, List, Map as MapIcon, LineChart } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { authClient } from '@/lib/auth-client';
 import { Input } from '@/components/ui/input';
@@ -217,6 +217,10 @@ export function ClassifiedsBrowser() {
             )}
           </Button>
           <SaveSearchButton filters={currentFilters} />
+          <Button type="button" variant="outline" size="sm" render={<Link href="/classifieds/analytics" />}>
+            <LineChart className="size-3.5" />
+            Market Trends
+          </Button>
         </div>
 
         {filtersOpen && (

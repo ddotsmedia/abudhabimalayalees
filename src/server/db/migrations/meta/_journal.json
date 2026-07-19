@@ -253,6 +253,13 @@
       "when": 1784453644216,
       "tag": "0035_sloppy_lockjaw",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1784454944559,
+      "tag": "0036_demonic_hammerhead",
+      "breakpoints": true
     }
   ]
 }
