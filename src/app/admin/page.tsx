@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper } from 'lucide-react';
+import { Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, MessageSquareWarning } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { getServerCaller } from '@/lib/trpc/server';
 import { AdminComplianceSummary } from '@/components/admin/admin-compliance-summary';
@@ -15,6 +15,9 @@ const TILES = [
   { key: 'llhRegistrations' as const, label: 'LLH Registrations', icon: ClipboardList, href: '/admin/llh-registrations' },
   { key: 'classifieds' as const, label: 'Classifieds', icon: Tag, href: '/admin/classifieds' },
   { key: 'newsPosts' as const, label: 'News Posts', icon: Newspaper, href: '/admin/news' },
+  // Business Directory Phase 1.2 — unbriefed but consistent with every
+  // other content type already on this dashboard.
+  { key: 'pendingReviews' as const, label: 'Pending Reviews', icon: MessageSquareWarning, href: '/admin/reviews' },
 ];
 
 export default async function AdminDashboardPage() {

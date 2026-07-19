@@ -13,6 +13,7 @@ import { CoverBanner } from '@/components/directory/cover-banner';
 import { BusinessVideoPlayer } from '@/components/business-directory/business-video-player';
 import { SocialLinksDisplay } from '@/components/directory/social-links-display';
 import { ProfileQrButton } from '@/components/directory/profile-qr-button';
+import { BusinessReviewsSection } from '@/components/business-directory/business-reviews-section';
 
 export default async function BusinessDetailPage({
   params,
@@ -165,6 +166,8 @@ export default async function BusinessDetailPage({
               />
             </div>
           )}
+
+          <BusinessReviewsSection businessId={business.id} businessOwnerId={business.ownerId} />
         </div>
       </main>
       <SiteFooter />

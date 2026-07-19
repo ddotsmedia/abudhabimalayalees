@@ -3,13 +3,15 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { businesses, businessDocuments, licenses } from '@/server/db/schema';
+import { businesses, businessDocuments, licenses, businessReviews, user } from '@/server/db/schema';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
 import { setBusinessBadge } from '@/lib/badges';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { verifyCaptcha, isCaptchaConfigured } from '@/lib/hcaptcha';
+import { computeReviewRiskScore, pickFlaggedReason, formatModerationNotes, LOW_RISK_THRESHOLD, HIGH_RISK_THRESHOLD } from '@/lib/review-spam-detection';
+import { enqueueAutoApprove } from '@/server/jobs/review-moderation';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -621,5 +623,120 @@ export const businessesRouter = createTRPCRouter({
       if (!result) throw new TRPCError({ code: 'NOT_FOUND', message: 'License not found' });
       await setBusinessBadge(ctx.db, result.businessId, 'license', input.isVerified, result.expiryDate);
       return result;
+    }),
+
+  // Business Directory Phase 1.2 — unbriefed but necessary: the task's
+  // own migration/moderation procedures presuppose reviews already exist
+  // to moderate, but no submission path was named. Runs spam detection
+  // synchronously at submission time (task 2), same "compute once at
+  // write time" choice as Classifieds Phase 8.2's seller_performance —
+  // this app has no cron/scheduling sweep to run it later. A business
+  // owner reviewing their own business is rejected outright (not part of
+  // the brief, but an obvious integrity gap otherwise).
+  submitReview: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        rating: z.number().int().min(1).max(5),
+        reviewText: z.string().trim().max(2000).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId === ctx.userId) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: "You can't review your own business" });
+      }
+
+      const [reviewerUser] = await ctx.db.select({ createdAt: user.createdAt }).from(user).where(eq(user.id, ctx.userId)).limit(1);
+      if (!reviewerUser) throw new TRPCError({ code: 'NOT_FOUND', message: 'Account not found' });
+
+      const { score, reasons } = await computeReviewRiskScore(ctx.db, {
+        reviewerId: ctx.userId,
+        reviewText: input.reviewText,
+        reviewerCreatedAt: reviewerUser.createdAt,
+      });
+
+      // Task 5's own two named thresholds — >60 is flagged immediately;
+      // a mid-range score (30-60) has no named auto-transition, so it
+      // stays 'pending' for manual triage same as any other unflagged
+      // submission. See BLOCKERS.md.
+      const moderationStatus = score > HIGH_RISK_THRESHOLD ? ('flagged' as const) : ('pending' as const);
+      const flaggedReason = moderationStatus === 'flagged' ? pickFlaggedReason(reasons) : null;
+
+      let result;
+      try {
+        [result] = await ctx.db
+          .insert(businessReviews)
+          .values({
+            businessId: input.businessId,
+            reviewerId: ctx.userId,
+            rating: input.rating,
+            reviewText: input.reviewText || null,
+            riskScore: score,
+            moderationStatus,
+            flaggedReason,
+            moderationNotes: formatModerationNotes(reasons, score),
+          })
+          .returning();
+      } catch (err) {
+        if (getPgErrorCode(err) === UNIQUE_VIOLATION) {
+          throw new TRPCError({ code: 'CONFLICT', message: 'You already reviewed this business' });
+        }
+        throw err;
+      }
+
+      if (score < LOW_RISK_THRESHOLD) await enqueueAutoApprove(result.id);
+      return result;
+    }),
+
+  // Task 4's "/business-directory/[id] approved reviews only" — public,
+  // no auth required, same posture as `getById` itself.
+  getReviews: publicProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      return ctx.db
+        .select({
+          id: businessReviews.id,
+          rating: businessReviews.rating,
+          reviewText: businessReviews.reviewText,
+          ownerReplyText: businessReviews.ownerReplyText,
+          ownerRepliedAt: businessReviews.ownerRepliedAt,
+          createdAt: businessReviews.createdAt,
+          reviewerName: user.name,
+        })
+        .from(businessReviews)
+        .innerJoin(user, eq(user.id, businessReviews.reviewerId))
+        .where(and(eq(businessReviews.businessId, input.businessId), eq(businessReviews.moderationStatus, 'approved')))
+        .orderBy(desc(businessReviews.createdAt));
+    }),
+
+  // Task 3 — owner-only, max 500 chars (task's own literal cap). Gated
+  // to already-`approved` reviews: replying to a still-pending or
+  // rejected/spam review is a wasted action (task 4 never surfaces
+  // anything but approved reviews publicly anyway, so an earlier reply
+  // would have nowhere to display until/unless it's later approved).
+  respondToReview: protectedProcedure
+    .input(z.object({ reviewId: z.string().uuid(), replyText: z.string().trim().min(1).max(500) }))
+    .mutation(async ({ ctx, input }) => {
+      const [review] = await ctx.db
+        .select({ businessId: businessReviews.businessId, moderationStatus: businessReviews.moderationStatus })
+        .from(businessReviews)
+        .where(eq(businessReviews.id, input.reviewId))
+        .limit(1);
+      if (!review) throw new TRPCError({ code: 'NOT_FOUND', message: 'Review not found' });
+      if (review.moderationStatus !== 'approved') {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Only approved reviews can be replied to' });
+      }
+
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, review.businessId)).limit(1);
+      if (!business || business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const [updated] = await ctx.db
+        .update(businessReviews)
+        .set({ ownerReplyText: input.replyText, ownerRepliedAt: new Date() })
+        .where(eq(businessReviews.id, input.reviewId))
+        .returning();
+      return updated;
     }),
 });

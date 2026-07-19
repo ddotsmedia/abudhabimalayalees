@@ -34,3 +34,12 @@ export function parseConnectionOptions(): ConnectionOptions {
 export const EMAIL_CAMPAIGNS_QUEUE = 'email-campaigns';
 
 export const emailCampaignQueue = new Queue(EMAIL_CAMPAIGNS_QUEUE, { connection: parseConnectionOptions() });
+
+// Business Directory Phase 1.2 task 5 — "auto-approved after 2h" needs a
+// real delayed job, not a cron sweep (this app has no scheduling infra
+// beyond BullMQ itself, first introduced in Registration Phase 8.5). A
+// separate queue from `email-campaigns` since this is a distinct concern
+// with its own worker/failure semantics, not another email send.
+export const REVIEW_MODERATION_QUEUE = 'review-moderation';
+
+export const reviewModerationQueue = new Queue(REVIEW_MODERATION_QUEUE, { connection: parseConnectionOptions() });

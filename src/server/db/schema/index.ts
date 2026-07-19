@@ -28,3 +28,4 @@ export * from './price-history';
 export * from './messages';
 export * from './transactions';
 export * from './fraud-flags';
+export * from './business-reviews';

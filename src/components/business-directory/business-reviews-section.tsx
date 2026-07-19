@@ -1,0 +1,146 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { MessageSquare } from 'lucide-react';
+import { trpc } from '@/lib/trpc/client';
+import { authClient } from '@/lib/auth-client';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { StarRow } from '@/components/classifieds/classified-rating';
+
+// Business Directory Phase 1.2 task 3 — owner-only, only on a review
+// that's already `approved` (see businesses.respondToReview's own
+// server-side gate); shows a plain textarea until a reply exists, then
+// the reply itself with no edit affordance (task never asked for one).
+function OwnerReplyForm({ reviewId }: { reviewId: string }) {
+  const utils = trpc.useUtils();
+  const [replyText, setReplyText] = useState('');
+  const respond = trpc.businesses.respondToReview.useMutation({
+    onSuccess: () => utils.businesses.getReviews.invalidate(),
+  });
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!replyText.trim()) return;
+    respond.mutate({ reviewId, replyText: replyText.trim() });
+  };
+
+  return (
+    <form onSubmit={onSubmit} className="mt-2 flex flex-col gap-2">
+      <Textarea
+        value={replyText}
+        onChange={(e) => setReplyText(e.target.value.slice(0, 500))}
+        placeholder="Reply to this review as the business owner..."
+        rows={2}
+      />
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-text-secondary">{replyText.length}/500</span>
+        {respond.error && <p className="text-xs text-error">{respond.error.message}</p>}
+        <Button type="submit" size="sm" disabled={!replyText.trim() || respond.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+          {respond.isPending ? 'Posting...' : 'Post reply'}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function SubmitReviewForm({ businessId }: { businessId: string }) {
+  const utils = trpc.useUtils();
+  const [rating, setRating] = useState(0);
+  const [reviewText, setReviewText] = useState('');
+  const submitReview = trpc.businesses.submitReview.useMutation({
+    onSuccess: () => {
+      utils.businesses.getReviews.invalidate({ businessId });
+      setRating(0);
+      setReviewText('');
+    },
+  });
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (rating < 1) return;
+    submitReview.mutate({ businessId, rating, reviewText: reviewText.trim() || undefined });
+  };
+
+  if (submitReview.isSuccess) {
+    return (
+      <p className="rounded-lg border border-border bg-background p-3 text-sm text-text-secondary">
+        Thanks — your review is submitted and will appear here once it clears moderation.
+      </p>
+    );
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-2">
+      <p className="text-sm font-medium text-foreground">Write a review</p>
+      <StarRow value={rating} size="size-6" interactive onChange={setRating} />
+      <Textarea value={reviewText} onChange={(e) => setReviewText(e.target.value)} placeholder="Share your experience with this business (optional)" rows={3} />
+      {submitReview.error && <p className="text-sm text-error">{submitReview.error.message}</p>}
+      <Button type="submit" size="sm" disabled={rating < 1 || submitReview.isPending} className="w-fit bg-gold text-foreground hover:bg-gold/85">
+        {submitReview.isPending ? 'Submitting...' : 'Submit review'}
+      </Button>
+    </form>
+  );
+}
+
+// Task 4 — "/business-directory/[id] approved reviews only": `getReviews`
+// itself already filters server-side, so every row rendered here is
+// approved by construction.
+export function BusinessReviewsSection({ businessId, businessOwnerId }: { businessId: string; businessOwnerId: string | null }) {
+  const { data: session } = authClient.useSession();
+  const { data: reviews, isLoading } = trpc.businesses.getReviews.useQuery({ businessId });
+
+  const viewerId = session?.user?.id ?? null;
+  const isOwner = !!viewerId && viewerId === businessOwnerId;
+
+  return (
+    <div className="mt-4 rounded-lg border border-border bg-card p-6">
+      <h2 className="flex items-center gap-2 font-heading text-lg font-semibold text-foreground">
+        <MessageSquare className="size-5 text-gold" strokeWidth={1.75} />
+        Reviews
+      </h2>
+
+      <div className="mt-4 flex flex-col gap-4">
+        {isLoading ? (
+          <p className="text-sm text-text-secondary">Loading reviews...</p>
+        ) : !reviews || reviews.length === 0 ? (
+          <p className="text-sm text-text-secondary">No reviews yet.</p>
+        ) : (
+          reviews.map((r) => (
+            <div key={r.id} className="rounded-lg border border-border bg-background p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-foreground">{r.reviewerName}</span>
+                <StarRow value={r.rating} />
+              </div>
+              {r.reviewText && <p className="mt-1.5 text-sm text-foreground/90">{r.reviewText}</p>}
+              <p className="mt-1 text-xs text-text-secondary">{new Date(r.createdAt).toLocaleDateString('en-GB')}</p>
+
+              {r.ownerReplyText ? (
+                <div className="mt-2 rounded-lg bg-gold/10 p-3">
+                  <p className="text-xs font-medium text-gold-text">Business response</p>
+                  <p className="mt-1 text-sm text-foreground/90">{r.ownerReplyText}</p>
+                </div>
+              ) : (
+                isOwner && <OwnerReplyForm reviewId={r.id} />
+              )}
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="mt-6 border-t border-border pt-4">
+        {isOwner ? null : !viewerId ? (
+          <p className="text-sm text-text-secondary">
+            <Link href={`/login?redirect=/business-directory/${businessId}`} className="text-gold hover:underline">
+              Sign in
+            </Link>{' '}
+            to leave a review.
+          </p>
+        ) : (
+          <SubmitReviewForm businessId={businessId} />
+        )}
+      </div>
+    </div>
+  );
+}

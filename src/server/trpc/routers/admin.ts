@@ -17,8 +17,15 @@ import {
   licenses,
   complianceAudits,
   documentVault,
+  businessReviews,
 } from '@/server/db/schema';
-import { COMPLIANCE_CHECK_TYPE_VALUES, CAREER_LEVEL_VALUES, UAE_AREA_VALUES, BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
+import {
+  COMPLIANCE_CHECK_TYPE_VALUES,
+  CAREER_LEVEL_VALUES,
+  UAE_AREA_VALUES,
+  BUSINESS_CATEGORY_VALUES,
+  REVIEW_FLAGGED_REASON_VALUES,
+} from '@/server/db/schema/enums';
 import { setBusinessBadge } from '@/lib/badges';
 import { sendEmail } from '@/lib/email';
 
@@ -121,6 +128,7 @@ export const adminRouter = createTRPCRouter({
       [llhTotal],
       [classifiedsTotal],
       [newsTotal],
+      [pendingReviewsTotal],
     ] = await Promise.all([
       ctx.db.select({ total: count() }).from(members),
       ctx.db.select({ total: count() }).from(businesses),
@@ -130,6 +138,9 @@ export const adminRouter = createTRPCRouter({
       ctx.db.select({ total: count() }).from(llhRegistrations),
       ctx.db.select({ total: count() }).from(classifieds),
       ctx.db.select({ total: count() }).from(posts),
+      // Business Directory Phase 1.2 — unbriefed but consistent with
+      // every other content type already on this dashboard.
+      ctx.db.select({ total: count() }).from(businessReviews).where(or(eq(businessReviews.moderationStatus, 'pending'), eq(businessReviews.moderationStatus, 'flagged'))),
     ]);
 
     return {
@@ -141,6 +152,7 @@ export const adminRouter = createTRPCRouter({
       llhRegistrations: llhTotal?.total ?? 0,
       classifieds: classifiedsTotal?.total ?? 0,
       newsPosts: newsTotal?.total ?? 0,
+      pendingReviews: pendingReviewsTotal?.total ?? 0,
     };
   }),
 
@@ -568,4 +580,81 @@ export const adminRouter = createTRPCRouter({
       {} as Record<(typeof namespaces)[number], Awaited<ReturnType<typeof getCacheStats>>>
     );
   }),
+
+  // Business Directory Phase 1.2 task 3/4 — pending + flagged only (an
+  // approved/rejected review has already left the moderation queue by
+  // definition); sorted risk-first so the reviews most likely to need
+  // action surface at the top of the page, same intent as Classifieds
+  // Phase 9.3's admin risk-score sort.
+  getModeratedReviews: adminProcedure
+    .input(z.object({ page: z.number().int().min(1).default(1) }))
+    .query(async ({ ctx, input }) => {
+      const where = or(eq(businessReviews.moderationStatus, 'pending'), eq(businessReviews.moderationStatus, 'flagged'));
+
+      const [rows, totalRows] = await Promise.all([
+        ctx.db
+          .select({
+            review: businessReviews,
+            businessName: businesses.name,
+            reviewerName: user.name,
+          })
+          .from(businessReviews)
+          .innerJoin(businesses, eq(businesses.id, businessReviews.businessId))
+          .innerJoin(user, eq(user.id, businessReviews.reviewerId))
+          .where(where)
+          .orderBy(desc(businessReviews.riskScore), desc(businessReviews.createdAt))
+          .limit(ADMIN_PAGE_SIZE)
+          .offset((input.page - 1) * ADMIN_PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(businessReviews).where(where),
+      ]);
+
+      const total = totalRows[0]?.total ?? 0;
+      return {
+        items: rows.map((r) => ({ ...r.review, businessName: r.businessName, reviewerName: r.reviewerName })),
+        page: input.page,
+        pageSize: ADMIN_PAGE_SIZE,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)),
+      };
+    }),
+
+  // `notes`/`flaggedReason` are both optional so a plain one-click
+  // approve/reject (task 4's batch actions) doesn't require typing
+  // anything — omitting `notes` leaves the auto-detection trail from
+  // submitReview intact instead of blanking it.
+  approveReview: adminProcedure
+    .input(z.object({ id: z.string().uuid(), notes: z.string().trim().max(1000).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const [updated] = await ctx.db
+        .update(businessReviews)
+        .set({ moderationStatus: 'approved', moderationNotes: input.notes, reviewedByAdminId: ctx.userId, reviewedAt: new Date() })
+        .where(eq(businessReviews.id, input.id))
+        .returning();
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Review not found' });
+      return updated;
+    }),
+
+  rejectReview: adminProcedure
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        notes: z.string().trim().max(1000).optional(),
+        flaggedReason: z.enum(REVIEW_FLAGGED_REASON_VALUES).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [updated] = await ctx.db
+        .update(businessReviews)
+        .set({
+          moderationStatus: 'rejected',
+          moderationNotes: input.notes,
+          flaggedReason: input.flaggedReason,
+          reviewedByAdminId: ctx.userId,
+          reviewedAt: new Date(),
+        })
+        .where(eq(businessReviews.id, input.id))
+        .returning();
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Review not found' });
+      return updated;
+    }),
 });

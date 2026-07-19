@@ -210,3 +210,11 @@ export const transactionStatusEnum = pgEnum('transaction_status', TRANSACTION_ST
 // list.
 export const FRAUD_FLAG_TYPE_VALUES = ['new_seller_high_price', 'duplicate_photos', 'scam_keywords', 'too_many_edits'] as const;
 export const fraudFlagTypeEnum = pgEnum('fraud_flag_type', FRAUD_FLAG_TYPE_VALUES);
+
+// Business Directory Phase 1.2 — review moderation. Both are task 1's
+// own literal value lists.
+export const REVIEW_MODERATION_STATUS_VALUES = ['pending', 'approved', 'rejected', 'flagged'] as const;
+export const reviewModerationStatusEnum = pgEnum('review_moderation_status', REVIEW_MODERATION_STATUS_VALUES);
+
+export const REVIEW_FLAGGED_REASON_VALUES = ['spam', 'inappropriate', 'fake', 'competitor'] as const;
+export const reviewFlaggedReasonEnum = pgEnum('review_flagged_reason', REVIEW_FLAGGED_REASON_VALUES);
