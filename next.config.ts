@@ -40,6 +40,63 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Optimization Phase 4 — these pages' server-rendered HTML shell is
+  // identical for every viewer (SiteHeader's auth state and every list's
+  // per-user visibility masking are both fetched client-side via separate,
+  // uncached tRPC calls after hydration — see src/components/auth/user-
+  // menu.tsx and the DirectoryBrowser/BusinessDirectoryBrowser/Classifieds
+  // client components). That's what makes `public` safe here: this only
+  // caches the document shell, never the personalized data fetched on top
+  // of it. `/classifieds` is listed as an exact path (no `:path*`) since
+  // only the list/search page itself was in scope — `/classifieds/new`,
+  // `/classifieds/bulk` are protected, and `/classifieds/[id]` detail pages
+  // weren't part of this task. Private routes get `no-cache` (not
+  // `no-store`) so a back button can still show a bfcache/local copy but
+  // every real navigation revalidates — matches middleware.ts's own
+  // cookie-presence gate on the same prefixes.
+  async headers() {
+    return [
+      {
+        source: "/directory/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=3600, must-revalidate",
+          },
+        ],
+      },
+      {
+        source: "/business-directory/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=3600, must-revalidate",
+          },
+        ],
+      },
+      {
+        source: "/classifieds",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=300, must-revalidate",
+          },
+        ],
+      },
+      {
+        source: "/dashboard/:path*",
+        headers: [{ key: "Cache-Control", value: "private, no-cache" }],
+      },
+      {
+        source: "/profile/:path*",
+        headers: [{ key: "Cache-Control", value: "private, no-cache" }],
+      },
+      {
+        source: "/admin/:path*",
+        headers: [{ key: "Cache-Control", value: "private, no-cache" }],
+      },
+    ];
+  },
 };
 
 export default nextConfig;
