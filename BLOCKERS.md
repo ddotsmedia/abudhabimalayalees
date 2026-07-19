@@ -4961,3 +4961,103 @@ instruction and may need revisiting.
        logic — proof they shipped, not just source-reviewed. `/classifieds`,
        `/directory`, `/business-directory`, and `/gallery` all confirmed
        live at HTTP 200 after deploy.
+140. **Optimization Phase 3 — Redis caching for search & recommendations.**
+     No migration — purely a tRPC/Redis change, no schema touched.
+     - **A real, serious privacy/correctness bug was found and avoided
+       before it shipped**: `classifieds.list` and `getTrendingListings`
+       both join `favorites` to compute a per-row `isFavorited` flag
+       keyed on `ctx.userId` — caching the *whole* row set by filters
+       alone (as task 1's own literal key pattern, with no viewer
+       dimension, implies) would have leaked one signed-in user's
+       favorite/heart state into every other user's (and every signed-
+       out visitor's) cached response. Fixed by splitting the query:
+       the cacheable part never selects `isFavorited` at all; a small,
+       always-live, never-cached follow-up query (`favorites` filtered
+       by `ctx.userId` + the already-fetched listing ids — skipped
+       entirely for a signed-out caller or an empty page) computes it
+       fresh on every single request and merges it in after the cache
+       read/write. This is the standard, correct pattern for caching a
+       personalized list: cache the shared computation, keep the thin
+       per-viewer overlay always fresh.
+     - **`members.list` (task 1's own `directory:search:{query_hash}`)
+       was deliberately NOT cached this phase** — its output depends on
+       `ctx.userId` in two ways that are much harder to safely split
+       than the `isFavorited` case above: the WHERE clause itself gates
+       `members_only`/`private` rows on whether the caller is signed in
+       (and, for `private`, whether they're the row's own owner), and
+       field-level masking (`getRelationship`/`effectiveFieldTier`)
+       varies per row per viewer. A naive shared cache here risks
+       leaking a `members_only`/`private` profile, or an unmasked
+       location field, to a viewer who shouldn't see it — a real
+       privacy bug, not just staleness. Rather than ship something
+       subtly wrong, or spend disproportionate effort modeling every
+       visibility branch into the cache key, this is a disclosed scope
+       cut — a real "Optimization Phase 4" candidate once/if the
+       visibility model is specifically audited for cache-safety.
+     - **`discovery.getRecommendations` is safe to cache as-is** —
+       confirmed via a full grep of discovery.ts that neither branch
+       (member or business) ever reads `ctx.userId`, and the visibility
+       gate it does use (`publicMemberWhere`) excludes every members-
+       only/private profile *unconditionally*, not "unless it's the
+       viewer's own" — so its output is genuinely identical for every
+       caller given the same input.
+     - **The cache layer is a plain helper function
+       (`getOrSetCache`), not a response-hijacking tRPC middleware** —
+       tRPC has no officially-documented way for a middleware to skip
+       `next()` and return a fabricated success value without relying
+       on its internal (and version-fragile) middleware-result shape.
+       Task 2's "tRPC cache layer: wrap X in cache check" is
+       implemented as each target procedure's own body calling this
+       shared helper — functionally identical (Redis get → compute on
+       miss → store with TTL), just without depending on undocumented
+       internals in a production app. Task 5's "log ... via tRPC
+       middleware" **is** real, safe middleware (`cachedProcedure` in
+       trpc.ts) — it only measures wall-clock duration around `next()`
+       and reads an `outcome` marker the procedure body sets, never
+       tries to short-circuit the response itself.
+     - **Two literal task-1 key-pattern mismatches, both resolved and
+       disclosed rather than silently guessed past**: `getTrendingListings`
+       has never taken an `area` parameter (task 1 names
+       `classifieds:trending:{area}`) — keyed on `page` instead, the
+       real input. `discovery.getRecommendations`'s key literally reads
+       `classifieds:recommendations:{user_id}` in the task, but this is
+       the shared member-or-business discovery engine from Registration
+       Phase 7.4, not a classifieds feature — keyed under
+       `discovery:recommendations:{member|business}:{id}` instead.
+     - **Invalidation (task 4) covers every listing-lifecycle mutation**:
+       `create`, `bulkCreate` (unbriefed but necessary — it also creates
+       listings, just N at once), `update`, `delete`, `markSold`,
+       `adminUpdate`, `adminDelete`. A full wildcard `SCAN+DEL` per
+       namespace (`classifieds:search:*`, `classifieds:trending:*`), not
+       a precise per-listing/per-area invalidation — cache keys are
+       opaque hashes of a filter combination, not decomposable back into
+       "which area/category this listing affects" without a reverse
+       index, and at this app's real traffic/listing volume (per every
+       phase since Classifieds 8.1: usually near-zero active listings)
+       a full-namespace flush is simple and cheap. Recommendations are
+       deliberately never actively invalidated — task 4's own scope
+       doesn't mention them, and task 3's own "slower to compute" framing
+       already accepts more staleness there (1h TTL is the sole control).
+     - **Verified live**: `tsc --noEmit`/`pnpm lint` clean both locally
+       and on the VPS; `rm -rf .next` → `pnpm build` clean (no new
+       route — pure backend change); `pm2 restart adm-web` came back
+       online with no crash-loop. A `createCaller` script measured real
+       wall-clock timing end-to-end: a cold `classifieds.list` call took
+       66ms (real query); the identical call immediately after took
+       1.12ms (a genuine cache hit, comfortably under the task's own
+       "<10ms" target) and returned byte-identical results; a
+       *different* filter combination produced a genuinely separate
+       Redis key (confirmed 2 distinct `classifieds:search:*` keys via
+       a direct `redis.keys()` check); `getTrendingListings` showed the
+       same ~11ms → <1ms pattern; creating a real listing matching the
+       cached filters correctly flushed every `classifieds:search:*`
+       key (confirmed 0 remaining) and the very next identical call
+       both recomputed fresh *and* included the new listing (proving
+       invalidation, not just expiry, is what cleared it);
+       `discovery.getRecommendations` showed the same 79ms → 0.91ms
+       cache-hit pattern with identical results. `admin.getCacheStats`
+       returned real, non-zero hit/miss counts accumulated from the
+       exact calls above (`classifieds:search`: 1 hit / 3 misses;
+       `classifieds:trending`: 1 hit / 1 miss) — genuine, inspectable
+       monitoring data, not a synthetic number. `/classifieds` and
+       `/directory` both confirmed live at HTTP 200 after deploy.

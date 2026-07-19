@@ -4845,3 +4845,60 @@ Next candidate prompts:
 - A `pg_trgm` GIN index (flagged in Optimization Phase 1) would also
   help if `businesses.area`'s `ilike` search ever needs it alongside
   these image changes.
+
+## Optimization Phase 3 — Redis caching for search & recommendations (2026-07-19)
+
+Cache high-traffic read endpoints. No migration — pure tRPC/Redis change.
+
+Shipped:
+- `src/lib/cache.ts`: `getOrSetCache` (Redis get → compute-on-miss →
+  store with TTL, plus per-namespace hit/miss counters),
+  `hashInput`/stable filter hashing, `invalidateCachePattern`
+  (SCAN+DEL wildcard flush).
+- Wraps `classifieds.list` (5min TTL), `classifieds.getTrendingListings`
+  (30min TTL), `discovery.getRecommendations` (1h TTL). **Skipped
+  `members.list`/directory search** — its output depends on `ctx.userId`
+  in ways (visibility-tier WHERE gating, per-row field masking) that a
+  shared cache could leak across viewers; disclosed as a real scope cut
+  rather than shipped subtly wrong.
+- **A real bug avoided, not just fixed**: `classifieds.list`/
+  `getTrendingListings` both compute a per-viewer `isFavorited` flag —
+  caching it directly (as task 1's own key pattern implies) would have
+  leaked one user's favorites into another's cached response. Split
+  into a cacheable base query + an always-live per-user favorites
+  overlay merged in after every cache read.
+- Cache invalidation on every listing-lifecycle mutation: `create`,
+  `bulkCreate` (unbriefed, also creates listings), `update`, `delete`,
+  `markSold`, `adminUpdate`, `adminDelete`.
+- `trpc.ts`'s `cachedProcedure`: real (not response-hijacking)
+  middleware logging cache outcome + request duration — tRPC has no
+  documented way to skip `next()` and fabricate a response without
+  relying on internal APIs, so the actual get/compute/set logic lives
+  in `getOrSetCache` inside each procedure body instead.
+- New `admin.getCacheStats` — real per-namespace hit/miss counters from
+  this app's own running process.
+
+Full reasoning (the isFavorited leak, why directory search was skipped,
+the two literal key-pattern mismatches, why middleware only logs and
+doesn't hijack) in BLOCKERS.md #140.
+
+**Verified live**: `tsc --noEmit`/`pnpm lint` clean locally and on the
+VPS; `rm -rf .next` → `pnpm build` clean; `pm2 restart adm-web` came
+back online with no crash-loop. A `createCaller` script measured real
+timing: a cold `classifieds.list` call took 66ms, the identical call
+right after took 1.12ms (a genuine cache hit, under the task's own
+"<10ms" target) with byte-identical results; a different filter
+combination produced a second, distinct Redis key (confirmed via
+`redis.keys()`); `getTrendingListings` showed the same ~11ms → <1ms
+pattern; creating a real listing matching the cached filters flushed
+every relevant key (confirmed 0 remaining) and the next call both
+recomputed fresh and included the new listing; `discovery.
+getRecommendations` showed the same cache-hit pattern (79ms → 0.91ms).
+`admin.getCacheStats` returned real accumulated hit/miss counts from
+those exact calls. `/classifieds` and `/directory` both live at 200.
+
+Next candidate prompts:
+- Caching `members.list`/directory search safely, once the visibility
+  model has a real per-viewer-scope cache key design.
+- A small admin UI panel for `getCacheStats` (currently tRPC-only, no
+  dedicated page built this phase).
