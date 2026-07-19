@@ -4246,3 +4246,103 @@ Next candidate prompts:
   inert" branch is verifiable without real credentials.
 - Extending rate limiting to other public write endpoints (e.g.
   classifieds listing creation) if real abuse patterns show up there.
+
+## Registration Phase 8.5 — Re-engagement email automation (2026-07-19)
+
+Additive migration `0034_eager_thundra.sql`: `email_campaign_logs`
+(user_id, campaign_type enum welcome/profile_incomplete/verify_phone,
+sent_at, opened_at, clicked_at) plus `user.email_notifications` (boolean,
+default true).
+
+Shipped:
+- **First real use of the `bullmq` dependency** this app has carried
+  since the Phase 0 scaffold. `src/server/jobs/queue.ts` defines an
+  `email-campaigns` Queue; `src/server/jobs/email-campaigns-worker.ts`
+  defines the Worker and processes `welcome`/`profile_incomplete` jobs.
+  Both are started in-process from a new root `instrumentation.ts` when
+  this app's single `next start` process boots — no second PM2 process,
+  since `ecosystem.config.js` only runs `adm-web`.
+- `src/server/jobs/email-campaigns.ts`: `enqueueSignupCampaigns(userId)`
+  (called unconditionally from `src/lib/auth.ts`'s existing
+  `databaseHooks.user.create.after` hook on every signup — email/password
+  and OAuth alike) enqueues a `welcome` job (1s delay) and a
+  `profile_incomplete` job (3-day delay) together at signup time.
+  `sendWelcomeEmail`/`sendIncompleteProfileReminder` are the shared send
+  functions both the worker and the new admin-only `emailCampaigns`
+  tRPC router call — the reminder recomputes the member's *live*
+  completeness score (not the stored, documented-stale
+  `profileCompletenessScore` column) and skips entirely (no email, no
+  log row) once it's ≥50%.
+- `emailCampaigns.sendWelcomeEmail`/`sendIncompleteProfileReminder`
+  (admin-only, task 2's own literal procedure names) — doubles as the
+  task's own "or manually trigger job for testing" instruction and a
+  real ops tool afterward.
+- Both templates reuse the existing `src/lib/email.ts` `sendEmail`
+  (Resend if `RESEND_API_KEY` is set, a console.log stub otherwise —
+  task 3's own "Resend or fallback to plain text" for free, no new
+  logic needed).
+- Unsubscribe: `src/lib/unsubscribe-token.ts` signs a stateless HMAC
+  token off `BETTER_AUTH_SECRET` (no new table); every campaign email's
+  footer links to `GET /api/unsubscribe?token=...`, which verifies the
+  token, sets `user.emailNotifications = false`, and redirects to
+  `/unsubscribe` (placed inside the `(auth)` route group to inherit its
+  centering/logo/theme-toggle layout for free). Both send functions
+  check `emailNotifications` before sending — task 4's "respect
+  preference before sending." An unbriefed but small
+  `profile.updateEmailNotifications` mutation gives a signed-in user a
+  way back in (a one-way unsubscribe link alone would otherwise be a
+  dead end besides a support request).
+
+**Two real bugs found and fixed during this phase's own build/verify,
+not left latent**:
+- A version clash between this app's top-level `ioredis@^5.11.1` and
+  bullmq's own pinned internal `ioredis@5.10.1` failed `tsc --noEmit`
+  (structurally incompatible `Redis` types). Fixed by having
+  `queue.ts` hand BullMQ plain connection options parsed from
+  `REDIS_URL` instead of a real `ioredis` instance, so BullMQ builds its
+  own internally-versioned client.
+- BullMQ rejects any custom `jobId` containing `:` outright — the first
+  version used `welcome:${userId}` (matching this app's own Redis
+  rate-limit key convention), which 500'd a real signup request live.
+  Fixed by switching the separator to `-`.
+
+**Verified live, this session**:
+- A real `POST /sign-up/email` enqueued both jobs; the welcome email
+  fired ~1.1s later (confirmed via the `RESEND_API_KEY`-unset stub log
+  line: `[email] Would send "Welcome to Abu Dhabi Malayalees, ..." `)
+  and logged a real `email_campaign_logs` row (`campaign_type: welcome`).
+  Confirmed the `profile_incomplete` job was correctly sitting in
+  BullMQ's delayed set with `delay: 259200000` (exactly 3 days) via a
+  direct Redis read of the job hash.
+- A `createCaller` script (admin role synthesized in the ctx object only
+  — no real admin session exists in this sandbox, a standing, disclosed
+  gap) manually triggered the reminder against the 0%-complete test
+  profile (sent, logged, score 0), brought the profile to a real 55%
+  (photo + career level + summary) and re-triggered (correctly skipped,
+  score 55, no duplicate log row).
+- Unsubscribed via a real `GET /api/unsubscribe` request carrying a
+  genuinely signed token — got a real 307 to `/unsubscribe?status=ok`,
+  confirmed `user.emailNotifications` flipped to `false` in the DB.
+  Re-triggered a send attempt afterward and confirmed it was skipped
+  (`{ sent: false }`, no new log row) — task 4's "respect preference
+  before sending" holds. Hit the route with a garbage token and got a
+  real 307 to `?status=invalid`. Resubscribed via
+  `profile.updateEmailNotifications({ enabled: true })` and confirmed
+  the flag flipped back to `true`.
+- All test data (the signup user, its cascaded `members`/
+  `email_campaign_logs` rows, and leftover BullMQ job keys in Redis)
+  cleaned up afterward.
+- `tsc --noEmit` and `pnpm lint` clean. `rm -rf .next` → `pnpm build` →
+  `pm2 restart adm-web`; PM2 logs confirm `[email-campaigns] worker
+  started` on boot, and `adm-web` came back online with no crash-loop.
+
+Next candidate prompts:
+- A real Resend account (`RESEND_API_KEY`) to confirm actual HTML email
+  delivery/rendering — everything today is verified through the
+  documented "would send" stub path, same posture as every other
+  Resend-gated flow in this app.
+- Wiring `opened_at`/`clicked_at` (a tracking pixel + a redirect wrapper
+  around the email body's links) — the columns exist per this
+  migration's own spec but nothing populates them yet.
+- A `verify_phone` campaign sender, the third enum value with no sender
+  built this phase.
