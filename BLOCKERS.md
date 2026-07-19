@@ -4578,3 +4578,77 @@ instruction and may need revisiting.
        an anonymous request to login, and a real anonymous
        `messages.getConversations` call against production returns a
        genuine 401 `UNAUTHORIZED`, not data.
+136. **Classifieds Phase 9.2 — seller transaction history.** One
+     additive migration (`0038_stormy_lake.sql`, one new enum + one new
+     table): `transaction_status` (`completed`/`disputed`/`cancelled` —
+     'cancelled' is part of this migration's own literal spec even
+     though no mutation sets it yet this phase, only completed →
+     disputed) and `transactions`, UNIQUE on `listingId` (one
+     transaction per listing — no re-sell/re-list feature exists
+     anywhere in this app for a listing to ever need a second one).
+     - **`buyerId` is resolved from Phase 9.1's own `conversations`
+       table**, not a new checkout/payment flow — this app has none, and
+       building one is far bigger than a single "track completed sales"
+       prompt warrants. `classifieds.markSold` now: auto-selects the
+       buyer when exactly one conversation exists for the listing;
+       requires an explicit, conversation-verified `buyerId` when 2+
+       exist (a listing can have multiple distinct buyer conversations,
+       per Phase 9.1's own design); and marks the listing sold with
+       **no transaction record at all** when zero conversations exist
+       (e.g. sold via WhatsApp/offline) — a real, disclosed gap, not a
+       fabricated buyer. A new `getListingBuyers` query and a buyer-
+       picker UI in `MarkSoldButton` back the 2+ case; verified live
+       with exactly this scenario (2 buyers messaged one listing,
+       `markSold` with no `buyerId` correctly rejected with
+       `BAD_REQUEST`, succeeded once a real participant's id was given).
+     - **Task 4's "transaction count feeds into completion_rate" changes
+       what "completed" means for the score**, not just what's counted:
+       `seller-performance.ts`'s `completionRate` now left-joins
+       `transactions` — a sold listing with no transaction row (the
+       zero-conversation case above) still counts as a completed sale,
+       but one whose transaction was later disputed/cancelled does not,
+       even though `classifieds.status` stays `'sold'` forever (no
+       "un-sell" action exists). `totalSales` and the repeat-buyer ratio
+       are unchanged — task 4 named completion_rate specifically, and
+       changing those two as well would be an unbriefed, out-of-scope
+       score redefinition. Verified live: completionRate read exactly
+       100 with one completed + one no-transaction sold listing, then
+       dropped to exactly 50 the moment one of them was disputed —
+       hand-computed and confirmed to the integer.
+     - **Privacy (task 5) is two different postures for two different
+       resources, both intentional**: `getSellerTransactions` (a
+       seller's whole list) throws `FORBIDDEN` for a signed-in non-
+       owner/non-admin — a seller's own existence is already public (a
+       real profile page), only their transaction list isn't, matching
+       `adminProcedure`'s own `FORBIDDEN` posture elsewhere in this
+       router. `getTransactionDetail` (one specific transaction id)
+       throws `NOT_FOUND` instead for a non-participant — a specific
+       id's existence is sensitive in a way a seller's own visible
+       profile isn't, same posture as `messages.getMessages`. Verified
+       live: a random third party got `FORBIDDEN` on the list endpoint
+       and `NOT_FOUND` on the detail endpoint for the same underlying
+       data, exactly as designed, not an inconsistency.
+     - **The Transaction History section on `/classifieds/seller/[id]`
+       is gated server-side**, not left to the client's own `FORBIDDEN`
+       handling — the page checks the viewer's session before even
+       rendering the section heading, so a non-owner visitor never sees
+       an empty "Transaction History" heading with nothing underneath.
+     - **Either participant can raise a dispute**, not seller-only — a
+       buyer flagging a bad sale is just as real a signal as a seller
+       doing so. `markTransactionDisputed` uses the same
+       NOT_FOUND-not-FORBIDDEN participant check as `getTransactionDetail`.
+     - **Verified live**: `tsc --noEmit`/`pnpm lint` clean both locally
+       and on the VPS; migration applied clean (one new enum, one new
+       table, no drops/alters); `rm -rf .next` → `pnpm build` clean
+       (no new route — this lives inside the existing seller page and
+       dashboard); `pm2 restart adm-web` came back online with no
+       crash-loop. A `createCaller` script ran the full brief scenario
+       with 4 real throwaway accounts (1 seller, 2 buyers, 1 unrelated
+       third party used both as a plain caller and, separately, with an
+       admin role synthesized in the ctx object): confirmed every check
+       above end-to-end, including the exact completionRate values
+       (100, then 50) before/after a dispute, and cleaned up both
+       throwaway listings afterward (confirmed performance resets to
+       genuine zero). Confirmed live via real HTTP: the seller page
+       returns 200, and a real anonymous `getSellerTransactions` call
+       against production returns a genuine 401 UNAUTHORIZED.

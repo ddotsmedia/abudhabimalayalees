@@ -4602,3 +4602,60 @@ Next candidate prompts:
   too slow or too costly at real traffic.
 - Push/email notification on a new message, mirroring the existing
   re-engagement email pattern (Registration Phase 8.5).
+
+## Classifieds Phase 9.2 — Transaction history (2026-07-19)
+
+Track completed sales and build seller transaction history.
+
+Shipped:
+- One additive migration `0038_stormy_lake.sql`: new `transaction_status`
+  enum and `transactions` table, UNIQUE on `listingId` (one transaction
+  per listing).
+- `classifieds.markSold` now resolves a buyer from Phase 9.1's
+  `conversations` (this app has no checkout flow otherwise): auto-picks
+  the buyer when exactly one conversation exists, requires an explicit
+  conversation-verified `buyerId` when 2+ exist, and marks sold with no
+  transaction record when zero exist. New `getListingBuyers` query +
+  a buyer-picker in `MarkSoldButton` back the multi-buyer case.
+- `classifieds.getSellerTransactions` (self/admin only, FORBIDDEN
+  otherwise, last 10 chronological), `getTransactionDetail`
+  (participant/admin only, NOT_FOUND otherwise), and an unbriefed-but-
+  necessary `markTransactionDisputed` (either buyer or seller can raise
+  one).
+- `seller-performance.ts`'s `completionRate` now reflects real
+  transaction outcomes, not raw sold-listing counts: a sold listing
+  with no transaction row still counts as completed, but one later
+  disputed/cancelled does not — `totalSales`/repeat-buyer ratio are
+  unchanged (task 4 named completion_rate specifically).
+- UI: a shared `TransactionHistory` component — a "Transaction History"
+  section on `/classifieds/seller/[id]` (server-side gated to owner/
+  admin, per task 5's privacy rule) and a new "My Sales" tab on
+  `/dashboard`, both with a Dispute action on completed sales.
+
+Full reasoning (buyer resolution from conversations, the completion-rate
+redefinition, the two different privacy postures for the list vs. detail
+endpoints) in BLOCKERS.md #136.
+
+**Verified live**: `tsc --noEmit`/`pnpm lint` clean locally and on the
+VPS; migration applied clean; `rm -rf .next` → `pnpm build` clean (no
+new route); `pm2 restart adm-web` came back online with no crash-loop.
+A `createCaller` script ran the full brief scenario with 4 real
+throwaway accounts: 2 buyers messaged the same listing, `markSold` with
+no buyerId was correctly rejected (`BAD_REQUEST`) then succeeded with an
+explicit, conversation-verified buyerId; a second listing with zero
+conversations was marked sold with no transaction row; the seller saw
+exactly 1 transaction (not 2); a random third party got `FORBIDDEN` on
+the seller's transaction list and `NOT_FOUND` on the specific
+transaction detail; completionRate read exactly 100 before a dispute and
+exactly 50 after one (hand-computed and confirmed to the integer); and
+both throwaway listings were deleted afterward with performance
+confirmed reset to genuine zero. Confirmed live via real HTTP: the
+seller page returns 200, and a real anonymous `getSellerTransactions`
+call against production returns a genuine 401 UNAUTHORIZED.
+
+Next candidate prompts:
+- A `cancelled` transaction path (currently schema'd but no mutation
+  sets it — only completed → disputed is wired).
+- A real checkout/payment flow, if this app ever needs one — would
+  replace the conversations-as-buyer-signal heuristic with a genuine
+  purchase record.
