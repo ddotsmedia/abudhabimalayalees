@@ -1,3 +1,5 @@
+import Image from 'next/image';
+
 // Registration Phase 6.2 task 3/4 — shared hero banner for
 // /directory/[id] and /business-directory/[id]. Falls back to a
 // gold-gradient placeholder when no cover is set — this codebase's real
@@ -18,8 +20,11 @@ export function CoverBanner({
   return (
     <div className="relative mt-6 h-32 w-full overflow-hidden rounded-lg sm:h-48">
       {coverImageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- local-storage upload, no configured image domain to optimize against
-        <img src={coverImageUrl} alt={alt} className="size-full object-cover" />
+        // Optimization Phase 2 — this is the LCP element on both
+        // /directory/[id] and /business-directory/[id] (the first
+        // large content painted), so it gets `priority` rather than
+        // lazy-loading like the rest of this phase's targets.
+        <Image src={coverImageUrl} alt={alt} fill priority sizes="100vw" className="object-cover" />
       ) : (
         <div className="size-full bg-gradient-to-br from-gold to-gold-secondary" />
       )}

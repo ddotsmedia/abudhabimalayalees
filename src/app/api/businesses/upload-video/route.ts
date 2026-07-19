@@ -67,5 +67,22 @@ export async function POST(request: Request) {
   const key = `businesses/videos/${randomUUID()}.${ext}`;
   const url = await uploadBuffer(buffer, key, file.type);
 
-  return NextResponse.json({ url });
+  // Optimization Phase 2 task 4 — the client (business-video-upload.tsx)
+  // captures the video's first frame into a JPEG via a hidden <video>+
+  // <canvas> (there's no ffmpeg on this VPS to do it server-side, same
+  // disclosed gap as the duration check above) and sends it alongside
+  // the video in the same multipart request. Optional: an older client
+  // build, or a browser where the canvas capture failed, simply omits
+  // it — the business keeps playing without a poster, not a hard error.
+  const thumbnailFile = form.get('thumbnail');
+  let thumbnailUrl: string | null = null;
+  if (thumbnailFile instanceof File && thumbnailFile.size > 0) {
+    const thumbnailBuffer = Buffer.from(await thumbnailFile.arrayBuffer());
+    const thumbnailKey = `businesses/videos/${randomUUID()}-poster.jpg`;
+    // Goes through the same uploadBuffer entry point as every other
+    // image in this app, so it gets this phase's own compression too.
+    thumbnailUrl = await uploadBuffer(thumbnailBuffer, thumbnailKey, 'image/jpeg');
+  }
+
+  return NextResponse.json({ url, thumbnailUrl });
 }

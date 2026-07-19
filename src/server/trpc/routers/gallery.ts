@@ -5,6 +5,7 @@ import { and, count, desc, eq, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { galleryImages } from '@/server/db/schema';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
+import { getImageDimensions } from '@/lib/image-processing';
 
 const PAGE_SIZE = 24;
 const ADMIN_PAGE_SIZE = 30;
@@ -39,6 +40,8 @@ export const galleryRouter = createTRPCRouter({
             title: galleryImages.title,
             caption: galleryImages.caption,
             url: galleryImages.url,
+            width: galleryImages.width,
+            height: galleryImages.height,
             tags: galleryImages.tags,
             takenAt: galleryImages.takenAt,
             createdAt: galleryImages.createdAt,
@@ -124,6 +127,12 @@ export const galleryRouter = createTRPCRouter({
       const ext = MIME_TO_EXT[input.contentType];
       const key = `gallery/${randomUUID()}.${ext}`;
       const url = await uploadBuffer(buffer, key, input.contentType);
+      // Optimization Phase 2 — the masonry gallery grid needs real
+      // final dimensions to render via next/image without layout
+      // shift; see getImageDimensions' own comment for why this is
+      // computed from the original buffer rather than re-reading
+      // uploadBuffer's output.
+      const dimensions = await getImageDimensions(buffer);
 
       const [created] = await ctx.db
         .insert(galleryImages)
@@ -131,6 +140,8 @@ export const galleryRouter = createTRPCRouter({
           title: input.title,
           caption: input.caption ?? null,
           url,
+          width: dimensions?.width ?? null,
+          height: dimensions?.height ?? null,
           uploadedBy: ctx.userId,
           isPublished: input.isPublished,
           tags: input.tags && input.tags.length > 0 ? input.tags : null,

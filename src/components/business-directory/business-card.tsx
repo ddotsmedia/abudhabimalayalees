@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import {
   Banknote,
   Building2,
@@ -88,10 +89,9 @@ export function BusinessCard({ business }: { business: BusinessCardData }) {
       <Card className="rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
         <CardContent className="flex flex-col items-center gap-3 py-6 text-center">
           <div className="relative">
-            <div className="flex size-16 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
+            <div className="relative flex size-16 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
               {business.logoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={business.logoUrl} alt={business.name} className="size-full object-cover" />
+                <Image src={business.logoUrl} alt={business.name} fill sizes="64px" className="object-cover" />
               ) : (
                 <Icon className="size-7" strokeWidth={1.75} />
               )}

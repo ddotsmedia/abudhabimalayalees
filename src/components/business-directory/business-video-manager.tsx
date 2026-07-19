@@ -7,7 +7,14 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { BusinessVideoPlayer } from '@/components/business-directory/business-video-player';
 
-type MyBusiness = { id: string; name: string; videoUrl: string | null; videoTitle: string | null; videoDescription: string | null };
+type MyBusiness = {
+  id: string;
+  name: string;
+  videoUrl: string | null;
+  videoTitle: string | null;
+  videoDescription: string | null;
+  videoThumbnailUrl: string | null;
+};
 
 // Registration Phase 6.3 task 3 — "/business-settings/media shows video
 // player + remove button." Deliberately view/remove only, no upload
@@ -51,7 +58,12 @@ export function BusinessVideoManager() {
           <h2 className="font-heading text-lg font-semibold text-foreground">{business.name}</h2>
           {business.videoUrl ? (
             <>
-              <BusinessVideoPlayer videoUrl={business.videoUrl} videoTitle={business.videoTitle} videoDescription={business.videoDescription} />
+              <BusinessVideoPlayer
+                videoUrl={business.videoUrl}
+                videoTitle={business.videoTitle}
+                videoDescription={business.videoDescription}
+                videoThumbnailUrl={business.videoThumbnailUrl}
+              />
               <Button
                 type="button"
                 variant="outline"

@@ -7,14 +7,22 @@ export function BusinessVideoPlayer({
   videoUrl,
   videoTitle,
   videoDescription,
+  videoThumbnailUrl,
 }: {
   videoUrl: string;
   videoTitle?: string | null;
   videoDescription?: string | null;
+  videoThumbnailUrl?: string | null;
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <video controls playsInline preload="metadata" className="aspect-video w-full rounded-lg bg-black">
+      <video
+        controls
+        playsInline
+        preload="metadata"
+        poster={videoThumbnailUrl ?? undefined}
+        className="aspect-video w-full rounded-lg bg-black"
+      >
         <source src={videoUrl} />
         Your browser does not support embedded video.
       </video>

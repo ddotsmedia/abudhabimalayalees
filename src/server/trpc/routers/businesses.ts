@@ -293,10 +293,19 @@ export const businessesRouter = createTRPCRouter({
         videoUrl: z.string().trim().min(1).max(2000),
         videoTitle: z.string().trim().max(200).optional(),
         videoDescription: z.string().trim().max(2000).optional(),
+        // Optimization Phase 2 task 4 — optional: an older client build
+        // or a browser where the client-side canvas capture failed
+        // still saves the video without a poster rather than blocking
+        // the whole upload over a thumbnail.
+        videoThumbnailUrl: z.string().trim().min(1).max(2000).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const [existing] = await ctx.db.select({ videoUrl: businesses.videoUrl }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      const [existing] = await ctx.db
+        .select({ videoUrl: businesses.videoUrl, videoThumbnailUrl: businesses.videoThumbnailUrl })
+        .from(businesses)
+        .where(eq(businesses.id, input.businessId))
+        .limit(1);
 
       const [updated] = await ctx.db
         .update(businesses)
@@ -304,6 +313,7 @@ export const businessesRouter = createTRPCRouter({
           videoUrl: input.videoUrl,
           videoTitle: input.videoTitle ?? null,
           videoDescription: input.videoDescription ?? null,
+          videoThumbnailUrl: input.videoThumbnailUrl ?? null,
           updatedAt: new Date(),
         })
         .where(and(eq(businesses.id, input.businessId), eq(businesses.ownerId, ctx.userId)))
@@ -314,22 +324,28 @@ export const businessesRouter = createTRPCRouter({
       // (read a moment earlier, same businessId) really was this caller's
       // own row — safe to delete.
       if (existing?.videoUrl) await deleteStoredFile(existing.videoUrl);
+      if (existing?.videoThumbnailUrl) await deleteStoredFile(existing.videoThumbnailUrl);
       return updated;
     }),
 
   removeVideo: protectedProcedure
     .input(z.object({ businessId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
-      const [existing] = await ctx.db.select({ videoUrl: businesses.videoUrl }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      const [existing] = await ctx.db
+        .select({ videoUrl: businesses.videoUrl, videoThumbnailUrl: businesses.videoThumbnailUrl })
+        .from(businesses)
+        .where(eq(businesses.id, input.businessId))
+        .limit(1);
 
       const [updated] = await ctx.db
         .update(businesses)
-        .set({ videoUrl: null, videoTitle: null, videoDescription: null, updatedAt: new Date() })
+        .set({ videoUrl: null, videoTitle: null, videoDescription: null, videoThumbnailUrl: null, updatedAt: new Date() })
         .where(and(eq(businesses.id, input.businessId), eq(businesses.ownerId, ctx.userId)))
         .returning();
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
       if (existing?.videoUrl) await deleteStoredFile(existing.videoUrl);
+      if (existing?.videoThumbnailUrl) await deleteStoredFile(existing.videoThumbnailUrl);
       return updated;
     }),
 
@@ -340,7 +356,12 @@ export const businessesRouter = createTRPCRouter({
   // per owned business without pulling the whole row.
   getVideo: publicProcedure.input(z.object({ businessId: z.string().uuid() })).query(async ({ ctx, input }) => {
     const [row] = await ctx.db
-      .select({ videoUrl: businesses.videoUrl, videoTitle: businesses.videoTitle, videoDescription: businesses.videoDescription })
+      .select({
+        videoUrl: businesses.videoUrl,
+        videoTitle: businesses.videoTitle,
+        videoDescription: businesses.videoDescription,
+        videoThumbnailUrl: businesses.videoThumbnailUrl,
+      })
       .from(businesses)
       .where(eq(businesses.id, input.businessId))
       .limit(1);

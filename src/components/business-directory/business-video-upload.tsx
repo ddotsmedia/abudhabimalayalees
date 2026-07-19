@@ -36,9 +36,66 @@ function readVideoDuration(file: File): Promise<number> {
   });
 }
 
+// Optimization Phase 2 task 4 — no ffmpeg on this VPS (same gap
+// `readVideoDuration`'s own comment discloses), so the video's first
+// frame is captured client-side instead: load it into a detached
+// <video>, seek a fraction of a second in (seeking to exactly 0 can
+// yield a black/undecoded frame in some browsers), then draw that
+// frame to a same-size <canvas> and export it as a JPEG Blob. Resolves
+// `null` — not a rejection — on any failure, since a missing poster
+// should never block the actual video upload.
+function captureVideoThumbnail(file: File): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.muted = true;
+    video.playsInline = true;
+
+    const cleanup = () => URL.revokeObjectURL(video.src);
+
+    video.onloadedmetadata = () => {
+      video.currentTime = Math.min(0.1, video.duration / 2);
+    };
+    video.onseeked = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d');
+        if (!ctx || canvas.width === 0 || canvas.height === 0) {
+          cleanup();
+          resolve(null);
+          return;
+        }
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (blob) => {
+            cleanup();
+            resolve(blob);
+          },
+          'image/jpeg',
+          0.8
+        );
+      } catch {
+        cleanup();
+        resolve(null);
+      }
+    };
+    video.onerror = () => {
+      cleanup();
+      resolve(null);
+    };
+    video.src = URL.createObjectURL(file);
+  });
+}
+
 // XHR, not fetch — the only reasonably simple way to get real upload
 // progress events in the browser, needed for task 4's progress bar.
-function uploadVideoWithProgress(file: File, onProgress: (pct: number) => void): Promise<{ url: string }> {
+function uploadVideoWithProgress(
+  file: File,
+  thumbnail: Blob | null,
+  onProgress: (pct: number) => void
+): Promise<{ url: string; thumbnailUrl: string | null }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/businesses/upload-video');
@@ -57,6 +114,7 @@ function uploadVideoWithProgress(file: File, onProgress: (pct: number) => void):
     xhr.onerror = () => reject(new Error('Video upload failed.'));
     const form = new FormData();
     form.append('video', file);
+    if (thumbnail) form.append('thumbnail', thumbnail, 'poster.jpg');
     xhr.send(form);
   });
 }
@@ -70,12 +128,14 @@ export function BusinessVideoUpload({
   videoUrl,
   videoTitle,
   videoDescription,
+  videoThumbnailUrl,
   onSaved,
 }: {
   businessId: string;
   videoUrl: string | null;
   videoTitle: string | null;
   videoDescription: string | null;
+  videoThumbnailUrl: string | null;
   onSaved: () => void;
 }) {
   const uploadVideo = trpc.businesses.uploadVideo.useMutation({ onSuccess: onSaved });
@@ -124,12 +184,16 @@ export function BusinessVideoUpload({
     setError(null);
     try {
       setUploadPct(0);
-      const uploaded = await uploadVideoWithProgress(pendingFile, setUploadPct);
+      // Best-effort — a failed capture (e.g. an unsupported codec) resolves
+      // `null`, not a rejection, so it never blocks the actual video upload.
+      const thumbnail = await captureVideoThumbnail(pendingFile);
+      const uploaded = await uploadVideoWithProgress(pendingFile, thumbnail, setUploadPct);
       await uploadVideo.mutateAsync({
         businessId,
         videoUrl: uploaded.url,
         videoTitle: title.trim() || undefined,
         videoDescription: description.trim() || undefined,
+        videoThumbnailUrl: uploaded.thumbnailUrl ?? undefined,
       });
       setPendingFile(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -158,7 +222,9 @@ export function BusinessVideoUpload({
     <div className="flex flex-col gap-3">
       <Label>Intro video (optional)</Label>
 
-      {videoUrl && !pendingFile && <BusinessVideoPlayer videoUrl={videoUrl} videoTitle={videoTitle} videoDescription={videoDescription} />}
+      {videoUrl && !pendingFile && (
+        <BusinessVideoPlayer videoUrl={videoUrl} videoTitle={videoTitle} videoDescription={videoDescription} videoThumbnailUrl={videoThumbnailUrl} />
+      )}
 
       {!pendingFile ? (
         <div

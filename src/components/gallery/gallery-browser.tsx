@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { Images, Tag } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
@@ -70,8 +71,30 @@ export function GalleryBrowser() {
               >
                 {brokenIds.has(image.id) ? (
                   <GalleryImagePlaceholder />
+                ) : image.width && image.height && image.url.startsWith('/') ? (
+                  // Optimization Phase 2 — next/image needs real
+                  // width/height to render this masonry grid's own
+                  // per-image aspect ratio without layout shift (`fill`
+                  // mode needs a pre-sized parent, which a true masonry
+                  // layout doesn't have — see gallery.ts schema's own
+                  // comment). Only every upload from this phase onward
+                  // has stored dimensions *and* a same-origin URL — a
+                  // pre-existing row, or a genuinely external hotlink
+                  // (this table's own legacy migration path), falls
+                  // through to the plain `<img>` below instead of
+                  // guessing dimensions or proxying an arbitrary host
+                  // through Next's image optimizer.
+                  <Image
+                    src={image.url}
+                    alt={image.caption ?? image.title}
+                    width={image.width}
+                    height={image.height}
+                    sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, 25vw"
+                    className="h-auto w-full object-cover"
+                    onError={() => setBrokenIds((prev) => new Set(prev).add(image.id))}
+                  />
                 ) : (
-                  // eslint-disable-next-line @next/next/no-img-element -- hotlinked/legacy source, no configured image domain to optimize against yet
+                  // eslint-disable-next-line @next/next/no-img-element -- hotlinked/legacy source or no stored dimensions, no configured image domain to optimize against yet
                   <img
                     src={image.url}
                     alt={image.caption ?? image.title}

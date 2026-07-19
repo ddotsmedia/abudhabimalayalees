@@ -44,6 +44,7 @@ type MyBusiness = {
   videoUrl: string | null;
   videoTitle: string | null;
   videoDescription: string | null;
+  videoThumbnailUrl: string | null;
 };
 
 export function BusinessRegisterForm() {
@@ -144,6 +145,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             videoUrl={business.videoUrl}
             videoTitle={business.videoTitle}
             videoDescription={business.videoDescription}
+            videoThumbnailUrl={business.videoThumbnailUrl}
             onSaved={() => utils.businesses.getMyBusinesses.invalidate()}
           />
           <LicenseUploadSection businessId={business.id} businessName={business.name} />

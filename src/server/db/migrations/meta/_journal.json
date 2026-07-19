@@ -288,6 +288,13 @@
       "when": 1784463451715,
       "tag": "0040_dapper_ironclad",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1784465421029,
+      "tag": "0041_equal_bishop",
+      "breakpoints": true
     }
   ]
 }

@@ -51,6 +51,7 @@
     "recharts": "^2.15.4",
     "resend": "^6.17.1",
     "shadcn": "^4.13.0",
+    "sharp": "^0.35.3",
     "superjson": "^2.2.6",
     "tailwind-merge": "^3.6.0",
     "tesseract.js": "^5.1.1",

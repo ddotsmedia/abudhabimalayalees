@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import Image from 'next/image';
 import { ImageOff, RotateCw } from 'lucide-react';
 
 // Classifieds Phase 7 — 360°-style viewer. The brief's own suggested
@@ -64,8 +65,22 @@ export function ClassifiedGallery({ photoUrls, title }: { photoUrls: string[]; t
         onPointerUp={onPointerUp}
         onPointerLeave={onPointerUp}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element -- local-storage upload, no configured image domain to optimize against */}
-        <img src={photoUrls[selected]} alt={title} draggable={false} className="h-full w-full select-none object-cover" />
+        {/* Optimization Phase 2 — this is the listing detail page's own
+            LCP candidate (the largest above-the-fold image), so it gets
+            `priority` on its true first paint (selected === 0) rather
+            than lazy-loading like every other image this phase touches.
+            `sizes` accounts for the 2-column layout at lg:+ breakpoints
+            (see the detail page's own grid) where this gallery only
+            takes the left ~fr column, not the full viewport width. */}
+        <Image
+          src={photoUrls[selected]}
+          alt={title}
+          fill
+          draggable={false}
+          priority={selected === 0}
+          sizes="(max-width: 1024px) 100vw, 65vw"
+          className="select-none object-cover"
+        />
         {canRotate && (
           <span className="pointer-events-none absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-background/80 px-2.5 py-1 text-xs text-text-secondary">
             <RotateCw className="size-3" />
@@ -80,12 +95,11 @@ export function ClassifiedGallery({ photoUrls, title }: { photoUrls: string[]; t
               key={url}
               type="button"
               onClick={() => setSelected(i)}
-              className={`size-16 shrink-0 overflow-hidden rounded-lg ring-2 transition-colors ${
+              className={`relative size-16 shrink-0 overflow-hidden rounded-lg ring-2 transition-colors ${
                 i === selected ? 'ring-gold' : 'ring-transparent'
               }`}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element -- local-storage upload, no configured image domain to optimize against */}
-              <img src={url} alt="" className="h-full w-full object-cover" />
+              <Image src={url} alt="" fill sizes="64px" className="object-cover" />
             </button>
           ))}
         </div>

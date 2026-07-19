@@ -5,6 +5,7 @@ import {
   uploadBufferToLocal,
   deleteLocalFileIfOwned,
 } from '@/lib/local-storage';
+import { compressImage, isCompressibleImage } from '@/lib/image-processing';
 
 // Selects the file-storage backend via STORAGE_DRIVER ('local' | 'r2').
 // Defaults to 'local' — no Cloudflare payment method is on the account
@@ -22,6 +23,18 @@ export function isStorageConfigured(): boolean {
   return getDriver() === 'r2' ? isR2Configured() : isLocalStorageConfigured();
 }
 
+// Optimization Phase 2 — task 5's "if R2 available, offload images to
+// R2 for faster delivery; otherwise stick to local disk" is already
+// exactly what `getDriver()` above does, driven by the pre-existing
+// STORAGE_DRIVER + R2 credential env vars — no new code was needed for
+// that half of the task, since this driver-agnostic layer was already
+// built for this exact swap (see the module comment).
+//
+// Not compressed here (unlike `uploadBuffer` below) — this path fetches
+// an admin-provided/legacy-migration URL with no declared content type
+// to gate on cheaply, and it's a rare, admin-only import path rather
+// than the regular-user upload flow task 1 is really about. Flagged as
+// a real, disclosed scope cut, not an oversight — see BLOCKERS.md.
 export async function uploadRemoteImage(sourceUrl: string, key: string): Promise<string> {
   const driver = getDriver();
   if (driver === 'r2') {
@@ -35,14 +48,16 @@ export async function uploadRemoteImage(sourceUrl: string, key: string): Promise
 
 // For admin browser uploads (Phase 7) — raw bytes rather than a remote URL.
 export async function uploadBuffer(buffer: Buffer, key: string, contentType: string): Promise<string> {
+  const processedBuffer = isCompressibleImage(contentType) ? await compressImage(buffer) : buffer;
+
   const driver = getDriver();
   if (driver === 'r2') {
     if (!isR2Configured()) {
       throw new Error('STORAGE_DRIVER=r2 but R2 credentials are not configured');
     }
-    return uploadBufferToR2(buffer, key, contentType);
+    return uploadBufferToR2(processedBuffer, key, contentType);
   }
-  return uploadBufferToLocal(buffer, key);
+  return uploadBufferToLocal(processedBuffer, key);
 }
 
 // Best-effort cleanup when an admin deletes a record — only the local

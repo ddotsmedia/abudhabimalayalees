@@ -73,6 +73,13 @@ export const businesses = pgTable(
   videoUrl: text('video_url'),
   videoTitle: text('video_title'),
   videoDescription: text('video_description'),
+  // Optimization Phase 2 task 4 — a client-captured first-frame JPEG
+  // (no ffmpeg on this VPS for a real server-side extraction, same
+  // disclosed gap as the video duration check above), served as the
+  // <video poster>. Nullable: every video saved before this phase has
+  // none, and a client whose canvas capture fails still saves the video
+  // without one rather than blocking the whole upload.
+  videoThumbnailUrl: text('video_thumbnail_url'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },

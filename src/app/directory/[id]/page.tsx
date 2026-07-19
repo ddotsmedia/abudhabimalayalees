@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import Link from 'next/link';
+import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { TRPCError } from '@trpc/server';
 import { Briefcase, Lock, MapPin, Phone, Star, UserRound } from 'lucide-react';
@@ -73,10 +74,9 @@ export default async function MemberDetailPage({
 
           <div className="mt-4 flex flex-col items-center gap-4 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
             <div className="relative">
-              <div className="flex size-24 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
+              <div className="relative flex size-24 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
                 {member.photo ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={member.photo} alt={member.photoAltText || member.name} className="size-full object-cover" />
+                  <Image src={member.photo} alt={member.photoAltText || member.name} fill sizes="96px" className="object-cover" />
                 ) : (
                   <UserRound className="size-10" strokeWidth={1.5} />
                 )}

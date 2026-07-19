@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Tag, MapPin, ImageOff, BadgeCheck, Heart, Star } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -70,8 +71,22 @@ export function ClassifiedCard({ item }: { item: ClassifiedCardData }) {
       <Card className="h-full overflow-hidden rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
         <div className="relative aspect-[4/3] w-full bg-muted">
           {thumbnail ? (
-            // eslint-disable-next-line @next/next/no-img-element -- local-storage upload, no configured image domain to optimize against
-            <img src={thumbnail} alt={item.title} loading="lazy" className="h-full w-full object-cover" />
+            // Optimization Phase 2 — `fill` since the parent is a sized
+            // `aspect-[4/3]` box, not an intrinsic width/height (upload
+            // dimensions vary per photo). `sizes` matches this grid's
+            // real column count at each breakpoint (2/3/4 columns —
+            // see ClassifiedsBrowser's own grid classes), so the
+            // browser requests a correctly-sized variant instead of
+            // always fetching the largest one. Lazy by default (next/
+            // image only skips lazy-loading when `priority` is set,
+            // which no list card ever needs).
+            <Image
+              src={thumbnail}
+              alt={item.title}
+              fill
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              className="object-cover"
+            />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-text-secondary">
               <ImageOff className="size-8" strokeWidth={1.5} />

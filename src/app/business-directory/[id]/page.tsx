@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { TRPCError } from '@trpc/server';
 import { Globe, Lock, MapPin, MessageCircle, Phone, Star, Store, Tag } from 'lucide-react';
@@ -47,10 +48,9 @@ export default async function BusinessDetailPage({
 
           <div className="mt-4 flex flex-col items-center gap-4 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
             <div className="relative">
-              <div className="flex size-24 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
+              <div className="relative flex size-24 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
                 {business.logoUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={business.logoUrl} alt={business.name} className="size-full object-cover" />
+                  <Image src={business.logoUrl} alt={business.name} fill sizes="96px" className="object-cover" />
                 ) : (
                   <Store className="size-10" strokeWidth={1.5} />
                 )}
@@ -157,7 +157,12 @@ export default async function BusinessDetailPage({
               sensible position. See BLOCKERS.md. */}
           {business.videoUrl && (
             <div className="mt-4">
-              <BusinessVideoPlayer videoUrl={business.videoUrl} videoTitle={business.videoTitle} videoDescription={business.videoDescription} />
+              <BusinessVideoPlayer
+                videoUrl={business.videoUrl}
+                videoTitle={business.videoTitle}
+                videoDescription={business.videoDescription}
+                videoThumbnailUrl={business.videoThumbnailUrl}
+              />
             </div>
           )}
         </div>
