@@ -16,6 +16,7 @@ import { ListingQrCode } from '@/components/classifieds/listing-qr-code';
 import { ClassifiedRating } from '@/components/classifieds/classified-rating';
 import { RelatedListings } from '@/components/classifieds/related-listings';
 import { SellerPerformanceCard } from '@/components/classifieds/seller-performance-card';
+import { MessageSellerButton } from '@/components/classifieds/message-seller-button';
 
 export default async function ClassifiedDetailPage({
   params,
@@ -118,6 +119,12 @@ export default async function ClassifiedDetailPage({
                 </div>
               )}
             </div>
+
+            {!isOwner && (
+              <div className="border-t border-border pt-4">
+                <MessageSellerButton listingId={item.id} listingTitle={item.title} />
+              </div>
+            )}
 
             {isOwner && item.status === 'active' && (
               <div className="border-t border-border pt-4">

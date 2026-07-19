@@ -260,6 +260,13 @@
       "when": 1784454944559,
       "tag": "0036_demonic_hammerhead",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1784457500137,
+      "tag": "0037_small_hex",
+      "breakpoints": true
     }
   ]
 }
