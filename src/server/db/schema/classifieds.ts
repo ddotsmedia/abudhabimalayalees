@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, integer, timestamp } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, integer, boolean, timestamp } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { classifiedCategoryEnum, classifiedConditionEnum, classifiedStatusEnum, uaeAreaEnum } from './enums';
 
@@ -41,6 +41,16 @@ export const classifieds = pgTable('classifieds', {
   videoUrl: text('video_url'),
   contactPhone: varchar('contact_phone', { length: 30 }).notNull(),
   status: classifiedStatusEnum('status').notNull().default('active'),
+  // Classifieds Phase 9.3 — task 4's visibility gate. Deliberately a
+  // separate boolean from `status`, not a new enum value on it: this is
+  // "hidden from search pending human review," an orthogonal concept to
+  // active/expired/sold that every other status-based query already
+  // branches on. Set true at creation time when a listing's total fraud
+  // risk score exceeds 70 (src/lib/fraud-detection.ts); cleared by an
+  // admin approving it. Direct-link access (`getById`) and the owner's
+  // own views are unaffected — only list/search-type queries filter on
+  // this, per task 4's own "hidden from public search" wording.
+  needsReview: boolean('needs_review').notNull().default(false),
   // Incremented on every detail-page load (Classifieds Phase 2) — a raw
   // load counter, not a unique-visitor count; see BLOCKERS.md.
   viewCount: integer('view_count').notNull().default(0),

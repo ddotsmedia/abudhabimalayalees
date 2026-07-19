@@ -89,6 +89,12 @@ export default async function ClassifiedDetailPage({
               </span>
             )}
 
+            {item.needsReview && (
+              <span className="w-fit rounded-full bg-error/15 px-2.5 py-1 text-xs font-medium text-error">
+                Under Review — hidden from public search
+              </span>
+            )}
+
             <p className="whitespace-pre-line text-sm text-foreground/90">{item.description}</p>
 
             <div className="border-t border-border pt-4">

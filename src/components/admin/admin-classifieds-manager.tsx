@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Search, Pencil, Trash2, Tag, BadgeCheck } from 'lucide-react';
+import { Search, Pencil, Trash2, Tag, BadgeCheck, ShieldAlert } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -25,7 +25,100 @@ type Classified = {
   posterMemberId: string | null;
   posterName: string | null;
   posterIsVerified: boolean;
+  needsReview: boolean;
+  riskScore: number;
+  flagCount: number;
 };
+
+// Classifieds Phase 9.3 — task 3's own literal thresholds.
+function riskColor(score: number) {
+  if (score > 60) return 'bg-error/15 text-error';
+  if (score >= 40) return 'bg-gold/20 text-gold-text';
+  return 'bg-success/15 text-success';
+}
+
+const FLAG_TYPE_LABELS: Record<string, string> = {
+  new_seller_high_price: 'New seller, high price',
+  duplicate_photos: 'Duplicate photos',
+  scam_keywords: 'Scam keywords',
+  too_many_edits: 'Too many edits',
+};
+
+function FraudFlagsDialog({ listing, onClose }: { listing: Classified; onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const { data: flags, isLoading } = trpc.classifieds.getFraudFlags.useQuery({ listingId: listing.id });
+  const reviewFlag = trpc.classifieds.adminReviewFraudFlag.useMutation({
+    onSuccess: () => utils.classifieds.getFraudFlags.invalidate({ listingId: listing.id }),
+  });
+  const approveListing = trpc.classifieds.adminUpdate.useMutation({
+    onSuccess: () => {
+      utils.classifieds.adminList.invalidate();
+      onClose();
+    },
+  });
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[85vh] w-[92vw] max-w-lg overflow-y-auto rounded-xl bg-card p-6">
+        <DialogTitle className="truncate">Fraud flags — {listing.title}</DialogTitle>
+        <div className="mt-2 flex items-center gap-2">
+          <span className={`rounded-full px-2.5 py-1 text-sm font-semibold ${riskColor(listing.riskScore)}`}>Risk {listing.riskScore}/100</span>
+          {listing.needsReview && (
+            <span className="flex items-center gap-1 text-sm font-medium text-error">
+              <ShieldAlert className="size-3.5" />
+              Hidden from public search
+            </span>
+          )}
+        </div>
+
+        {isLoading ? (
+          <Skeleton className="mt-4 h-24 rounded-lg" />
+        ) : !flags || flags.length === 0 ? (
+          <p className="mt-4 text-sm text-text-secondary">No fraud flags on this listing.</p>
+        ) : (
+          <div className="mt-4 flex flex-col gap-3">
+            {flags.map((f) => (
+              <div key={f.id} className="rounded-lg border border-border bg-background p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-foreground">{FLAG_TYPE_LABELS[f.flagType] ?? f.flagType}</span>
+                  <span className="text-xs text-text-secondary">+{f.riskScore}</span>
+                </div>
+                <p className="mt-1 text-xs text-text-secondary">Flagged {new Date(f.flaggedAt).toLocaleString('en-GB')}</p>
+                {f.adminNotes && <p className="mt-1 text-xs text-foreground/90 italic">{f.adminNotes}</p>}
+                {f.manualReviewNeeded && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-2"
+                    disabled={reviewFlag.isPending}
+                    onClick={() => {
+                      const notes = window.prompt('Notes on this review (optional):') ?? undefined;
+                      reviewFlag.mutate({ id: f.id, adminNotes: notes || undefined });
+                    }}
+                  >
+                    Mark reviewed
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {listing.needsReview && (
+          <Button
+            type="button"
+            className="mt-4 w-full bg-gold text-foreground hover:bg-gold/85"
+            disabled={approveListing.isPending}
+            onClick={() => approveListing.mutate({ id: listing.id, needsReview: false })}
+          >
+            Approve — restore to public search
+          </Button>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export function AdminClassifiedsManager() {
   const utils = trpc.useUtils();
@@ -33,6 +126,7 @@ export function AdminClassifiedsManager() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Classified | null>(null);
+  const [viewingFlags, setViewingFlags] = useState<Classified | null>(null);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -113,7 +207,20 @@ export function AdminClassifiedsManager() {
                   )}
                 </p>
               </div>
-              <div className="flex shrink-0 flex-wrap gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {c.flagCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setViewingFlags(c)}
+                    className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${riskColor(c.riskScore)}`}
+                  >
+                    <ShieldAlert className="size-3" />
+                    Risk {c.riskScore}
+                  </button>
+                )}
+                {c.needsReview && (
+                  <span className="rounded-full bg-error/15 px-2.5 py-1 text-xs font-medium text-error">Under Review</span>
+                )}
                 {c.posterMemberId && (
                   <Button
                     variant="outline"
@@ -259,6 +366,8 @@ export function AdminClassifiedsManager() {
           </DialogContent>
         )}
       </Dialog>
+
+      {viewingFlags && <FraudFlagsDialog listing={viewingFlags} onClose={() => setViewingFlags(null)} />}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, avg, count, desc, eq, gte, ilike, lte, ne, or, sql } from 'drizzle-orm';
@@ -16,6 +16,7 @@ import {
   conversations,
   transactions,
   user,
+  fraudFlags,
 } from '@/server/db/schema';
 import {
   ALERT_FREQUENCY_VALUES,
@@ -28,6 +29,7 @@ import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { getListingCoordinates } from '@/lib/uae-area-coordinates';
 import { recomputeSellerPerformance, zeroSellerPerformance } from '@/lib/seller-performance';
+import { runCreateTimeFraudChecks, checkEditFrequency } from '@/lib/fraud-detection';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -81,7 +83,11 @@ function buildActiveListingConditions(
     verifiedOnly?: boolean;
   }
 ) {
-  const conditions = [eq(classifieds.status, 'active'), notExpired];
+  // Classifieds Phase 9.3 — task 4's visibility gate: a listing whose
+  // fraud risk exceeds 70 is hidden from every search/list surface,
+  // not deleted (an admin can still find and approve it via adminList,
+  // which reads every listing regardless of status/needsReview).
+  const conditions = [eq(classifieds.status, 'active'), notExpired, eq(classifieds.needsReview, false)];
   if (input.category) conditions.push(eq(classifieds.category, input.category));
   if (input.uaeArea) conditions.push(eq(classifieds.uaeArea, input.uaeArea));
   if (input.condition) conditions.push(eq(classifieds.condition, input.condition));
@@ -428,7 +434,7 @@ export const classifiedsRouter = createTRPCRouter({
   getTrendingListings: publicProcedure
     .input(z.object({ page: z.number().int().min(1).default(1) }))
     .query(async ({ ctx, input }) => {
-      const where = and(eq(classifieds.status, 'active'), notExpired);
+      const where = and(eq(classifieds.status, 'active'), notExpired, eq(classifieds.needsReview, false));
 
       const [rows, totalRows] = await Promise.all([
         ctx.db
@@ -579,7 +585,8 @@ export const classifiedsRouter = createTRPCRouter({
             eq(classifieds.uaeArea, current.uaeArea),
             ne(classifieds.id, input.listingId),
             eq(classifieds.status, 'active'),
-            notExpired
+            notExpired,
+            eq(classifieds.needsReview, false)
           )
         )
         .orderBy(desc(classifieds.createdAt))
@@ -776,6 +783,13 @@ export const classifiedsRouter = createTRPCRouter({
       }
 
       const photoUrls: string[] = [];
+      // Classifieds Phase 9.3 — a SHA-256 of each photo's raw bytes,
+      // computed here (the only point this mutation ever holds the
+      // original buffer) to back the duplicate_photos fraud check.
+      // Uploaded photos get a random UUID storage key, so only a
+      // content hash — not the URL — can catch a genuine re-upload of
+      // the same image across listings. See src/lib/fraud-detection.ts.
+      const photoContentHashes: string[] = [];
       for (const photo of input.photos ?? []) {
         const buffer = Buffer.from(photo.dataBase64, 'base64');
         if (buffer.length === 0) {
@@ -784,6 +798,7 @@ export const classifiedsRouter = createTRPCRouter({
         if (buffer.length > MAX_PHOTO_BYTES) {
           throw new TRPCError({ code: 'PAYLOAD_TOO_LARGE', message: 'Each photo must be 2MB or smaller.' });
         }
+        photoContentHashes.push(createHash('sha256').update(buffer).digest('hex'));
         const ext = MIME_TO_EXT[photo.contentType];
         const key = `classifieds/${randomUUID()}.${ext}`;
         photoUrls.push(await uploadBuffer(buffer, key, photo.contentType));
@@ -812,6 +827,17 @@ export const classifiedsRouter = createTRPCRouter({
       // regardless of whether a price was actually given (a null
       // snapshot is real history too — "no price set at posting time").
       await ctx.db.insert(priceHistory).values({ classifiedId: created.id, priceSnapshot: input.price ?? null });
+
+      // Classifieds Phase 9.3 — fraud checks run synchronously, right
+      // after insert (task 2's own "on-create check" option — this app
+      // has no job queue suited to a pre-publish check, and BullMQ's
+      // only existing use is post-signup email, an async fire-and-forget
+      // that doesn't need to gate visibility the way this does).
+      await runCreateTimeFraudChecks(
+        ctx.db,
+        { id: created.id, posterId: ctx.userId, category: input.category, price: input.price ?? null, title: input.title, description: input.description },
+        photoContentHashes
+      );
 
       return created;
     }),
@@ -1229,6 +1255,9 @@ export const classifiedsRouter = createTRPCRouter({
         await ctx.db.insert(priceHistory).values({ classifiedId: id, priceSnapshot: input.price });
       }
 
+      // Classifieds Phase 9.3 — task 2d's "edited >5 times in 24h."
+      await checkEditFrequency(ctx.db, id, updated.title);
+
       return updated;
     }),
 
@@ -1274,6 +1303,21 @@ export const classifiedsRouter = createTRPCRouter({
         ? or(ilike(classifieds.title, `%${input.search}%`), ilike(classifieds.description, `%${input.search}%`))
         : undefined;
 
+      // Classifieds Phase 9.3 — task 3's Risk Score column. A derived
+      // per-listing sum, same "GROUP BY in a joined subquery, not the
+      // outer SELECT" pattern as `list`'s own `ratingAgg`, so every other
+      // selected column here doesn't have to join the outer query's own
+      // GROUP BY.
+      const riskAgg = ctx.db
+        .select({
+          listingId: fraudFlags.listingId,
+          totalRisk: sql<number>`sum(${fraudFlags.riskScore})`.as('total_risk'),
+          flagCount: count().as('flag_count'),
+        })
+        .from(fraudFlags)
+        .groupBy(fraudFlags.listingId)
+        .as('risk_agg');
+
       const [rows, totalRows] = await Promise.all([
         ctx.db
           .select({
@@ -1281,9 +1325,12 @@ export const classifiedsRouter = createTRPCRouter({
             posterMemberId: members.id,
             posterName: members.name,
             posterIsVerified: members.isVerified,
+            riskScore: sql<number>`least(100, coalesce(${riskAgg.totalRisk}, 0))`,
+            flagCount: sql<number>`coalesce(${riskAgg.flagCount}, 0)`,
           })
           .from(classifieds)
           .leftJoin(members, eq(members.userId, classifieds.posterId))
+          .leftJoin(riskAgg, eq(riskAgg.listingId, classifieds.id))
           .where(where)
           .orderBy(desc(classifieds.createdAt))
           .limit(ADMIN_PAGE_SIZE)
@@ -1298,6 +1345,8 @@ export const classifiedsRouter = createTRPCRouter({
           posterMemberId: r.posterMemberId,
           posterName: r.posterName,
           posterIsVerified: !!r.posterIsVerified,
+          riskScore: Number(r.riskScore),
+          flagCount: Number(r.flagCount),
         })),
         page: input.page,
         pageSize: ADMIN_PAGE_SIZE,
@@ -1318,6 +1367,12 @@ export const classifiedsRouter = createTRPCRouter({
         uaeArea: z.enum(UAE_AREA_VALUES).optional(),
         contactPhone: z.string().trim().min(6).max(30).optional(),
         status: z.enum(classifiedStatusEnum.enumValues).optional(),
+        // Classifieds Phase 9.3 — task 3's "approve" action. Setting it
+        // false is how a flagged listing re-enters public search; there's
+        // no separate "reject" state distinct from adminDelete (task 3's
+        // own "dismiss or delete" pairs a plain field patch with the
+        // already-existing delete mutation, not a third status to model).
+        needsReview: z.boolean().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1329,6 +1384,33 @@ export const classifiedsRouter = createTRPCRouter({
         .returning();
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
+      return updated;
+    }),
+
+  // Classifieds Phase 9.3 — task 3's flag-detail view (admin clicks a
+  // listing's Risk Score to see why).
+  getFraudFlags: adminProcedure
+    .input(z.object({ listingId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      return ctx.db.select().from(fraudFlags).where(eq(fraudFlags.listingId, input.listingId)).orderBy(desc(fraudFlags.flaggedAt));
+    }),
+
+  // Task 3's "manual review option" — recording that a human looked at
+  // a specific flag (notes + clearing manualReviewNeeded), distinct from
+  // adminUpdate's needsReview (the listing-wide visibility gate). Marking
+  // every one of a listing's flags reviewed doesn't itself restore
+  // visibility — that's still a deliberate, separate "approve" action —
+  // since dismissing one flag as a false positive shouldn't silently
+  // waive every other flag on the same listing too.
+  adminReviewFraudFlag: adminProcedure
+    .input(z.object({ id: z.string().uuid(), adminNotes: z.string().trim().max(1000).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const [updated] = await ctx.db
+        .update(fraudFlags)
+        .set({ manualReviewNeeded: false, adminNotes: input.adminNotes })
+        .where(eq(fraudFlags.id, input.id))
+        .returning();
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Flag not found' });
       return updated;
     }),
 
@@ -1400,7 +1482,7 @@ export const classifiedsRouter = createTRPCRouter({
           createdAt: classifieds.createdAt,
         })
         .from(classifieds)
-        .where(and(eq(classifieds.posterId, input.sellerId), eq(classifieds.status, 'active'), notExpired))
+        .where(and(eq(classifieds.posterId, input.sellerId), eq(classifieds.status, 'active'), notExpired, eq(classifieds.needsReview, false)))
         .orderBy(desc(classifieds.createdAt))
         .limit(50);
     }),
@@ -1456,7 +1538,7 @@ export const classifiedsRouter = createTRPCRouter({
       const [recentListing] = await ctx.db
         .select({ contactPhone: classifieds.contactPhone })
         .from(classifieds)
-        .where(and(eq(classifieds.posterId, input.sellerId), eq(classifieds.status, 'active'), notExpired))
+        .where(and(eq(classifieds.posterId, input.sellerId), eq(classifieds.status, 'active'), notExpired, eq(classifieds.needsReview, false)))
         .orderBy(desc(classifieds.createdAt))
         .limit(1);
 

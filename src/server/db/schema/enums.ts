@@ -205,3 +205,8 @@ export const emailCampaignTypeEnum = pgEnum('email_campaign_type', EMAIL_CAMPAIG
 // classifieds.markTransactionDisputed) — see BLOCKERS.md.
 export const TRANSACTION_STATUS_VALUES = ['completed', 'disputed', 'cancelled'] as const;
 export const transactionStatusEnum = pgEnum('transaction_status', TRANSACTION_STATUS_VALUES);
+
+// Classifieds Phase 9.3 — fraud detection. Task 1's own literal 4-value
+// list.
+export const FRAUD_FLAG_TYPE_VALUES = ['new_seller_high_price', 'duplicate_photos', 'scam_keywords', 'too_many_edits'] as const;
+export const fraudFlagTypeEnum = pgEnum('fraud_flag_type', FRAUD_FLAG_TYPE_VALUES);
