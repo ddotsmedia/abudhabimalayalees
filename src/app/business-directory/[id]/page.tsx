@@ -16,6 +16,7 @@ import { ProfileQrButton } from '@/components/directory/profile-qr-button';
 import { BusinessReviewsSection } from '@/components/business-directory/business-reviews-section';
 import { BusinessRatingAndBadges } from '@/components/business-directory/review-badges';
 import { VerificationTierBadge } from '@/components/business-directory/verification-tier-badge';
+import { SupplierTypeBadges } from '@/components/business-directory/supplier-type-badges';
 import { BusinessServicesDisplay } from '@/components/business-directory/business-services-display';
 
 export default async function BusinessDetailPage({
@@ -189,6 +190,12 @@ export default async function BusinessDetailPage({
                 a compliance/trust tier, not a review-derived badge. */}
             <VerificationTierBadge level={business.verificationLevel} />
             <BusinessRatingAndBadges businessId={business.id} badges={business.reviewBadges} />
+            {/* Business Directory Phase 8.2 task 3 — "shows supplier type
+                badges," near (not merged into) the trust/review badges
+                right above — a business-model classification, not a
+                trust/quality signal, so SupplierTypeBadges uses its own
+                visually distinct (slate, not gold) chip style. */}
+            <SupplierTypeBadges types={business.supplierTypes} />
           </div>
 
           <BusinessServicesDisplay businessId={business.id} />

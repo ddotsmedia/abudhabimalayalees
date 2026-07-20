@@ -11,7 +11,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
+import { BUSINESS_CATEGORY_VALUES, SUPPLIER_TYPE_VALUES } from '@/server/db/schema/enums';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  SUPPLIER_TYPE_ICONS,
+  SUPPLIER_TYPE_LABELS,
+  SUPPLIER_TYPE_DESCRIPTIONS,
+} from '@/components/business-directory/supplier-type-badges';
 import { CoverImageSection } from '@/components/profile/cover-image-section';
 import { BusinessVideoUpload } from '@/components/business-directory/business-video-upload';
 import { PlacesAutocompleteInput } from '@/components/ui/places-autocomplete-input';
@@ -39,6 +45,7 @@ type MyBusiness = {
   category: string;
   status: string;
   businessHours: string | null;
+  supplierTypes: string[];
   coverImageUrl: string | null;
   coverImageAttribution: string | null;
   videoUrl: string | null;
@@ -149,6 +156,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             onSaved={() => utils.businesses.getMyBusinesses.invalidate()}
           />
           <LicenseUploadSection businessId={business.id} businessName={business.name} />
+          <SupplierTypesEditor businessId={business.id} supplierTypes={business.supplierTypes} />
         </div>
       ))}
 
@@ -501,6 +509,98 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+
+// Business Directory Phase 8.2 task 3 — "/business-register business type
+// selector (multi-select checkboxes with descriptions)." Lives in the
+// per-business existing-business card (same section as BusinessHoursEditor
+// and LicenseUploadSection above), not the "register a new business" form
+// higher up in this file — a brand-new business has no id yet to attach
+// supplier types to, and every other post-creation field on this table
+// (hours, license, video) is already edited here rather than at initial
+// registration. Explicit Save button (not BusinessHoursEditor's auto-save
+// on blur) since `setSupplierTypes` requires at least one type — an
+// auto-save-on-every-click model would either save an invalid empty
+// selection mid-click or need its own suppressed-error state; a single
+// explicit save avoids both.
+function SupplierTypesEditor({ businessId, supplierTypes }: { businessId: string; supplierTypes: string[] }) {
+  const utils = trpc.useUtils();
+  const [selected, setSelected] = useState<string[]>(supplierTypes);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const setSupplierTypes = trpc.businesses.setSupplierTypes.useMutation({
+    onSuccess: () => {
+      utils.businesses.getMyBusinesses.invalidate();
+      setSaved(true);
+      setError(null);
+    },
+  });
+
+  const toggle = (type: string, checked: boolean) => {
+    setSaved(false);
+    setSelected((prev) => (checked ? [...prev, type] : prev.filter((t) => t !== type)));
+  };
+
+  const onSave = () => {
+    setError(null);
+    if (selected.length === 0) {
+      setError('Pick at least one supplier type.');
+      return;
+    }
+    setSupplierTypes.mutate({ businessId, types: selected as (typeof SUPPLIER_TYPE_VALUES)[number][] });
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm font-medium text-foreground">Supplier type</p>
+      <p className="text-xs text-text-secondary">
+        Tell buyers where your business sits in the supply chain. Pick every type that applies.
+      </p>
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        {SUPPLIER_TYPE_VALUES.map((type) => {
+          const Icon = SUPPLIER_TYPE_ICONS[type];
+          return (
+            <Label
+              key={type}
+              className="flex cursor-pointer items-start gap-2 rounded-lg border border-border p-3 text-foreground"
+            >
+              <Checkbox
+                checked={selected.includes(type)}
+                onCheckedChange={(c) => toggle(type, c === true)}
+                className="mt-0.5"
+              />
+              <span className="flex flex-col gap-0.5">
+                <span className="flex items-center gap-1.5 text-sm font-medium">
+                  <Icon className="size-3.5 text-text-secondary" strokeWidth={1.75} />
+                  {SUPPLIER_TYPE_LABELS[type]}
+                </span>
+                <span className="text-xs text-text-secondary">{SUPPLIER_TYPE_DESCRIPTIONS[type]}</span>
+              </span>
+            </Label>
+          );
+        })}
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-error">
+          {error}
+        </p>
+      )}
+      {saved && !error && (
+        <p aria-live="polite" className="text-xs text-success">
+          Saved.
+        </p>
+      )}
+      <Button
+        type="button"
+        disabled={setSupplierTypes.isPending}
+        onClick={onSave}
+        className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
+      >
+        {setSupplierTypes.isPending ? 'Saving...' : 'Save supplier type'}
+      </Button>
     </div>
   );
 }

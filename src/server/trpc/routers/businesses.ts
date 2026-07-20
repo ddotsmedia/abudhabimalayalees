@@ -6,7 +6,7 @@ import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure }
 import { db } from '@/server/db';
 import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
-import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum } from '@/server/db/schema/enums';
+import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
 import { setBusinessBadge } from '@/lib/badges';
@@ -156,6 +156,16 @@ export const businessesRouter = createTRPCRouter({
         // way `topRatedOnly` above is an inclusive checkbox rather than
         // an exclusive one. See BLOCKERS.md.
         minVerificationLevel: z.enum(BUSINESS_VERIFICATION_LEVEL_VALUES).optional(),
+        // Business Directory Phase 8.2 task 3 — "search/filter by supplier
+        // type" folded into this procedure's own filter surface rather than
+        // only existing on the dedicated `getSuppliersByType` below (see
+        // that procedure's own comment) — matches how `minVerificationLevel`
+        // above and `topRatedOnly` already work as optional filters here.
+        // Any-of match (OR, not AND) across the given types — a visitor
+        // checking both "Distributor" and "Wholesaler" almost certainly
+        // wants businesses that are either, not only businesses that are
+        // both.
+        supplierTypes: z.array(z.enum(SUPPLIER_TYPE_VALUES)).max(SUPPLIER_TYPE_VALUES.length).optional(),
       })
     )
     .query(async ({ ctx, input }) => {
@@ -164,6 +174,11 @@ export const businessesRouter = createTRPCRouter({
       if (input.topRatedOnly) conditions.push(sql`${businesses.reviewBadges} @> '[{"type":"top_rated"}]'::jsonb`);
       if (input.minVerificationLevel && input.minVerificationLevel !== 'unverified') {
         conditions.push(sql`${VERIFICATION_LEVEL_WEIGHT_SQL} >= ${VERIFICATION_LEVEL_RANK[input.minVerificationLevel]}`);
+      }
+      if (input.supplierTypes && input.supplierTypes.length > 0) {
+        conditions.push(
+          or(...input.supplierTypes.map((t) => sql`${businesses.supplierTypes} @> ${JSON.stringify([t])}::jsonb`))!
+        );
       }
       if (input.search) {
         const term = `%${input.search}%`;
@@ -206,6 +221,7 @@ export const businessesRouter = createTRPCRouter({
             isFeatured: businesses.isFeatured,
             reviewBadges: businesses.reviewBadges,
             verificationLevel: businesses.verificationLevel,
+            supplierTypes: businesses.supplierTypes,
             caseStudyCount: sql<number>`coalesce(${caseStudyAgg.total}, 0)`,
           })
           .from(businesses)
@@ -379,6 +395,99 @@ export const businessesRouter = createTRPCRouter({
       await recomputeVerificationLevel(ctx.db, input.businessId);
 
       return inserted;
+    }),
+
+  // Business Directory Phase 8.2 task 2 — "business.setSupplierTypes
+  // (owner selects types)." Implemented as `businesses.setSupplierTypes`
+  // — the real router namespace, same brief/router-name reconciliation
+  // as Phase 1.2's `businesses.respondToReview` for a brief that said
+  // `business.respondToReview`. Owner-only, same ownership-check pattern
+  // as `getLicenses`/`uploadLicense` above. Always replaces the full set
+  // (not additive/incremental) — a business that unchecks "Retailer"
+  // after previously saving "Distributor + Retailer" should actually
+  // drop it, not need a separate remove call. Deduped server-side and
+  // capped at the 7 known values; at least one type is required (an
+  // owner wanting to clear their classification entirely isn't a real
+  // use case this brief asks for, and an always-empty state would just
+  // be indistinguishable from "hasn't set this yet").
+  setSupplierTypes: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        types: z.array(z.enum(SUPPLIER_TYPE_VALUES)).min(1).max(SUPPLIER_TYPE_VALUES.length),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const deduped = Array.from(new Set(input.types));
+
+      const [updated] = await ctx.db
+        .update(businesses)
+        .set({ supplierTypes: deduped, updatedAt: new Date() })
+        .where(eq(businesses.id, input.businessId))
+        .returning({ id: businesses.id, supplierTypes: businesses.supplierTypes });
+
+      return updated;
+    }),
+
+  // Business Directory Phase 8.2 task 2 — "business.getSuppliersByType
+  // (public, filter by type)," implemented as
+  // `businesses.getSuppliersByType` (same namespace reconciliation as
+  // `setSupplierTypes` above). A thin public query using the same jsonb
+  // `@>` containment pattern `list`'s own `topRatedOnly` filter already
+  // established, kept as its own dedicated endpoint (rather than only
+  // folding this into `list`, even though `list` above also gained an
+  // optional `supplierTypes` filter for the directory browser's own
+  // multi-select UI) since the brief names this procedure explicitly and
+  // a caller wanting "every business of exactly one known type" (e.g. an
+  // integration, or this phase's own verify script) shouldn't have to
+  // reach for `list`'s fuller filter/search/service-price surface just
+  // to ask a one-parameter question.
+  getSuppliersByType: publicProcedure
+    .input(
+      z.object({
+        type: z.enum(SUPPLIER_TYPE_VALUES),
+        page: z.number().int().min(1).default(1),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const where = and(
+        eq(businesses.status, 'published'),
+        sql`${businesses.supplierTypes} @> ${JSON.stringify([input.type])}::jsonb`
+      );
+
+      const [rows, totalRows] = await Promise.all([
+        ctx.db
+          .select({
+            id: businesses.id,
+            name: businesses.name,
+            logoUrl: businesses.logoUrl,
+            category: businesses.category,
+            area: businesses.area,
+            isFeatured: businesses.isFeatured,
+            reviewBadges: businesses.reviewBadges,
+            verificationLevel: businesses.verificationLevel,
+            supplierTypes: businesses.supplierTypes,
+          })
+          .from(businesses)
+          .where(where)
+          .orderBy(desc(businesses.isFeatured), asc(businesses.name))
+          .limit(PAGE_SIZE)
+          .offset((input.page - 1) * PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(businesses).where(where),
+      ]);
+
+      const total = totalRows[0]?.total ?? 0;
+      return {
+        items: rows,
+        page: input.page,
+        pageSize: PAGE_SIZE,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+      };
     }),
 
   // Registration Phase 3.1 — self-service business creation. Nothing like

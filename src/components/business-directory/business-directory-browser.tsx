@@ -17,7 +17,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { BusinessCard, CATEGORY_LABELS, CATEGORY_VALUES } from '@/components/business-directory/business-card';
-import { BUSINESS_VERIFICATION_LEVEL_VALUES } from '@/server/db/schema/enums';
+import { BUSINESS_VERIFICATION_LEVEL_VALUES, SUPPLIER_TYPE_VALUES } from '@/server/db/schema/enums';
+import { SUPPLIER_TYPE_ICONS, SUPPLIER_TYPE_LABELS } from '@/components/business-directory/supplier-type-badges';
 import { BusinessDiscoverySections } from '@/components/business-directory/business-discovery-sections';
 
 export function BusinessDirectoryBrowser() {
@@ -41,6 +42,11 @@ export function BusinessDirectoryBrowser() {
   // single minimum threshold, not a multi-select of separate tiers, so
   // the UI control matches the one value the API actually accepts.
   const [minVerificationLevel, setMinVerificationLevel] = useState<string | undefined>(undefined);
+  // Business Directory Phase 8.2 task 3 — "search/filter by supplier
+  // type." A checkbox group (not a Select like minVerificationLevel
+  // above) since `businesses.list`'s own `supplierTypes` filter accepts
+  // an array (any-of match), not a single value.
+  const [supplierTypes, setSupplierTypes] = useState<string[]>([]);
   // Business Directory Phase 2.1 task 4 — "search/filter by service
   // name, category, price range." Debounced the same way as the main
   // search box below.
@@ -83,6 +89,7 @@ export function BusinessDirectoryBrowser() {
     minPrice: minPrice ? Number(minPrice) : undefined,
     maxPrice: maxPrice ? Number(maxPrice) : undefined,
     minVerificationLevel: minVerificationLevel as (typeof BUSINESS_VERIFICATION_LEVEL_VALUES)[number] | undefined,
+    supplierTypes: supplierTypes.length > 0 ? (supplierTypes as (typeof SUPPLIER_TYPE_VALUES)[number][]) : undefined,
   });
 
   return (
@@ -148,6 +155,30 @@ export function BusinessDirectoryBrowser() {
             <SelectItem value="basic">Basic & up</SelectItem>
           </SelectContent>
         </Select>
+      </div>
+
+      {/* Business Directory Phase 8.2 task 3 — supplier type filter,
+          a checkbox group (any-of match, see the supplierTypes state
+          above) rather than a Select since more than one type can be
+          picked at once. */}
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        {SUPPLIER_TYPE_VALUES.map((type) => {
+          const Icon = SUPPLIER_TYPE_ICONS[type];
+          const checked = supplierTypes.includes(type);
+          return (
+            <Label key={type} className="flex w-fit cursor-pointer items-center gap-1.5 text-text-secondary">
+              <Checkbox
+                checked={checked}
+                onCheckedChange={(c) => {
+                  setSupplierTypes((prev) => (c === true ? [...prev, type] : prev.filter((t) => t !== type)));
+                  setPage(1);
+                }}
+              />
+              <Icon className="size-3.5" strokeWidth={1.75} />
+              {SUPPLIER_TYPE_LABELS[type]}
+            </Label>
+          );
+        })}
       </div>
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">

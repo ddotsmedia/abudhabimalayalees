@@ -1,6 +1,12 @@
 import { pgTable, uuid, varchar, text, timestamp, integer, boolean, doublePrecision, jsonb, index } from 'drizzle-orm/pg-core';
 import { user } from './auth';
-import { businessCategoryEnum, businessStatusEnum, businessVerificationStatusEnum, businessVerificationLevelEnum } from './enums';
+import {
+  businessCategoryEnum,
+  businessStatusEnum,
+  businessVerificationStatusEnum,
+  businessVerificationLevelEnum,
+  type SupplierType,
+} from './enums';
 
 // Business Directory Phase 1.3 — not a real Postgres enum (these live
 // inside the `review_badges` jsonb array below, not their own column),
@@ -118,6 +124,14 @@ export const businesses = pgTable(
   // "recompute nightly, remove if criteria no longer met" means this
   // array can shrink as well as grow on any given run.
   reviewBadges: jsonb('review_badges').$type<ReviewBadge[]>().notNull().default([]),
+  // Business Directory Phase 8.2 — supplier types/tags (Distributor,
+  // Wholesaler, Manufacturer, Retailer, etc.), task 1's own literal
+  // "supplier_types JSONB array (multi-select enum)." Plain jsonb array
+  // of SUPPLIER_TYPE_VALUES strings (see enums.ts), not a real Postgres
+  // enum column — same modeling choice this table already made for
+  // `reviewBadges` right above. Owner-set via `businesses.setSupplierTypes`,
+  // which always replaces the full set rather than appending.
+  supplierTypes: jsonb('supplier_types').$type<SupplierType[]>().notNull().default([]),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },
@@ -135,5 +149,12 @@ export const businesses = pgTable(
     // Business Directory Phase 8.1 — the directory filter and the
     // `list` ranking sort both key off this column.
     index('businesses_verification_level_idx').on(table.verificationLevel),
+    // Business Directory Phase 8.2 — `list`'s own `supplierTypes` filter
+    // and `getSuppliersByType` both use a jsonb `@>` containment query
+    // against the new column above. No dedicated index (a plain btree
+    // wouldn't accelerate a jsonb containment query anyway, and a GIN
+    // index is a bigger infra decision than this phase's own scope,
+    // same posture as the existing `reviewBadges` containment filter
+    // above, which also has no dedicated index).
   ]
 );

@@ -240,3 +240,23 @@ export const serviceBookingStatusEnum = pgEnum('service_booking_status', SERVICE
 // computed. See BLOCKERS.md.
 export const BUSINESS_VERIFICATION_LEVEL_VALUES = ['unverified', 'basic', 'advanced', 'premium'] as const;
 export const businessVerificationLevelEnum = pgEnum('business_verification_level', BUSINESS_VERIFICATION_LEVEL_VALUES);
+
+// Business Directory Phase 8.2 -- supplier types/tags. Not a real Postgres
+// enum for the column itself (task 1's own "supplier_types JSONB array" --
+// these values live inside a jsonb array on `businesses`, not their own
+// column), same reasoning as `businesses.ts`'s own `REVIEW_BADGE_TYPE_VALUES`
+// right next to the `review_badges` jsonb column it types. Kept here in
+// enums.ts rather than colocated in businesses.ts (unlike that badge
+// precedent) since the register-form UI and the directory-filter UI both
+// need this list independent of the businesses table's row type. Task 1's
+// own literal 7-value list.
+export const SUPPLIER_TYPE_VALUES = [
+  'distributor',
+  'wholesaler',
+  'manufacturer',
+  'retailer',
+  'service_provider',
+  'agent',
+  'reseller',
+] as const;
+export type SupplierType = (typeof SUPPLIER_TYPE_VALUES)[number];
