@@ -5175,3 +5175,61 @@ Next candidate prompts:
   now that it exists, removing the duplicated inline styling.
 - An edit path for an owner's own case study (currently create-once, no
   update/delete — a rejected or stale submission has no way back).
+
+## Business Directory Phase 2.1 — Service/product catalog with pricing (2026-07-20)
+
+Additive migrations create `services` and `service_photos` (task 1's own
+literal separate-table schema).
+
+- Owner-or-admin gated CRUD (no "manager" concept exists anywhere in
+  this schema — same resolution as Business Directory Phase 1.4's
+  case-study gate), no approval workflow — a business's own catalog is
+  already self-service elsewhere in this app.
+- `price` is a real `numeric(10,2)` (task's own "decimal"), unlike
+  `classifieds.price`'s whole-AED `integer`. New `inquiryCount` column
+  (unbriefed but necessary) is the real "popularity" signal `getServices`'
+  sort reads — services have no detail page of their own to attach a
+  view counter to.
+- "Book or Inquire" resolves to Inquire only: this app has no booking/
+  checkout system for businesses anywhere, so `inquireService`
+  (signed-in only) reveals the business's real contact channels and
+  opens a `wa.me` link directly when WhatsApp is on file — the same
+  pattern already used for classifieds contact-seller and profile QR
+  sharing.
+- `businesses.list` gained an `EXISTS`-based (not joined — a business
+  should appear once regardless of match count) filter by service name/
+  category/price range for task 4's directory-wide search. Services
+  section (sortable: newest/price/popularity, with Inquire) on
+  `/business-directory/[id]`; full CRUD UI at `/business-settings/
+  services`. The case-study image-upload helper was generalized
+  (`uploadBusinessContentImage`) rather than duplicated for service
+  photos.
+
+Full reasoning (the manager/booking scope resolutions, why EXISTS not a
+join, the numeric-price handling) in BLOCKERS.md #146.
+
+**Verified live** via a `createCaller` script (17/17 checks): non-owner
+blocked from adding a service; three real services created (one with a
+genuine photo upload through the actual storage pipeline) with correct
+price storage/sorting both directions; anonymous caller blocked from
+inquiring; four real inquiries correctly won the `popularity` sort;
+deactivating a service hid it from the public query while the owner
+still saw it via `getMyServices`; deleting a service cascaded its
+photos (confirmed via a direct row count); the directory filter matched
+on name and price range and correctly excluded a non-matching range and
+a deactivated service. Real HTTP (publish-then-restore-to-draft on the
+same recurring test business): a direct `getServices` GET confirmed the
+real row and photo path; the directory search endpoint matched/excluded
+correctly by query params. The business page's own Services section
+content isn't visible to a plain `curl` (client-hydrated, same
+disclosed pattern as reviews/badges) — the tRPC endpoint check is what
+actually confirms it's live. `pnpm tsc --noEmit`/`pnpm lint` clean; VPS
+`pnpm db:migrate` clean, `rm -rf .next` → `pnpm build` clean with
+`/business-settings/services` in the route list, `pm2 restart adm-web`
+back online with all three BullMQ workers starting cleanly.
+
+Next candidate prompts:
+- A real per-business "manager"/staff-access concept, if multi-person
+  business accounts are ever wanted — today it's strictly one owner.
+- Service-level detail pages (this phase only ever showed services
+  inline on the business profile and settings pages).

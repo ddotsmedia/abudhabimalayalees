@@ -5547,3 +5547,88 @@ instruction and may need revisiting.
        case-studies` in the route list, `pm2 restart adm-web` back
        online with all three BullMQ workers starting cleanly, no
        crash-loop.
+
+146. **Business Directory Phase 2.1 — service/product catalog with
+     pricing.** Additive migrations create `services` and
+     `service_photos`, task 1's own literal separate-table schema (not a
+     jsonb array like Business Directory Phase 1.4's `case_studies.
+     gallery_photos`).
+     - **"Owner/manager only" (task 2) resolves to owner-or-admin** —
+       this schema has no "manager" concept anywhere (`businesses.
+       ownerId` is a single owner column, no staff/collaborator table
+       exists), same resolution as Business Directory Phase 1.4's
+       case-study gate. Unlike case studies, there's no separate
+       submit/approve workflow here: task 2 never asks for one, and a
+       business's own catalog is already self-service-editable
+       elsewhere in this app (social links, media) without admin
+       gatekeeping — adding one here would be an unbriefed, inconsistent
+       scope increase.
+     - **`price` is a real `numeric(10,2)`** (task 1's own literal
+       "decimal"), not an `integer` like `classifieds.price` — services/
+       products realistically price at fractions of a currency unit
+       (AED 99.50), unlike classifieds' whole-AED convention. Same
+       string-in/`Number()`-out handling as this schema's two existing
+       `numeric` columns (`ads.priceAed`, `events.priceAmount`).
+     - **"Popularity" (task 2's sort) is a new `inquiryCount` column,
+       unbriefed but necessary** — services have no detail page of their
+       own to attach a page-view counter to (unlike `businesses.views`/
+       `classifieds.views`), so a real interest signal — incremented by
+       the new `inquireService` mutation — is the only thing "popular"
+       can mean here.
+     - **"Book or Inquire" (task 3) resolves to "Inquire" only, via the
+       business's existing contact channels** — this app has no
+       booking/checkout system for businesses anywhere (re-confirmed
+       from Business Directory Phase 1.2's own review of
+       `transactions.ts`), so there's no real signal or flow to back a
+       "Book" action. `inquireService` (signed-in only, same gate as
+       `getById`'s own `contactInfoVisible`) reveals phone/WhatsApp/
+       email and increments `inquiryCount`; the client opens a real
+       `wa.me` deep link when WhatsApp is on file — the same pattern
+       this app already uses for classifieds contact-seller and profile
+       QR sharing, not a new messaging system.
+     - **Task 4's directory-wide filter is an `EXISTS` subquery, not a
+       join** — a business should appear once in `businesses.list`
+       regardless of how many of its services match `serviceName`/
+       `serviceCategory`/`minPrice`/`maxPrice`, which a join would
+       duplicate rows for.
+     - **The image-upload helper was generalized, not duplicated** —
+       Business Directory Phase 1.4's case-study image upload constants/
+       function were renamed from `caseStudy*` to `business*`/
+       `uploadBusinessContentImage(image, folder)` so both case-study
+       photos and this phase's service photos share one implementation,
+       differing only by storage folder.
+     - **Verified live** via a `createCaller` script (17/17 checks): a
+       non-owner correctly blocked (`FORBIDDEN`) from adding a service;
+       three real services created (including a genuine base64 photo
+       upload through the actual storage pipeline) with the numeric
+       price stored and returned correctly (`"30.00"`); `price_asc`/
+       `price_desc` sorted correctly; an anonymous caller blocked
+       (`UNAUTHORIZED`) from inquiring; four real inquiries against one
+       service correctly made it sort first under `popularity`;
+       deactivating a service removed it from the public `getServices`
+       while the owner could still see it via `getMyServices`; deleting
+       a service cascaded its photos (confirmed via a direct
+       `service_photos` row count, not just trusting the FK); the
+       directory-wide filter matched on service name and on a matching
+       price range, correctly excluded a non-matching price range, and
+       correctly ignored a deactivated service entirely. Real HTTP
+       (temporary publish-then-restore-to-draft on the same recurring
+       test business): a direct GET on `/api/trpc/businesses.
+       getServices` confirmed the real service row (name, `"55.00"`
+       price, category, duration, and a real uploaded `/uploads/
+       services/...` photo path) and the directory search endpoint
+       correctly matched/excluded businesses by `serviceName`/
+       `minPrice`. **The business detail page's own Services section
+       content is not visible to a plain `curl`** — same "client-
+       hydrated, not server-rendered" limitation already disclosed for
+       reviews (Phase 1.2) and badges (Phase 1.3): the section's static
+       container (confirmed present via its `Package` icon) renders
+       server-side, but `getServices`' actual data only arrives after
+       hydration, which is why the direct tRPC endpoint check above (not
+       a page `curl`) is what actually confirms this content is real and
+       live. `pnpm tsc --noEmit`/`pnpm lint` clean locally (same pre-
+       existing Windows path-length local-build limitation as every
+       recent phase); VPS `pnpm db:migrate` applied cleanly, `rm -rf
+       .next` → `pnpm build` clean with `/business-settings/services` in
+       the route list, `pm2 restart adm-web` back online with all three
+       BullMQ workers starting cleanly, no crash-loop.
