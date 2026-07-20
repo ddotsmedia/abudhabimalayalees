@@ -5349,3 +5349,103 @@ instruction and may need revisiting.
        list, `pm2 restart adm-web` came back online with both the
        `email-campaigns` and new `review-moderation` BullMQ workers
        starting cleanly, no crash-loop.
+
+144. **Business Directory Phase 1.3 — review badges (Top Rated, Most
+     Reviewed, Rising Star).** Additive migration adds a single column,
+     `businesses.review_badges` (jsonb array, default `[]`).
+     - **Rising Star (task 2c) needed no new history/snapshot table** —
+       "avg_rating rose 1+ points in last 30 days" is read literally as
+       a true point-in-time comparison (today's average vs. what it
+       *was* 30 days ago), which `business_reviews.createdAt` already
+       makes reconstructable directly: re-aggregate only the reviews
+       that already existed 30+ days ago for the "then" baseline. A
+       business with no reviews that old has no defined baseline and
+       never qualifies — not a gap, there's genuinely nothing to have
+       "risen" from yet. Considered and rejected a `recent 30 days' avg
+       vs. older reviews' avg` alternative: that conflates "how are
+       *new* reviews trending" with "has the business's overall standing
+       improved," a subtly different and noisier number than the task's
+       own wording asks for.
+     - **`achievedAt` is preserved across nightly re-runs for a badge
+       still held** — recomputing every night could otherwise reset
+       every badge's timestamp to "today" on every single run, making
+       any future "member since"-style display meaningless. Only reset
+       when a badge is newly (re-)gained after not being held the run
+       before. Verified directly: re-running the job immediately after
+       granting Top Rated left its `achievedAt` byte-identical.
+     - **First real use of BullMQ's repeatable-job scheduler
+       (`upsertJobScheduler`)** in this app — every prior BullMQ job
+       (Registration Phase 8.5's email campaigns, Business Directory
+       Phase 1.2's review auto-approve) was a one-off delayed job, not a
+       recurring cron. `upsertJobScheduler` is idempotent on its own
+       scheduler id, so calling it on every process boot (from the new
+       worker's startup, same place `startReviewModerationWorker` lives)
+       never creates duplicate recurring jobs.
+     - **`businesses.getRatingSummary` is an unbriefed but necessary
+       addition** — task 3's "badges above rating" presupposes an
+       aggregate rating display exists at all, but nothing computed or
+       returned one anywhere before this phase (the existing
+       `getReviews` only returns individual review rows). A live
+       aggregate over approved reviews, not a stored column — this app
+       has no cron/scheduling sweep that existed before this very phase
+       to keep a denormalized average in sync otherwise.
+     - **Task 4's "sort/filter by Top Rated" is a plain checkbox filter,
+       not a sort mode** — task 1's migration never added a numeric
+       average-rating column to sort by, only the badges array itself;
+       filtering uses a jsonb containment check
+       (`review_badges @> '[{"type":"top_rated"}]'`) rather than a
+       dedicated boolean column.
+     - **A new `Tooltip` UI primitive** (`src/components/ui/tooltip.tsx`,
+       wrapping `@base-ui/react/tooltip`) was added for task 3's
+       "clickable → tooltip explains criteria." Base UI's Tooltip is
+       hover/focus-triggered by default, which has no real touch-device
+       equivalent — this app is mobile-first (a standing session rule),
+       so each badge controls its own `open` state, toggled on
+       click/tap, rather than relying on the primitive's default hover
+       behavior.
+     - **Verified live** via a direct-invocation script (13/13 checks;
+       no cron can be waited out in real time, so the nightly job's
+       exported `recomputeAllReviewBadges()` function was called
+       directly, same "invoke the job handler directly" pattern as
+       Phase 1.2's `autoApproveReview`): only 21 real user accounts
+       exist in this environment, short of the 51+ distinct reviewers
+       needed to test the Most Reviewed threshold — topped up with
+       lightweight synthetic `user` rows (same "direct-SQL synthetic
+       data, deleted after" pattern as Optimization Phase 1's PERFTEST-
+       rows), not 50+ fabricated real signups. Confirmed: Top Rated
+       granted at exactly 10 reviews / 5.0 avg, not before; Most
+       Reviewed granted only once count passed 50; Rising Star granted
+       once a real 30+-day-old low-rating baseline existed to rise
+       above; re-running the job immediately preserved every held
+       badge's `achievedAt` unchanged; flooding existing reviews to
+       1-star correctly *removed* Top Rated (but left Most Reviewed
+       untouched, since count wasn't affected) — task 5's "remove if
+       criteria no longer met" confirmed working, not just additive.
+       Directly inspected Redis via `reviewBadgesQueue.getJobSchedulers()`
+       and confirmed the real registered entry (`pattern: '0 2 * * *'`,
+       `name: 'compute_badges'`). Real HTTP: `businesses.list` with
+       `topRatedOnly: true` returned a clean, valid (empty, since no
+       business currently qualifies post-cleanup) result rather than
+       erroring; `/business-directory` still 200s; the "Top Rated only"
+       filter label was confirmed present in the live compiled client
+       bundle. `pnpm tsc --noEmit`/`pnpm lint` clean locally (same
+       pre-existing local Windows path-length build limitation as every
+       recent phase); VPS `pnpm db:migrate` applied cleanly, `rm -rf
+       .next` → `pnpm build` clean, `pm2 restart adm-web` back online
+       with all three BullMQ workers (`email-campaigns`,
+       `review-moderation`, `review-badges`) starting cleanly, no
+       crash-loop.
+     - **Unrelated operational finding, discovered while verifying this
+       phase, not caused by it**: `adm_postgres`/`adm_redis` — the
+       Docker containers this app's `DATABASE_URL`/`REDIS_URL` name in
+       `docker-compose.yml` — do not exist under `docker ps`/`docker
+       inspect` right now (VPS-wide: every container shows an identical
+       ~6h uptime, consistent with a host reboot). The app itself is
+       unaffected: `ss -tlnp` shows the expected ports (5438, 6390)
+       still held open by live `docker-proxy` processes, and every
+       real check this phase (migration, build, live queries) succeeded
+       normally through them. Not investigated further or touched — a
+       docker-level anomaly on shared VPS infrastructure is outside this
+       task's scope and outside the standing "never touch other VPS
+       projects" rule's spirit even for this project's own containers;
+       flagging for the user's own awareness rather than acting on it.

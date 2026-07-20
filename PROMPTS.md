@@ -5065,3 +5065,60 @@ Next candidate prompts:
 - Surfacing rejected/flagged review counts per business to its owner,
   so an owner knows moderation is happening even though they never see
   the actual rejected content.
+
+## Business Directory Phase 1.3 — Review badges (Top Rated, Most Reviewed, Rising Star) (2026-07-20)
+
+Additive migration adds a single column, `businesses.review_badges`
+(jsonb array, default `[]`).
+
+- Computed nightly via a real BullMQ repeatable job
+  (`upsertJobScheduler`, `0 2 * * *`) — first genuine cron-style use of
+  BullMQ in this app; every prior use was a one-off delayed job.
+  `achievedAt` per badge is preserved across nightly re-runs (only reset
+  when a badge is newly (re-)gained), so a badge doesn't silently show
+  "today" forever.
+- Rising Star reconstructs the historical average directly from
+  `business_reviews.createdAt` (re-aggregating only reviews that existed
+  30+ days ago) — no new snapshot table needed.
+- `businesses.getRatingSummary` (new, unbriefed but necessary — nothing
+  computed an aggregate rating before this phase) backs a new badges +
+  rating display on `/business-directory/[id]`, above the existing
+  Reviews section. Badges are clickable (tap-to-toggle, not hover — see
+  the new `Tooltip` primitive) and explain their own criteria. Small
+  icon versions show on directory cards; an optional Top Rated checkbox
+  filters the list (jsonb containment, not a sort — no numeric rating
+  column exists to sort by).
+
+Full reasoning (why no snapshot table, the achievedAt-preservation
+logic, the Tooltip click-vs-hover choice) in BLOCKERS.md #144 — which
+also flags an unrelated operational finding: `adm_postgres`/`adm_redis`
+don't currently show up under `docker ps`/`docker inspect` (VPS-wide ~6h
+uptime pattern, consistent with a host reboot), though the app itself is
+unaffected (ports still live via `docker-proxy`, every real check this
+phase succeeded normally) — not investigated or touched further, flagged
+for awareness only.
+
+**Verified live** via direct invocation of the nightly job's own
+exported function (no cron can be waited out in real time — same
+pattern as Phase 1.2's `autoApproveReview`): Top Rated granted at
+exactly 10 reviews/5.0 avg and not before; Most Reviewed granted only
+past 50 (topped up this environment's 21 real users with synthetic rows
+to reach the threshold, deleted after); Rising Star granted once a real
+30+-day-old low-rating baseline existed; a re-run preserved every held
+badge's `achievedAt`; flooding existing reviews to 1-star correctly
+removed Top Rated while leaving Most Reviewed untouched (count-based,
+unaffected). Directly inspected Redis and confirmed the real registered
+scheduler entry. Real HTTP: `topRatedOnly` filter returns cleanly,
+`/business-directory` still 200s, the new filter label is present in
+the live compiled bundle. `pnpm tsc --noEmit`/`pnpm lint` clean; VPS
+`pnpm db:migrate` clean, `rm -rf .next` → `pnpm build` clean, `pm2
+restart adm-web` back online with all three BullMQ workers starting
+cleanly.
+
+Next candidate prompts:
+- A denormalized `avgRating`/`reviewCount` pair on `businesses` (kept in
+  sync by the same nightly job) if a real numeric sort-by-rating is ever
+  wanted, beyond this phase's plain Top Rated filter.
+- Investigate the `adm_postgres`/`adm_redis` container-naming anomaly
+  flagged in BLOCKERS.md #144 — out of scope for this phase, but worth a
+  dedicated look.
