@@ -8,6 +8,7 @@ import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CardCarousel } from '@/components/directory/card-carousel';
+import { buildGoogleCalendarUrl, buildIcsContent } from '@/lib/calendar-links';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -29,7 +30,19 @@ function formatTimeLabel(time: string): string {
 // gallery), not a month-grid — no calendar UI library exists anywhere
 // in this app, and a full month view is a bigger investment than this
 // task's own wording implies.
-export function ServiceBookingCalendar({ serviceId, businessId }: { serviceId: string; businessId: string }) {
+export function ServiceBookingCalendar({
+  serviceId,
+  businessId,
+  serviceName,
+  businessName,
+  businessArea,
+}: {
+  serviceId: string;
+  businessId: string;
+  serviceName: string;
+  businessName: string;
+  businessArea: string | null;
+}) {
   const { data: session } = authClient.useSession();
   const utils = trpc.useUtils();
 
@@ -43,12 +56,12 @@ export function ServiceBookingCalendar({ serviceId, businessId }: { serviceId: s
   }, []);
 
   const [selectedDate, setSelectedDate] = useState(dates[0]!.dateStr);
-  const [confirmedSlot, setConfirmedSlot] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState<{ startTime: string; id: string; bookingConfirmationNumber: string } | null>(null);
 
   const { data, isLoading } = trpc.businesses.getAvailableSlots.useQuery({ serviceId, date: selectedDate });
   const bookService = trpc.members.bookService.useMutation({
-    onSuccess: (_, variables) => {
-      setConfirmedSlot(variables.startTime);
+    onSuccess: (result, variables) => {
+      setConfirmed({ startTime: variables.startTime, id: result.id, bookingConfirmationNumber: result.bookingConfirmationNumber });
       utils.businesses.getAvailableSlots.invalidate({ serviceId, date: selectedDate });
     },
   });
@@ -68,7 +81,7 @@ export function ServiceBookingCalendar({ serviceId, businessId }: { serviceId: s
               type="button"
               onClick={() => {
                 setSelectedDate(d.dateStr);
-                setConfirmedSlot(null);
+                setConfirmed(null);
               }}
               className={`flex w-14 shrink-0 snap-start flex-col items-center gap-0.5 rounded-lg border p-2 text-center ${
                 selectedDate === d.dateStr ? 'border-gold bg-gold/10 text-gold' : 'border-border bg-background text-foreground'
@@ -115,11 +128,48 @@ export function ServiceBookingCalendar({ serviceId, businessId }: { serviceId: s
         )}
       </div>
 
-      {confirmedSlot && (
-        <p className="mt-4 rounded-lg bg-success/10 p-3 text-sm text-success">
-          Booked {formatTimeLabel(confirmedSlot)} on {new Date(`${selectedDate}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}.
-          The business will confirm your booking.
-        </p>
+      {confirmed && (
+        <div className="mt-4 rounded-lg bg-success/10 p-3 text-sm text-success">
+          <p>
+            Booked {formatTimeLabel(confirmed.startTime + ':00')} on {new Date(`${selectedDate}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}.
+            The business will confirm your booking. Confirmation #{confirmed.bookingConfirmationNumber}.
+          </p>
+          {/* Task 4's "optional MVP" calendar integration. */}
+          <div className="mt-2 flex flex-wrap gap-3">
+            <a
+              href={buildGoogleCalendarUrl({
+                title: `${serviceName} at ${businessName}`,
+                description: `Confirmation #${confirmed.bookingConfirmationNumber}`,
+                location: businessArea ?? businessName,
+                start: new Date(`${selectedDate}T${confirmed.startTime}:00+04:00`),
+                end: new Date(`${selectedDate}T${confirmed.startTime}:00+04:00`),
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-success underline"
+            >
+              Add to Google Calendar
+            </a>
+            <a
+              href={`data:text/calendar;charset=utf-8,${encodeURIComponent(
+                buildIcsContent(
+                  {
+                    title: `${serviceName} at ${businessName}`,
+                    description: `Confirmation #${confirmed.bookingConfirmationNumber}`,
+                    location: businessArea ?? businessName,
+                    start: new Date(`${selectedDate}T${confirmed.startTime}:00+04:00`),
+                    end: new Date(`${selectedDate}T${confirmed.startTime}:00+04:00`),
+                  },
+                  confirmed.id
+                )
+              )}`}
+              download={`${confirmed.bookingConfirmationNumber}.ics`}
+              className="text-xs text-success underline"
+            >
+              Download .ics
+            </a>
+          </div>
+        </div>
       )}
       {bookService.error && <p className="mt-2 text-sm text-error">{bookService.error.message}</p>}
     </div>

@@ -51,3 +51,13 @@ export const reviewModerationQueue = new Queue(REVIEW_MODERATION_QUEUE, { connec
 export const REVIEW_BADGES_QUEUE = 'review-badges';
 
 export const reviewBadgesQueue = new Queue(REVIEW_BADGES_QUEUE, { connection: parseConnectionOptions() });
+
+// Business Directory Phase 2.3 task 2 — "reminderBooking: send 24h/1h
+// before." Two delayed jobs per booking (own queue, not
+// `review-moderation`'s — a different domain/failure surface), with
+// deterministic per-booking, per-milestone job ids so
+// `cancelBookingReminders` can remove a specific still-pending reminder
+// by id when a booking is cancelled before it fires.
+export const BOOKING_REMINDERS_QUEUE = 'booking-reminders';
+
+export const bookingRemindersQueue = new Queue(BOOKING_REMINDERS_QUEUE, { connection: parseConnectionOptions() });

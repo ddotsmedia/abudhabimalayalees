@@ -6,6 +6,7 @@
 // review auto-approval delayed queue.
 // Business Directory Phase 1.3 — third worker, the nightly review-badge
 // recompute (a BullMQ repeatable job, not another delayed one-off).
+// Business Directory Phase 2.3 — fourth worker, 24h/1h booking reminders.
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { startEmailCampaignWorker } = await import('@/server/jobs/email-campaigns-worker');
@@ -14,5 +15,7 @@ export async function register() {
     startReviewModerationWorker();
     const { startReviewBadgesWorker } = await import('@/server/jobs/review-badges-worker');
     startReviewBadgesWorker();
+    const { startBookingRemindersWorker } = await import('@/server/jobs/booking-reminders-worker');
+    startBookingRemindersWorker();
   }
 }

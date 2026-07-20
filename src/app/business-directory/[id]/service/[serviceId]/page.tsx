@@ -71,7 +71,13 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             {service.description && <p className="mt-3 text-sm text-foreground/90">{service.description}</p>}
           </div>
 
-          <ServiceBookingCalendar serviceId={service.id} businessId={id} />
+          <ServiceBookingCalendar
+            serviceId={service.id}
+            businessId={id}
+            serviceName={service.name}
+            businessName={business.name}
+            businessArea={business.area}
+          />
         </div>
       </main>
       <SiteFooter />

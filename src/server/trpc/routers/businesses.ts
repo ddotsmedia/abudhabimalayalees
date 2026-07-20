@@ -1323,6 +1323,9 @@ export const businessesRouter = createTRPCRouter({
           startTime: serviceBookings.startTime,
           endTime: serviceBookings.endTime,
           status: serviceBookings.status,
+          bookingConfirmationNumber: serviceBookings.bookingConfirmationNumber,
+          customerNotes: serviceBookings.customerNotes,
+          appointmentNotes: serviceBookings.appointmentNotes,
           createdAt: serviceBookings.createdAt,
         })
         .from(serviceBookings)
@@ -1331,27 +1334,11 @@ export const businessesRouter = createTRPCRouter({
         .where(eq(services.businessId, input.businessId))
         .orderBy(desc(serviceBookings.bookingDate), desc(serviceBookings.startTime));
     }),
-
-  // Unbriefed but necessary: task 1's own 4-value status enum
-  // (pending/confirmed/completed/cancelled) needs a real mutation to
-  // ever move a booking between those states — task 2 never named one.
-  // Cancelling here is what actually frees the slot back up (the
-  // partial unique index and `getAvailableSlots`/`bookService` both
-  // exclude `cancelled` rows already).
-  updateBookingStatus: protectedProcedure
-    .input(z.object({ id: z.string().uuid(), status: z.enum(['pending', 'confirmed', 'completed', 'cancelled']) }))
-    .mutation(async ({ ctx, input }) => {
-      const [booking] = await ctx.db
-        .select({ businessId: services.businessId })
-        .from(serviceBookings)
-        .innerJoin(services, eq(services.id, serviceBookings.serviceId))
-        .where(eq(serviceBookings.id, input.id))
-        .limit(1);
-      if (!booking) throw new TRPCError({ code: 'NOT_FOUND', message: 'Booking not found' });
-      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, booking.businessId)).limit(1);
-      if (!business || (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId)) throw new TRPCError({ code: 'FORBIDDEN' });
-
-      const [updated] = await ctx.db.update(serviceBookings).set({ status: input.status }).where(eq(serviceBookings.id, input.id)).returning();
-      return updated;
-    }),
+  // Business Directory Phase 2.3 — `updateBookingStatus` (Business
+  // Directory Phase 2.2) removed from here: it let a caller flip a
+  // booking to `confirmed`/`completed` without ever sending the
+  // notification the new `booking.confirmBooking`/`completeBooking`/
+  // `cancelBooking` mutations now always send, which would have left
+  // two different ways to reach the same status with different side
+  // effects. See BLOCKERS.md.
 });

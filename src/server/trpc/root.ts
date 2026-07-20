@@ -18,6 +18,7 @@ import { discoveryRouter } from '@/server/trpc/routers/discovery';
 import { emailCampaignsRouter } from '@/server/trpc/routers/email-campaigns';
 import { analyticsRouter } from '@/server/trpc/routers/analytics';
 import { messagesRouter } from '@/server/trpc/routers/messages';
+import { bookingRouter } from '@/server/trpc/routers/booking';
 
 export const appRouter = createTRPCRouter({
   auth: authRouter,
@@ -39,6 +40,7 @@ export const appRouter = createTRPCRouter({
   emailCampaigns: emailCampaignsRouter,
   analytics: analyticsRouter,
   messages: messagesRouter,
+  booking: bookingRouter,
 });
 
 export type AppRouter = typeof appRouter;

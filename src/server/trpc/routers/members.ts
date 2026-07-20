@@ -4,8 +4,12 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { members, skills, memberSkills, services, serviceAvailability, serviceBookings } from '@/server/db/schema';
+import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, user } from '@/server/db/schema';
 import { SLOT_MINUTES, timeToMinutes, minutesToTime, dayOfWeekFromDateString } from '@/lib/service-scheduling';
+import { sendEmail } from '@/lib/email';
+import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
+import { scheduleBookingReminders } from '@/server/jobs/booking-reminders';
+import { buildGoogleCalendarUrl, buildIcsContent } from '@/lib/calendar-links';
 import { UAE_AREA_VALUES, membershipTypeEnum, membershipStatusEnum, PROFILE_VISIBILITY_VALUES, CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { getRelationship, canView, effectiveFieldTier, type VisibilityField } from '@/lib/profile-visibility';
@@ -60,6 +64,20 @@ function getPgErrorCode(err: unknown): string | undefined {
     return err.cause.code;
   }
   return undefined;
+}
+
+// Business Directory Phase 2.3 task 1's "booking_confirmation_number
+// unique" — a short, human-readable code a member could plausibly read
+// out to a business over the phone, not the booking's own uuid.
+// Collision odds are astronomically low (36^8 combinations), but the
+// insert is still retried on a real unique-violation rather than
+// trusting that alone — same "don't just hope, handle the race" posture
+// as `claimHandle`.
+const CONFIRMATION_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function generateConfirmationNumber(): string {
+  let code = '';
+  for (let i = 0; i < 8; i++) code += CONFIRMATION_CHARS[Math.floor(Math.random() * CONFIRMATION_CHARS.length)];
+  return `ADM-${code}`;
 }
 
 // Registration Phase 2.2 — ranks proficiency for the "sorted by
@@ -850,11 +868,17 @@ export const membersRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const [me] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      const [me] = await ctx.db.select({ id: members.id, name: members.name, phone: members.phone }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
       if (!me) throw new TRPCError({ code: 'NOT_FOUND', message: 'No member profile found for this account' });
+      const [me2] = await ctx.db.select({ email: user.email }).from(user).where(eq(user.id, ctx.userId)).limit(1);
 
-      const [service] = await ctx.db.select({ id: services.id, isActive: services.isActive }).from(services).where(eq(services.id, input.serviceId)).limit(1);
+      const [service] = await ctx.db
+        .select({ id: services.id, isActive: services.isActive, name: services.name, businessId: services.businessId })
+        .from(services)
+        .where(eq(services.id, input.serviceId))
+        .limit(1);
       if (!service || !service.isActive) throw new TRPCError({ code: 'NOT_FOUND', message: 'Service not found' });
+      const [business] = await ctx.db.select({ name: businesses.name, area: businesses.area }).from(businesses).where(eq(businesses.id, service.businessId)).limit(1);
 
       const dayOfWeek = dayOfWeekFromDateString(input.bookingDate);
       const [availability] = await ctx.db
@@ -873,23 +897,64 @@ export const membersRouter = createTRPCRouter({
         throw new TRPCError({ code: 'BAD_REQUEST', message: "That time is outside this service's available hours" });
       }
 
-      try {
-        const [created] = await ctx.db
-          .insert(serviceBookings)
-          .values({
-            serviceId: input.serviceId,
-            memberId: me.id,
-            bookingDate: input.bookingDate,
-            startTime: minutesToTime(requestedStart),
-            endTime: minutesToTime(requestedStart + SLOT_MINUTES),
-          })
-          .returning();
-        return created;
-      } catch (err) {
-        if (getPgErrorCode(err) === UNIQUE_VIOLATION) {
-          throw new TRPCError({ code: 'CONFLICT', message: 'That slot was just booked by someone else — please pick another.' });
+      const startTimeFormatted = minutesToTime(requestedStart);
+      const endTimeFormatted = minutesToTime(requestedStart + SLOT_MINUTES);
+
+      // Confirmation-number collisions are astronomically unlikely
+      // (36^8 combinations) — retried a few times regardless, same
+      // "don't just hope, handle the race" posture as `claimHandle`.
+      // After 3 attempts the far more likely real cause is the slot
+      // itself being taken, so that's the error surfaced.
+      let created: typeof serviceBookings.$inferSelect | undefined;
+      for (let attempt = 0; attempt < 3 && !created; attempt++) {
+        try {
+          [created] = await ctx.db
+            .insert(serviceBookings)
+            .values({
+              serviceId: input.serviceId,
+              memberId: me.id,
+              bookingDate: input.bookingDate,
+              startTime: startTimeFormatted,
+              endTime: endTimeFormatted,
+              bookingConfirmationNumber: generateConfirmationNumber(),
+            })
+            .returning();
+        } catch (err) {
+          if (getPgErrorCode(err) !== UNIQUE_VIOLATION) throw err;
+          if (attempt === 2) {
+            throw new TRPCError({ code: 'CONFLICT', message: 'That slot was just booked by someone else — please pick another.' });
+          }
         }
-        throw err;
       }
+      if (!created) throw new TRPCError({ code: 'CONFLICT', message: 'That slot was just booked by someone else — please pick another.' });
+
+      await scheduleBookingReminders(created.id, created.bookingDate, created.startTime);
+
+      // Task 3 — "when member books, send WhatsApp/email with booking
+      // details." WhatsApp-preferred (real phone on file + configured),
+      // email fallback — same posture as every other notification path
+      // in this app.
+      if (me2 && business) {
+        const bodyHtml = `<p>Hi ${me.name}, your booking for <strong>${service.name}</strong> at ${business.name} on ${created.bookingDate} at ${startTimeFormatted.slice(0, 5)} is reserved and awaiting the business's confirmation. Confirmation #${created.bookingConfirmationNumber}.</p>`;
+        const event = {
+          title: `${service.name} at ${business.name}`,
+          description: `Confirmation #${created.bookingConfirmationNumber}`,
+          location: business.area ?? business.name,
+          start: new Date(`${created.bookingDate}T${startTimeFormatted}+04:00`),
+          end: new Date(`${created.bookingDate}T${endTimeFormatted}+04:00`),
+        };
+        const calendarHtml = `<p><a href="${buildGoogleCalendarUrl(event)}">Add to Google Calendar</a> &middot; <a href="data:text/calendar;charset=utf-8,${encodeURIComponent(buildIcsContent(event, created.id))}">Download .ics</a></p>`;
+
+        let delivered = false;
+        if (me.phone && isWhatsAppConfigured()) {
+          const plain = bodyHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+          delivered = (await sendWhatsApp(me.phone, plain)) !== null;
+        }
+        if (!delivered) {
+          await sendEmail({ to: me2.email, subject: `Booking received — ${service.name}`, html: `${bodyHtml}${calendarHtml}` });
+        }
+      }
+
+      return created;
     }),
 });
