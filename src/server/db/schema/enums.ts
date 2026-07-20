@@ -260,3 +260,19 @@ export const SUPPLIER_TYPE_VALUES = [
   'reseller',
 ] as const;
 export type SupplierType = (typeof SUPPLIER_TYPE_VALUES)[number];
+
+// Business Directory Phase 8.4 -- certificate category, for the
+// category-colored borders on the new certifications grid
+// (quality=blue, safety=red, environmental=green, industry_specific=
+// purple, other=gray -- see certifications-grid.tsx's own CATEGORY_
+// STYLES for the exact color map). Kept here in enums.ts, not
+// colocated in certifications.ts, same reasoning as SUPPLIER_TYPE_
+// VALUES right above it: the owner-facing add-certification form and
+// the public certifications grid's filter both need this list
+// independent of the certifications table's row type. Defaults to
+// 'other' (NOT NULL) since Phase 8.3's existing certifications (added
+// before this column existed) have no category data to backfill from.
+export const CERTIFICATE_CATEGORY_VALUES = ['quality', 'safety', 'environmental', 'industry_specific', 'other'] as const;
+export const certificateCategoryEnum = pgEnum('certificate_category', CERTIFICATE_CATEGORY_VALUES);
+export type CertificateCategory = (typeof CERTIFICATE_CATEGORY_VALUES)[number];
+

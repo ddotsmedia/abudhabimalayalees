@@ -18,6 +18,7 @@ import { BusinessRatingAndBadges } from '@/components/business-directory/review-
 import { VerificationTierBadge } from '@/components/business-directory/verification-tier-badge';
 import { SupplierTypeBadges } from '@/components/business-directory/supplier-type-badges';
 import { CredentialsCardGrid } from '@/components/business-directory/credentials-badges';
+import { CertificationsGrid } from '@/components/business-directory/certifications-grid';
 import { BusinessServicesDisplay } from '@/components/business-directory/business-services-display';
 
 export default async function BusinessDetailPage({
@@ -214,6 +215,14 @@ export default async function BusinessDetailPage({
           <div className="mt-4">
             <CredentialsCardGrid data={credentialsSummary} />
           </div>
+
+          {/* Business Directory Phase 8.4 task 3 -- the actual
+              per-certification detail grid (logo, issuer, category-
+              colored border, expiry status, search/sort), placed right
+              after CredentialsCardGrid's own bare certification-count
+              chip -- that chip never had a destination for a visitor to
+              click through to individual certifications until now. */}
+          <CertificationsGrid businessId={business.id} />
 
           <BusinessServicesDisplay businessId={business.id} />
 

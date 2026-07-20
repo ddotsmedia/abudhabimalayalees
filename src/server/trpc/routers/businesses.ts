@@ -6,7 +6,7 @@ import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure }
 import { db } from '@/server/db';
 import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
-import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES } from '@/server/db/schema/enums';
+import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
 import { setBusinessBadge } from '@/lib/badges';
@@ -899,19 +899,59 @@ export const businessesRouter = createTRPCRouter({
   // real certification count from (see certifications.ts's own header
   // comment and BLOCKERS.md #151). Owner-only, same ownership-check
   // pattern as getLicenses/uploadLicense right above -- no OCR, no
-  // moderation queue, no admin approval step: task 8.4 (queued next)
-  // owns full display polish, this phase only needs an owner to be
-  // able to add a real row so the credential can be nonzero.
+  // moderation queue, no admin approval step.
+  //
+  // Business Directory Phase 8.4 -- extended, not replaced. `search`
+  // (task 3's "search/filter by certification type (ISO, FDA, etc.)")
+  // is a plain `ilike` on name/issuer, not a new taxonomy -- ISO/FDA
+  // are naming conventions an owner types into `name`, not values of
+  // `certificateCategory` (see BLOCKERS.md #152). `sortBy` backs the
+  // grid's priority/expiry toggle server-side (rather than client-side
+  // re-sorting an already-fetched array) so a `createCaller` script can
+  // exercise and assert both orderings the same way the real UI does.
+  // 'priority' sorts by `displayPriority` ascending (0 = shown first),
+  // then `createdAt` as a stable tiebreak for equal-priority rows
+  // (certifications added before this phase all default to 0).
+  // 'expiry' sorts soonest-expiring first with `expiryDate IS NULL`
+  // pushed to the end via a raw `CASE`, since Drizzle's query builder
+  // has no cross-dialect-safe `nullsLast()` on a plain `.orderBy()` arg
+  // list here -- no existing precedent for `nullsLast` anywhere else in
+  // this codebase to follow instead.
   getCertifications: publicProcedure
-    .input(z.object({ businessId: z.string().uuid() }))
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        search: z.string().trim().max(200).optional(),
+        sortBy: z.enum(['priority', 'expiry']).optional().default('priority'),
+      })
+    )
     .query(async ({ ctx, input }) => {
+      const conditions = [eq(certifications.businessId, input.businessId)];
+      if (input.search) {
+        conditions.push(
+          or(ilike(certifications.name, `%${input.search}%`), ilike(certifications.issuer, `%${input.search}%`))!
+        );
+      }
+
+      const orderBy =
+        input.sortBy === 'expiry'
+          ? [sql`${certifications.expiryDate} IS NULL`, asc(certifications.expiryDate), asc(certifications.displayPriority)]
+          : [asc(certifications.displayPriority), asc(certifications.createdAt)];
+
       return ctx.db
         .select()
         .from(certifications)
-        .where(eq(certifications.businessId, input.businessId))
-        .orderBy(desc(certifications.createdAt));
+        .where(and(...conditions))
+        .orderBy(...orderBy);
     }),
 
+  // `certificateCategory` defaults to 'other' server-side (mirrors the
+  // column's own DB default) rather than relying on the client to
+  // always send one. `displayPriority` isn't a client input at all --
+  // a newly added certification is placed one past the business's
+  // current max priority so it lands at the end of the priority order
+  // by default (see certifications.ts's own comment); reordering it is
+  // `reorderCertifications`'s job below, not this mutation's.
   addCertification: protectedProcedure
     .input(
       z.object({
@@ -920,12 +960,19 @@ export const businessesRouter = createTRPCRouter({
         issuer: z.string().trim().max(200).optional(),
         logoUrl: z.string().trim().max(2000).optional(),
         expiryDate: z.string().trim().optional(),
+        certificateCategory: z.enum(CERTIFICATE_CATEGORY_VALUES).optional().default('other'),
       })
     )
     .mutation(async ({ ctx, input }) => {
       const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
       if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
       if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const [maxRow] = await ctx.db
+        .select({ maxPriority: sql<number | null>`max(${certifications.displayPriority})` })
+        .from(certifications)
+        .where(eq(certifications.businessId, input.businessId));
+      const nextPriority = maxRow?.maxPriority != null ? Number(maxRow.maxPriority) + 1 : 0;
 
       const [row] = await ctx.db
         .insert(certifications)
@@ -935,6 +982,8 @@ export const businessesRouter = createTRPCRouter({
           issuer: input.issuer ?? null,
           logoUrl: input.logoUrl ?? null,
           expiryDate: input.expiryDate ? new Date(input.expiryDate) : null,
+          certificateCategory: input.certificateCategory,
+          displayPriority: nextPriority,
         })
         .returning();
       return row;
@@ -958,6 +1007,52 @@ export const businessesRouter = createTRPCRouter({
 
       await ctx.db.delete(certifications).where(eq(certifications.id, input.id));
       return { id: input.id };
+    }),
+
+  // Business Directory Phase 8.4 task 2 -- "business.reorderCertifications
+  // (owner can set display order)," reconciled to the real `businesses`
+  // namespace (BLOCKERS.md #152, same reconciliation every prior phase
+  // made). Requires the *full* set of a business's certification ids,
+  // not a partial reorder -- `orderedIds` must contain exactly the same
+  // ids as the business's existing rows (no more, no fewer, no
+  // duplicates), so there's never an ambiguous "where do the omitted
+  // ones go" case to resolve. `displayPriority` is set to each id's
+  // index in the given array (0 = shown first, matching
+  // getCertifications' own 'priority' sort direction and
+  // certifications.ts's own comment). All updates run inside one
+  // transaction, same pattern admin.ts's bulkImportMembers already
+  // established, so a reorder is all-or-nothing.
+  reorderCertifications: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid(), orderedIds: z.array(z.string().uuid()).min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const existing = await ctx.db
+        .select({ id: certifications.id })
+        .from(certifications)
+        .where(eq(certifications.businessId, input.businessId));
+      const existingIds = new Set(existing.map((r) => r.id));
+      const givenIds = new Set(input.orderedIds);
+      const isExactMatch =
+        givenIds.size === input.orderedIds.length &&
+        existingIds.size === givenIds.size &&
+        [...existingIds].every((id) => givenIds.has(id));
+      if (!isExactMatch) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: "orderedIds must contain every certification id belonging to this business, with no duplicates or extras.",
+        });
+      }
+
+      await ctx.db.transaction(async (tx) => {
+        for (let i = 0; i < input.orderedIds.length; i++) {
+          await tx.update(certifications).set({ displayPriority: i }).where(eq(certifications.id, input.orderedIds[i]));
+        }
+      });
+
+      return { ok: true };
     }),
 
   // Admin-only — role==='admin' enforced by adminProcedure itself (Phase 7

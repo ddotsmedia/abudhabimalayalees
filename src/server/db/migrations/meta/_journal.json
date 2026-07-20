@@ -358,6 +358,13 @@
       "when": 1784578128039,
       "tag": "0050_rainy_felicia_hardy",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1784580114395,
+      "tag": "0051_skinny_riptide",
+      "breakpoints": true
     }
   ]
 }

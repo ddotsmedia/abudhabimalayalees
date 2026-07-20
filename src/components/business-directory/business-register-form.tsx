@@ -2,7 +2,7 @@
 
 import { useRef, useState, type DragEvent, type FormEvent } from 'react';
 import Link from 'next/link';
-import { Award, CheckCircle2, Loader2, Trash2, UploadCloud } from 'lucide-react';
+import { Award, CheckCircle2, ChevronDown, ChevronUp, Loader2, Trash2, UploadCloud } from 'lucide-react';
 import HCaptcha from '@hcaptcha/react-hcaptcha';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { BUSINESS_CATEGORY_VALUES, SUPPLIER_TYPE_VALUES } from '@/server/db/schema/enums';
+import { BUSINESS_CATEGORY_VALUES, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES } from '@/server/db/schema/enums';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   SUPPLIER_TYPE_ICONS,
@@ -20,6 +20,7 @@ import {
 } from '@/components/business-directory/supplier-type-badges';
 import { CoverImageSection } from '@/components/profile/cover-image-section';
 import { BusinessVideoUpload } from '@/components/business-directory/business-video-upload';
+import { CERTIFICATE_CATEGORY_STYLES } from '@/components/business-directory/certifications-grid';
 import { PlacesAutocompleteInput } from '@/components/ui/places-autocomplete-input';
 import { useTranslations } from '@/lib/i18n/context';
 
@@ -700,16 +701,32 @@ function CredentialDetailsEditor({
   );
 }
 
-type CertificationRow = { id: string; name: string; issuer: string | null; expiryDate: Date | string | null };
+type CertificationRow = {
+  id: string;
+  name: string;
+  issuer: string | null;
+  expiryDate: Date | string | null;
+  certificateCategory: (typeof CERTIFICATE_CATEGORY_VALUES)[number];
+};
 
 // Business Directory Phase 8.3 -- minimal owner-facing CRUD for the new
 // certifications table (see certifications.ts's own header comment for
-// why this table exists at all). Deliberately small: name + optional
-// issuer/expiry only, no logo upload UI, no category/priority -- task
-// 8.4 (queued next) owns the display polish this table's own comment
-// says it will add. This is just enough for an owner to add a real row
-// so businesses.getCredentialsSummary's certification count can be
-// nonzero for a real business, not only a synthetic test row.
+// why this table exists at all).
+//
+// Business Directory Phase 8.4 -- extended with category selection at
+// add-time (defaults to 'Other', same default the server applies) and
+// up/down reordering. Reordering uses plain buttons calling
+// `reorderCertifications`, not a drag library -- this codebase has no
+// dnd-kit/react-sortable/similar dependency anywhere (`grep -rl
+// dnd-kit package.json` before writing this came back empty), and this
+// is the first reorderable list in the app, so introducing a new
+// dependency for one small owner-facing list isn't worth it (see
+// BLOCKERS.md #152). Rows render in the table's own `displayPriority`
+// order (server default sort), so "move up" swaps a row's priority
+// with the row above it -- a full reorder is just N-1 adjacent swaps
+// away, sent as one `reorderCertifications` call per click (the whole
+// list's current order, not a partial patch, matching that mutation's
+// own all-or-nothing contract).
 function CertificationsEditor({ businessId }: { businessId: string }) {
   const utils = trpc.useUtils();
   const certifications = trpc.businesses.getCertifications.useQuery({ businessId });
@@ -719,15 +736,20 @@ function CertificationsEditor({ businessId }: { businessId: string }) {
       setName('');
       setIssuer('');
       setExpiryDate('');
+      setCategory('other');
     },
   });
   const deleteCertification = trpc.businesses.deleteCertification.useMutation({
+    onSuccess: () => utils.businesses.getCertifications.invalidate({ businessId }),
+  });
+  const reorderCertifications = trpc.businesses.reorderCertifications.useMutation({
     onSuccess: () => utils.businesses.getCertifications.invalidate({ businessId }),
   });
 
   const [name, setName] = useState('');
   const [issuer, setIssuer] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
+  const [category, setCategory] = useState<(typeof CERTIFICATE_CATEGORY_VALUES)[number]>('other');
   const [error, setError] = useState<string | null>(null);
 
   const onAdd = () => {
@@ -741,10 +763,19 @@ function CertificationsEditor({ businessId }: { businessId: string }) {
       name: name.trim(),
       issuer: issuer.trim() || undefined,
       expiryDate: expiryDate.trim() || undefined,
+      certificateCategory: category,
     });
   };
 
   const rows = (certifications.data as CertificationRow[] | undefined) ?? [];
+
+  const moveRow = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= rows.length || reorderCertifications.isPending) return;
+    const reordered = [...rows];
+    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    reorderCertifications.mutate({ businessId, orderedIds: reordered.map((r) => r.id) });
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -752,40 +783,72 @@ function CertificationsEditor({ businessId }: { businessId: string }) {
 
       {rows.length > 0 && (
         <ul className="flex flex-col gap-2">
-          {rows.map((cert) => (
+          {rows.map((cert, index) => (
             <li
               key={cert.id}
               className="flex items-center justify-between gap-2 rounded-lg border border-border p-2.5 text-sm"
             >
-              <span className="flex items-center gap-2">
-                <Award className="size-4 text-gold" strokeWidth={1.75} />
-                <span className="flex flex-col">
-                  <span className="font-medium text-foreground">{cert.name}</span>
-                  {cert.issuer && <span className="text-xs text-text-secondary">{cert.issuer}</span>}
+              <span className="flex min-w-0 items-center gap-2">
+                <Award className="size-4 shrink-0 text-gold" strokeWidth={1.75} />
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate font-medium text-foreground">{cert.name}</span>
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    {cert.issuer && <span className="text-xs text-text-secondary">{cert.issuer}</span>}
+                    <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${CERTIFICATE_CATEGORY_STYLES[cert.certificateCategory].chip}`}>
+                      {CERTIFICATE_CATEGORY_STYLES[cert.certificateCategory].label}
+                    </span>
+                  </span>
                 </span>
               </span>
-              <button
-                type="button"
-                aria-label={`Remove ${cert.name}`}
-                onClick={() => deleteCertification.mutate({ id: cert.id })}
-                className="text-text-secondary hover:text-error"
-              >
-                <Trash2 className="size-4" />
-              </button>
+              <span className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  aria-label={`Move ${cert.name} up`}
+                  disabled={index === 0 || reorderCertifications.isPending}
+                  onClick={() => moveRow(index, -1)}
+                  className="text-text-secondary hover:text-gold disabled:opacity-30"
+                >
+                  <ChevronUp className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Move ${cert.name} down`}
+                  disabled={index === rows.length - 1 || reorderCertifications.isPending}
+                  onClick={() => moveRow(index, 1)}
+                  className="text-text-secondary hover:text-gold disabled:opacity-30"
+                >
+                  <ChevronDown className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove ${cert.name}`}
+                  onClick={() => deleteCertification.mutate({ id: cert.id })}
+                  className="text-text-secondary hover:text-error"
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </span>
             </li>
           ))}
         </ul>
       )}
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-        <Input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Certification name"
-          className="sm:col-span-1"
-        />
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Certification name" />
         <Input value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="Issuer (optional)" />
         <Input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+        <Select value={category} onValueChange={(v) => v && setCategory(v as typeof category)}>
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {CERTIFICATE_CATEGORY_VALUES.map((c) => (
+              <SelectItem key={c} value={c}>
+                {CERTIFICATE_CATEGORY_STYLES[c].label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       {error && (
         <p role="alert" className="text-sm text-error">
