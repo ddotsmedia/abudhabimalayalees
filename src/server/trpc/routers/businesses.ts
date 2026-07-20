@@ -4,9 +4,9 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications } from '@/server/db/schema';
+import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
-import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES } from '@/server/db/schema/enums';
+import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
 import { setBusinessBadge } from '@/lib/badges';
@@ -48,6 +48,12 @@ end)`;
 const MAX_CASE_STUDY_GALLERY_PHOTOS = 8;
 const MAX_SERVICE_PHOTOS = 6;
 const SERVICE_PAGE_SIZE = 12;
+// Business Directory Phase 9.1 -- same per-photo cap category as
+// MAX_SERVICE_PHOTOS above (products.productPhotos is a plain jsonb
+// array on the row, not a join table, but the upload-size/count limits
+// are identical).
+const MAX_PRODUCT_PHOTOS = 6;
+const PRODUCT_PAGE_SIZE = 12;
 const HH_MM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const timeInputSchema = z.string().regex(HH_MM_REGEX, 'Use HH:MM (24-hour)');
 const dateInputSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
@@ -182,11 +188,36 @@ export const businessesRouter = createTRPCRouter({
       }
       if (input.search) {
         const term = `%${input.search}%`;
+        // Business Directory Phase 9.1 -- task 4's own literal
+        // "site-wide search... e.g. 'Stainless Steel Pipes' returns
+        // matching products + businesses" reconciled as extending this
+        // existing `search` param's own OR clause with an EXISTS
+        // subquery against `products`, not a new cross-entity search
+        // router -- no unified/global search endpoint exists anywhere
+        // in this codebase (checked root.ts and every router's own
+        // local search/list filtering) and inventing one was out of
+        // scope for a single 50-line-prompt feature. See BLOCKERS.md
+        // #153. A business surfaces once even if several of its
+        // products match (EXISTS, not a join), same reasoning the
+        // `serviceName` EXISTS block below already uses -- this is a
+        // list-of-businesses filter, not a list of products.
         conditions.push(
           or(
             ilike(businesses.name, term),
             ilike(businesses.description, term),
-            ilike(businesses.area, term)
+            ilike(businesses.area, term),
+            exists(
+              ctx.db
+                .select({ id: products.id })
+                .from(products)
+                .where(
+                  and(
+                    eq(products.businessId, businesses.id),
+                    eq(products.isActive, true),
+                    or(ilike(products.name, term), ilike(products.description, term), ilike(products.sku, term), ilike(products.category, term))
+                  )
+                )
+            )
           )!
         );
       }
@@ -216,11 +247,15 @@ export const businessesRouter = createTRPCRouter({
       // chips (Est. year, N Certifications, rating, N Products) come
       // from this one row per card instead of a per-card
       // getCredentialsSummary waterfall. certificationAgg backs "Number
-      // of certifications"; productAgg counts active `services` rows as
-      // the products proxy (see getCredentialsSummary's own comment on
-      // why -- no dedicated products table exists yet); reviewAgg backs
-      // both the star rating and the review count in one pass, approved
-      // reviews only, same filter getRatingSummary already uses.
+      // of certifications"; reviewAgg backs both the star rating and
+      // the review count in one pass, approved reviews only, same
+      // filter getRatingSummary already uses.
+      //
+      // Business Directory Phase 9.1 -- productAgg switched from
+      // counting active `services` rows (Phase 8.3's own flagged
+      // proxy, "revisit once a real products table exists") to
+      // counting active `products` rows now that a dedicated table
+      // exists. See BLOCKERS.md #153.
       const certificationAgg = ctx.db
         .select({ businessId: certifications.businessId, total: count().as('certification_total') })
         .from(certifications)
@@ -228,10 +263,10 @@ export const businessesRouter = createTRPCRouter({
         .as('certification_agg');
 
       const productAgg = ctx.db
-        .select({ businessId: services.businessId, total: count().as('product_total') })
-        .from(services)
-        .where(eq(services.isActive, true))
-        .groupBy(services.businessId)
+        .select({ businessId: products.businessId, total: count().as('product_total') })
+        .from(products)
+        .where(eq(products.isActive, true))
+        .groupBy(products.businessId)
         .as('product_agg');
 
       const reviewAgg = ctx.db
@@ -1324,13 +1359,11 @@ export const businessesRouter = createTRPCRouter({
   // this codebase (checked: no existing procedure does), so the same
   // three-line aggregate query is inlined here instead.
   //
-  // "Number of products listed" has no dedicated products table yet
-  // (Business Directory Phase 9.1, queued after 8.4, is what will build
-  // one) -- the closest real signal today is , whose own
-  // schema comment literally calls it "a business's own service/product
-  // catalog." Counting active services as a proxy for products is a
-  // substitution, not a guess; see BLOCKERS.md #151 and revisit once
-  // 9.1 lands.
+  // "Number of products listed" now counts real, active `products`
+  // rows (Business Directory Phase 9.1's own dedicated table) --
+  // Phase 8.3's own flagged TODO ("revisit once a real products table
+  // exists", BLOCKERS.md #151) is what this switch resolves. See
+  // BLOCKERS.md #153.
   //
   // "Years in business" is computed here from , never
   // stored -- see businesses.ts's own comment on that column.
@@ -1360,8 +1393,8 @@ export const businessesRouter = createTRPCRouter({
 
       const [productRow] = await ctx.db
         .select({ total: count() })
-        .from(services)
-        .where(and(eq(services.businessId, input.businessId), eq(services.isActive, true)));
+        .from(products)
+        .where(and(eq(products.businessId, input.businessId), eq(products.isActive, true)));
 
       const currentYear = new Date().getFullYear();
 
@@ -1750,6 +1783,223 @@ export const businessesRouter = createTRPCRouter({
       await ctx.db.update(services).set({ inquiryCount: sql`${services.inquiryCount} + 1` }).where(eq(services.id, input.id));
       return { phone: business.phone, whatsapp: business.whatsapp, email: business.email };
     }),
+
+  // Business Directory Phase 9.1 — "business.addProduct (owner)"
+  // reconciled to the real `businesses` namespace, same reconciliation
+  // every prior phase has made — there is no `business` singular
+  // router anywhere. Owner-only, same ownership check as `addService`
+  // (admin override, `business.ownerId !== ctx.userId` otherwise).
+  // `photos`, when given, are uploaded and stored directly as an array
+  // of URLs on the row's own `productPhotos` jsonb column — no second
+  // table, see products.ts's own header comment on that choice.
+  addProduct: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        name: z.string().trim().min(2).max(200),
+        sku: z.string().trim().max(100).optional(),
+        description: z.string().trim().max(2000).optional(),
+        category: z.string().trim().max(120).optional(),
+        unitPrice: z.number().min(0),
+        currency: z.string().trim().length(3).optional(),
+        minOrderQuantity: z.number().int().min(1).optional(),
+        moqUnit: z.enum(MOQ_UNIT_VALUES).optional(),
+        leadTimeDays: z.number().int().min(0).max(3650).optional(),
+        isActive: z.boolean().optional(),
+        photos: z.array(businessImageInputSchema).max(MAX_PRODUCT_PHOTOS).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const productPhotos =
+        input.photos && input.photos.length > 0 ? await Promise.all(input.photos.map((img) => uploadBusinessContentImage(img, 'products'))) : [];
+
+      const [created] = await ctx.db
+        .insert(products)
+        .values({
+          businessId: input.businessId,
+          name: input.name,
+          sku: input.sku || null,
+          description: input.description || null,
+          category: input.category || null,
+          unitPrice: String(input.unitPrice),
+          currency: input.currency ? input.currency.toUpperCase() : 'AED',
+          minOrderQuantity: input.minOrderQuantity ?? 1,
+          moqUnit: input.moqUnit ?? 'pieces',
+          leadTimeDays: input.leadTimeDays ?? null,
+          productPhotos,
+          isActive: input.isActive ?? true,
+        })
+        .returning();
+
+      return created;
+    }),
+
+  // `photos`, when provided, replaces the product's entire photo array
+  // (not appended) — same "edit form re-submits everything" convention
+  // as `updateService`'s own photo handling.
+  updateProduct: protectedProcedure
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        name: z.string().trim().min(2).max(200).optional(),
+        sku: z.string().trim().max(100).nullable().optional(),
+        description: z.string().trim().max(2000).nullable().optional(),
+        category: z.string().trim().max(120).nullable().optional(),
+        unitPrice: z.number().min(0).optional(),
+        currency: z.string().trim().length(3).optional(),
+        minOrderQuantity: z.number().int().min(1).optional(),
+        moqUnit: z.enum(MOQ_UNIT_VALUES).optional(),
+        leadTimeDays: z.number().int().min(0).max(3650).nullable().optional(),
+        isActive: z.boolean().optional(),
+        photos: z.array(businessImageInputSchema).max(MAX_PRODUCT_PHOTOS).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db.select({ businessId: products.businessId }).from(products).where(eq(products.id, input.id)).limit(1);
+      if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Product not found' });
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, existing.businessId)).limit(1);
+      if (!business || (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId)) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const { id, photos, unitPrice, currency, ...rest } = input;
+
+      let productPhotos: string[] | undefined;
+      if (photos) {
+        productPhotos = photos.length > 0 ? await Promise.all(photos.map((img) => uploadBusinessContentImage(img, 'products'))) : [];
+      }
+
+      const [updated] = await ctx.db
+        .update(products)
+        .set({
+          ...rest,
+          ...(unitPrice !== undefined ? { unitPrice: String(unitPrice) } : {}),
+          ...(currency !== undefined ? { currency: currency.toUpperCase() } : {}),
+          ...(productPhotos !== undefined ? { productPhotos } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(products.id, id))
+        .returning();
+
+      return updated;
+    }),
+
+  deleteProduct: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db.select({ businessId: products.businessId }).from(products).where(eq(products.id, input.id)).limit(1);
+      if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Product not found' });
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, existing.businessId)).limit(1);
+      if (!business || (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId)) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      await ctx.db.delete(products).where(eq(products.id, input.id));
+      return { id: input.id };
+    }),
+
+  // Task 2's "public, paginated, searchable" + task 5's price/MOQ/
+  // lead-time range filters. `businessId` is optional (see
+  // BLOCKERS.md #153 for the full "your call" reasoning): given, this
+  // scopes to one business's catalog for the
+  // "/business-directory/[id]/products" grid (task 3); omitted, it
+  // searches active products across every *published* business, which
+  // is what backs task 4's "site-wide search... finds products" half —
+  // `businesses.list`'s own reconciled `search` clause above covers the
+  // "...+ businesses" half of that same example. `search` here is
+  // task 2's own literal "searchable" requirement — `ilike` on
+  // name/description/sku/category, applied server-side.
+  getProducts: publicProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid().optional(),
+        page: z.number().int().min(1).default(1),
+        search: z.string().trim().max(200).optional(),
+        category: z.string().trim().max(120).optional(),
+        minPrice: z.number().min(0).optional(),
+        maxPrice: z.number().min(0).optional(),
+        minMoq: z.number().int().min(0).optional(),
+        maxMoq: z.number().int().min(0).optional(),
+        minLeadTimeDays: z.number().int().min(0).optional(),
+        maxLeadTimeDays: z.number().int().min(0).optional(),
+        sortBy: z.enum(['newest', 'price_asc', 'price_desc']).default('newest'),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const conditions = [eq(products.isActive, true), eq(businesses.status, 'published')];
+      if (input.businessId) conditions.push(eq(products.businessId, input.businessId));
+      if (input.category) conditions.push(ilike(products.category, `%${input.category}%`));
+      if (input.minPrice != null) conditions.push(gte(products.unitPrice, String(input.minPrice)));
+      if (input.maxPrice != null) conditions.push(lte(products.unitPrice, String(input.maxPrice)));
+      if (input.minMoq != null) conditions.push(gte(products.minOrderQuantity, input.minMoq));
+      if (input.maxMoq != null) conditions.push(lte(products.minOrderQuantity, input.maxMoq));
+      // Range filters against a nullable column (`leadTimeDays`) exclude
+      // rows with no lead time set — an unspecified lead time can't
+      // meaningfully satisfy a "between X and Y days" filter, same
+      // reasoning a nullable `price` would if this table had one.
+      if (input.minLeadTimeDays != null) conditions.push(gte(products.leadTimeDays, input.minLeadTimeDays));
+      if (input.maxLeadTimeDays != null) conditions.push(lte(products.leadTimeDays, input.maxLeadTimeDays));
+      if (input.search) {
+        const term = `%${input.search}%`;
+        conditions.push(
+          or(ilike(products.name, term), ilike(products.description, term), ilike(products.sku, term), ilike(products.category, term))!
+        );
+      }
+      const where = and(...conditions);
+
+      const [rows, totalRows] = await Promise.all([
+        ctx.db
+          .select({
+            id: products.id,
+            businessId: products.businessId,
+            businessName: businesses.name,
+            name: products.name,
+            sku: products.sku,
+            description: products.description,
+            category: products.category,
+            unitPrice: products.unitPrice,
+            currency: products.currency,
+            minOrderQuantity: products.minOrderQuantity,
+            moqUnit: products.moqUnit,
+            leadTimeDays: products.leadTimeDays,
+            productPhotos: products.productPhotos,
+            createdAt: products.createdAt,
+          })
+          .from(products)
+          .innerJoin(businesses, eq(businesses.id, products.businessId))
+          .where(where)
+          .orderBy(
+            input.sortBy === 'price_asc' ? asc(products.unitPrice) : input.sortBy === 'price_desc' ? desc(products.unitPrice) : desc(products.createdAt)
+          )
+          .limit(PRODUCT_PAGE_SIZE)
+          .offset((input.page - 1) * PRODUCT_PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(products).innerJoin(businesses, eq(businesses.id, products.businessId)).where(where),
+      ]);
+
+      const total = totalRows[0]?.total ?? 0;
+      return {
+        items: rows,
+        page: input.page,
+        pageSize: PRODUCT_PAGE_SIZE,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / PRODUCT_PAGE_SIZE)),
+      };
+    }),
+
+  // Unbriefed but necessary, same precedent as `getMyServices`:
+  // `/business-settings/products`' own owner CRUD (task 3) needs to see
+  // inactive products too, not only what `getProducts`'s public
+  // active-only filter shows.
+  getMyProducts: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      return ctx.db.select().from(products).where(eq(products.businessId, input.businessId)).orderBy(desc(products.createdAt));
+    }),
+
 
   // Business Directory Phase 2.2 task 4's "bulk set hours per service"
   // — the whole week is authoritative on every call: existing rows for

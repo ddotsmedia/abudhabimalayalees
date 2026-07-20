@@ -2,7 +2,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { TRPCError } from '@trpc/server';
-import { BookOpen, Globe, Lock, MapPin, MessageCircle, Phone, Star, Store, Tag } from 'lucide-react';
+import { BookOpen, Globe, Lock, MapPin, MessageCircle, Package, Phone, Star, Store, Tag } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { Button } from '@/components/ui/button';
@@ -39,6 +39,12 @@ export default async function BusinessDetailPage({
   const badges = await caller.profile.getVerifications({ businessId: business.id });
   const socialLinks = await caller.profile.getSocialLinks({ businessId: business.id });
   const caseStudies = await caller.businesses.getCaseStudies({ businessId: business.id });
+  // Business Directory Phase 9.1 -- same server-side fetch-for-teaser
+  // pattern as caseStudies right above (public, read-once data, no
+  // reason for a second client round trip just to show a count). Only
+  // page 1 is needed -- `total` is enough to decide whether the teaser
+  // link below renders at all.
+  const productsTeaser = await caller.businesses.getProducts({ businessId: business.id, page: 1 });
   // Business Directory Phase 8.3 task 3 -- fetched server-side like
   // badges/socialLinks/caseStudies right above (this is public,
   // read-once-per-page-load data, no reason for a second client-side
@@ -188,6 +194,20 @@ export default async function BusinessDetailPage({
             >
               <BookOpen className="size-4" />
               {caseStudies.length} Case Stud{caseStudies.length === 1 ? 'y' : 'ies'}
+            </Link>
+          )}
+
+          {/* Business Directory Phase 9.1 task 3 -- teaser link to the
+              dedicated products grid page, same "only render if there's
+              something to show" pattern as the case-studies teaser
+              right above. */}
+          {productsTeaser.total > 0 && (
+            <Link
+              href={`/business-directory/${business.id}/products`}
+              className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-border bg-card p-4 text-sm font-medium text-gold shadow-sm hover:bg-gold/5"
+            >
+              <Package className="size-4" />
+              {productsTeaser.total} Product{productsTeaser.total === 1 ? '' : 's'}
             </Link>
           )}
 

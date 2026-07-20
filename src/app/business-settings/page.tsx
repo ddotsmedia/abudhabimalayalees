@@ -35,6 +35,9 @@ export default async function BusinessSettingsPage() {
             <Link href="/business-settings/services" className="mt-1 block text-sm text-gold hover:underline">
               Manage services & products &rarr;
             </Link>
+            <Link href="/business-settings/products" className="mt-1 block text-sm text-gold hover:underline">
+              Manage B2B product catalog &rarr;
+            </Link>
             <Link href="/business-settings/availability" className="mt-1 block text-sm text-gold hover:underline">
               Manage service availability &rarr;
             </Link>

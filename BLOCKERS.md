@@ -6592,3 +6592,183 @@ instruction and may need revisiting.
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        are still sitting untracked at the repo root — left alone again,
        same as every prior phase.
+153. **Business Directory Phase 9.1 — B2B product catalogs (new
+     `products` table, `businesses.addProduct`/`updateProduct`/
+     `deleteProduct`/`getProducts`, price/MOQ/lead-time filters,
+     products-count switch-over, site-wide-search reconciliation).**
+     Real namespace is `businesses`, not `business` — task 2's own
+     literal "business.addProduct" etc. reconciled the same way every
+     prior phase in this project has reconciled a singular `business.`
+     prefix, since there is no `business` singular router anywhere
+     (checked `root.ts`).
+     - **Why a new table, not a `services` extension.** The brief's own
+       reconciliation notes flag this as the key design question, so it
+       was checked directly against `services.ts` and `service_photos`
+       before writing anything, not assumed. `services` (Business
+       Directory Phase 2.1) has: no `sku` column; no MOQ concept of any
+       kind; no `leadTimeDays`; photos in a *separate* `service_photos`
+       join table (one row per photo, task 2.1's own literal schema),
+       not an array on the row; and its own schema comment literally
+       calls it "a business's own service/product catalog" but its
+       actual shape (optional `price`, optional `durationMinutes`) is
+       built around one-off item/appointment pricing, not bulk/
+       wholesale ordering — nothing in it models "you must buy at least
+       N units" at all. A B2B product catalog's defining fields (SKU,
+       minimum order quantity + unit, lead time) have no home on that
+       table without bolting on four new nullable columns that would be
+       meaningless for every existing service row (a haircut has no
+       MOQ). A dedicated `products` table was the smaller, more correct
+       change — same "genuinely new domain, not a forced reuse"
+       judgment call Business Directory Phase 4 task 1's own original
+       `businesses` table analysis made.
+     - **`moqUnit` enum choice.** Task 1's own literal "pieces/kg/
+       liters/etc" implies a closed set is expected without giving one
+       — picked seven values (`pieces`, `kg`, `liters`, `meters`,
+       `boxes`, `pallets`, `tons`) as the units a UAE B2B wholesale
+       supplier catalog realistically quotes MOQ in; the task's own
+       worked verify example ("MOQ 100kg") is one of these. Kept in
+       `enums.ts`, not colocated in `products.ts`, same reasoning as
+       `SUPPLIER_TYPE_VALUES`/`CERTIFICATE_CATEGORY_VALUES` right above
+       it there: both the owner-facing add-product form and the public
+       product-filter UI need the list independent of the products
+       table's row type.
+     - **`productPhotos` shape: plain jsonb array, not a
+       `service_photos`-style join table.** Checked both `services.ts`
+       (separate `service_photos` table) and `case_studies.ts`
+       (`galleryPhotos`, a plain `jsonb().$type<string[]>()` array on
+       the row) before deciding, per the brief's own explicit
+       instruction to check both. Task 1's own literal migration spec
+       says "product_photos JSONB array" — the brief specifies the
+       column's exact shape itself, which settles it in favor of the
+       `case_studies` precedent (closer match to the literal ask) over
+       mirroring `services`' own join-table design. Simplest correct
+       approach: no second table, no extra join in `getProducts`/
+       `getMyProducts` (unlike `attachServicePhotos`'s own required
+       extra query), photos uploaded and stored as a plain URL array
+       directly on the row, same upload helper
+       (`uploadBusinessContentImage`) every other business-owned image
+       field in this router already uses.
+     - **Products-count switch-over.** Business Directory Phase 8.3
+       explicitly flagged, in its own comment on `businesses.ts` and in
+       BLOCKERS.md #151, that it was counting active `services` rows as
+       a *temporary* proxy for "number of products" specifically
+       because no dedicated products table existed yet, and that this
+       phase (9.1) was the one that would build one and should switch
+       the proxy over. Done here: `businesses.getCredentialsSummary`'s
+       `productRow` query and `list`'s own `productAgg` joined-subquery
+       both now query `products` (active only) instead of `services`
+       (active only) — a one-line table swap in each spot, no shape
+       change to either procedure's return type. Verified directly: a
+       `createCaller` check added 3 active products to a test business
+       and confirmed both `list`'s `productCount` and
+       `getCredentialsSummary`'s `productCount` read 3, matching each
+       other, after the switch.
+     - **Site-wide-search reconciliation (task 4).** Checked
+       `root.ts` and every router's own local search/list filtering
+       (businesses.list's own `search`, members' own, classifieds' own)
+       before writing anything — there is no unified/global cross-
+       entity search endpoint anywhere in this codebase, and building
+       one from scratch is not a single 50-line-prompt feature this
+       phase's own session rules would fit inside. The brief's own
+       literal worked example — "'Stainless Steel Pipes' returns
+       matching products + businesses" — was satisfied the same way
+       Business Directory Phase 2.1's own `serviceName` filter already
+       satisfies an analogous ask for services: two separate, narrower
+       changes instead of one new system. (1) `businesses.list`'s
+       existing `search` param's `or(...)` clause gained a fourth
+       branch, an `exists()` subquery against `products` matching the
+       same search term against `name`/`description`/`sku`/`category`
+       (active products, any business) — this is the "+ businesses"
+       half: a business with a matching product now surfaces in the
+       general directory search box, once per business regardless of
+       how many of its products match (EXISTS, not a join), same
+       reasoning the pre-existing `serviceName` EXISTS block a few
+       lines below it already uses. (2) `businesses.getProducts` itself
+       is properly searchable per task 2's own separate "searchable"
+       requirement — `ilike` on `name`/`description`/`sku`/`category` —
+       which is the "products" half: a caller can search products
+       directly (scoped to one business or, with `businessId` omitted,
+       across every published business). Verified directly: before
+       adding a "Stainless Steel Pipes" product,
+       `businesses.list({search: 'Stainless Steel Pipes'})` returned 0
+       results; after, it returned exactly 1 (the owning business), and
+       a real HTTP GET on `/api/trpc/businesses.list?search=Basmati+Rice`
+       against the rebuilt running server also correctly surfaced
+       "Malabar Spice Kitchen" with the real `productCount`.
+     - **`getProducts` scoping decision.** `businessId` is optional
+       rather than either always-required or always-omitted. Task 3's
+       own UI (`/business-directory/[id]/products`, a single business's
+       catalog grid) needs a businessId-scoped query; task 4's
+       "site-wide search... finds products" and task 2's own "public,
+       paginated, searchable" wording (no businessId mentioned at all
+       in that task) both read as wanting a broader, cross-business
+       search surface too. Rather than build two separate procedures
+       (`getProducts` + a hypothetical `searchProducts`) that would
+       duplicate the entire filter/sort/pagination implementation, one
+       procedure branches on whether `businessId` is present — when
+       given, an extra `eq(products.businessId, ...)` condition is
+       pushed onto the same `conditions` array everything else already
+       builds from; when omitted, the query naturally spans every
+       published business. Every result row always carries
+       `businessName` (a cheap `innerJoin` against `businesses` that
+       also already exists to enforce "published businesses only" in
+       both cases), so a directory-wide result set is immediately
+       useful without a second round trip to resolve which business
+       each product belongs to. Verified directly: a `businessId`-
+       scoped call returned only that business's 2 active products (3rd
+       inactive one correctly excluded); an unscoped call with a
+       specific search term correctly found the matching product across
+       businesses and returned its `businessName`.
+     - **Verified live** via a `createCaller` script (38/38 checks,
+       cleaned up completely afterward) — see PROMPTS.md's own summary
+       for the full breakdown of what was asserted (ownership checks on
+       every mutation and `getMyProducts`, the task's own literal "Steel
+       Pipes, MOQ 100kg, AED 50/kg" example round-tripping correctly
+       including currency uppercasing, active-only public filtering vs.
+       owner-visible-inactive, all four search fields, all three task 5
+       range filters each isolating the expected single product, the
+       businessId-optional scoping behavior, the `businesses.list`
+       EXISTS-search wiring going from 0 to 1 result after adding a
+       matching product, and the productCount cross-check between
+       `list` and `getCredentialsSummary` after the switch-over). All
+       synthetic rows (4 products across 2 businesses, 2 users) were
+       deleted afterward, confirmed via a direct row count (0
+       remaining).
+       Real HTTP (publish-then-restore-to-draft on "Malabar Spice
+       Kitchen," the same recurring test business every prior phase in
+       this project used): two real products set directly in Postgres
+       (Basmati Rice 25kg Bags, AED 45/box, MOQ 50 boxes, lead time 5
+       days; Spice Blend Catering Pack, AED 12.50/kg, MOQ 200kg, lead
+       time 3 days), the detail page's server-rendered HTML showed
+       "2 Products" via this phase's own new teaser link (server-
+       rendered, since the teaser count is fetched via `getServerCaller`
+       the same way the pre-existing case-studies teaser already is);
+       the dedicated `/business-directory/[id]/products` page itself
+       returned `200` but — same disclosed limitation Phase 8.3/8.4
+       already logged for their own client-component grids
+       (`BusinessDirectoryBrowser`/`CertificationsGrid`) — its
+       `ProductsGrid` is a client component with an internal
+       `trpc.useQuery`, so its rendered card markup isn't present in a
+       raw `curl`'d initial HTML response; verified the same underlying
+       data path instead via direct GETs on `/api/trpc/businesses.
+       getProducts` (both real products returned intact) and
+       `/api/trpc/businesses.list?search=Basmati+Rice` (returned
+       Malabar Spice Kitchen with `productCount:2`). Both real products
+       were deleted and the business restored to `status: 'draft'`
+       afterward, confirmed via a direct re-query (0 products
+       remaining, status verified) — total real business row count
+       confirmed still exactly 3 (unchanged) afterward. `pnpm tsc
+       --noEmit`/`pnpm lint` clean; VPS `pnpm db:generate`/`db:migrate`
+       applied the new `products` table and `moq_unit` enum cleanly (a
+       single additive migration, no data loss, no `ALTER TYPE` on any
+       existing enum); `rm -rf .next` → `pnpm build` clean with
+       `/business-directory/[id]/products` and `/business-settings/
+       products` both present in the route list; `pm2 restart adm-web`
+       back online with all four BullMQ workers
+       (`email-campaigns`/`review-moderation`/`review-badges`/
+       `booking-reminders`) starting cleanly, no crash-loop.
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       are still sitting untracked at the repo root — left alone again,
+       same as every prior phase. This was the last phase queued — no
+       further phase launches automatically after this one completes
+       and is verified.

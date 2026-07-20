@@ -276,3 +276,17 @@ export const CERTIFICATE_CATEGORY_VALUES = ['quality', 'safety', 'environmental'
 export const certificateCategoryEnum = pgEnum('certificate_category', CERTIFICATE_CATEGORY_VALUES);
 export type CertificateCategory = (typeof CERTIFICATE_CATEGORY_VALUES)[number];
 
+// Business Directory Phase 9.1 -- B2B product catalog minimum-order-
+// quantity unit. Task 1's own literal "pieces/kg/liters/etc" implies a
+// closed set is expected, not enumerates one -- picked the units a UAE
+// B2B wholesale supplier catalog realistically quotes MOQ in (the
+// task's own worked example, "MOQ 100kg", is one of these). Kept here
+// in enums.ts, not colocated in products.ts, same reasoning as
+// SUPPLIER_TYPE_VALUES/CERTIFICATE_CATEGORY_VALUES right above it: both
+// the owner-facing add-product form and the public product-filter UI
+// need this list independent of the products table's row type. See
+// BLOCKERS.md #153.
+export const MOQ_UNIT_VALUES = ['pieces', 'kg', 'liters', 'meters', 'boxes', 'pallets', 'tons'] as const;
+export const moqUnitEnum = pgEnum('moq_unit', MOQ_UNIT_VALUES);
+export type MoqUnit = (typeof MOQ_UNIT_VALUES)[number];
+

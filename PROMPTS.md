@@ -5735,3 +5735,139 @@ Next candidate prompts:
   dot) when any of a business's certifications are within the 30-day
   window, without needing per-certification detail — deliberately left
   out of this phase's scope (see BLOCKERS.md #152).
+
+## Business Directory Phase 9.1 — B2B product catalogs (2026-07-21)
+
+A dedicated product catalog for B2B suppliers, closely mirroring
+Business Directory Phase 2.1's `services` precedent (ownership checks,
+EXISTS-subquery directory filtering, pagination style) rather than
+inventing new conventions — but a genuinely new table, not a `services`
+extension: `services` has no `sku`, no MOQ concept, no `leadTimeDays`,
+no photo array on the row itself, and is priced per-item with an
+optional duration, not built around bulk/wholesale ordering at all. See
+BLOCKERS.md #153 for the full "why not just extend services" reasoning.
+
+- One additive migration: `products` (new table — `id`, `businessId`
+  FK cascade, `name`, `sku` optional, `description`, `category`,
+  `unitPrice` (`numeric(10,2)`, required, matching `services.price`'s
+  own precision), `currency` (default `'AED'`), `minOrderQuantity`
+  (default `1`), `moqUnit` (new `moq_unit` pgEnum:
+  `pieces`/`kg`/`liters`/`meters`/`boxes`/`pallets`/`tons`, default
+  `'pieces'`), `leadTimeDays` (nullable), `productPhotos` (plain
+  `jsonb` array of URL strings, task 1's own literal "product_photos
+  JSONB array" — not a second `service_photos`-style join table),
+  `isActive`, `createdAt`/`updatedAt`) plus the new `moq_unit` enum
+  type.
+- `businesses.addProduct`/`updateProduct`/`deleteProduct` — real
+  namespace reconciliation (task 2's own literal "business.addProduct"
+  → `businesses.addProduct`, same reconciliation every prior phase in
+  this project has made). Owner-only (admin override), same ownership
+  check shape as `addService`/`updateService`/`deleteService`. Photos,
+  when re-submitted on an edit, replace the product's entire photo
+  array — same "edit form re-submits everything" convention as
+  `updateService`'s own photo handling.
+- `businesses.getProducts` (public, paginated, `search`
+  ilike-on-name/description/sku/category per task 2's own literal
+  "searchable" requirement, plus task 5's price/MOQ/lead-time range
+  filters). `businessId` is optional: given, it scopes to one
+  business's catalog for task 3's `/business-directory/[id]/products`
+  page; omitted, it searches active products across every *published*
+  business, which is what backs task 4's "site-wide search... finds
+  products" half without a whole new cross-entity search router (no
+  unified/global search endpoint exists anywhere in this codebase —
+  checked `root.ts` and every router's own local search/list filtering
+  — building one was out of scope for a single 50-line-prompt feature).
+  `businesses.list`'s own `search` param's OR clause was extended with
+  an EXISTS subquery against `products` to cover the other half of that
+  same brief example ("...+ businesses") — a business surfaces once
+  even if several of its products match, same reasoning the existing
+  `serviceName` EXISTS block already uses. See BLOCKERS.md #153 for the
+  full reconciliation.
+- `businesses.getMyProducts` — unbriefed but necessary, same precedent
+  as `getMyServices`: the owner-facing settings page needs to see
+  inactive products too, not only what the public active-only
+  `getProducts` shows.
+- **Products-count switch-over**: Phase 8.3's own flagged TODO
+  ("revisit `productCount` once a real products table exists," see
+  that phase's own comment on `businesses.ts` and BLOCKERS.md #151) is
+  resolved here — `businesses.getCredentialsSummary` and `list`'s own
+  `productAgg` joined-subquery both switched from counting active
+  `services` rows (the Phase 8.3 proxy) to counting active `products`
+  rows (this phase's real table). Verified the two code paths still
+  agree with each other after the switch.
+- UI: `/business-directory/[id]/products` — new page, server-rendered
+  header/back-link shell (same split as `/business-directory/[id]/
+  case-studies`) wrapping a client `ProductsGrid` (grid of product
+  cards: photo or `Package` icon fallback, name, category,
+  description, "AED 50/kg"-style price-per-unit line, "MOQ: 100 kg"
+  line, "Lead time: 7 days" line, plus the search box and all three
+  task 5 range filters, debounced 300ms same as the main directory
+  browser's own service filters). `/business-settings/products` — new
+  page, owner CRUD via `BusinessProductsManager`, same dialog-based
+  add/edit/delete structure as `BusinessServicesManager`, with a MOQ
+  Unit `Select` populated from the new enum. The business detail page
+  gained a "N Products" teaser link (same "only render if there's
+  something to show" pattern as the existing case-studies teaser),
+  fetched server-side alongside the page's other read-once data. The
+  `/business-settings` hub gained a "Manage B2B product catalog" link.
+
+**Verified live** via a `createCaller` script (38/38 checks, cleaned up
+completely afterward): anonymous and non-owner calls to
+`addProduct`/`updateProduct`/`deleteProduct`/`getMyProducts` were all
+correctly blocked (`UNAUTHORIZED`/`FORBIDDEN`); a real "Steel Pipes,
+MOQ 100kg, AED 50/kg" submission (the task's own worked example) round-
+tripped correctly including currency uppercasing and enum/default
+values; `getProducts` correctly excluded an inactive product from the
+public listing while `getMyProducts` still showed it; `search` matched
+by SKU, by description (case-insensitive), and by category; all three
+task 5 range filters (price, MOQ, lead time) each isolated exactly the
+expected product; `getProducts` with `businessId` omitted correctly
+searched across businesses and returned `businessName`; adding a
+"Stainless Steel Pipes" product made `businesses.list`'s own
+`search="Stainless Steel Pipes"` newly surface the owning business
+(0 results before the product existed, 1 after — confirming the EXISTS
+subquery wiring); `businesses.list`'s `productCount` and
+`getCredentialsSummary`'s `productCount` both correctly counted 3 real
+active products and agreed with each other. All synthetic
+products/businesses/users were deleted afterward, confirmed via a
+direct row count (0 remaining).
+Real HTTP (publish-then-restore-to-draft on "Malabar Spice Kitchen,"
+the same recurring test business every prior phase in this project
+used): with two real products set directly in Postgres (Basmati Rice
+25kg Bags, AED 45/box, MOQ 50 boxes; Spice Blend Catering Pack, AED
+12.50/kg, MOQ 200kg), the detail page's server-rendered HTML showed
+"2 Products" via this phase's own new teaser link; the dedicated
+`/business-directory/[id]/products` page returned `200`, though — same
+disclosed limitation Phase 8.3/8.4 already logged for their own client-
+component grids — its `ProductsGrid` is a client component with an
+internal `trpc.useQuery`, so its actual card markup isn't present in a
+raw `curl`'d initial HTML response. Verified the same underlying data
+path instead via a direct GET on `/api/trpc/businesses.getProducts`
+(both real products returned with every field intact) and
+`/api/trpc/businesses.list?search=Basmati+Rice` (returned Malabar Spice
+Kitchen with `productCount:2`, confirming the site-wide product search
+reconciliation works against the real running server, not just the
+`createCaller` script). Both real products were deleted and the
+business restored to `status: 'draft'` afterward, confirmed via a
+direct re-query (0 products remaining, status verified) — total real
+business row count confirmed still exactly 3 (unchanged) afterward.
+`pnpm tsc --noEmit`/`pnpm lint` clean; VPS `pnpm db:generate`/
+`db:migrate` applied the new `products` table and `moq_unit` enum
+cleanly (single additive migration, no data loss); `rm -rf .next` →
+`pnpm build` clean with `/business-directory/[id]/products` and
+`/business-settings/products` both present in the route list; `pm2
+restart adm-web` back online with all four BullMQ workers
+(`email-campaigns`/`review-moderation`/`review-badges`/
+`booking-reminders`) starting cleanly, no crash-loop.
+
+Full reasoning (the new-table-vs-services-extension analysis, the
+`moqUnit`/`productPhotos` shape choices, the products-count switch-
+over, the site-wide-search reconciliation, the `getProducts` scoping
+decision) in BLOCKERS.md #153.
+
+This was the last phase queued — no further phase launches
+automatically after this one.
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
+  still sitting untracked at the repo root — left alone again, same as
+  every prior phase.
