@@ -5446,3 +5446,74 @@ Next candidate prompts:
   actually expires — nothing currently sweeps expired badges to trigger
   a tier recompute, so a business could keep a stale tier after its
   license quietly lapses.
+
+## Business Directory Phase 8.2 — Supplier types/tags (2026-07-20)
+
+One additive migration adds `supplier_types` (a jsonb array, default
+`[]`) to `businesses` — a genuinely new concept, unlike Phase 8.1's
+verification tiers, which reused machinery that already existed.
+
+- `business.setSupplierTypes`/`business.getSuppliersByType` implemented
+  as `businesses.setSupplierTypes`/`businesses.getSuppliersByType` — the
+  real router namespace, same reconciliation as every prior phase.
+  `setSupplierTypes` is owner-only, always replaces the full set
+  (never appends), deduped server-side, requires at least one type.
+  `getSuppliersByType` is a thin public procedure (single type, jsonb
+  `@>` containment, published-only) — but `businesses.list` also gained
+  its own optional `supplierTypes` array filter (any-of/OR match) since
+  that's what the directory browser's checkbox-group filter actually
+  needs, matching how `minVerificationLevel`/`topRatedOnly` already work
+  as optional filters on that one procedure.
+- Not a real Postgres enum for the column — task 1's own literal
+  "supplier_types JSONB array (multi-select enum)" is a plain TS const
+  (`SUPPLIER_TYPE_VALUES` in enums.ts) typing a jsonb array, same
+  pattern `businesses.ts`'s own `REVIEW_BADGE_TYPE_VALUES` already
+  established for `review_badges`.
+- New `SupplierTypeBadges` component (slate, not gold — a business-model
+  classification, not a trust/quality signal) sits alongside Phase 8.1's
+  `VerificationTierBadge` on `/business-directory/[id]`. `lucide-react`
+  icon per type (Truck/Boxes/Factory/Store/Wrench/Handshake/Repeat).
+  `/business-register`'s multi-select checkbox group (with short
+  descriptions per type, task 3's own literal example style) lives in
+  the existing-business settings card, not the "register a new
+  business" form — a brand-new business has no id yet to attach types
+  to, same as every other post-registration field on this table.
+
+Full reasoning (the router/namespace reconciliation, why not a real
+enum, the getSuppliersByType-vs-list's-own-filter split, why any-of not
+all-of matching, the UI placement choices, the icon set) in
+BLOCKERS.md #150.
+
+**Verified live** via a `createCaller` script (17/17 checks): a fresh
+business's supplier types read back as a real empty array; anonymous
+and non-owner `setSupplierTypes` calls were both blocked; an empty
+`types` array was rejected; a real "Distributor + Retailer" submission
+deduped and persisted correctly, then a second call with only
+"Manufacturer" correctly replaced (not appended to) the set;
+`getSuppliersByType('manufacturer')` returned only the real manufacturer
+business, excluding a distributor/retailer business, an untyped
+business, and a draft-status business; `businesses.list`'s own
+`supplierTypes` filter matched the same single-type result and, given
+two types, correctly matched businesses holding either one (OR
+semantics). All synthetic rows were deleted afterward, confirmed via a
+direct row count. Real HTTP (publish-then-restore-to-draft on "Malabar
+Spice Kitchen"): the detail page's server-rendered HTML showed both
+"Distributor" and "Retailer" badge text; direct GETs on
+`businesses.list?supplierTypes=[...]` and `businesses.getSuppliersByType`
+both returned exactly the expected real business(es); the row was
+restored and re-confirmed via direct query. `pnpm tsc --noEmit`/`pnpm
+lint` clean; VPS `pnpm db:migrate` clean (single additive `ALTER
+TABLE`), `rm -rf .next` → `pnpm build` clean with `/business-register`
+and `/business-directory/[id]` in the route list, `pm2 restart adm-web`
+back online with all four BullMQ workers starting cleanly, no
+crash-loop.
+
+Next candidate prompts:
+- Supplier-type badges/icons on the `/business-directory` card grid
+  itself (this phase only wired the filter and the full detail page —
+  `list`'s own row shape already carries `supplierTypes`, unused by the
+  card component yet).
+- A way for a visitor to browse "all Manufacturers"/"all Distributors"
+  as its own landing view, rather than only a filter within the general
+  directory browser (`getSuppliersByType` exists server-side but has no
+  dedicated page consuming it yet).

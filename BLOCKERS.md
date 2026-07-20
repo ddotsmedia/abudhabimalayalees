@@ -6054,3 +6054,163 @@ instruction and may need revisiting.
        untracked at the repo root — left alone again, same as last
        phase.
 
+
+150. **Business Directory Phase 8.2 — supplier types/tags (Distributor,
+     Wholesaler, Manufacturer, Retailer).** A genuinely new concept —
+     unlike Phase 8.1, nothing on `businesses` modeled a business's role
+     in the supply chain before this phase. One additive migration adds
+     `supplier_types` (jsonb array on `businesses`, default `[]`);
+     everything else composes with machinery this app already has
+     (`businesses.list`'s own filter-composition pattern, the jsonb `@>`
+     containment query `topRatedOnly` already established, the
+     per-business settings card `BusinessHoursEditor`/`LicenseUploadSection`
+     already live in).
+     - **Router namespace**: `business.setSupplierTypes`/
+       `business.getSuppliersByType` from the brief implemented as
+       `businesses.setSupplierTypes`/`businesses.getSuppliersByType` —
+       same reconciliation as every prior phase (Phase 1.2's
+       `businesses.respondToReview`, Phase 8.1's `businesses.*`
+       verification procedures); `business` has never been a real router
+       in this app.
+     - **Not a real Postgres enum for the column**: task 1 literally
+       says "supplier_types JSONB array (multi-select enum)" — modeled
+       exactly like that, a jsonb array of strings typed by a plain TS
+       const (`SUPPLIER_TYPE_VALUES`/`SupplierType` in enums.ts), same
+       "colocate a small type with the jsonb column it types" pattern
+       `businesses.ts`'s own `REVIEW_BADGE_TYPE_VALUES` already
+       established for `review_badges`. Put in enums.ts rather than
+       colocated in businesses.ts (unlike that badge precedent) since
+       both the register-form checkbox UI and the directory-filter UI
+       need this list independent of the businesses table's row type —
+       importing a value list from a schema file that also pulls in
+       Drizzle table definitions felt like the wrong dependency
+       direction for two client components.
+     - **`setSupplierTypes`**: owner-only, same ownership-check pattern
+       (`select ownerId` → compare to `ctx.userId` → `FORBIDDEN`/
+       `NOT_FOUND`) as `getLicenses`/`uploadLicense`. Always replaces the
+       full set, never appends — an owner unchecking "Retailer" after
+       previously saving "Distributor + Retailer" needs that to actually
+       take effect, and an additive-only mutation would need a second
+       "remove" endpoint to ever shrink the set. Deduped server-side
+       (`Array.from(new Set(...))`) rather than trusting the client not
+       to send a value twice, and `.min(1)` on the input schema — this
+       phase's own reconciliation notes called for requiring at least
+       one type, since an always-empty "set" is indistinguishable from
+       "never touched this feature," and the brief's own verify scenario
+       ("register business as Distributor + Retailer") never implies a
+       clear-to-nothing use case.
+     - **`getSuppliersByType` vs. folding into `list`**: built both,
+       not either/or. `businesses.list` gained its own optional
+       `supplierTypes` array parameter (any-of/OR match across the given
+       types, via the same `sql\`... @> ...::jsonb\`` containment
+       pattern `topRatedOnly` already uses, OR'd together per type with
+       drizzle's own `or()`) — this is what the `/business-directory`
+       browser's new checkbox-group filter actually calls, matching how
+       `minVerificationLevel`/`topRatedOnly` already work as optional
+       filters on that one procedure rather than each getting a
+       dedicated endpoint. `getSuppliersByType` was still built as its
+       own thin public procedure (single `type`, `@>` containment,
+       `published`-only) because the brief names it explicitly by that
+       exact name and a caller wanting "every business of exactly one
+       known type" — this phase's own verify script, or a future
+       integration — shouldn't have to reach for `list`'s fuller
+       filter/search/service-price/pagination surface to ask a
+       one-parameter question. Any-of (OR), not all-of (AND), was the
+       one real judgment call in `list`'s own filter: a visitor checking
+       both "Distributor" and "Wholesaler" almost certainly wants
+       businesses that are either, not only businesses holding both tags
+       at once (which would be a much narrower, less useful result set
+       for a checkbox-group UI).
+     - **No dedicated GIN index**: the new column's own containment
+       queries (`list`'s filter, `getSuppliersByType`) have no dedicated
+       index — a plain btree wouldn't accelerate a jsonb `@>` query
+       anyway, and this table's own existing `reviewBadges` containment
+       filter (`topRatedOnly`) has never had one either. A GIN index is
+       a bigger infra decision than this phase's own scope; documented
+       in the schema file's own comment rather than silently omitted.
+     - **UI placement**: the `/business-register` multi-select checkbox
+       group (task 3) lives in the existing-business card, alongside
+       `BusinessHoursEditor`/`LicenseUploadSection` — not the "register a
+       new business" form higher up in the same file — because a
+       brand-new business has no id yet to attach supplier types to, and
+       every other post-registration field on this table (hours,
+       license, video, cover image) is already edited in that same
+       per-business card, not at initial creation. Explicit Save button
+       (not `BusinessHoursEditor`'s auto-save-on-blur) since
+       `setSupplierTypes` requires at least one type — an
+       auto-save-per-checkbox-click model would either persist an
+       invalid empty selection mid-toggle or need its own suppressed-
+       error bookkeeping; one explicit save avoids both. Descriptions
+       (task 3's own literal example, "Distributor = resells
+       manufacturer's products") written in the same short one-line
+       style for all 7 types in the new `supplier-type-badges.tsx`.
+     - **`/business-directory/[id]` badges**: a new
+       `SupplierTypeBadges` component, placed in the same card as Phase
+       8.1's `VerificationTierBadge`/Phase 1.3's review badges for
+       layout consistency, but deliberately a *different* chip color
+       (slate, not gold) — the reconciliation notes called this out
+       explicitly ("visually distinct... a business-model
+       classification, not a trust/quality signal"), and reusing the
+       gold treatment would visually conflate two unrelated kinds of
+       badge on the same profile.
+     - **Icon mapping (task 4)**: `lucide-react` (confirmed already the
+       app's only icon library — every other business-directory
+       component imports from it), one lookup table in the new
+       `supplier-type-badges.tsx`: `Truck` (distributor), `Boxes`
+       (wholesaler), `Factory` (manufacturer), `Store` (retailer),
+       `Wrench` (service_provider), `Handshake` (agent), `Repeat`
+       (reseller) — same "plain lookup colocated with the component
+       that renders it" pattern `business-card.tsx`'s own
+       `CATEGORY_ICONS` already established, not a shared lib file,
+       since this is presentational, not domain logic.
+     - **`list`'s row shape** also gained `supplierTypes` (alongside the
+       existing `verificationLevel`/`reviewBadges` fields it already
+       selects) — an unbriefed but low-cost addition so the directory
+       grid's own `BusinessCard` has the data available for badges later
+       without a second round-trip, even though this phase didn't wire
+       badges into the card grid itself (only the full detail page, per
+       the brief's own literal task 3 wording).
+     - **Verified live** via a `createCaller` script (17/17 checks,
+       cleaned up completely afterward): a fresh business's
+       `supplierTypes` read back as a real empty array, never
+       null/undefined; anonymous and non-owner `setSupplierTypes` calls
+       were both correctly blocked (`UNAUTHORIZED`/`FORBIDDEN`); an
+       empty `types` array was rejected by input validation; a real
+       owner submission of `['distributor', 'retailer', 'distributor']`
+       deduped to exactly `[distributor, retailer]` and read back
+       correctly via the public `getById`; a second `setSupplierTypes`
+       call with only `['manufacturer']` correctly replaced (not
+       appended to) the prior set; `getSuppliersByType('manufacturer')`
+       returned only the real manufacturer business, excluding both the
+       distributor/retailer business and an untyped business, and never
+       leaked a `draft`-status business even after that draft business
+       was also given a `manufacturer` type; `businesses.list` with
+       `supplierTypes: ['manufacturer']` matched the same exclusive
+       result, and `supplierTypes: ['distributor', 'manufacturer']`
+       correctly matched both businesses (the any-of/OR semantics);
+       `list`'s own row shape carried `supplierTypes` through. All 4
+       synthetic businesses and 3 synthetic users were deleted
+       afterward, confirmed via a direct row count (0 leftover). Real
+       HTTP (publish-then-restore-to-draft on the same recurring test
+       business, "Malabar Spice Kitchen"): with the row temporarily set
+       to `published` + `supplierTypes: ['distributor', 'retailer']`
+       directly in Postgres, the detail page's server-rendered HTML
+       showed both "Distributor" and "Retailer" badge text literally; a
+       direct GET on `businesses.list?supplierTypes=["distributor"]`
+       returned exactly that one business; direct GETs on
+       `businesses.getSuppliersByType` for `retailer` (matched) and
+       `manufacturer` (correctly empty) both returned the expected real
+       result; the row was restored to its original `draft`/`[]` state,
+       confirmed via a direct re-query. `pnpm tsc --noEmit`/`pnpm lint`
+       clean (one interim unused-import warning, from an enums re-export
+       this file didn't end up needing, fixed before the final pass);
+       VPS `pnpm db:migrate` applied the single additive `ALTER TABLE
+       businesses ADD COLUMN supplier_types jsonb DEFAULT '[]' NOT
+       NULL` cleanly; `rm -rf .next` → `pnpm build` clean with
+       `/business-register` and `/business-directory/[id]` in the route
+       list; `pm2 restart adm-web` back online with all four BullMQ
+       workers (`email-campaigns`/`review-moderation`/`review-badges`/
+       `booking-reminders`) starting cleanly, no crash-loop.
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       are still sitting untracked at the repo root — left alone again,
+       same as the last two phases.
