@@ -34,6 +34,17 @@ export function BusinessDirectoryBrowser() {
   // optional." A plain checkbox, not a sort mode (see businesses.list's
   // own comment on why there's no numeric rating to sort by).
   const [topRatedOnly, setTopRatedOnly] = useState(false);
+  // Business Directory Phase 2.1 task 4 — "search/filter by service
+  // name, category, price range." Debounced the same way as the main
+  // search box below.
+  const [serviceNameInput, setServiceNameInput] = useState('');
+  const [serviceName, setServiceName] = useState('');
+  const [serviceCategoryInput, setServiceCategoryInput] = useState('');
+  const [serviceCategory, setServiceCategory] = useState('');
+  const [minPriceInput, setMinPriceInput] = useState('');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPriceInput, setMaxPriceInput] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
 
   // Debounce the search box — same UX as /directory.
   useEffect(() => {
@@ -44,11 +55,26 @@ export function BusinessDirectoryBrowser() {
     return () => clearTimeout(id);
   }, [searchInput]);
 
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setServiceName(serviceNameInput);
+      setServiceCategory(serviceCategoryInput);
+      setMinPrice(minPriceInput);
+      setMaxPrice(maxPriceInput);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [serviceNameInput, serviceCategoryInput, minPriceInput, maxPriceInput]);
+
   const { data, isLoading, isFetching } = trpc.businesses.list.useQuery({
     page,
     search: search || undefined,
     category: category as (typeof CATEGORY_VALUES)[number] | undefined,
     topRatedOnly: topRatedOnly || undefined,
+    serviceName: serviceName || undefined,
+    serviceCategory: serviceCategory || undefined,
+    minPrice: minPrice ? Number(minPrice) : undefined,
+    maxPrice: maxPrice ? Number(maxPrice) : undefined,
   });
 
   return (
@@ -95,6 +121,37 @@ export function BusinessDirectoryBrowser() {
         />
         Top Rated only ⭐
       </Label>
+
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Input
+          placeholder="Service name..."
+          value={serviceNameInput}
+          onChange={(e) => setServiceNameInput(e.target.value)}
+          className="h-10 rounded-lg bg-card text-sm"
+        />
+        <Input
+          placeholder="Service category..."
+          value={serviceCategoryInput}
+          onChange={(e) => setServiceCategoryInput(e.target.value)}
+          className="h-10 rounded-lg bg-card text-sm"
+        />
+        <Input
+          type="number"
+          min={0}
+          placeholder="Min price"
+          value={minPriceInput}
+          onChange={(e) => setMinPriceInput(e.target.value)}
+          className="h-10 rounded-lg bg-card text-sm"
+        />
+        <Input
+          type="number"
+          min={0}
+          placeholder="Max price"
+          value={maxPriceInput}
+          onChange={(e) => setMaxPriceInput(e.target.value)}
+          className="h-10 rounded-lg bg-card text-sm"
+        />
+      </div>
 
       <div className="mb-10">
         <BusinessDiscoverySections />

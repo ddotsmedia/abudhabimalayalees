@@ -15,6 +15,7 @@ import { SocialLinksDisplay } from '@/components/directory/social-links-display'
 import { ProfileQrButton } from '@/components/directory/profile-qr-button';
 import { BusinessReviewsSection } from '@/components/business-directory/business-reviews-section';
 import { BusinessRatingAndBadges } from '@/components/business-directory/review-badges';
+import { BusinessServicesDisplay } from '@/components/business-directory/business-services-display';
 
 export default async function BusinessDetailPage({
   params,
@@ -182,6 +183,8 @@ export default async function BusinessDetailPage({
           <div className="mt-4 rounded-lg border border-border bg-card p-6">
             <BusinessRatingAndBadges businessId={business.id} badges={business.reviewBadges} />
           </div>
+
+          <BusinessServicesDisplay businessId={business.id} />
 
           <BusinessReviewsSection businessId={business.id} businessOwnerId={business.ownerId} />
         </div>

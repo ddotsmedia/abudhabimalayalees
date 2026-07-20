@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, ilike, inArray, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies } from '@/server/db/schema';
+import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos } from '@/server/db/schema';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
@@ -19,12 +19,15 @@ const ADMIN_PAGE_SIZE = 30;
 const MAX_LICENSE_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 // Business Directory Phase 1.4 — same per-photo cap category as
-// Classifieds' own `MAX_PHOTOS`/`MAX_PHOTO_BYTES`, just a slightly
-// larger gallery count since a case study is a longer-form "success
-// story" than a single marketplace listing.
+// Classifieds' own `MAX_PHOTOS`/`MAX_PHOTO_BYTES`. Generic across every
+// business-owned image upload in this router (case study photos,
+// Business Directory Phase 1.4; service photos, Phase 2.1) rather than
+// one copy per feature.
 const MAX_CASE_STUDY_GALLERY_PHOTOS = 8;
-const MAX_CASE_STUDY_IMAGE_BYTES = 2 * 1024 * 1024;
-const CASE_STUDY_IMAGE_MIME_TO_EXT: Record<string, string> = {
+const MAX_SERVICE_PHOTOS = 6;
+const SERVICE_PAGE_SIZE = 12;
+const MAX_BUSINESS_IMAGE_BYTES = 2 * 1024 * 1024;
+const BUSINESS_IMAGE_MIME_TO_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/gif': 'gif',
@@ -37,7 +40,7 @@ const caseStudySlugSchema = z
   .min(3)
   .max(255)
   .regex(CASE_STUDY_SLUG_REGEX, 'Use lowercase letters, numbers, and hyphens only.');
-const caseStudyImageInputSchema = z.object({
+const businessImageInputSchema = z.object({
   filename: z.string().trim().min(1).max(255),
   contentType: z.enum(['image/jpeg', 'image/png', 'image/gif', 'image/webp']),
   dataBase64: z.string().min(1),
@@ -50,14 +53,31 @@ async function assertCaseStudySlugAvailable(dbClient: typeof db, slug: string, e
   if (existing) throw new TRPCError({ code: 'CONFLICT', message: 'That slug is already in use — choose a different one.' });
 }
 
-async function uploadCaseStudyImage(image: z.infer<typeof caseStudyImageInputSchema>): Promise<string> {
+async function uploadBusinessContentImage(image: z.infer<typeof businessImageInputSchema>, folder: string): Promise<string> {
   const buffer = Buffer.from(image.dataBase64, 'base64');
   if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Image is empty' });
-  if (buffer.length > MAX_CASE_STUDY_IMAGE_BYTES) {
+  if (buffer.length > MAX_BUSINESS_IMAGE_BYTES) {
     throw new TRPCError({ code: 'PAYLOAD_TOO_LARGE', message: 'Each image must be 2MB or smaller' });
   }
-  const ext = CASE_STUDY_IMAGE_MIME_TO_EXT[image.contentType];
-  return uploadBuffer(buffer, `case-studies/${randomUUID()}.${ext}`, image.contentType);
+  const ext = BUSINESS_IMAGE_MIME_TO_EXT[image.contentType];
+  return uploadBuffer(buffer, `${folder}/${randomUUID()}.${ext}`, image.contentType);
+}
+
+// Business Directory Phase 2.1 — `service_photos` is a real separate
+// table (task 1's own literal schema), so both `getServices` and
+// `getMyServices` need this same one-extra-query-then-group-in-memory
+// join, rather than duplicating it twice.
+async function attachServicePhotos(dbClient: typeof db, rows: (typeof services.$inferSelect)[]) {
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
+  const photos = await dbClient.select().from(servicePhotos).where(inArray(servicePhotos.serviceId, ids));
+  const byService = new Map<string, string[]>();
+  for (const p of photos) {
+    const list = byService.get(p.serviceId) ?? [];
+    list.push(p.photoUrl);
+    byService.set(p.serviceId, list);
+  }
+  return rows.map((r) => ({ ...r, photos: byService.get(r.id) ?? [] }));
 }
 
 // Same DrizzleQueryError-wrapping gotcha as members.ts's claimHandle
@@ -93,6 +113,16 @@ export const businessesRouter = createTRPCRouter({
         // migration never added a numeric avg-rating column to sort by,
         // only the badges array itself).
         topRatedOnly: z.boolean().optional(),
+        // Business Directory Phase 2.1 task 4 — filters to businesses
+        // with at least one *active* service matching all given
+        // criteria together (an EXISTS subquery, not a join — this is a
+        // business-list filter, not a per-service listing, so a
+        // matching business should appear once regardless of how many
+        // of its services match).
+        serviceName: z.string().trim().max(200).optional(),
+        serviceCategory: z.string().trim().max(120).optional(),
+        minPrice: z.number().min(0).optional(),
+        maxPrice: z.number().min(0).optional(),
       })
     )
     .query(async ({ ctx, input }) => {
@@ -108,6 +138,14 @@ export const businessesRouter = createTRPCRouter({
             ilike(businesses.area, term)
           )!
         );
+      }
+      if (input.serviceName || input.serviceCategory || input.minPrice != null || input.maxPrice != null) {
+        const serviceConditions = [eq(services.businessId, businesses.id), eq(services.isActive, true)];
+        if (input.serviceName) serviceConditions.push(ilike(services.name, `%${input.serviceName}%`));
+        if (input.serviceCategory) serviceConditions.push(ilike(services.category, `%${input.serviceCategory}%`));
+        if (input.minPrice != null) serviceConditions.push(gte(services.price, String(input.minPrice)));
+        if (input.maxPrice != null) serviceConditions.push(lte(services.price, String(input.maxPrice)));
+        conditions.push(exists(ctx.db.select({ id: services.id }).from(services).where(and(...serviceConditions))));
       }
       const where = and(...conditions);
 
@@ -836,8 +874,8 @@ export const businessesRouter = createTRPCRouter({
         resultsSection: z.string().trim().min(10).max(5000),
         clientName: z.string().trim().max(200).optional(),
         clientIndustry: z.string().trim().max(120).optional(),
-        featuredImage: caseStudyImageInputSchema.optional(),
-        galleryPhotos: z.array(caseStudyImageInputSchema).max(MAX_CASE_STUDY_GALLERY_PHOTOS).optional(),
+        featuredImage: businessImageInputSchema.optional(),
+        galleryPhotos: z.array(businessImageInputSchema).max(MAX_CASE_STUDY_GALLERY_PHOTOS).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -847,8 +885,8 @@ export const businessesRouter = createTRPCRouter({
 
       await assertCaseStudySlugAvailable(ctx.db, input.slug);
 
-      const featuredImageUrl = input.featuredImage ? await uploadCaseStudyImage(input.featuredImage) : null;
-      const galleryPhotos = input.galleryPhotos ? await Promise.all(input.galleryPhotos.map(uploadCaseStudyImage)) : [];
+      const featuredImageUrl = input.featuredImage ? await uploadBusinessContentImage(input.featuredImage, 'case-studies') : null;
+      const galleryPhotos = input.galleryPhotos ? await Promise.all(input.galleryPhotos.map((img) => uploadBusinessContentImage(img, 'case-studies'))) : [];
 
       try {
         const [created] = await ctx.db
@@ -963,5 +1001,191 @@ export const businessesRouter = createTRPCRouter({
         total,
         totalPages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)),
       };
+    }),
+
+  // Business Directory Phase 2.1 task 2 — "owner/manager only." This
+  // schema has no "manager" concept anywhere (`businesses.ownerId` is a
+  // single owner, no staff/collaborator table exists) — same owner-or-
+  // admin gate as Business Directory Phase 1.4's case studies. Unlike
+  // case studies, there's no separate submit/approve workflow here:
+  // task 2 doesn't ask for one, and a business's own service catalog is
+  // already self-service-editable elsewhere in this app (social links,
+  // media) without admin gatekeeping.
+  addService: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        name: z.string().trim().min(2).max(200),
+        description: z.string().trim().max(2000).optional(),
+        price: z.number().min(0).optional(),
+        currency: z.string().trim().length(3).optional(),
+        durationMinutes: z.number().int().min(1).max(1440).optional(),
+        category: z.string().trim().max(120).optional(),
+        isActive: z.boolean().optional(),
+        photos: z.array(businessImageInputSchema).max(MAX_SERVICE_PHOTOS).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const [created] = await ctx.db
+        .insert(services)
+        .values({
+          businessId: input.businessId,
+          name: input.name,
+          description: input.description || null,
+          price: input.price != null ? String(input.price) : null,
+          currency: input.currency ? input.currency.toUpperCase() : 'AED',
+          durationMinutes: input.durationMinutes ?? null,
+          category: input.category || null,
+          isActive: input.isActive ?? true,
+        })
+        .returning();
+
+      let photos: string[] = [];
+      if (input.photos && input.photos.length > 0) {
+        photos = await Promise.all(input.photos.map((img) => uploadBusinessContentImage(img, 'services')));
+        await ctx.db.insert(servicePhotos).values(photos.map((photoUrl) => ({ serviceId: created.id, photoUrl })));
+      }
+
+      return { ...created, photos };
+    }),
+
+  // `photos`, when provided, replaces the service's entire photo set
+  // (deleted then re-inserted) rather than appending — the simpler of
+  // the two mental models for an edit form that always re-submits every
+  // field, and this task never asked for per-photo add/remove.
+  updateService: protectedProcedure
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        name: z.string().trim().min(2).max(200).optional(),
+        description: z.string().trim().max(2000).nullable().optional(),
+        price: z.number().min(0).nullable().optional(),
+        currency: z.string().trim().length(3).optional(),
+        durationMinutes: z.number().int().min(1).max(1440).nullable().optional(),
+        category: z.string().trim().max(120).nullable().optional(),
+        isActive: z.boolean().optional(),
+        photos: z.array(businessImageInputSchema).max(MAX_SERVICE_PHOTOS).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db.select({ businessId: services.businessId }).from(services).where(eq(services.id, input.id)).limit(1);
+      if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Service not found' });
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, existing.businessId)).limit(1);
+      if (!business || (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId)) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const { id, photos, price, currency, ...rest } = input;
+      const [updated] = await ctx.db
+        .update(services)
+        .set({
+          ...rest,
+          ...(price !== undefined ? { price: price != null ? String(price) : null } : {}),
+          ...(currency !== undefined ? { currency: currency.toUpperCase() } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(services.id, id))
+        .returning();
+
+      let uploadedPhotos: string[] | undefined;
+      if (photos) {
+        await ctx.db.delete(servicePhotos).where(eq(servicePhotos.serviceId, id));
+        uploadedPhotos = await Promise.all(photos.map((img) => uploadBusinessContentImage(img, 'services')));
+        if (uploadedPhotos.length > 0) {
+          await ctx.db.insert(servicePhotos).values(uploadedPhotos.map((photoUrl) => ({ serviceId: id, photoUrl })));
+        }
+      }
+
+      return { ...updated, ...(uploadedPhotos ? { photos: uploadedPhotos } : {}) };
+    }),
+
+  deleteService: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db.select({ businessId: services.businessId }).from(services).where(eq(services.id, input.id)).limit(1);
+      if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Service not found' });
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, existing.businessId)).limit(1);
+      if (!business || (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId)) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      // service_photos cascades via FK — no separate cleanup needed.
+      await ctx.db.delete(services).where(eq(services.id, input.id));
+      return { id: input.id };
+    }),
+
+  // Task 3's "/business-directory/[id] Services section" — public,
+  // active-only. `sortBy` covers task 2's own "price/popularity" ask
+  // plus a plain newest default.
+  getServices: publicProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        page: z.number().int().min(1).default(1),
+        sortBy: z.enum(['newest', 'price_asc', 'price_desc', 'popularity']).default('newest'),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const where = and(eq(services.businessId, input.businessId), eq(services.isActive, true));
+      const orderBy =
+        input.sortBy === 'price_asc'
+          ? asc(services.price)
+          : input.sortBy === 'price_desc'
+            ? desc(services.price)
+            : input.sortBy === 'popularity'
+              ? desc(services.inquiryCount)
+              : desc(services.createdAt);
+
+      const [rows, totalRows] = await Promise.all([
+        ctx.db.select().from(services).where(where).orderBy(orderBy).limit(SERVICE_PAGE_SIZE).offset((input.page - 1) * SERVICE_PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(services).where(where),
+      ]);
+
+      const total = totalRows[0]?.total ?? 0;
+      return {
+        items: await attachServicePhotos(ctx.db, rows),
+        page: input.page,
+        pageSize: SERVICE_PAGE_SIZE,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / SERVICE_PAGE_SIZE)),
+      };
+    }),
+
+  // Unbriefed but necessary: `getServices` above only ever shows active
+  // services — without this, an owner who deactivates a service (or is
+  // still setting one up) has no way to see or manage it from
+  // `/business-settings/services`.
+  getMyServices: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const rows = await ctx.db.select().from(services).where(eq(services.businessId, input.businessId)).orderBy(desc(services.createdAt));
+      return attachServicePhotos(ctx.db, rows);
+    }),
+
+  // Task 3's "Inquire" button — this app has no booking/checkout system
+  // for businesses anywhere (confirmed in Business Directory Phase
+  // 1.2's own review of `transactions.ts`), so "Inquire" is the
+  // business's existing contact channels (phone/WhatsApp/email),
+  // revealed the same way `getById`'s `contactInfoVisible` already
+  // gates them — signed-in only. `inquiryCount` is incremented here as
+  // the real "popularity" signal `getServices`' own sort reads.
+  inquireService: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [service] = await ctx.db.select({ businessId: services.businessId }).from(services).where(eq(services.id, input.id)).limit(1);
+      if (!service) throw new TRPCError({ code: 'NOT_FOUND', message: 'Service not found' });
+      const [business] = await ctx.db
+        .select({ phone: businesses.phone, whatsapp: businesses.whatsapp, email: businesses.email })
+        .from(businesses)
+        .where(eq(businesses.id, service.businessId))
+        .limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+
+      await ctx.db.update(services).set({ inquiryCount: sql`${services.inquiryCount} + 1` }).where(eq(services.id, input.id));
+      return { phone: business.phone, whatsapp: business.whatsapp, email: business.email };
     }),
 });

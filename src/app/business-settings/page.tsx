@@ -32,6 +32,9 @@ export default async function BusinessSettingsPage() {
             <Link href="/business-settings/media" className="mt-1 inline-block text-sm text-gold hover:underline">
               Manage business media &rarr;
             </Link>
+            <Link href="/business-settings/services" className="mt-1 block text-sm text-gold hover:underline">
+              Manage services & products &rarr;
+            </Link>
           </div>
           <BusinessSocialLinksManager />
 
