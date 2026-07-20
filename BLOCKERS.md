@@ -6408,3 +6408,187 @@ instruction and may need revisiting.
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        are still sitting untracked at the repo root — left alone again,
        same as the last three phases.
+152. **Business Directory Phase 8.4 — enhanced certifications display
+     (category colors, expiry warnings, reordering, search).** The
+     brief's own title, "enhance Phase 3.1 certifications," names a
+     phase number that doesn't correspond to anything real in this
+     codebase's own numbering — grepping this project's actual phase
+     history for a certifications feature under any "Phase 3.1" turns
+     up nothing; that number belongs to Registration Phase 3.1
+     (business license/document uploads via `businessDocuments`), a
+     completely different, unrelated feature. Reconciled per Phase
+     8.3's own header comment on `certifications.ts`, which explicitly
+     states it built that table "specifically as a prerequisite for
+     [Phase 8.4]" and that "8.4 should extend this exact table... not
+     build a second one" — so "Phase 3.1 certifications" in this
+     brief's own wording is read as "the certifications table Phase 8.3
+     already built," the only coherent referent available. Not a new
+     table.
+     - **Migration**: additive `ALTER TABLE certifications ADD COLUMN`
+       twice, plus one new `CREATE TYPE`. `certificateCategory`
+       (`certificate_category` pgEnum: `quality`/`safety`/
+       `environmental`/`industry_specific`/`other`) defaults to
+       `'other'` NOT NULL — no backfill migration needed since default
+       constraints apply to pre-existing rows automatically, and none
+       of Phase 8.3's own certifications (added before this column
+       existed) had any category data to infer a better default from.
+       `displayPriority` (integer) defaults to `0` NOT NULL — every
+       pre-existing certification collapses to the same priority tier,
+       which is fine: `getCertifications`' priority sort has `createdAt`
+       as its tiebreak, so pre-existing rows still get a deterministic
+       (insertion) order rather than an undefined one.
+     - **Task 3's "search/filter by certification type (ISO, FDA,
+       etc.)" is not the same dimension as `certificateCategory` — a
+       deliberate distinction, not an oversight.** ISO/FDA are
+       certification *names* an owner free-types into the existing
+       `name` field (confirmed already `varchar`, per Phase 8.3);
+       `certificateCategory` is a *category* classification
+       (quality/safety/environmental/...) a business owner picks from a
+       fixed list. Building "ISO"/"FDA" as enum values would conflate
+       two different taxonomies the brief itself actually asks for
+       separately (task 1's category enum vs. task 3's free-text
+       search) — implemented task 3's search as `ilike` on `name` OR
+       `issuer` (issuer included since an ISO cert's issuer is
+       literally "ISO", a second natural place a search term would
+       match). Applied server-side inside `getCertifications` (new
+       `search`/`sortBy` zod params) rather than client-side filtering
+       of an already-fetched array — this keeps the sort/filter logic
+       exercisable and assertable by a `createCaller` script the exact
+       same way the real UI calls it, and keeps `getCertifications`'
+       contract self-describing rather than dumping "everything, sort
+       and filter it yourself" on every caller.
+     - **`sortBy: 'expiry'` and Drizzle's lack of a `nullsLast()` used
+       here.** `expiryDate` is nullable (a cert with no expiry, per
+       Phase 8.3's own "(if provided)" convention); an ascending sort
+       by a nullable timestamp column puts nulls first in Postgres by
+       default, which would bury every dated certification behind every
+       undated one — the opposite of what an "expiry" sort should show
+       first. No existing `nullsLast`/`nullsFirst` usage anywhere else
+       in this codebase to follow as precedent, so a raw
+       `sql`${certifications.expiryDate} IS NULL`` boolean expression
+       is prepended to the `.orderBy()` list instead (false sorts
+       before true, so non-null rows come first), then `asc(expiryDate)`
+       for the real ordering among dated rows, then `displayPriority`
+       as a final tiebreak. Verified directly: a `createCaller` check
+       asserted expired/soon/far-out rows in strict ascending date
+       order with both null-expiry rows pushed to the tail.
+     - **`reorderCertifications`'s exact-match contract.** `businesses.
+       reorderCertifications` (task 2's own literal "business.
+       reorderCertifications" reconciled to the real `businesses`
+       namespace, same reconciliation every prior phase in this project
+       has made — there is no `business` singular router anywhere)
+       requires `orderedIds` to be exactly the business's current
+       certification id set — same length, no duplicates, every
+       existing id present. A partial reorder (only some ids given) was
+       considered and rejected: there's no principled place to put the
+       omitted rows (front? back? keep their old priority and risk
+       collisions with the reordered ones?) without an arbitrary,
+       undocumented choice, so the mutation instead demands the caller
+       send the complete order every time — which is exactly what the
+       up/down-button UI already has on hand (the full current list,
+       reordered by one swap) and what a real drag-and-drop UI would
+       also naturally produce. Verified: a `createCaller` check
+       confirmed both an incomplete id set and a set containing a
+       foreign business's certification id are both rejected
+       `BAD_REQUEST`, and a real full reversal both succeeds and
+       produces exactly the expected `displayPriority` values (0..4).
+       Priority direction: lower `displayPriority` sorts first (index 0
+       = shown first) — the same direction a person reads a ranked list
+       top-to-bottom, and consistent with `getCertifications`' default
+       `asc(displayPriority)` sort.
+     - **Category border colors.** Task 3's own literal color
+       assignments (quality=blue, safety=red, environmental=green)
+       covered three of the five enum values; `industry_specific` and
+       `other` had no brief color, so purple and gray were picked —
+       both visually distinct from the three briefed colors and from
+       each other, and gray specifically reads as "uncategorized/
+       default" (matching `other`'s role as the fallback value), while
+       purple is a genuinely distinct hue from the other four rather
+       than a shade of one of them. Implemented as plain Tailwind
+       palette utilities (`border-l-blue-500`, etc.), not new
+       `--color-*` CSS theme tokens — this codebase already has
+       raw-palette precedent on this exact page (`text-amber-600` for
+       the "Under Review" verification-status chip), so introducing a
+       full custom-token system for five colors used in exactly one
+       component wasn't warranted.
+     - **Expiry warning thresholds and where they don't apply.** Task
+       4's own literal thresholds (`<30d` yellow, expired red) are
+       computed at read time from `expiryDate`, never stored — same
+       "derive, don't store, so it can't drift" instinct Phase 8.3
+       already applied to `yearsInBusiness`. A `null` `expiryDate`
+       produces no warning at all (task 4 never says every certification
+       needs an expiry date; Phase 8.3's own "(if provided)" convention
+       already established optional dates as a normal, unwarned state).
+       Deliberately **not** propagated to `credentials-badges.tsx`'s
+       compact chip (the "N Certifications" pill on `business-card.tsx`
+       and the summary tile grid) — that chip is a bare aggregate count
+       with no single certification's expiry date to attach a warning
+       icon to without either picking one arbitrary certification to
+       represent the whole set or computing a second "any expiring
+       soon?" aggregate query this phase's own task list never asked
+       for. Logged as a candidate follow-up in PROMPTS.md rather than
+       built speculatively.
+     - **Reordering UI: buttons, not drag-and-drop.** Checked
+       `package.json` and every component under `src/components` for
+       `dnd-kit`/`sortable`/`drag` before deciding — none exist
+       anywhere in this app, and this is the first reorderable list of
+       any kind in the codebase (no admin batch-reorder UI to mirror
+       either). The brief's own reconciliation notes explicitly allow
+       "simple up/down buttons... as a perfectly acceptable 'your call'
+       fallback if nothing existing fits" — introducing a new npm
+       dependency for one five-row owner-facing list didn't clear that
+       bar. Each click sends the whole business's current certification
+       order (one adjacent swap applied client-side, then the full
+       array sent to `reorderCertifications`), matching that mutation's
+       own all-or-nothing, full-set contract above.
+     - **Verified live** via a `createCaller` script (26/26 checks,
+       cleaned up completely afterward) — see PROMPTS.md's own summary
+       for the full breakdown of what was asserted (ownership checks on
+       both new/extended mutations, category defaulting, both sort
+       modes, search matching by name and issuer, the reorder
+       validation contract, a real full reversal, and cross-checks
+       against `getCredentialsSummary`/`businesses.list` after the
+       schema change). All synthetic rows (5 certifications across 2
+       businesses, 2 users) were deleted afterward, confirmed via a
+       direct row count (0 remaining). Real HTTP
+       (publish-then-restore-to-draft on "Malabar Spice Kitchen," the
+       same recurring test business every prior phase in this project
+       used): two real certifications set directly in Postgres:
+       server-rendered React Flight payload for `/business-directory/
+       025ba473-ce5a-4fba-bea8-3e69a6a0c955` carried
+       `"certificationCount":2` via `CredentialsCardGrid`'s own
+       server-passed props; this phase's own new `CertificationsGrid`
+       is a client component with an internal `trpc.useQuery` (same
+       pattern `BusinessServicesDisplay` already established on the
+       same page), so its actual rendered card markup isn't present in
+       a raw `curl`'d initial HTML response — same limitation Phase 8.3
+       already logged for the directory grid, not a new gap this phase
+       introduced. Verified the same underlying data path instead via
+       direct batch-format GETs on `/api/trpc/businesses.
+       getCertifications`: `sortBy=expiry` correctly returned "FDA
+       Approval" (10-day expiry) before "ISO 9001" (400-day expiry),
+       and `search=ISO` correctly returned exactly one row. Before this
+       verification pass, an initial GET against the not-yet-rebuilt
+       running server returned certifications missing
+       `certificateCategory`/`displayPriority` entirely and sorted by
+       stale logic — caught immediately as a signal the VPS `pnpm
+       build`/`pm2 restart adm-web` step hadn't run yet (the
+       `createCaller` script itself had already passed 26/26 by running
+       against source directly via `tsx`, independent of the compiled
+       `.next` build); rebuilding and restarting resolved it, then the
+       same GET was re-run and matched expectations. Both synthetic
+       certifications were deleted and the business restored to
+       `status: 'draft'` afterward, confirmed via a direct re-query (0
+       remaining, status verified) — total real business row count
+       confirmed still exactly 3 (unchanged) afterward. `pnpm tsc
+       --noEmit`/`pnpm lint` clean; VPS `pnpm db:generate`/`db:migrate`
+       applied the new enum and two new columns cleanly (single
+       additive migration, no data loss); `rm -rf .next` → `pnpm build`
+       clean with `/business-directory/[id]` and `/business-register`
+       both present in the route list; `pm2 restart adm-web` back
+       online with all four BullMQ workers
+       (`email-campaigns`/`review-moderation`/`review-badges`/
+       `booking-reminders`) starting cleanly, no crash-loop.
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       are still sitting untracked at the repo root — left alone again,
+       same as every prior phase.

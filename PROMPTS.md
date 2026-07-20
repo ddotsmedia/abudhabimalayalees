@@ -5619,3 +5619,119 @@ Next candidate prompts:
 - No UI anywhere yet for uploading a certification's `logoUrl` — the
   new `CertificationsEditor` only collects name/issuer/expiry; the
   column exists on the table for Phase 8.4 to actually surface.
+
+## Business Directory Phase 8.4 — Enhanced certifications display (2026-07-21)
+
+The brief's own "enhance Phase 3.1 certifications" doesn't refer to
+anything real in this codebase's own numbering — there is no
+certifications feature under a real "Phase 3.1" anywhere in this
+project's history (that number belongs to Registration Phase 3.1,
+business license/document uploads, unrelated). Reconciled as meaning
+"enhance the base `certifications` table Phase 8.3 just built" — that
+table's own header comment literally says it exists as this phase's
+prerequisite, so the reconciliation is unambiguous, not a guess.
+
+- One additive migration extends the existing `certifications` table
+  (not a second one) with `certificateCategory` (new
+  `certificate_category` pgEnum: quality/safety/environmental/
+  industry_specific/other, default `'other'`, NOT NULL) and
+  `displayPriority` (integer, default `0`, NOT NULL, lower sorts
+  first).
+- Task 3's "search/filter by certification type (ISO, FDA, etc.)" is a
+  plain `ilike` on `name`/`issuer`, not a new taxonomy — ISO/FDA are
+  naming conventions an owner types into `name`, not values of
+  `certificateCategory` (that column is the category dimension:
+  quality/safety/environmental/...). `businesses.getCertifications`
+  gained `search` and `sortBy: 'priority' | 'expiry'` params, both
+  applied server-side (SQL `ilike`/`ORDER BY`), so toggling either in
+  the UI just changes the react-query cache key rather than
+  re-filtering an already-fetched array client-side.
+- `business.reorderCertifications` → real namespace is `businesses`
+  (same reconciliation every prior phase made) —
+  `businesses.reorderCertifications`, owner-only, requires the input
+  `orderedIds` array to contain *exactly* the business's existing
+  certification ids (no more, no fewer, no duplicates) so there's never
+  an ambiguous "where do omitted ids go" case; sets `displayPriority`
+  to each id's array index (0 = shown first). All updates run inside
+  one `db.transaction`, same pattern `admin.ts`'s `bulkImportMembers`
+  already established.
+- New `certifications-grid.tsx`: a per-certification detail grid on
+  `/business-directory/[id]` (logo or `Award` fallback, issuer,
+  category-colored `border-l-4` — quality=blue, safety=red,
+  environmental=green, industry_specific=purple, other=gray — expiry
+  pill, search box, priority/expiry sort `Select`), placed right after
+  Phase 8.3's `CredentialsCardGrid` (that component's own "N
+  Certifications" chip never had a click-through destination until
+  now). Expiry warnings derived at read time from `expiryDate`: `null`
+  = no warning, `< now` = red "Expired", `< now + 30d` = yellow
+  "Expires soon". Not applied to the compact credential chip
+  (aggregate count only, no single date to attach a warning to without
+  a redesign — out of this phase's scope).
+- `CertificationsEditor` (in `business-register-form.tsx`) gained
+  category selection at add-time (defaults to Other, matching the
+  column's own DB default) and up/down reordering buttons calling
+  `reorderCertifications` — this codebase has no drag-and-drop
+  dependency anywhere (`dnd-kit`/`sortable`/etc. all absent from
+  `package.json`) and this is the first reorderable list in the app, so
+  plain buttons were used rather than adding a new dependency for one
+  small owner-facing list.
+
+Full reasoning (the Phase 3.1 naming reconciliation, the
+search-vs-taxonomy distinction, the reorder validation contract, the
+color choices for industry_specific/other, the drag-and-drop decision)
+in BLOCKERS.md #152.
+
+**Verified live** via a `createCaller` script (26/26 checks, cleaned up
+completely afterward): anonymous and non-owner calls to both
+`addCertification` and `reorderCertifications` were correctly blocked
+(`UNAUTHORIZED`/`FORBIDDEN`); five real certifications were added with
+distinct categories (quality/safety/environmental/industry_specific/
+other) and expiry states (none, expired, expiring soon, far out),
+`displayPriority` correctly auto-incremented (0..4) and
+`certificateCategory` correctly defaulted to `'other'` when omitted;
+`getCertifications`'s default priority sort matched insertion order,
+its `sortBy: 'expiry'` correctly ordered expired-soonest-first with
+null-expiry rows pushed to the end; `search: 'ISO'` and `search: 'FDA'`
+each matched exactly one certification (including an issuer-field
+match), a nonsense search term returned an empty array;
+`reorderCertifications` correctly rejected an incomplete id set and an
+id belonging to a different business (both `BAD_REQUEST`), then a real
+full reversal succeeded and both the returned order and every
+`displayPriority` value (0..4) reflected it; `getCredentialsSummary`
+and `businesses.list` both still correctly counted 5 certifications
+after the schema change. All synthetic certifications/businesses/users
+were deleted afterward, confirmed via a direct row count (0 remaining).
+Real HTTP (publish-then-restore-to-draft on "Malabar Spice Kitchen",
+same recurring test business every prior phase used): with two real
+certifications set directly in Postgres (ISO 9001/quality/far expiry,
+FDA Approval/safety/expiring in 10 days), the detail page's
+server-rendered React Flight payload carried `"certificationCount":2`
+via the existing `CredentialsCardGrid` data (this phase's own new
+`CertificationsGrid` is a client component with its own internal
+`useQuery`, so — same caveat Phase 8.3 already logged for the
+directory grid — its actual card markup isn't present in a raw
+`curl`'d server response, only visible after client hydration); direct
+GETs on `businesses.getCertifications` with `sortBy=expiry` correctly
+returned FDA Approval (sooner) before ISO 9001, and `search=ISO`
+returned exactly the ISO 9001 row, both confirming the exact same query
+path a real browser's fetch would use. Both synthetic certifications
+were deleted and the business restored to `status: 'draft'`, confirmed
+via a direct re-query (0 remaining, status verified). `pnpm tsc
+--noEmit`/`pnpm lint` clean; VPS `pnpm db:generate`/`db:migrate`
+applied the new enum + two new columns cleanly (single additive
+migration); `rm -rf .next` → `pnpm build` clean with
+`/business-directory/[id]` and `/business-register` in the route list;
+`pm2 restart adm-web` back online with all four BullMQ workers
+(`email-campaigns`/`review-moderation`/`review-badges`/
+`booking-reminders`) starting cleanly, no crash-loop.
+
+Next candidate prompts:
+- A real logo-upload UI for `certifications.logoUrl` — the column has
+  existed since Phase 8.3 and this phase's grid renders it when
+  present, but no owner-facing upload flow exists yet; `CertificationsEditor`
+  still only collects name/issuer/expiry/category as text/select inputs.
+- The compact `CredentialsBadgesCompact` chip on `business-card.tsx`
+  could surface an aggregate "expiring soon" indicator (e.g. a small
+  dot) when any of a business's certifications are within the 30-day
+  window, without needing per-certification detail — deliberately left
+  out of this phase's scope (see BLOCKERS.md #152).
