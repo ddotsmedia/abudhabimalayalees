@@ -5288,3 +5288,67 @@ Next candidate prompts:
   business-facing booking management side).
 - Per-service slot length honoring `durationMinutes` instead of a fixed
   30-minute grid for every service.
+
+## Business Directory Phase 2.3 — Full booking lifecycle: confirm, reminders, calendar links (2026-07-20)
+
+Additive migration on `service_bookings` (Business Directory Phase
+2.2): `customer_notes`/`appointment_notes`/two reminder-sent booleans
+(one literal boolean can't track both a 24h and 1h milestone
+independently)/a confirmation number (added nullable, backfilled, then
+constrained NOT NULL/UNIQUE — defensive regardless of the table's row
+count at migration time). Task 1's own status enum already existed from
+Phase 2.2 — nothing to add there.
+
+- A genuine new `booking` router (`confirmBooking`/`completeBooking`/
+  `cancelBooking`/`getMyBookings`) — the first time this task series'
+  own literal namespace didn't already exist under any name.
+  **Superseded and removed Phase 2.2's `businesses.updateBookingStatus`**
+  — it could flip status without ever sending the notification task 3
+  requires, which would've left two ways to reach the same state with
+  different side effects.
+- `cancelBooking` is the one mutation either party (business or the
+  booking's own member) can call; a reason is stored in whichever notes
+  column matches who cancelled.
+- `booking.reminderBooking` isn't a real callable mutation — a client
+  triggering an arbitrary reminder send makes no sense as an endpoint.
+  Implemented as an internal job (`sendBookingReminder`) driven by two
+  per-booking BullMQ delayed jobs (real UAE `+04:00`-offset instant
+  math), removed via `Queue.remove` if the booking is cancelled first.
+- Calendar links (task 4, "optional MVP" — no OAuth needed for either) on
+  the booking confirmation screen, every lifecycle email, and the new
+  `/dashboard/my-bookings` page. `/business-settings/bookings` gained a
+  date-grouped "calendar view" (task 5) — no calendar library, same
+  constraint as the booking calendar itself.
+
+Full reasoning (why the status enum needed no change, the defensive
+migration, the router-removal decision, the either-party cancel logic,
+why reminders aren't a real mutation) in BLOCKERS.md #148 — which also
+notes an unrelated, untouched finding: `.prompts-progress`/
+`manage-prompts.sh`, clearly external tooling tracking this same
+28-prompt series, appeared on the VPS during this phase, not created by
+this session.
+
+**Verified live** via two `createCaller` scripts (16/16 + 5/5 checks):
+a real confirmation number matched the expected format; both reminder
+jobs were confirmed present in Redis right after booking; wrong-state
+transitions were rejected both ways; confirming/completing fired real,
+observable `[email] Would send` notification attempts at exactly the
+right moments; a different member was blocked from cancelling someone
+else's booking while the real owner could, with the reason stored
+correctly and reminders removed from Redis immediately after; a second
+script directly invoked the real reminder job handler, confirming both
+milestones fire independently and a re-invocation can't double-send.
+Real HTTP: both new pages correctly redirect unauthenticated requests.
+`pnpm tsc --noEmit`/`pnpm lint` clean; VPS `pnpm db:migrate` clean, `rm
+-rf .next` → `pnpm build` clean, `pm2 restart adm-web` back online with
+all four BullMQ workers (including the new `booking-reminders`)
+starting cleanly.
+
+Next candidate prompts:
+- SMS as a third notification channel alongside WhatsApp/email (task 2
+  literally says "SMS/email" — this phase used the app's existing
+  WhatsApp-then-email posture instead, since no SMS provider is wired
+  into this app the way WhatsApp/email already are).
+- A richer per-booking detail/receipt page (this phase's confirmation
+  UI is inline on the booking calendar and the my-bookings list, not a
+  dedicated permalink).
