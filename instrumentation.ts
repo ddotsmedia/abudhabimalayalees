@@ -4,11 +4,15 @@
 // Worker). See src/server/jobs/email-campaigns-worker.ts.
 // Business Directory Phase 1.2 — same reasoning, second worker for the
 // review auto-approval delayed queue.
+// Business Directory Phase 1.3 — third worker, the nightly review-badge
+// recompute (a BullMQ repeatable job, not another delayed one-off).
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { startEmailCampaignWorker } = await import('@/server/jobs/email-campaigns-worker');
     startEmailCampaignWorker();
     const { startReviewModerationWorker } = await import('@/server/jobs/review-moderation-worker');
     startReviewModerationWorker();
+    const { startReviewBadgesWorker } = await import('@/server/jobs/review-badges-worker');
+    startReviewBadgesWorker();
   }
 }

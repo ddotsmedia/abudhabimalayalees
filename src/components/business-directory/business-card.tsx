@@ -20,6 +20,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
+import { ReviewBadgeIcons } from '@/components/business-directory/review-badges';
+import type { ReviewBadge } from '@/server/db/schema/businesses';
 
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   restaurant: Utensils,
@@ -79,6 +81,7 @@ type BusinessCardData = {
   category: string;
   area: string | null;
   isFeatured: boolean;
+  reviewBadges?: ReviewBadge[];
 };
 
 export function BusinessCard({ business }: { business: BusinessCardData }) {
@@ -108,6 +111,7 @@ export function BusinessCard({ business }: { business: BusinessCardData }) {
               {CATEGORY_LABELS[business.category] ?? business.category}
             </p>
           </div>
+          {business.reviewBadges && business.reviewBadges.length > 0 && <ReviewBadgeIcons badges={business.reviewBadges} />}
           {business.area && (
             <span className="flex items-center gap-1 text-xs text-text-secondary">
               <MapPin className="size-3.5" />

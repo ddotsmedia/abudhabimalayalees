@@ -45,11 +45,17 @@ export const businessesRouter = createTRPCRouter({
         page: z.number().int().min(1).default(1),
         search: z.string().trim().max(100).optional(),
         category: z.enum(BUSINESS_CATEGORY_VALUES).optional(),
+        // Business Directory Phase 1.3 task 4's own "optional" filter —
+        // a plain checkbox, not a full sort-by-rating feature (task 1's
+        // migration never added a numeric avg-rating column to sort by,
+        // only the badges array itself).
+        topRatedOnly: z.boolean().optional(),
       })
     )
     .query(async ({ ctx, input }) => {
       const conditions = [eq(businesses.status, 'published')];
       if (input.category) conditions.push(eq(businesses.category, input.category));
+      if (input.topRatedOnly) conditions.push(sql`${businesses.reviewBadges} @> '[{"type":"top_rated"}]'::jsonb`);
       if (input.search) {
         const term = `%${input.search}%`;
         conditions.push(
@@ -71,6 +77,7 @@ export const businessesRouter = createTRPCRouter({
             category: businesses.category,
             area: businesses.area,
             isFeatured: businesses.isFeatured,
+            reviewBadges: businesses.reviewBadges,
           })
           .from(businesses)
           .where(where)
@@ -709,6 +716,24 @@ export const businessesRouter = createTRPCRouter({
         .innerJoin(user, eq(user.id, businessReviews.reviewerId))
         .where(and(eq(businessReviews.businessId, input.businessId), eq(businessReviews.moderationStatus, 'approved')))
         .orderBy(desc(businessReviews.createdAt));
+    }),
+
+  // Business Directory Phase 1.3 — unbriefed but necessary: task 3's
+  // "badges above rating" presupposes a rating summary is displayed at
+  // all, but nothing computes/returns one anywhere yet (getReviews above
+  // returns individual review rows, no aggregate). Live aggregate over
+  // approved reviews, same computation shape as the nightly job's own
+  // `ratingAggregate` (not shared code — this is a public read path with
+  // its own tiny query, the job's version isn't exported).
+  getRatingSummary: publicProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select({ avgRating: sql<number | null>`avg(${businessReviews.rating})`, reviewCount: sql<number>`count(*)` })
+        .from(businessReviews)
+        .where(and(eq(businessReviews.businessId, input.businessId), eq(businessReviews.moderationStatus, 'approved')));
+
+      return { avgRating: row?.avgRating != null ? Number(row.avgRating) : null, reviewCount: Number(row?.reviewCount ?? 0) };
     }),
 
   // Task 3 — owner-only, max 500 chars (task's own literal cap). Gated

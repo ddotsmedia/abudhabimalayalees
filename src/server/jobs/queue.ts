@@ -43,3 +43,11 @@ export const emailCampaignQueue = new Queue(EMAIL_CAMPAIGNS_QUEUE, { connection:
 export const REVIEW_MODERATION_QUEUE = 'review-moderation';
 
 export const reviewModerationQueue = new Queue(REVIEW_MODERATION_QUEUE, { connection: parseConnectionOptions() });
+
+// Business Directory Phase 1.3 task 2 — "compute nightly." First real
+// use of BullMQ's repeatable-job scheduler (`upsertJobScheduler`) in
+// this app; every prior BullMQ use (Registration Phase 8.5, Business
+// Directory Phase 1.2) was a one-off delayed job, not a recurring cron.
+export const REVIEW_BADGES_QUEUE = 'review-badges';
+
+export const reviewBadgesQueue = new Queue(REVIEW_BADGES_QUEUE, { connection: parseConnectionOptions() });

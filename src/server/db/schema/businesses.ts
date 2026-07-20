@@ -1,6 +1,15 @@
-import { pgTable, uuid, varchar, text, timestamp, integer, boolean, doublePrecision, index } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, timestamp, integer, boolean, doublePrecision, jsonb, index } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { businessCategoryEnum, businessStatusEnum, businessVerificationStatusEnum } from './enums';
+
+// Business Directory Phase 1.3 — not a real Postgres enum (these live
+// inside the `review_badges` jsonb array below, not their own column),
+// so a plain TS union is enough, same "colocate a small type with the
+// jsonb column it types" pattern as document-vault.ts's own
+// `VaultAccessLogEntry`.
+export const REVIEW_BADGE_TYPE_VALUES = ['top_rated', 'most_reviewed', 'rising_star'] as const;
+export type ReviewBadgeType = (typeof REVIEW_BADGE_TYPE_VALUES)[number];
+export type ReviewBadge = { type: ReviewBadgeType; achievedAt: string };
 
 // Community business directory — distinct from `ads` (paid banner/campaign
 // listings for the /advertise page). Genuinely new domain, not a reuse of
@@ -80,6 +89,14 @@ export const businesses = pgTable(
   // none, and a client whose canvas capture fails still saves the video
   // without one rather than blocking the whole upload.
   videoThumbnailUrl: text('video_thumbnail_url'),
+  // Business Directory Phase 1.3 — computed nightly (src/server/jobs/
+  // review-badges.ts) from `business_reviews`, never written directly
+  // by any user-facing mutation. `achievedAt` is preserved across
+  // nightly re-runs for a badge that's still held (only reset when a
+  // badge is newly (re-)gained after having been dropped) — task 5's
+  // "recompute nightly, remove if criteria no longer met" means this
+  // array can shrink as well as grow on any given run.
+  reviewBadges: jsonb('review_badges').$type<ReviewBadge[]>().notNull().default([]),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },

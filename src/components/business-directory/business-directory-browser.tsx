@@ -7,6 +7,8 @@ import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -28,6 +30,10 @@ export function BusinessDirectoryBrowser() {
       : undefined
   );
   const [page, setPage] = useState(1);
+  // Business Directory Phase 1.3 task 4 — "sort/filter by Top Rated,
+  // optional." A plain checkbox, not a sort mode (see businesses.list's
+  // own comment on why there's no numeric rating to sort by).
+  const [topRatedOnly, setTopRatedOnly] = useState(false);
 
   // Debounce the search box — same UX as /directory.
   useEffect(() => {
@@ -42,6 +48,7 @@ export function BusinessDirectoryBrowser() {
     page,
     search: search || undefined,
     category: category as (typeof CATEGORY_VALUES)[number] | undefined,
+    topRatedOnly: topRatedOnly || undefined,
   });
 
   return (
@@ -77,6 +84,17 @@ export function BusinessDirectoryBrowser() {
           </SelectContent>
         </Select>
       </div>
+
+      <Label className="mb-6 w-fit cursor-pointer text-text-secondary">
+        <Checkbox
+          checked={topRatedOnly}
+          onCheckedChange={(c) => {
+            setTopRatedOnly(c === true);
+            setPage(1);
+          }}
+        />
+        Top Rated only ⭐
+      </Label>
 
       <div className="mb-10">
         <BusinessDiscoverySections />

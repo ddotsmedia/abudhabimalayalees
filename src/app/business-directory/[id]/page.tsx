@@ -14,6 +14,7 @@ import { BusinessVideoPlayer } from '@/components/business-directory/business-vi
 import { SocialLinksDisplay } from '@/components/directory/social-links-display';
 import { ProfileQrButton } from '@/components/directory/profile-qr-button';
 import { BusinessReviewsSection } from '@/components/business-directory/business-reviews-section';
+import { BusinessRatingAndBadges } from '@/components/business-directory/review-badges';
 
 export default async function BusinessDetailPage({
   params,
@@ -166,6 +167,10 @@ export default async function BusinessDetailPage({
               />
             </div>
           )}
+
+          <div className="mt-4 rounded-lg border border-border bg-card p-6">
+            <BusinessRatingAndBadges businessId={business.id} badges={business.reviewBadges} />
+          </div>
 
           <BusinessReviewsSection businessId={business.id} businessOwnerId={business.ownerId} />
         </div>
