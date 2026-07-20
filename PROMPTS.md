@@ -5122,3 +5122,56 @@ Next candidate prompts:
 - Investigate the `adm_postgres`/`adm_redis` container-naming anomaly
   flagged in BLOCKERS.md #144 — out of scope for this phase, but worth a
   dedicated look.
+
+## Business Directory Phase 1.4 — Case studies / success stories (2026-07-20)
+
+Additive migration creates `case_studies`, task 1's own literal column
+list.
+
+- Owner-submits/admin-approves workflow (not News's admin-curated
+  model, despite task 1's "similar to Phase 3" framing for the column
+  shape only): `createCaseStudy` (owner or admin) always starts
+  unpublished — that *is* the submission, since task 1's schema has only
+  a single `is_published` flag; `publishCaseStudy` (admin-only) is the
+  real approval gate.
+- Added `getCaseStudy` (single, by slug), `getMyCaseStudies` (owner's own
+  pending + published), and `adminListCaseStudies` beyond task 2's own
+  named three — without them a detail page, an owner's own visibility
+  into their submission, and an admin's ability to discover pending ones
+  respectively would all be impossible.
+- `/business-directory/[id]/case-studies` (list) and `.../case-study/
+  [slug]` (detail, rich markdown via a new shared `ProseMarkdown`, tap-
+  to-enlarge gallery via existing `CardCarousel` + `Dialog` — no new JS
+  library). Case study counts on directory cards (restructured off a
+  single outer `Link` to support the count's own separate link) and the
+  business profile page, both linking to the list. Admin gets a review
+  dialog showing full submission content (the public page 404s
+  unpublished ones, so it can't serve as a preview) with approve/
+  unpublish and a "view live" link once published.
+
+Full reasoning (workflow vs. News, the unbriefed-but-necessary
+procedures, why the admin review needed its own content dialog, the
+directory-card restructuring) in BLOCKERS.md #145.
+
+**Verified live** via a `createCaller` script (16/16 checks): non-owner/
+non-admin blocked from creating; a real submission (two genuine image
+uploads through the actual storage pipeline) created unpublished and
+invisible to every public query until an admin published it; duplicate
+slug rejected; owner blocked from self-publishing; admin queue sorted
+pending ahead of published and joined the real business name;
+`caseStudyCount` counted only published submissions. Real HTTP (publish-
+then-restore-to-draft on the same test business used throughout this
+project's business-directory phases): both pages returned real `200`s
+with genuinely-parsed markdown (`<h2>`/`<strong>`/`<a href>`/`<li>`) and
+both real uploaded gallery images resolving through `/_next/image`; the
+profile page's teaser correctly rendered "1 Case Study" (singular).
+`pnpm tsc --noEmit`/`pnpm lint` clean; VPS `pnpm db:migrate` clean, `rm
+-rf .next` → `pnpm build` clean with both new routes plus `/admin/
+case-studies`, `pm2 restart adm-web` back online with all three BullMQ
+workers starting cleanly.
+
+Next candidate prompts:
+- Retrofit `/news/[slug]` onto the new shared `ProseMarkdown` component
+  now that it exists, removing the duplicated inline styling.
+- An edit path for an owner's own case study (currently create-once, no
+  update/delete — a rejected or stale submission has no way back).

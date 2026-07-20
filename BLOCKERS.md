@@ -5449,3 +5449,101 @@ instruction and may need revisiting.
        task's scope and outside the standing "never touch other VPS
        projects" rule's spirit even for this project's own containers;
        flagging for the user's own awareness rather than acting on it.
+
+145. **Business Directory Phase 1.4 — case studies / success stories.**
+     Additive migration creates `case_studies`, task 1's own literal
+     column list.
+     - **"Similar to Phase 3 News posts" describes the column shape, not
+       the workflow** — News is pure admin-curated (an admin creates and
+       publishes directly, no owner involved at all). Task 2's own
+       procedure list ("owner submits, admin approves") is a genuinely
+       different model, closer to Registration Phase 4.2's business
+       verification workflow — so this is its own table, not a `posts`
+       reuse, and its own owner-or-admin-gated procedures rather than
+       `adminProcedure`-only ones like `news.adminCreate`.
+     - **Creating a case study IS the "submit" step** — task 1's schema
+       has only a single `is_published` boolean, no separate pending
+       state to model a distinct "owner submits" action against, so
+       `createCaseStudy` always starts unpublished and `publishCaseStudy`
+       (admin-only) is the one real approval gate. `publishCaseStudy`
+       also accepts `isPublished: false` so the same mutation can
+       un-publish something approved by mistake, rather than needing a
+       second one just for that.
+     - **Three procedures beyond task 2's own named three, all
+       unbriefed but necessary**: `getCaseStudy` (single, by slug — the
+       task's own dedicated detail route needs a single-item fetch;
+       `getCaseStudies` only ever returns list-view fields),
+       `getMyCaseStudies` (without it, an owner who just submitted one
+       has no way to see it at all until an admin publishes it — the
+       public query only ever shows published rows), and
+       `adminListCaseStudies` (without it, "admin approves" has nowhere
+       to discover what's awaiting approval — task 2 names the approval
+       action but not a queue to find candidates in).
+     - **The admin review dialog shows full content, not a "preview"
+       link to the public page** — `businesses.getCaseStudy` (and the
+       page built on it) deliberately 404s anything not yet
+       `isPublished`, the same gate every other published-only content
+       type in this app uses, so the public detail page structurally
+       cannot serve as a preview of a pending submission.
+       `adminListCaseStudies` already returns every column (including
+       the three narrative sections), so a click-to-expand dialog
+       reusing that same data — no second query — is the only way an
+       admin can actually read a submission's real content before
+       approving it.
+     - **A new shared `ProseMarkdown` component** extracts the exact
+       rendered-markdown styling `/news/[slug]` already used inline —
+       reused 3x per case study (challenge/solution/results) plus once
+       more in the admin review dialog, so duplicating that class string
+       4 times wasn't reasonable. `news.ts`'s own page was left
+       untouched (out of this task's scope) even though it could now use
+       the same shared component.
+     - **Gallery carousel (task 3) reuses two existing, JS-library-free
+       primitives** rather than adding a new dependency: `CardCarousel`
+       (Registration Phase 7.4's horizontal scroll-snap wrapper) for
+       inline thumbnails, tapping into a `Dialog`-based prev/next
+       lightbox modeled on the Community Gallery's own
+       `GalleryLightbox` — simplified since `gallery_photos` is a plain
+       `string[]` with no per-photo caption/tag metadata to show.
+     - **Directory cards needed restructuring, not just a new field** —
+       task 4's case-study count links to a *different* page than the
+       card's own existing profile link, and Next.js's `Link` renders a
+       real `<a>`; nesting one inside the card's previous single outer
+       `<Link>` would have been invalid HTML. Restructured to a plain
+       `Card` wrapping two sibling links instead.
+     - **Verified live** via a `createCaller` script (16/16 checks; no
+       admin browser session obtainable in this sandbox, same recurring
+       gap noted in [[feedback_abudhabimalayalees_admin_verification_gap]]):
+       a non-owner/non-admin correctly blocked from creating one
+       (`FORBIDDEN`); a real submission (including two genuine base64
+       image uploads through the actual storage pipeline, not skipped)
+       created unpublished; excluded from every public query while
+       unpublished, visible only via the owner's own
+       `getMyCaseStudies`; a duplicate slug rejected `CONFLICT`; the
+       owner themself correctly blocked from calling `publishCaseStudy`
+       (`FORBIDDEN`); admin publish flipped it live across every public
+       query; the admin queue correctly sorted a second, still-pending
+       submission ahead of the published one and joined the real
+       business name; `businesses.list`'s new `caseStudyCount` counted
+       only the published submission, and the business's own real
+       `draft` status correctly kept it out of the public directory
+       list entirely regardless. Real HTTP (temporary publish-then-
+       restore-to-draft on the same real test business used throughout
+       this project's business-directory phases): the case-studies list
+       page and detail page both returned genuine `200`s with real
+       server-rendered markdown (`<h2>`, `<strong>`, a real `<a
+       href>`, `<li>` — from `##`/`**`/`[text](url)`/`-` input,
+       confirming `ReactMarkdown` actually parsed it, not just echoed
+       raw text) and both real uploaded gallery images resolving through
+       `/_next/image` at their own distinct `/uploads/case-studies/`
+       paths; the business profile page's own teaser link rendered "1
+       Case Study" (singular, confirmed correct pluralization — split
+       across React hydration comment markers in the raw HTML, which is
+       why an initial naive `grep` for the literal joined string missed
+       it before a closer look confirmed the text was genuinely there).
+       `pnpm tsc --noEmit`/`pnpm lint` clean locally (same pre-existing
+       Windows path-length local-build limitation as every recent
+       phase); VPS `pnpm db:migrate` applied cleanly, `rm -rf .next` →
+       `pnpm build` clean with both new page routes and `/admin/
+       case-studies` in the route list, `pm2 restart adm-web` back
+       online with all three BullMQ workers starting cleanly, no
+       crash-loop.
