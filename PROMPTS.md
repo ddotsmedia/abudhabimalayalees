@@ -5233,3 +5233,58 @@ Next candidate prompts:
   business accounts are ever wanted — today it's strictly one owner.
 - Service-level detail pages (this phase only ever showed services
   inline on the business profile and settings pages).
+
+## Business Directory Phase 2.2 — Service availability calendar & booking (2026-07-20)
+
+Additive migrations create `service_availability` (upserted whole-week
+at once) and `service_bookings` (real `member_id` FK to the `members`
+profile row, not the auth `user` row).
+
+- Fixed 30-minute slot grid (task 2's own literal wording), independent
+  of a service's own configured duration from Business Directory Phase
+  2.1 — a per-service slot-length engine is a deeper feature than asked.
+- `getAvailableSlots` returns every slot in the day's window tagged
+  `isBooked`, reconciling task 2's "returns slots not booked" with task
+  3's own available=green/booked=red calendar need (both were
+  contradictory taken literally).
+- `member.bookService` implemented as `members.bookService` (the real
+  router namespace, same reconciliation as Phase 1.2's
+  `business.respondToReview`) — re-derives and re-validates the slot
+  server-side rather than trusting the client. New bookings start
+  `pending`; a partial unique index (excluding `cancelled`) is the real,
+  race-proof double-booking guard, not just the app-level check.
+- New per-service detail page (an unbriefed prerequisite — Phase 2.1
+  never built one) hosts a 30-day scrollable calendar.
+  `/business-settings/availability` is the owner's day-by-day hours
+  matrix per service; `/business-settings/bookings` (unbriefed but
+  necessary — task 4's own verify step needs it, nothing in task 2
+  returns a business's bookings) lets the owner confirm/cancel/complete.
+
+Full reasoning (the 30-min-grid vs. per-service-duration choice, the
+task 2/3 contradiction, the member/members namespace, why pending isn't
+auto-confirmed) in BLOCKERS.md #147.
+
+**Verified live** via a `createCaller` script (15/15 checks): non-owner
+blocked from setting availability; a real Mon-Fri 9-5 week read back
+exactly; a Monday produced 16 open half-hour slots, a closed Saturday
+produced 0; a real booking left exactly one slot booked on the next
+read; a second member's attempt at the identical slot was rejected
+`CONFLICT`; a booking on a closed day was rejected `BAD_REQUEST`; the
+owner saw the real pending booking via `getServiceBookings` and could
+confirm/cancel it (non-owner blocked); cancelling freed the slot,
+confirmed by a different member successfully rebooking it. Real HTTP
+(publish-then-restore-to-draft on the same recurring test business):
+the new service detail page returned a real `200` with server-rendered
+service data (a Server Component, unlike prior phases' client-hydrated
+sections) and the calendar heading present; a direct `getAvailableSlots`
+GET confirmed real, correctly-generated slot data for a real future
+Monday. `pnpm tsc --noEmit`/`pnpm lint` clean; VPS `pnpm db:migrate`
+clean, `rm -rf .next` → `pnpm build` clean with all three new routes,
+`pm2 restart adm-web` back online with all three BullMQ workers
+starting cleanly.
+
+Next candidate prompts:
+- A member-facing "My Bookings" view (this phase only built the
+  business-facing booking management side).
+- Per-service slot length honoring `durationMinutes` instead of a fixed
+  30-minute grid for every service.

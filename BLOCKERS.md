@@ -5632,3 +5632,93 @@ instruction and may need revisiting.
        .next` → `pnpm build` clean with `/business-settings/services` in
        the route list, `pm2 restart adm-web` back online with all three
        BullMQ workers starting cleanly, no crash-loop.
+
+147. **Business Directory Phase 2.2 — service availability calendar &
+     booking.** Additive migrations create `service_availability`
+     (upserted whole-week-at-once, task 4's own "bulk set hours") and
+     `service_bookings` (task 1's own literal `member_id` FK — the
+     `members` profile row, not the auth `user` row directly, same
+     distinction `member_skills.memberId` already draws elsewhere).
+     - **Fixed 30-minute slot grid, independent of a service's own
+       `durationMinutes`** — task 2's own literal "returns 30min slots."
+       A real per-service slot-length engine (a 45-minute service
+       blocking 1.5 grid slots back-to-back) is a materially deeper
+       scheduling feature than this task's wording asks for; every
+       booking here reserves exactly one 30-minute block regardless of
+       what Business Directory Phase 2.1's `durationMinutes` field says
+       for that service.
+     - **Task 2 ("returns slots not booked") and task 3 (available=
+       green/booked=red) contradict each other on what the endpoint
+       should return** — resolved by having `getAvailableSlots` return
+       every slot in the day's availability window tagged `isBooked`,
+       not filtered down to only-open ones. This satisfies task 3's
+       calendar (which needs to see booked slots to color them red) in
+       one request, while a caller that only wants literally-open slots
+       can filter the `isBooked: false` ones client-side.
+     - **"member.bookService" resolves to `members.bookService`** — same
+       "this app's real router is plural" reconciliation as Business
+       Directory Phase 1.2's "business.respondToReview." Never trusts
+       the client's slot boundary: re-derives the day's availability
+       window and re-validates the requested start time falls on a real
+       grid line inside it before ever touching `service_bookings`.
+     - **New bookings start `pending`, not `confirmed`** — reads more
+       naturally as "reserved, awaiting the business's acknowledgement"
+       than an unconditional auto-confirm, and both `getAvailableSlots`
+       and `bookService` already treat `pending` identically to
+       `confirmed` for the purpose of blocking a slot (the status
+       distinction only matters for the business's own management view,
+       via the new `updateBookingStatus`).
+     - **The partial unique index (`service_id`, `booking_date`,
+       `start_time`, excluding `cancelled`) is the real double-booking
+       guard**, not just the application-layer availability check —
+       confirmed live by having a second member attempt to book the
+       exact slot a first member had just taken, correctly rejected
+       `CONFLICT` rather than racing past a check-then-insert gap.
+       Cancelling a booking frees the slot for that same reason: it's
+       excluded from the partial index the moment its status flips.
+     - **A new per-service detail page is an unbriefed but necessary
+       prerequisite** — Business Directory Phase 2.1 never built one
+       (services only ever showed inline on the business profile), but
+       this task's own "service detail page shows calendar" presupposes
+       one exists. It's a Server Component (unlike the client-hydrated
+       services list/reviews/badges sections from prior phases), so the
+       service's own name/price/description render directly in the
+       initial HTML — only the slot grid itself (`getAvailableSlots`) is
+       client-fetched.
+     - **`/business-settings/bookings` is an unbriefed but necessary
+       addition** — task 4's own verify step says "business sees
+       booking in dashboard," but task 2 never named a query returning a
+       business's bookings, and task 4's own literal page list only
+       named `/business-settings/availability`. Built as a sibling page
+       (confirm/cancel/complete actions) rather than folding it into the
+       availability matrix page, keeping each page's own responsibility
+       narrow.
+     - **Verified live** via a `createCaller` script (15/15 checks): a
+       non-owner correctly blocked (`FORBIDDEN`) from setting
+       availability; a real Mon-Fri 9am-5pm week read back exactly as
+       set; a Monday correctly produced 16 half-hour slots, all open; a
+       Saturday (no availability row) correctly produced 0 slots; a
+       real booking left the exact requested slot (and only that slot)
+       showing `isBooked: true` on a subsequent read; a second member's
+       attempt to book the identical slot was rejected `CONFLICT`; a
+       booking attempt on the closed Saturday was rejected
+       `BAD_REQUEST`; the business owner saw the real pending booking
+       via `getServiceBookings`; a non-owner was blocked
+       (`FORBIDDEN`) from changing its status; confirming then
+       cancelling it correctly freed the slot back up on the very next
+       read, confirmed by a *different* member successfully booking
+       that same now-open slot. Real HTTP (temporary publish-then-
+       restore-to-draft on the same recurring test business): the new
+       service detail page returned a genuine `200` with the service's
+       own name/price rendered server-side (this page, unlike prior
+       phases' client-hydrated sections, is a Server Component) and the
+       "Book This Service" calendar heading present; a direct GET on
+       `/api/trpc/businesses.getAvailableSlots` confirmed real,
+       correctly-generated 30-minute slot data for a real future Monday.
+       `pnpm tsc --noEmit`/`pnpm lint` clean locally (same pre-existing
+       Windows path-length local-build limitation as every recent
+       phase); VPS `pnpm db:migrate` applied cleanly, `rm -rf .next` →
+       `pnpm build` clean with all three new routes (service detail,
+       `/business-settings/availability`, `/business-settings/bookings`)
+       in the route list, `pm2 restart adm-web` back online with all
+       three BullMQ workers starting cleanly, no crash-loop.
