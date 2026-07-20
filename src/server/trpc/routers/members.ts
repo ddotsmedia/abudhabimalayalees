@@ -4,7 +4,8 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { members, skills, memberSkills } from '@/server/db/schema';
+import { members, skills, memberSkills, services, serviceAvailability, serviceBookings } from '@/server/db/schema';
+import { SLOT_MINUTES, timeToMinutes, minutesToTime, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { UAE_AREA_VALUES, membershipTypeEnum, membershipStatusEnum, PROFILE_VISIBILITY_VALUES, CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { getRelationship, canView, effectiveFieldTier, type VisibilityField } from '@/lib/profile-visibility';
@@ -829,5 +830,66 @@ export const membersRouter = createTRPCRouter({
 
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
       return deleted;
+    }),
+
+  // Business Directory Phase 2.2 task 2's own literal "member.
+  // bookService" — this app's real router is `members` (plural,
+  // matching every existing `members.*` procedure), same reconciliation
+  // as Business Directory Phase 1.2's "business.respondToReview". Never
+  // trusts the client's slot boundary: re-derives the day's availability
+  // window and re-validates the requested start time falls on a real
+  // 30-minute grid line inside it, then relies on `service_bookings`'
+  // own partial unique index (excluding `cancelled`) as the final,
+  // race-proof guard against double-booking the exact same slot.
+  bookService: protectedProcedure
+    .input(
+      z.object({
+        serviceId: z.string().uuid(),
+        bookingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
+        startTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Use HH:MM (24-hour)'),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [me] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!me) throw new TRPCError({ code: 'NOT_FOUND', message: 'No member profile found for this account' });
+
+      const [service] = await ctx.db.select({ id: services.id, isActive: services.isActive }).from(services).where(eq(services.id, input.serviceId)).limit(1);
+      if (!service || !service.isActive) throw new TRPCError({ code: 'NOT_FOUND', message: 'Service not found' });
+
+      const dayOfWeek = dayOfWeekFromDateString(input.bookingDate);
+      const [availability] = await ctx.db
+        .select()
+        .from(serviceAvailability)
+        .where(and(eq(serviceAvailability.serviceId, input.serviceId), eq(serviceAvailability.dayOfWeek, dayOfWeek)))
+        .limit(1);
+      if (!availability || !availability.isAvailable) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'This service is not available on that day' });
+      }
+
+      const requestedStart = timeToMinutes(input.startTime);
+      const windowStart = timeToMinutes(availability.startTime);
+      const windowEnd = timeToMinutes(availability.endTime);
+      if (requestedStart < windowStart || requestedStart + SLOT_MINUTES > windowEnd || (requestedStart - windowStart) % SLOT_MINUTES !== 0) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: "That time is outside this service's available hours" });
+      }
+
+      try {
+        const [created] = await ctx.db
+          .insert(serviceBookings)
+          .values({
+            serviceId: input.serviceId,
+            memberId: me.id,
+            bookingDate: input.bookingDate,
+            startTime: minutesToTime(requestedStart),
+            endTime: minutesToTime(requestedStart + SLOT_MINUTES),
+          })
+          .returning();
+        return created;
+      } catch (err) {
+        if (getPgErrorCode(err) === UNIQUE_VIOLATION) {
+          throw new TRPCError({ code: 'CONFLICT', message: 'That slot was just booked by someone else — please pick another.' });
+        }
+        throw err;
+      }
     }),
 });

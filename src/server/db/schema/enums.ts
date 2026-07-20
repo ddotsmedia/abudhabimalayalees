@@ -218,3 +218,7 @@ export const reviewModerationStatusEnum = pgEnum('review_moderation_status', REV
 
 export const REVIEW_FLAGGED_REASON_VALUES = ['spam', 'inappropriate', 'fake', 'competitor'] as const;
 export const reviewFlaggedReasonEnum = pgEnum('review_flagged_reason', REVIEW_FLAGGED_REASON_VALUES);
+
+// Business Directory Phase 2.2 — task 1's own literal 4-value list.
+export const SERVICE_BOOKING_STATUS_VALUES = ['pending', 'confirmed', 'completed', 'cancelled'] as const;
+export const serviceBookingStatusEnum = pgEnum('service_booking_status', SERVICE_BOOKING_STATUS_VALUES);

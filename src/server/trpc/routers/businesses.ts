@@ -4,7 +4,8 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos } from '@/server/db/schema';
+import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members } from '@/server/db/schema';
+import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
@@ -26,6 +27,9 @@ const MAX_LICENSE_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_CASE_STUDY_GALLERY_PHOTOS = 8;
 const MAX_SERVICE_PHOTOS = 6;
 const SERVICE_PAGE_SIZE = 12;
+const HH_MM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const timeInputSchema = z.string().regex(HH_MM_REGEX, 'Use HH:MM (24-hour)');
+const dateInputSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const MAX_BUSINESS_IMAGE_BYTES = 2 * 1024 * 1024;
 const BUSINESS_IMAGE_MIME_TO_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -1117,6 +1121,20 @@ export const businessesRouter = createTRPCRouter({
   // Task 3's "/business-directory/[id] Services section" — public,
   // active-only. `sortBy` covers task 2's own "price/popularity" ask
   // plus a plain newest default.
+  // Unbriefed but necessary: Business Directory Phase 2.2 task 3's own
+  // dedicated service detail route (hosting the calendar) needs a
+  // single-item fetch — `getServices` only ever returns list-view rows,
+  // and task 2.1 never built a per-service detail page for this to
+  // already exist.
+  getService: publicProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db.select().from(services).where(and(eq(services.id, input.id), eq(services.isActive, true))).limit(1);
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Service not found' });
+      const [withPhotos] = await attachServicePhotos(ctx.db, [row]);
+      return withPhotos;
+    }),
+
   getServices: publicProcedure
     .input(
       z.object({
@@ -1187,5 +1205,153 @@ export const businessesRouter = createTRPCRouter({
 
       await ctx.db.update(services).set({ inquiryCount: sql`${services.inquiryCount} + 1` }).where(eq(services.id, input.id));
       return { phone: business.phone, whatsapp: business.whatsapp, email: business.email };
+    }),
+
+  // Business Directory Phase 2.2 task 4's "bulk set hours per service"
+  // — the whole week is authoritative on every call: existing rows for
+  // this service are replaced wholesale, not merged, same "edit form
+  // re-submits everything" choice as `updateService`'s own photo
+  // handling. A day simply omitted from `days` ends up closed (no row).
+  setServiceAvailability: protectedProcedure
+    .input(
+      z.object({
+        serviceId: z.string().uuid(),
+        days: z
+          .array(
+            z.object({
+              dayOfWeek: z.number().int().min(0).max(6),
+              startTime: timeInputSchema,
+              endTime: timeInputSchema,
+              isAvailable: z.boolean().default(true),
+            })
+          )
+          .max(7),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [service] = await ctx.db.select({ businessId: services.businessId }).from(services).where(eq(services.id, input.serviceId)).limit(1);
+      if (!service) throw new TRPCError({ code: 'NOT_FOUND', message: 'Service not found' });
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, service.businessId)).limit(1);
+      if (!business || (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId)) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      for (const day of input.days) {
+        if (timeToMinutes(day.endTime) <= timeToMinutes(day.startTime)) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: `End time must be after start time (day ${day.dayOfWeek}).` });
+        }
+      }
+
+      await ctx.db.delete(serviceAvailability).where(eq(serviceAvailability.serviceId, input.serviceId));
+      if (input.days.length > 0) {
+        await ctx.db.insert(serviceAvailability).values(
+          input.days.map((d) => ({
+            serviceId: input.serviceId,
+            dayOfWeek: d.dayOfWeek,
+            startTime: `${d.startTime}:00`,
+            endTime: `${d.endTime}:00`,
+            isAvailable: d.isAvailable,
+          }))
+        );
+      }
+
+      return ctx.db.select().from(serviceAvailability).where(eq(serviceAvailability.serviceId, input.serviceId)).orderBy(asc(serviceAvailability.dayOfWeek));
+    }),
+
+  // Unbriefed but necessary: `/business-settings/availability`'s own
+  // matrix (task 4) needs a way to read the current week's hours back,
+  // not just write them.
+  getServiceAvailability: publicProcedure
+    .input(z.object({ serviceId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      return ctx.db.select().from(serviceAvailability).where(eq(serviceAvailability.serviceId, input.serviceId)).orderBy(asc(serviceAvailability.dayOfWeek));
+    }),
+
+  // Task 2's "returns 30min slots not booked" vs. task 3's own
+  // available=green/booked=red calendar — reconciled by returning every
+  // slot in the day's availability window tagged with `isBooked`, not
+  // filtering booked ones out. A caller that only wants open slots can
+  // filter client-side; the calendar UI gets everything it needs in one
+  // request. Public — a visitor should be able to see open hours before
+  // signing in to book (same posture as `getServices` itself).
+  getAvailableSlots: publicProcedure
+    .input(z.object({ serviceId: z.string().uuid(), date: dateInputSchema }))
+    .query(async ({ ctx, input }) => {
+      const [service] = await ctx.db.select({ id: services.id, isActive: services.isActive }).from(services).where(eq(services.id, input.serviceId)).limit(1);
+      if (!service || !service.isActive) throw new TRPCError({ code: 'NOT_FOUND', message: 'Service not found' });
+
+      const dayOfWeek = dayOfWeekFromDateString(input.date);
+      const [availability] = await ctx.db
+        .select()
+        .from(serviceAvailability)
+        .where(and(eq(serviceAvailability.serviceId, input.serviceId), eq(serviceAvailability.dayOfWeek, dayOfWeek)))
+        .limit(1);
+
+      if (!availability || !availability.isAvailable) return { date: input.date, slots: [] };
+
+      const slots = generateSlots(availability.startTime, availability.endTime);
+      const bookings = await ctx.db
+        .select({ startTime: serviceBookings.startTime })
+        .from(serviceBookings)
+        .where(
+          and(
+            eq(serviceBookings.serviceId, input.serviceId),
+            eq(serviceBookings.bookingDate, input.date),
+            inArray(serviceBookings.status, ['pending', 'confirmed'])
+          )
+        );
+      const bookedTimes = new Set(bookings.map((b) => b.startTime));
+
+      return { date: input.date, slots: slots.map((s) => ({ ...s, isBooked: bookedTimes.has(s.startTime) })) };
+    }),
+
+  // Unbriefed but necessary: task 4's own "business sees booking in
+  // dashboard" needs a real query to back it — nothing named in task 2
+  // returns a business's bookings.
+  getServiceBookings: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      return ctx.db
+        .select({
+          id: serviceBookings.id,
+          serviceId: serviceBookings.serviceId,
+          serviceName: services.name,
+          memberName: members.name,
+          bookingDate: serviceBookings.bookingDate,
+          startTime: serviceBookings.startTime,
+          endTime: serviceBookings.endTime,
+          status: serviceBookings.status,
+          createdAt: serviceBookings.createdAt,
+        })
+        .from(serviceBookings)
+        .innerJoin(services, eq(services.id, serviceBookings.serviceId))
+        .innerJoin(members, eq(members.id, serviceBookings.memberId))
+        .where(eq(services.businessId, input.businessId))
+        .orderBy(desc(serviceBookings.bookingDate), desc(serviceBookings.startTime));
+    }),
+
+  // Unbriefed but necessary: task 1's own 4-value status enum
+  // (pending/confirmed/completed/cancelled) needs a real mutation to
+  // ever move a booking between those states — task 2 never named one.
+  // Cancelling here is what actually frees the slot back up (the
+  // partial unique index and `getAvailableSlots`/`bookService` both
+  // exclude `cancelled` rows already).
+  updateBookingStatus: protectedProcedure
+    .input(z.object({ id: z.string().uuid(), status: z.enum(['pending', 'confirmed', 'completed', 'cancelled']) }))
+    .mutation(async ({ ctx, input }) => {
+      const [booking] = await ctx.db
+        .select({ businessId: services.businessId })
+        .from(serviceBookings)
+        .innerJoin(services, eq(services.id, serviceBookings.serviceId))
+        .where(eq(serviceBookings.id, input.id))
+        .limit(1);
+      if (!booking) throw new TRPCError({ code: 'NOT_FOUND', message: 'Booking not found' });
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, booking.businessId)).limit(1);
+      if (!business || (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId)) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const [updated] = await ctx.db.update(serviceBookings).set({ status: input.status }).where(eq(serviceBookings.id, input.id)).returning();
+      return updated;
     }),
 });

@@ -113,7 +113,9 @@ export function BusinessServicesDisplay({ businessId }: { businessId: string }) 
                   </div>
                 )}
                 <div className="min-w-0">
-                  <p className="font-medium text-foreground">{svc.name}</p>
+                  <Link href={`/business-directory/${businessId}/service/${svc.id}`} className="font-medium text-foreground hover:underline">
+                    {svc.name}
+                  </Link>
                   {svc.description && <p className="mt-0.5 line-clamp-2 text-sm text-text-secondary">{svc.description}</p>}
                   <p className="mt-1 flex items-center gap-2 text-sm text-gold">
                     {formatPrice(svc.price, svc.currency)}
