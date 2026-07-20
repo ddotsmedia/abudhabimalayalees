@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { BusinessCard, CATEGORY_LABELS, CATEGORY_VALUES } from '@/components/business-directory/business-card';
+import { BUSINESS_VERIFICATION_LEVEL_VALUES } from '@/server/db/schema/enums';
 import { BusinessDiscoverySections } from '@/components/business-directory/business-discovery-sections';
 
 export function BusinessDirectoryBrowser() {
@@ -34,6 +35,12 @@ export function BusinessDirectoryBrowser() {
   // optional." A plain checkbox, not a sort mode (see businesses.list's
   // own comment on why there's no numeric rating to sort by).
   const [topRatedOnly, setTopRatedOnly] = useState(false);
+  // Business Directory Phase 8.1 task 4 — "filters by verification
+  // level (Premium / Advanced / Basic)." A select rather than three
+  // checkboxes: `businesses.list`'s own `minVerificationLevel` is a
+  // single minimum threshold, not a multi-select of separate tiers, so
+  // the UI control matches the one value the API actually accepts.
+  const [minVerificationLevel, setMinVerificationLevel] = useState<string | undefined>(undefined);
   // Business Directory Phase 2.1 task 4 — "search/filter by service
   // name, category, price range." Debounced the same way as the main
   // search box below.
@@ -75,6 +82,7 @@ export function BusinessDirectoryBrowser() {
     serviceCategory: serviceCategory || undefined,
     minPrice: minPrice ? Number(minPrice) : undefined,
     maxPrice: maxPrice ? Number(maxPrice) : undefined,
+    minVerificationLevel: minVerificationLevel as (typeof BUSINESS_VERIFICATION_LEVEL_VALUES)[number] | undefined,
   });
 
   return (
@@ -111,16 +119,36 @@ export function BusinessDirectoryBrowser() {
         </Select>
       </div>
 
-      <Label className="mb-6 w-fit cursor-pointer text-text-secondary">
-        <Checkbox
-          checked={topRatedOnly}
-          onCheckedChange={(c) => {
-            setTopRatedOnly(c === true);
+      <div className="mb-6 flex flex-wrap items-center gap-4">
+        <Label className="w-fit cursor-pointer text-text-secondary">
+          <Checkbox
+            checked={topRatedOnly}
+            onCheckedChange={(c) => {
+              setTopRatedOnly(c === true);
+              setPage(1);
+            }}
+          />
+          Top Rated only ⭐
+        </Label>
+
+        <Select
+          value={minVerificationLevel ?? 'all'}
+          onValueChange={(value) => {
+            setMinVerificationLevel(!value || value === 'all' ? undefined : value);
             setPage(1);
           }}
-        />
-        Top Rated only ⭐
-      </Label>
+        >
+          <SelectTrigger className="h-10 w-full rounded-lg bg-card sm:w-56">
+            <SelectValue placeholder="Any verification level" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Any verification level</SelectItem>
+            <SelectItem value="premium">Premium only</SelectItem>
+            <SelectItem value="advanced">Advanced & up</SelectItem>
+            <SelectItem value="basic">Basic & up</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Input

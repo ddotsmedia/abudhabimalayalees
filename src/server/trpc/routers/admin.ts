@@ -28,6 +28,7 @@ import {
   REVIEW_FLAGGED_REASON_VALUES,
 } from '@/server/db/schema/enums';
 import { setBusinessBadge } from '@/lib/badges';
+import { recomputeVerificationLevel } from '@/lib/verification-level';
 import { sendEmail } from '@/lib/email';
 
 const ADMIN_PAGE_SIZE = 30;
@@ -250,6 +251,16 @@ export const adminRouter = createTRPCRouter({
 
       await setBusinessBadge(ctx.db, input.businessId, 'business', input.approved);
 
+      // Business Directory Phase 8.1 — an approval here can be the
+      // moment a business first qualifies for basic/advanced (email,
+      // phone, or license badges may already have been in place before
+      // this decision), so the tier is recomputed either way, not just
+      // on the two dedicated tier-moving actions (adminVerifyLicense,
+      // setAddressVerification below). A rejection recomputes too,
+      // mostly a no-op, but keeps verificationCheckedAt honest as "the
+      // last time this business's standing was actually looked at."
+      await recomputeVerificationLevel(ctx.db, input.businessId);
+
       if (result.ownerId) {
         const [owner] = await ctx.db.select({ email: user.email }).from(user).where(eq(user.id, result.ownerId)).limit(1);
         if (owner?.email) {
@@ -264,6 +275,32 @@ export const adminRouter = createTRPCRouter({
       }
 
       return result;
+    }),
+
+  // Business Directory Phase 8.1 — Premium tier's own distinguishing
+  // signal ("business address verified via site visit or ID check," no
+  // existing concept anywhere in this codebase covers it). Deliberately
+  // a distinct action from verifyBusiness's own pending-request approve/
+  // reject flow, mirroring adminVerifyLicense being separate from
+  // verifyBusiness too — a business already sitting at Advanced (already
+  // 'verified' overall) can be bumped to Premium later, on its own
+  // timeline, without re-entering the pending-verification queue.
+  // `verified: false` clears the timestamp (an admin correcting a
+  // mistaken site-visit confirmation, or downgrading after a lease
+  // change) rather than only ever setting it.
+  setAddressVerification: adminProcedure
+    .input(z.object({ businessId: z.string().uuid(), verified: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const [result] = await ctx.db
+        .update(businesses)
+        .set({ addressVerifiedAt: input.verified ? new Date() : null, updatedAt: new Date() })
+        .where(eq(businesses.id, input.businessId))
+        .returning();
+
+      if (!result) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+
+      const level = await recomputeVerificationLevel(ctx.db, input.businessId);
+      return { ...result, verificationLevel: level };
     }),
 
   // Registration Phase 4.3 task 2 — "marks checks as pass/fail based on"

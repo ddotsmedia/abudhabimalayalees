@@ -15,6 +15,7 @@ import { SocialLinksDisplay } from '@/components/directory/social-links-display'
 import { ProfileQrButton } from '@/components/directory/profile-qr-button';
 import { BusinessReviewsSection } from '@/components/business-directory/business-reviews-section';
 import { BusinessRatingAndBadges } from '@/components/business-directory/review-badges';
+import { VerificationTierBadge } from '@/components/business-directory/verification-tier-badge';
 import { BusinessServicesDisplay } from '@/components/business-directory/business-services-display';
 
 export default async function BusinessDetailPage({
@@ -180,7 +181,13 @@ export default async function BusinessDetailPage({
             </Link>
           )}
 
-          <div className="mt-4 rounded-lg border border-border bg-card p-6">
+          <div className="mt-4 flex flex-col items-center gap-4 rounded-lg border border-border bg-card p-6">
+            {/* Business Directory Phase 8.1 task 4 — placed alongside
+                Phase 1.3's own review-badges display for visual
+                consistency (same card, same spot visitors already look
+                for trust signals), but kept a distinct element — this is
+                a compliance/trust tier, not a review-derived badge. */}
+            <VerificationTierBadge level={business.verificationLevel} />
             <BusinessRatingAndBadges businessId={business.id} badges={business.reviewBadges} />
           </div>
 

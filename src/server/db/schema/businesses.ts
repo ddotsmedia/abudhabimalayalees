@@ -1,6 +1,6 @@
 import { pgTable, uuid, varchar, text, timestamp, integer, boolean, doublePrecision, jsonb, index } from 'drizzle-orm/pg-core';
 import { user } from './auth';
-import { businessCategoryEnum, businessStatusEnum, businessVerificationStatusEnum } from './enums';
+import { businessCategoryEnum, businessStatusEnum, businessVerificationStatusEnum, businessVerificationLevelEnum } from './enums';
 
 // Business Directory Phase 1.3 — not a real Postgres enum (these live
 // inside the `review_badges` jsonb array below, not their own column),
@@ -61,6 +61,27 @@ export const businesses = pgTable(
   verificationNotes: text('verification_notes'),
   verifiedAt: timestamp('verified_at'),
   verifiedByAdminId: text('verified_by_admin_id'),
+  // Business Directory Phase 8.1 — trust-tier badges (Yellow Pages-style
+  // "Verified Supplier"), layered on top of the approve/reject workflow
+  // above rather than replacing it. Reuses this table's own
+  // `verifiedByAdminId`/`verificationNotes` (no duplicate columns — the
+  // task 1 brief's own "verified_by_admin_id" already exists here) and
+  // Registration Phase 3.1's `businessDocuments` table (no new documents
+  // array — the brief's own "verification_documents array" is exactly
+  // what that table already models). `verificationLevel` is indexed —
+  // both the new directory filter and the ranking sort in `list` need
+  // it. See src/lib/verification-level.ts and BLOCKERS.md.
+  verificationLevel: businessVerificationLevelEnum('verification_level').notNull().default('unverified'),
+  // Bumped every time recomputeVerificationLevel runs, independent of
+  // whether the tier actually changed — task 1's own literal
+  // "verification_checked_at" column.
+  verificationCheckedAt: timestamp('verification_checked_at'),
+  // Premium tier's own distinguishing signal ("business address
+  // verified via site visit or ID check") — no existing column or
+  // table anywhere in this codebase covers this; admin-set only, via
+  // the new admin.setAddressVerification, never by the owner
+  // themselves. Unbriefed but necessary prerequisite — see BLOCKERS.md.
+  addressVerifiedAt: timestamp('address_verified_at'),
   // Registration Phase 4.3 — free text, same modeling choice as `area`
   // above (real-world hours don't fit a closed enum, and this schema
   // has no multi-location concept at all — one `businesses` row is one
@@ -111,5 +132,8 @@ export const businesses = pgTable(
     index('businesses_category_idx').on(table.category),
     index('businesses_area_idx').on(table.area),
     index('businesses_verification_status_idx').on(table.verificationStatus),
+    // Business Directory Phase 8.1 — the directory filter and the
+    // `list` ranking sort both key off this column.
+    index('businesses_verification_level_idx').on(table.verificationLevel),
   ]
 );

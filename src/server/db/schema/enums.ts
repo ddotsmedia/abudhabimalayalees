@@ -88,7 +88,14 @@ export const businessCategoryEnum = pgEnum('business_category', BUSINESS_CATEGOR
 export const businessStatusEnum = pgEnum('business_status', ['draft', 'published']);
 
 // Registration Phase 3.1 — business license/document uploads.
-export const BUSINESS_DOCUMENT_TYPE_VALUES = ['license', 'certificate', 'registration'] as const;
+// 'vat_certificate' added Business Directory Phase 8.1 (additive enum
+// value) — the phase's own brief literally names 'trade license, VAT
+// cert' as example verification documents; 'certificate' already
+// existed but is generic (any certificate, not specifically a VAT
+// registration certificate), so a dedicated value keeps the document
+// type an admin sees on a submitted doc meaningful rather than lumping
+// VAT certs in with everything else. See BLOCKERS.md.
+export const BUSINESS_DOCUMENT_TYPE_VALUES = ['license', 'certificate', 'registration', 'vat_certificate'] as const;
 export const businessDocumentTypeEnum = pgEnum('business_document_type', BUSINESS_DOCUMENT_TYPE_VALUES);
 
 // Registration Phase 4.1 — verification badges, unified across the
@@ -222,3 +229,14 @@ export const reviewFlaggedReasonEnum = pgEnum('review_flagged_reason', REVIEW_FL
 // Business Directory Phase 2.2 — task 1's own literal 4-value list.
 export const SERVICE_BOOKING_STATUS_VALUES = ['pending', 'confirmed', 'completed', 'cancelled'] as const;
 export const serviceBookingStatusEnum = pgEnum('service_booking_status', SERVICE_BOOKING_STATUS_VALUES);
+
+// Business Directory Phase 8.1 — verification tiers (Yellow Pages-style
+// trust badges), layered on top of Registration Phase 4.2's own
+// approve/reject `businessVerificationStatusEnum` rather than
+// replacing it. That enum still tracks the pending-request workflow
+// state ('unverified'/'pending'/'verified'/'rejected'); this one tracks
+// the *depth* of verification once a business is in good standing —
+// see src/lib/verification-level.ts for exactly how each tier is
+// computed. See BLOCKERS.md.
+export const BUSINESS_VERIFICATION_LEVEL_VALUES = ['unverified', 'basic', 'advanced', 'premium'] as const;
+export const businessVerificationLevelEnum = pgEnum('business_verification_level', BUSINESS_VERIFICATION_LEVEL_VALUES);

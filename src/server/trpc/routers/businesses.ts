@@ -6,10 +6,11 @@ import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure }
 import { db } from '@/server/db';
 import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
-import { BUSINESS_CATEGORY_VALUES, businessStatusEnum } from '@/server/db/schema/enums';
+import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
 import { setBusinessBadge } from '@/lib/badges';
+import { recomputeVerificationLevel } from '@/lib/verification-level';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { verifyCaptcha, isCaptchaConfigured } from '@/lib/hcaptcha';
 import { computeReviewRiskScore, pickFlaggedReason, formatModerationNotes, LOW_RISK_THRESHOLD, HIGH_RISK_THRESHOLD } from '@/lib/review-spam-detection';
@@ -18,6 +19,26 @@ import { enqueueAutoApprove } from '@/server/jobs/review-moderation';
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
 const MAX_LICENSE_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+// Business Directory Phase 8.1 — shared by `list`'s ranking/filter and
+// nowhere else; a plain TS object plus one raw SQL `CASE` expression
+// (Postgres has no implicit ordering over a pgEnum's labels beyond
+// their declared order, and relying on that declared order rather than
+// an explicit weight would silently break if the enum's own label
+// order ever changed) rather than a numeric column, since this is a
+// derived ranking weight, not stored data.
+const VERIFICATION_LEVEL_RANK: Record<(typeof BUSINESS_VERIFICATION_LEVEL_VALUES)[number], number> = {
+  unverified: 0,
+  basic: 1,
+  advanced: 2,
+  premium: 3,
+};
+const VERIFICATION_LEVEL_WEIGHT_SQL = sql`(case ${businesses.verificationLevel}
+  when 'premium' then 3
+  when 'advanced' then 2
+  when 'basic' then 1
+  else 0
+end)`;
 
 // Business Directory Phase 1.4 — same per-photo cap category as
 // Classifieds' own `MAX_PHOTOS`/`MAX_PHOTO_BYTES`. Generic across every
@@ -127,12 +148,23 @@ export const businessesRouter = createTRPCRouter({
         serviceCategory: z.string().trim().max(120).optional(),
         minPrice: z.number().min(0).optional(),
         maxPrice: z.number().min(0).optional(),
+        // Business Directory Phase 8.1 task 4 — "filters by verification
+        // level (Premium / Advanced / Basic)." Implemented as a minimum
+        // threshold (matching businesses at this tier or higher), not an
+        // exact-tier match — a visitor filtering for "Advanced" almost
+        // certainly still wants to see Premium businesses too, the same
+        // way `topRatedOnly` above is an inclusive checkbox rather than
+        // an exclusive one. See BLOCKERS.md.
+        minVerificationLevel: z.enum(BUSINESS_VERIFICATION_LEVEL_VALUES).optional(),
       })
     )
     .query(async ({ ctx, input }) => {
       const conditions = [eq(businesses.status, 'published')];
       if (input.category) conditions.push(eq(businesses.category, input.category));
       if (input.topRatedOnly) conditions.push(sql`${businesses.reviewBadges} @> '[{"type":"top_rated"}]'::jsonb`);
+      if (input.minVerificationLevel && input.minVerificationLevel !== 'unverified') {
+        conditions.push(sql`${VERIFICATION_LEVEL_WEIGHT_SQL} >= ${VERIFICATION_LEVEL_RANK[input.minVerificationLevel]}`);
+      }
       if (input.search) {
         const term = `%${input.search}%`;
         conditions.push(
@@ -173,12 +205,18 @@ export const businessesRouter = createTRPCRouter({
             area: businesses.area,
             isFeatured: businesses.isFeatured,
             reviewBadges: businesses.reviewBadges,
+            verificationLevel: businesses.verificationLevel,
             caseStudyCount: sql<number>`coalesce(${caseStudyAgg.total}, 0)`,
           })
           .from(businesses)
           .leftJoin(caseStudyAgg, eq(caseStudyAgg.businessId, businesses.id))
           .where(where)
-          .orderBy(desc(businesses.isFeatured), asc(businesses.name))
+          // Task 5 — "prioritize verified businesses in search results
+          // (higher ranking)." `isFeatured` still wins outright (an
+          // admin manually featuring a business is a stronger, deliberate
+          // signal than an automatically-computed tier), then tier rank
+          // high-to-low, then the existing alphabetical tiebreak.
+          .orderBy(desc(businesses.isFeatured), desc(VERIFICATION_LEVEL_WEIGHT_SQL), asc(businesses.name))
           .limit(PAGE_SIZE)
           .offset((input.page - 1) * PAGE_SIZE),
         ctx.db.select({ total: count() }).from(businesses).where(where),
@@ -234,14 +272,113 @@ export const businessesRouter = createTRPCRouter({
     .input(z.object({ businessId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const [row] = await ctx.db
-        .select({ verificationStatus: businesses.verificationStatus, verificationNotes: businesses.verificationNotes, ownerId: businesses.ownerId })
+        .select({
+          verificationStatus: businesses.verificationStatus,
+          verificationNotes: businesses.verificationNotes,
+          ownerId: businesses.ownerId,
+          // Business Directory Phase 8.1 task 3 — "business.getVerificationStatus"
+          // extended (not duplicated) with the tier fields task 1's
+          // migration added.
+          verificationLevel: businesses.verificationLevel,
+          verificationCheckedAt: businesses.verificationCheckedAt,
+          addressVerifiedAt: businesses.addressVerifiedAt,
+        })
         .from(businesses)
         .where(eq(businesses.id, input.businessId))
         .limit(1);
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
 
       const isOwner = !!ctx.userId && ctx.userId === row.ownerId;
-      return { status: row.verificationStatus, notes: isOwner ? row.verificationNotes : null };
+
+      // Owner-only, same "public procedure, selectively gated sensitive
+      // field" shape as `notes` right below — a list of exactly which
+      // documents have been submitted (filenames aside, the storage
+      // path alone can reveal upload timing) is only the owner's
+      // business.
+      const documents = isOwner
+        ? await ctx.db
+            .select({ id: businessDocuments.id, documentType: businessDocuments.documentType, fileUrl: businessDocuments.fileUrl, uploadDate: businessDocuments.uploadDate })
+            .from(businessDocuments)
+            .where(eq(businessDocuments.businessId, input.businessId))
+            .orderBy(desc(businessDocuments.uploadDate))
+        : [];
+
+      return {
+        status: row.verificationStatus,
+        notes: isOwner ? row.verificationNotes : null,
+        level: row.verificationLevel,
+        checkedAt: row.verificationCheckedAt,
+        addressVerifiedAt: row.addressVerifiedAt,
+        documents,
+      };
+    }),
+
+  // Business Directory Phase 8.1 task 3 — "business.requestVerification
+  // (submit docs)." Owner-only, reuses uploadLicense's exact upload
+  // pattern (uploadBuffer, business-documents/{uuid}.{ext} key, the same
+  // 10MB cap) rather than a second upload pipeline. OCR only runs for
+  // `documentType: 'license'` — running OCR (built for license fields)
+  // against a VAT certificate or generic registration doc would produce
+  // meaningless extracted fields, so non-license uploads are stored as a
+  // plain row with no `ocrExtractedData`.
+  requestVerification: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        documents: z
+          .array(
+            z.object({
+              documentType: z.enum(businessDocumentTypeEnum.enumValues),
+              file: z.object({
+                filename: z.string().trim().min(1).max(255),
+                contentType: z.enum(['image/jpeg', 'image/png']),
+                dataBase64: z.string().min(1),
+              }),
+            })
+          )
+          .min(1)
+          .max(10),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId, verificationStatus: businesses.verificationStatus }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const inserted = [];
+      for (const doc of input.documents) {
+        const buffer = Buffer.from(doc.file.dataBase64, 'base64');
+        if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'File is empty' });
+        if (buffer.length > MAX_LICENSE_UPLOAD_BYTES) {
+          throw new TRPCError({ code: 'PAYLOAD_TOO_LARGE', message: 'Each file must be 10MB or smaller' });
+        }
+
+        const ext = doc.file.contentType === 'image/png' ? 'png' : 'jpg';
+        const key = `business-documents/${randomUUID()}.${ext}`;
+        const fileUrl = await uploadBuffer(buffer, key, doc.file.contentType);
+
+        const ocrFields = doc.documentType === 'license' ? (await runOcr(buffer)).fields : undefined;
+
+        const [row] = await ctx.db
+          .insert(businessDocuments)
+          .values({ businessId: input.businessId, documentType: doc.documentType, fileUrl, ocrExtractedData: ocrFields })
+          .returning();
+        inserted.push(row);
+      }
+
+      // Task 3's own "submit docs" flips the pending-request workflow
+      // forward — but never downgrades a business an admin already
+      // settled as 'verified' (same "never override a manual/settled
+      // decision" convention as Phase 1.2's auto-approve job), and
+      // 'pending' stays 'pending' rather than being re-inserted into a
+      // queue it's already in.
+      if (business.verificationStatus === 'unverified' || business.verificationStatus === 'rejected') {
+        await ctx.db.update(businesses).set({ verificationStatus: 'pending', updatedAt: new Date() }).where(eq(businesses.id, input.businessId));
+      }
+
+      await recomputeVerificationLevel(ctx.db, input.businessId);
+
+      return inserted;
     }),
 
   // Registration Phase 3.1 — self-service business creation. Nothing like
@@ -726,6 +863,12 @@ export const businessesRouter = createTRPCRouter({
 
       if (!result) throw new TRPCError({ code: 'NOT_FOUND', message: 'License not found' });
       await setBusinessBadge(ctx.db, result.businessId, 'license', input.isVerified, result.expiryDate);
+      // Business Directory Phase 8.1 — a license approval/revocation can
+      // move a business between basic and advanced tier, so the tier is
+      // recomputed as the very next step after the badge that drives it
+      // changes, same "recompute right after the fact changes" posture
+      // as everywhere else this helper is called from.
+      await recomputeVerificationLevel(ctx.db, result.businessId);
       return result;
     }),
 

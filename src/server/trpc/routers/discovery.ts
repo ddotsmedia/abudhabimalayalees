@@ -20,6 +20,24 @@ const POINTS_PER_SHARED_SKILL = 2;
 const POINTS_SAME_AREA = 2;
 const POINTS_SAME_CAREER_LEVEL = 1;
 const POINTS_VERIFIED = 3;
+// Business Directory Phase 8.1 task 5 — "scale POINTS_VERIFIED by
+// verificationLevel tier" for the business branch only (the member
+// branch above has no tier concept — a person's own `verified`
+// (email/phone/linkedin) badges stay a flat +3, unchanged). Chosen to
+// bracket the existing flat +3 rather than replace its scale outright:
+// basic (+1) is deliberately worth less than the old flat value (email+
+// phone alone is a low bar), advanced (+3) matches what every
+// 'verified' business scored before this phase (a license-verified
+// business is the closest existing equivalent to the old binary
+// signal), premium (+5) is the new ceiling, rewarding the full
+// site-visit/ID-check tier more than any other single scoring
+// criterion in this file. See BLOCKERS.md.
+const POINTS_VERIFIED_BY_LEVEL: Record<'unverified' | 'basic' | 'advanced' | 'premium', number> = {
+  unverified: 0,
+  basic: 1,
+  advanced: 3,
+  premium: 5,
+};
 // Businesses have no skills/career_level equivalent — same category
 // stands in for the "shared skills" signal instead, as a flat criterion
 // (a business is in exactly one category, so there's nothing to scale by
@@ -154,7 +172,7 @@ export const discoveryRouter = createTRPCRouter({
           category: businesses.category,
           area: businesses.area,
           isFeatured: businesses.isFeatured,
-          verificationStatus: businesses.verificationStatus,
+          verificationLevel: businesses.verificationLevel,
         })
         .from(businesses)
         .where(eq(businesses.status, 'published'));
@@ -165,7 +183,7 @@ export const discoveryRouter = createTRPCRouter({
           const score =
             (c.category === reference.category ? POINTS_SAME_CATEGORY : 0) +
             (c.area && c.area === reference.area ? POINTS_SAME_AREA : 0) +
-            (c.verificationStatus === 'verified' ? POINTS_VERIFIED : 0);
+            POINTS_VERIFIED_BY_LEVEL[c.verificationLevel];
           return { ...c, score };
         })
         .filter((c) => c.score > 0)

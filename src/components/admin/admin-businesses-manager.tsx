@@ -11,7 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { BUSINESS_CATEGORY_VALUES, BUSINESS_VERIFICATION_STATUS_VALUES } from '@/server/db/schema/enums';
+import { BUSINESS_CATEGORY_VALUES, BUSINESS_VERIFICATION_STATUS_VALUES, BUSINESS_VERIFICATION_LEVEL_VALUES } from '@/server/db/schema/enums';
 import { ComplianceCheckList } from '@/components/admin/compliance-check-list';
 
 const STATUS_VALUES = ['draft', 'published'] as const;
@@ -34,6 +34,22 @@ const VERIFICATION_STATUS_COLORS: Record<VerificationStatus, string> = {
   rejected: 'text-error',
 };
 
+// Business Directory Phase 8.1 — the trust-tier column, distinct from
+// the pending-request VERIFICATION_STATUS_* pair above.
+type VerificationLevel = (typeof BUSINESS_VERIFICATION_LEVEL_VALUES)[number];
+const VERIFICATION_LEVEL_LABELS: Record<VerificationLevel, string> = {
+  unverified: 'Unverified',
+  basic: 'Basic',
+  advanced: 'Advanced',
+  premium: 'Premium',
+};
+const VERIFICATION_LEVEL_COLORS: Record<VerificationLevel, string> = {
+  unverified: 'text-text-secondary',
+  basic: 'text-amber-600',
+  advanced: 'text-gold',
+  premium: 'text-gold-text font-semibold',
+};
+
 type Business = {
   id: string;
   name: string;
@@ -53,6 +69,14 @@ type Business = {
   verificationStatus: VerificationStatus;
   verificationNotes: string | null;
   businessHours: string | null;
+  verificationLevel: VerificationLevel;
+  // superjson (this app's tRPC transformer) round-trips Date columns as
+  // real Date objects, not strings — matching every other timestamp
+  // field's inferred type elsewhere in this codebase (e.g.
+  // LicenseReviewPanel's `license.expiryDate`, which is never given a
+  // manual string type at all).
+  verificationCheckedAt: Date | null;
+  addressVerifiedAt: Date | null;
 };
 
 export function AdminBusinessesManager() {
@@ -129,6 +153,10 @@ export function AdminBusinessesManager() {
                   {' · Verification: '}
                   <span className={VERIFICATION_STATUS_COLORS[b.verificationStatus]}>
                     {VERIFICATION_STATUS_LABELS[b.verificationStatus]}
+                  </span>
+                  {' · Tier: '}
+                  <span className={VERIFICATION_LEVEL_COLORS[b.verificationLevel]}>
+                    {VERIFICATION_LEVEL_LABELS[b.verificationLevel]}
                   </span>
                   {b.licenseStatus !== 'none' && (
                     <>
@@ -398,6 +426,14 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
       onDone();
     },
   });
+  // Business Directory Phase 8.1 — the tier-moving action distinct from
+  // approve/reject above (see admin.setAddressVerification's own
+  // comment for why it's a separate mutation). Deliberately does NOT
+  // call onDone() — an admin marking the address after a site visit
+  // usually wants to keep the dialog open to see the tier update land.
+  const setAddressVerification = trpc.admin.setAddressVerification.useMutation({
+    onSuccess: () => utils.businesses.adminList.invalidate(),
+  });
 
   return (
     <div className="mt-4 flex flex-col gap-4">
@@ -407,6 +443,48 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
           {VERIFICATION_STATUS_LABELS[business.verificationStatus]}
         </span>
       </p>
+      <p className="text-sm text-text-secondary">
+        Trust tier:{' '}
+        <span className={VERIFICATION_LEVEL_COLORS[business.verificationLevel]}>
+          {VERIFICATION_LEVEL_LABELS[business.verificationLevel]}
+        </span>
+        {business.verificationCheckedAt && (
+          <span className="text-xs text-text-secondary"> (checked {new Date(business.verificationCheckedAt).toLocaleDateString()})</span>
+        )}
+      </p>
+      <p className="text-xs text-text-secondary">
+        Basic requires the owner&apos;s email + phone verified. Advanced also requires an approved license (see &quot;Review
+        license&quot;). Premium also requires the address below to be verified.
+      </p>
+      <div className="flex items-center justify-between rounded-lg border border-border p-3">
+        <div className="text-sm">
+          <p className="font-medium text-foreground">Business address</p>
+          <p className="text-text-secondary">
+            {business.addressVerifiedAt
+              ? `Verified ${new Date(business.addressVerifiedAt).toLocaleDateString()} (site visit / ID check)`
+              : 'Not yet verified'}
+          </p>
+        </div>
+        {business.addressVerifiedAt ? (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={setAddressVerification.isPending}
+            onClick={() => setAddressVerification.mutate({ businessId: business.id, verified: false })}
+          >
+            Clear
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            className="bg-gold text-foreground hover:bg-gold/85"
+            disabled={setAddressVerification.isPending}
+            onClick={() => setAddressVerification.mutate({ businessId: business.id, verified: true })}
+          >
+            Mark verified
+          </Button>
+        )}
+      </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="verification-notes">Notes (shown to the business owner)</Label>
         <Textarea id="verification-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} maxLength={2000} />
