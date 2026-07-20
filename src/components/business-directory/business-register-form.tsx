@@ -2,7 +2,7 @@
 
 import { useRef, useState, type DragEvent, type FormEvent } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Loader2, UploadCloud } from 'lucide-react';
+import { Award, CheckCircle2, Loader2, Trash2, UploadCloud } from 'lucide-react';
 import HCaptcha from '@hcaptcha/react-hcaptcha';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
@@ -52,6 +52,9 @@ type MyBusiness = {
   videoTitle: string | null;
   videoDescription: string | null;
   videoThumbnailUrl: string | null;
+  // Business Directory Phase 8.3 -- owner-editable credential fields.
+  foundedYear: number | null;
+  employeeCount: number | null;
 };
 
 export function BusinessRegisterForm() {
@@ -147,6 +150,12 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
           />
           <VerificationStatusBanner businessId={business.id} />
           <BusinessHoursEditor businessId={business.id} businessHours={business.businessHours} />
+          <CredentialDetailsEditor
+            businessId={business.id}
+            foundedYear={business.foundedYear}
+            employeeCount={business.employeeCount}
+          />
+          <CertificationsEditor businessId={business.id} />
           <BusinessVideoUpload
             businessId={business.id}
             videoUrl={business.videoUrl}
@@ -604,3 +613,195 @@ function SupplierTypesEditor({ businessId, supplierTypes }: { businessId: string
     </div>
   );
 }
+
+// Business Directory Phase 8.3 -- the only way an owner can set
+// businesses.foundedYear/employeeCount, which businesses.list and
+// business.getCredentialsSummary both read for the credential chips.
+// Same auto-save-on-blur pattern as BusinessHoursEditor right above --
+// two independent number inputs, each only submitted if it actually
+// changed and parses to a valid number, so leaving one field blank
+// while editing the other never sends a stray empty value.
+function CredentialDetailsEditor({
+  businessId,
+  foundedYear,
+  employeeCount,
+}: {
+  businessId: string;
+  foundedYear: number | null;
+  employeeCount: number | null;
+}) {
+  const utils = trpc.useUtils();
+  const [foundedYearInput, setFoundedYearInput] = useState(foundedYear != null ? String(foundedYear) : '');
+  const [employeeCountInput, setEmployeeCountInput] = useState(employeeCount != null ? String(employeeCount) : '');
+  const [saved, setSaved] = useState(false);
+  const currentYear = new Date().getFullYear();
+  const update = trpc.businesses.updateMyBusiness.useMutation({
+    onSuccess: () => {
+      utils.businesses.getMyBusinesses.invalidate();
+      setSaved(true);
+    },
+  });
+
+  const commitFoundedYear = () => {
+    const trimmed = foundedYearInput.trim();
+    if (trimmed === (foundedYear != null ? String(foundedYear) : '')) return;
+    const parsed = trimmed === '' ? undefined : Number(trimmed);
+    if (parsed != null && (!Number.isInteger(parsed) || parsed < 1900 || parsed > currentYear)) return;
+    if (parsed !== undefined) update.mutate({ id: businessId, foundedYear: parsed });
+  };
+
+  const commitEmployeeCount = () => {
+    const trimmed = employeeCountInput.trim();
+    if (trimmed === (employeeCount != null ? String(employeeCount) : '')) return;
+    const parsed = trimmed === '' ? undefined : Number(trimmed);
+    if (parsed != null && (!Number.isInteger(parsed) || parsed < 0)) return;
+    if (parsed !== undefined) update.mutate({ id: businessId, employeeCount: parsed });
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`founded-${businessId}`}>Founded year</Label>
+        <Input
+          id={`founded-${businessId}`}
+          type="number"
+          min={1900}
+          max={currentYear}
+          value={foundedYearInput}
+          onChange={(e) => {
+            setFoundedYearInput(e.target.value);
+            setSaved(false);
+          }}
+          onBlur={commitFoundedYear}
+          placeholder="e.g. 2010"
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`employees-${businessId}`}>Employee count (optional)</Label>
+        <Input
+          id={`employees-${businessId}`}
+          type="number"
+          min={0}
+          value={employeeCountInput}
+          onChange={(e) => {
+            setEmployeeCountInput(e.target.value);
+            setSaved(false);
+          }}
+          onBlur={commitEmployeeCount}
+          placeholder="e.g. 25"
+        />
+      </div>
+      {saved && (
+        <p aria-live="polite" className="text-xs text-success sm:col-span-2">
+          Saved.
+        </p>
+      )}
+    </div>
+  );
+}
+
+type CertificationRow = { id: string; name: string; issuer: string | null; expiryDate: Date | string | null };
+
+// Business Directory Phase 8.3 -- minimal owner-facing CRUD for the new
+// certifications table (see certifications.ts's own header comment for
+// why this table exists at all). Deliberately small: name + optional
+// issuer/expiry only, no logo upload UI, no category/priority -- task
+// 8.4 (queued next) owns the display polish this table's own comment
+// says it will add. This is just enough for an owner to add a real row
+// so businesses.getCredentialsSummary's certification count can be
+// nonzero for a real business, not only a synthetic test row.
+function CertificationsEditor({ businessId }: { businessId: string }) {
+  const utils = trpc.useUtils();
+  const certifications = trpc.businesses.getCertifications.useQuery({ businessId });
+  const addCertification = trpc.businesses.addCertification.useMutation({
+    onSuccess: () => {
+      utils.businesses.getCertifications.invalidate({ businessId });
+      setName('');
+      setIssuer('');
+      setExpiryDate('');
+    },
+  });
+  const deleteCertification = trpc.businesses.deleteCertification.useMutation({
+    onSuccess: () => utils.businesses.getCertifications.invalidate({ businessId }),
+  });
+
+  const [name, setName] = useState('');
+  const [issuer, setIssuer] = useState('');
+  const [expiryDate, setExpiryDate] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const onAdd = () => {
+    setError(null);
+    if (!name.trim()) {
+      setError('Certification name is required.');
+      return;
+    }
+    addCertification.mutate({
+      businessId,
+      name: name.trim(),
+      issuer: issuer.trim() || undefined,
+      expiryDate: expiryDate.trim() || undefined,
+    });
+  };
+
+  const rows = (certifications.data as CertificationRow[] | undefined) ?? [];
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm font-medium text-foreground">Certifications</p>
+
+      {rows.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {rows.map((cert) => (
+            <li
+              key={cert.id}
+              className="flex items-center justify-between gap-2 rounded-lg border border-border p-2.5 text-sm"
+            >
+              <span className="flex items-center gap-2">
+                <Award className="size-4 text-gold" strokeWidth={1.75} />
+                <span className="flex flex-col">
+                  <span className="font-medium text-foreground">{cert.name}</span>
+                  {cert.issuer && <span className="text-xs text-text-secondary">{cert.issuer}</span>}
+                </span>
+              </span>
+              <button
+                type="button"
+                aria-label={`Remove ${cert.name}`}
+                onClick={() => deleteCertification.mutate({ id: cert.id })}
+                className="text-text-secondary hover:text-error"
+              >
+                <Trash2 className="size-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <Input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Certification name"
+          className="sm:col-span-1"
+        />
+        <Input value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="Issuer (optional)" />
+        <Input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-error">
+          {error}
+        </p>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        disabled={addCertification.isPending}
+        onClick={onAdd}
+        className="w-full sm:w-auto sm:self-start"
+      >
+        {addCertification.isPending ? 'Adding...' : 'Add certification'}
+      </Button>
+    </div>
+  );
+}
+

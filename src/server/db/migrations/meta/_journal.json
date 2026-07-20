@@ -351,6 +351,13 @@
       "when": 1784575563771,
       "tag": "0049_loose_colossus",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1784578128039,
+      "tag": "0050_rainy_felicia_hardy",
+      "breakpoints": true
     }
   ]
 }

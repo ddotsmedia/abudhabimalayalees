@@ -31,5 +31,6 @@ export * from './fraud-flags';
 export * from './business-reviews';
 export * from './case-studies';
 export * from './services';
+export * from './certifications';
 export * from './service-availability';
 export * from './service-bookings';

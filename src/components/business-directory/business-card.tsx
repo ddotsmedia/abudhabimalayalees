@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { ReviewBadgeIcons } from '@/components/business-directory/review-badges';
+import { CredentialsBadgesCompact, type PartialCredentialsSummaryData } from '@/components/business-directory/credentials-badges';
 import type { ReviewBadge } from '@/server/db/schema/businesses';
 
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
@@ -75,7 +76,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   other: 'Other',
 };
 
-type BusinessCardData = {
+type BusinessCardData = PartialCredentialsSummaryData & {
   id: string;
   name: string;
   logoUrl: string | null;
@@ -120,6 +121,12 @@ export function BusinessCard({ business }: { business: BusinessCardData }) {
             </p>
           </div>
           {business.reviewBadges && business.reviewBadges.length > 0 && <ReviewBadgeIcons badges={business.reviewBadges} />}
+          {/* Business Directory Phase 8.3 task 3 -- "quick glance"
+              credential chips (Est. year, N Certifications, rating,
+              N Products, N Employees). `list`'s own row already carries
+              every field this needs (see businesses.ts's own comment on
+              the new joined aggregates) -- no second query per card. */}
+          <CredentialsBadgesCompact data={business} />
           {business.area && (
             <span className="flex items-center gap-1 text-xs text-text-secondary">
               <MapPin className="size-3.5" />

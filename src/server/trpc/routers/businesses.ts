@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members } from '@/server/db/schema';
+import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
@@ -210,6 +210,41 @@ export const businessesRouter = createTRPCRouter({
         .groupBy(caseStudies.businessId)
         .as('case_study_agg');
 
+      // Business Directory Phase 8.3 -- three more joined-subquery
+      // aggregates, same "GROUP BY in a joined subquery" pattern as
+      // caseStudyAgg right above, so the directory grid's own credential
+      // chips (Est. year, N Certifications, rating, N Products) come
+      // from this one row per card instead of a per-card
+      // getCredentialsSummary waterfall. certificationAgg backs "Number
+      // of certifications"; productAgg counts active `services` rows as
+      // the products proxy (see getCredentialsSummary's own comment on
+      // why -- no dedicated products table exists yet); reviewAgg backs
+      // both the star rating and the review count in one pass, approved
+      // reviews only, same filter getRatingSummary already uses.
+      const certificationAgg = ctx.db
+        .select({ businessId: certifications.businessId, total: count().as('certification_total') })
+        .from(certifications)
+        .groupBy(certifications.businessId)
+        .as('certification_agg');
+
+      const productAgg = ctx.db
+        .select({ businessId: services.businessId, total: count().as('product_total') })
+        .from(services)
+        .where(eq(services.isActive, true))
+        .groupBy(services.businessId)
+        .as('product_agg');
+
+      const reviewAgg = ctx.db
+        .select({
+          businessId: businessReviews.businessId,
+          avgRating: sql<number | null>`avg(${businessReviews.rating})`.as('avg_rating'),
+          total: count().as('review_total'),
+        })
+        .from(businessReviews)
+        .where(eq(businessReviews.moderationStatus, 'approved'))
+        .groupBy(businessReviews.businessId)
+        .as('review_agg');
+
       const [rows, totalRows] = await Promise.all([
         ctx.db
           .select({
@@ -223,9 +258,23 @@ export const businessesRouter = createTRPCRouter({
             verificationLevel: businesses.verificationLevel,
             supplierTypes: businesses.supplierTypes,
             caseStudyCount: sql<number>`coalesce(${caseStudyAgg.total}, 0)`,
+            // Business Directory Phase 8.3 -- credential summary fields,
+            // threaded directly into this row shape (not a second
+            // per-card query) so BusinessCard's own credential chips are
+            // free. `foundedYear`/`employeeCount` are plain columns;
+            // the other three come from the aggregates just above.
+            foundedYear: businesses.foundedYear,
+            employeeCount: businesses.employeeCount,
+            certificationCount: sql<number>`coalesce(${certificationAgg.total}, 0)`,
+            productCount: sql<number>`coalesce(${productAgg.total}, 0)`,
+            avgRating: reviewAgg.avgRating,
+            reviewCount: sql<number>`coalesce(${reviewAgg.total}, 0)`,
           })
           .from(businesses)
           .leftJoin(caseStudyAgg, eq(caseStudyAgg.businessId, businesses.id))
+          .leftJoin(certificationAgg, eq(certificationAgg.businessId, businesses.id))
+          .leftJoin(productAgg, eq(productAgg.businessId, businesses.id))
+          .leftJoin(reviewAgg, eq(reviewAgg.businessId, businesses.id))
           .where(where)
           // Task 5 — "prioritize verified businesses in search results
           // (higher ranking)." `isFeatured` still wins outright (an
@@ -240,7 +289,14 @@ export const businessesRouter = createTRPCRouter({
 
       const total = totalRows[0]?.total ?? 0;
       return {
-        items: rows.map((r) => ({ ...r, caseStudyCount: Number(r.caseStudyCount) })),
+        items: rows.map((r) => ({
+          ...r,
+          caseStudyCount: Number(r.caseStudyCount),
+          certificationCount: Number(r.certificationCount),
+          productCount: Number(r.productCount),
+          avgRating: r.avgRating != null ? Number(r.avgRating) : null,
+          reviewCount: Number(r.reviewCount),
+        })),
         page: input.page,
         pageSize: PAGE_SIZE,
         total,
@@ -614,6 +670,16 @@ export const businessesRouter = createTRPCRouter({
         // mutation that could ever write it. Caught during this phase's
         // own live verification, not left as a silent gap. See BLOCKERS.md.
         businessHours: z.string().trim().max(500).optional(),
+        // Business Directory Phase 8.3 -- owner-editable credential
+        // inputs, same optional-patch shape as every other field here
+        // (undefined = leave unchanged; there's no separate "clear this
+        // field" affordance anywhere on this mutation, matching the
+        // existing convention for phone/website/area etc.). Bounded to
+        // a sane real-world range: no business on this directory was
+        // founded before 1900, and the upper bound is the current year
+        // (a future foundedYear would make yearsInBusiness negative).
+        foundedYear: z.number().int().min(1900).max(new Date().getFullYear()).optional(),
+        employeeCount: z.number().int().min(0).max(1000000).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -826,6 +892,72 @@ export const businessesRouter = createTRPCRouter({
         }
         throw err;
       }
+    }),
+
+  // Business Directory Phase 8.3 -- minimal certifications CRUD, the
+  // unbriefed-but-necessary base table this phase's own task 1 needs a
+  // real certification count from (see certifications.ts's own header
+  // comment and BLOCKERS.md #151). Owner-only, same ownership-check
+  // pattern as getLicenses/uploadLicense right above -- no OCR, no
+  // moderation queue, no admin approval step: task 8.4 (queued next)
+  // owns full display polish, this phase only needs an owner to be
+  // able to add a real row so the credential can be nonzero.
+  getCertifications: publicProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      return ctx.db
+        .select()
+        .from(certifications)
+        .where(eq(certifications.businessId, input.businessId))
+        .orderBy(desc(certifications.createdAt));
+    }),
+
+  addCertification: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        name: z.string().trim().min(1).max(200),
+        issuer: z.string().trim().max(200).optional(),
+        logoUrl: z.string().trim().max(2000).optional(),
+        expiryDate: z.string().trim().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const [row] = await ctx.db
+        .insert(certifications)
+        .values({
+          businessId: input.businessId,
+          name: input.name,
+          issuer: input.issuer ?? null,
+          logoUrl: input.logoUrl ?? null,
+          expiryDate: input.expiryDate ? new Date(input.expiryDate) : null,
+        })
+        .returning();
+      return row;
+    }),
+
+  // This table has no ownerId of its own, only a businessId -- ownership
+  // is checked with a single join back to businesses rather than a
+  // separate lookup, same one-query shape adminListCaseStudies below
+  // uses to pull a business's name alongside its own child rows.
+  deleteCertification: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select({ businessId: certifications.businessId, ownerId: businesses.ownerId })
+        .from(certifications)
+        .innerJoin(businesses, eq(businesses.id, certifications.businessId))
+        .where(eq(certifications.id, input.id))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Certification not found' });
+      if (row.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      await ctx.db.delete(certifications).where(eq(certifications.id, input.id));
+      return { id: input.id };
     }),
 
   // Admin-only — role==='admin' enforced by adminProcedure itself (Phase 7
@@ -1083,6 +1215,71 @@ export const businessesRouter = createTRPCRouter({
         .where(and(eq(businessReviews.businessId, input.businessId), eq(businessReviews.moderationStatus, 'approved')));
 
       return { avgRating: row?.avgRating != null ? Number(row.avgRating) : null, reviewCount: Number(row?.reviewCount ?? 0) };
+    }),
+
+  // Business Directory Phase 8.3 -- "business.getCredentialsSummary,
+  // public, returns structured object" (task 2's own literal wording).
+  // One public query bundling every credential task 1 lists, each
+  // field null/0-and-omittable on the client rather than throwing for
+  // missing optional data -- a business with no founded year, no
+  // certifications, and no reviews yet still returns a valid summary,
+  // just a sparser one. Reuses getRatingSummary's own query shape
+  // (right above) rather than calling that procedure internally --
+  // tRPC procedures aren't meant to invoke each other server-side in
+  // this codebase (checked: no existing procedure does), so the same
+  // three-line aggregate query is inlined here instead.
+  //
+  // "Number of products listed" has no dedicated products table yet
+  // (Business Directory Phase 9.1, queued after 8.4, is what will build
+  // one) -- the closest real signal today is , whose own
+  // schema comment literally calls it "a business's own service/product
+  // catalog." Counting active services as a proxy for products is a
+  // substitution, not a guess; see BLOCKERS.md #151 and revisit once
+  // 9.1 lands.
+  //
+  // "Years in business" is computed here from , never
+  // stored -- see businesses.ts's own comment on that column.
+  getCredentialsSummary: publicProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [business] = await ctx.db
+        .select({
+          foundedYear: businesses.foundedYear,
+          employeeCount: businesses.employeeCount,
+          verificationLevel: businesses.verificationLevel,
+        })
+        .from(businesses)
+        .where(eq(businesses.id, input.businessId))
+        .limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+
+      const [certRow] = await ctx.db
+        .select({ total: count() })
+        .from(certifications)
+        .where(eq(certifications.businessId, input.businessId));
+
+      const [reviewRow] = await ctx.db
+        .select({ avgRating: sql<number | null>`avg(${businessReviews.rating})`, reviewCount: sql<number>`count(*)` })
+        .from(businessReviews)
+        .where(and(eq(businessReviews.businessId, input.businessId), eq(businessReviews.moderationStatus, 'approved')));
+
+      const [productRow] = await ctx.db
+        .select({ total: count() })
+        .from(services)
+        .where(and(eq(services.businessId, input.businessId), eq(services.isActive, true)));
+
+      const currentYear = new Date().getFullYear();
+
+      return {
+        foundedYear: business.foundedYear,
+        yearsInBusiness: business.foundedYear != null ? currentYear - business.foundedYear : null,
+        certificationCount: Number(certRow?.total ?? 0),
+        verificationLevel: business.verificationLevel,
+        avgRating: reviewRow?.avgRating != null ? Number(reviewRow.avgRating) : null,
+        reviewCount: Number(reviewRow?.reviewCount ?? 0),
+        productCount: Number(productRow?.total ?? 0),
+        employeeCount: business.employeeCount,
+      };
     }),
 
   // Task 3 — owner-only, max 500 chars (task's own literal cap). Gated

@@ -17,6 +17,7 @@ import { BusinessReviewsSection } from '@/components/business-directory/business
 import { BusinessRatingAndBadges } from '@/components/business-directory/review-badges';
 import { VerificationTierBadge } from '@/components/business-directory/verification-tier-badge';
 import { SupplierTypeBadges } from '@/components/business-directory/supplier-type-badges';
+import { CredentialsCardGrid } from '@/components/business-directory/credentials-badges';
 import { BusinessServicesDisplay } from '@/components/business-directory/business-services-display';
 
 export default async function BusinessDetailPage({
@@ -37,6 +38,13 @@ export default async function BusinessDetailPage({
   const badges = await caller.profile.getVerifications({ businessId: business.id });
   const socialLinks = await caller.profile.getSocialLinks({ businessId: business.id });
   const caseStudies = await caller.businesses.getCaseStudies({ businessId: business.id });
+  // Business Directory Phase 8.3 task 3 -- fetched server-side like
+  // badges/socialLinks/caseStudies right above (this is public,
+  // read-once-per-page-load data, no reason for a second client-side
+  // trpc.useQuery round trip the way BusinessRatingAndBadges below
+  // uses one -- that component re-polls after a visitor submits a
+  // review; nothing on this page can change a credential mid-visit).
+  const credentialsSummary = await caller.businesses.getCredentialsSummary({ businessId: business.id });
 
   return (
     <>
@@ -196,6 +204,15 @@ export default async function BusinessDetailPage({
                 trust/quality signal, so SupplierTypeBadges uses its own
                 visually distinct (slate, not gold) chip style. */}
             <SupplierTypeBadges types={business.supplierTypes} />
+          </div>
+
+          {/* Business Directory Phase 8.3 task 3 -- "detail page shows
+              credentials section prominently (grid of credential
+              cards)," placed right after the trust/review/supplier-type
+              badges card above -- credibility signals grouped together,
+              before the services/products catalog below. */}
+          <div className="mt-4">
+            <CredentialsCardGrid data={credentialsSummary} />
           </div>
 
           <BusinessServicesDisplay businessId={business.id} />

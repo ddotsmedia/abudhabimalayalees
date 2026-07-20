@@ -132,6 +132,21 @@ export const businesses = pgTable(
   // `reviewBadges` right above. Owner-set via `businesses.setSupplierTypes`,
   // which always replaces the full set rather than appending.
   supplierTypes: jsonb('supplier_types').$type<SupplierType[]>().notNull().default([]),
+  // Business Directory Phase 8.3 -- credentials summary. Neither of
+  // these existed anywhere on this table before this phase (confirmed
+  // via a full-schema grep). Both nullable: no pre-existing row has a
+  // real value, and employeeCount is explicitly optional per this
+  // phase's own brief ("if provided") -- the credentials-summary
+  // reader treats a null here as "omit this credential," never as 0.
+  // Owner-editable via businesses.updateMyBusiness, same per-business
+  // settings card as businessHours. "Years in business" is
+  // deliberately NOT its own stored column -- it's derived from
+  // foundedYear at read time (currentYear - foundedYear) in
+  // getCredentialsSummary and in list's own row consumer, so it never
+  // drifts out of sync across a year boundary the way a stored value
+  // would. See BLOCKERS.md.
+  foundedYear: integer('founded_year'),
+  employeeCount: integer('employee_count'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },
