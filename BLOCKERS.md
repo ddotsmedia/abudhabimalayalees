@@ -5841,3 +5841,216 @@ instruction and may need revisiting.
        alone — reading them to understand what they were was as far as
        this session went; not part of this app's own codebase or git
        history.
+
+
+149. **Business Directory Phase 8.1 — business verification tiers
+     (Yellow Pages-style trust badges).** This phase's own brief asked
+     for something already half-built: Registration Phase 4.2 already
+     has an approve/reject `businesses.verificationStatus` workflow
+     (`unverified`/`pending`/`verified`/`rejected`), Registration Phase
+     4.1's `verification_badges` table already grants a per-business
+     `license`/`business` badge, and Registration Phase 3.1's
+     `business_documents` table already stores every uploaded file. The
+     real work here was reconciling the brief's own literal asks against
+     that existing machinery rather than building a second, parallel
+     system next to it.
+     - **Task 1's "verified_by_admin_id" and "verification_documents
+       array" both already existed** — `businesses.verifiedByAdminId`
+       (Registration Phase 4.2, a plain audit-trail text column, no FK
+       on purpose) and `business_documents` (Registration Phase 3.1, one
+       row per upload) needed zero new columns. Only two additive things
+       were genuinely new: `verification_level` (a new
+       `business_verification_level` enum, `unverified`/`basic`/
+       `advanced`/`premium`), `verification_checked_at` (task 1's own
+       literal column, bumped every time the tier is recomputed
+       regardless of whether it actually changed), and `address_verified_at`
+       (Premium's own distinguishing signal — see below). `'vat_certificate'`
+       was added as a new value to the existing `BUSINESS_DOCUMENT_TYPE_VALUES`
+       enum (additive) since the brief literally names "trade license,
+       VAT cert" as example documents and the existing `'certificate'`
+       value is too generic to mean specifically that.
+     - **Tier computation lives in one shared helper**
+       (`src/lib/verification-level.ts`'s `recomputeVerificationLevel`),
+       mirroring `src/lib/badges.ts`'s own `setBusinessBadge` — never a
+       tRPC procedure itself, always called from inside one that's
+       already gated. Basic: the business owner (`businesses.ownerId`,
+       a `user.id`) holds both `'email'` and `'phone'`
+       `verification_badges` rows — the same auto-granted personal
+       badges `profile.ts`'s `ensureAutoBadges` already sets from Better
+       Auth's own `emailVerified`/`phoneNumberVerified` fields, reused
+       rather than recomputed here. Advanced: basic AND the business
+       itself holds a `'license'` badge — deliberately read from the
+       badge, not `licenses.isVerified` directly, since
+       `adminVerifyLicense` (Registration Phase 3.1 task 4) already
+       keeps that badge in sync as a side effect of its own
+       approve/reject, so this avoids a second, parallel source of
+       truth for the same fact. Premium: advanced AND
+       `businesses.addressVerifiedAt` is set.
+     - **Address verification is the one genuinely new concept** — no
+       existing column or table anywhere in this codebase covers "site
+       visit or ID check." Modeled as its own admin mutation
+       (`admin.setAddressVerification`), deliberately separate from
+       `admin.verifyBusiness`'s pending-request approve/reject flow,
+       mirroring how `businesses.adminVerifyLicense` is already its own
+       action distinct from `verifyBusiness` — a business already
+       sitting at Advanced (already `'verified'` overall) can be bumped
+       to Premium later, on its own timeline, without re-entering the
+       pending-verification queue. `verified: false` clears the
+       timestamp rather than only ever setting it, so an admin can
+       correct a mistaken confirmation.
+     - **`recomputeVerificationLevel` is called from three sites, not
+       one**: `adminVerifyLicense` (right after its existing
+       `setBusinessBadge` call — a license approval can move a business
+       from basic straight to advanced), `admin.setAddressVerification`
+       (the dedicated premium-tier action), and `admin.verifyBusiness`
+       (after its own approve/reject — email/phone/license may already
+       be in place by the time a business is approved, so this is the
+       moment a business can first jump straight to basic or advanced
+       rather than staying `unverified` until some other action happens
+       to trigger a recompute). `businesses.requestVerification` also
+       calls it once at the end, purely so a submission's tier is
+       current even before any admin acts on it (usually a no-op, since
+       submitting documents alone grants no badge).
+     - **`businesses.requestVerification`** reuses `uploadLicense`'s
+       exact upload pattern (`uploadBuffer`, `business-documents/{uuid}.
+       {ext}` key, the same 10MB cap) rather than a second pipeline.
+       OCR only runs for `documentType: 'license'` — running the
+       license-field regex heuristic against a VAT certificate or a
+       generic registration paper would just produce meaningless
+       extracted fields. Owner-only, and never downgrades an
+       already-`'verified'`/`'pending'` business's `verificationStatus`
+       back to `'pending'` on a fresh submission — only
+       `'unverified'`/`'rejected'` flip forward — same "never override a
+       manual/settled decision" convention Phase 1.2's auto-approve job
+       already established.
+     - **`businesses.getVerificationStatus` was extended, not
+       duplicated** — added `level`/`checkedAt`/`addressVerifiedAt`
+       (public) and the caller's own submitted `businessDocuments` rows
+       (owner-only, same "public procedure, selectively gated sensitive
+       field" shape this procedure already used for `notes`).
+     - **Ranking (task 5)**: `businesses.list`'s own `.orderBy` now
+       ranks `desc(businesses.isFeatured)` first (an admin manually
+       featuring a business is a stronger, deliberate signal than an
+       automatically-computed tier — it still wins outright), then a
+       raw SQL `CASE` expression weighting `premium`=3/`advanced`=2/
+       `basic`=1/`unverified`=0 descending, then the existing
+       alphabetical tiebreak. The weight is a plain SQL `CASE`, not an
+       assumption about the enum's declared label order — Postgres
+       gives no implicit ordering over a pgEnum's values beyond
+       insertion order, and relying on that would silently break if the
+       enum's own value order ever changed. `discovery.ts`'s
+       `POINTS_VERIFIED` (previously a flat +3 for
+       `verificationStatus === 'verified'`, used only in the business
+       branch of `getRecommendations`) is now a
+       `POINTS_VERIFIED_BY_LEVEL` map: `unverified`=0, `basic`=1,
+       `advanced`=3, `premium`=5. Chosen to bracket the old flat value
+       rather than discard its scale: `advanced` (+3) matches what
+       every `'verified'` business scored before this phase (a
+       license-verified business is the closest existing equivalent to
+       the old binary signal), `basic` (+1) is deliberately worth less
+       than the old flat value since email+phone alone is a low bar,
+       `premium` (+5) is the new ceiling. The member-side branch of the
+       same file (a person's own email/phone/linkedin badges) is
+       untouched — it has no tier concept, still a flat `POINTS_VERIFIED`.
+     - **Directory filter (task 4)**: `businesses.list` gained
+       `minVerificationLevel` — a minimum threshold (matches at that
+       tier or higher), not an exact-tier match. A visitor filtering for
+       "Advanced" almost certainly still wants to see Premium businesses
+       too, the same inclusive posture as the existing `topRatedOnly`
+       checkbox. The list page UI is a `Select` (Any / Premium only /
+       Advanced & up / Basic & up) rather than three checkboxes, since
+       the API itself only accepts one threshold value, not a
+       multi-select.
+     - **UI placement**: the detail-page badge
+       (`VerificationTierBadge`, gold star + "Verified Supplier —
+       {Tier}") sits in the same card as Business Directory Phase 1.3's
+       review-badges display for visual consistency, but is a distinct
+       component — a compliance/trust tier is a different concept from
+       a review-derived achievement badge, and conflating them would
+       make `BusinessRatingAndBadges` responsible for two unrelated
+       things. The owner-facing submission form is a new
+       `/business-settings/verification` page, following the same
+       per-business-section + `getMyBusinesses` + `fileToBase64`
+       pattern `BusinessCaseStudiesManager` already established, added
+       as a fourth link on the `/business-settings` hub page alongside
+       media/services/availability/bookings. The admin review surface
+       extends the existing `admin-businesses-manager.tsx` rather than
+       adding a new page: the list row now shows a "Tier" column
+       alongside the existing "Verification" status column, and the
+       existing `VerificationReviewPanel` dialog (already the approve/
+       reject UI for `admin.verifyBusiness`) gained the tier readout
+       plus the address-verification toggle — no new admin route, since
+       every relevant action (approve/reject a request, review a
+       license, mark an address verified) already had a natural home in
+       that one manager component.
+     - **Verified live** via a `createCaller` script (30/30 checks; no
+       admin browser session obtainable in this sandbox): a fresh
+       business started `unverified`/`unverified` with documents hidden
+       from an anonymous caller; anonymous and non-owner
+       `requestVerification` calls were both correctly blocked
+       (`UNAUTHORIZED`/`FORBIDDEN`); an 11MB file was rejected
+       `PAYLOAD_TOO_LARGE`; a real owner submission (a genuine JPEG,
+       generated via `sharp` and actually OCR'd by `runOcr` — the
+       hand-rolled 1x1-pixel JPEG this script started with was
+       technically valid but too minimal for tesseract.js's own decoder,
+       which threw an unrecoverable worker error instead of just
+       returning empty text) flipped `verificationStatus` from
+       `unverified` to `pending` while `verificationLevel` correctly
+       stayed `unverified` (no badges yet); the owner could see their
+       own submitted document while a non-owner still could not; a
+       non-admin was blocked from both `admin.verifyBusiness` and the
+       new `admin.setAddressVerification`; granting the owner real
+       `email`/`phone` badges then approving via `admin.verifyBusiness`
+       correctly recomputed the tier to `basic`; approving a real
+       license via `adminVerifyLicense` correctly bumped it to
+       `advanced`; `setAddressVerification(true)` correctly bumped it to
+       `premium` and set the timestamp, `setAddressVerification(false)`
+       correctly dropped it back to `advanced` and cleared the
+       timestamp; re-submitting documents against an already-`verified`
+       business correctly left its status untouched (no downgrade to
+       `pending`); a second business settled at exactly `basic`;
+       `businesses.list` with `minVerificationLevel: 'premium'`
+       correctly included the premium business and excluded the basic
+       one, `'basic'` correctly included both; the unfiltered list
+       correctly ranked an `isFeatured` business first regardless of its
+       (unverified) tier, then premium ahead of basic ahead of plain
+       unverified; `discovery.getRecommendations` correctly scored a
+       premium candidate above advanced above basic above unverified,
+       matching the new `POINTS_VERIFIED_BY_LEVEL` values exactly. All
+       synthetic rows this script created were deleted afterward
+       (confirmed via a direct row count) — an earlier run of this same
+       script crashed mid-way (the 1x1-pixel JPEG's tesseract.js worker
+       error terminated the Node process before its own `finally`
+       cleanup block could run), leaving 4 synthetic businesses and 4
+       synthetic users behind; those were found and deleted by a direct
+       query before this phase's work was considered done, and nothing
+       pre-existing was touched by either the crash or the cleanup.
+       Real HTTP (temporary publish-then-restore-to-draft on the same
+       recurring test business, "Malabar Spice Kitchen" — this app
+       currently has exactly 3 real business rows, all `draft`, so this
+       is genuinely the only repeatable target for this trick): a direct
+       GET on `/api/trpc/businesses.getVerificationStatus` confirmed the
+       real `unverified` state; with the row's `verification_level`
+       temporarily set to `premium` directly in Postgres, the detail
+       page's server-rendered HTML (this page is a Server Component, not
+       client-hydrated, same as the review-badges card it sits in)
+       showed the literal text "Verified Supplier — Premium"; a direct
+       GET on `businesses.list?minVerificationLevel=premium` returned
+       exactly that one business and no others; the row was then
+       restored to its original `draft`/`unverified` state, confirmed
+       via a direct re-query. `/business-settings/verification`
+       correctly redirected an unauthenticated request to `/login`.
+       `pnpm tsc --noEmit`/`pnpm lint` clean; VPS `pnpm db:migrate`
+       applied cleanly (including the `ALTER TYPE ... ADD VALUE` for
+       `'vat_certificate'`, same precedent as migration 0009's
+       `'partnership'` addition to `post_category`), `rm -rf .next` →
+       `pnpm build` clean with `/business-settings/verification` in the
+       route list, `pm2 restart adm-web` back online with all four
+       BullMQ workers (`email-campaigns`/`review-moderation`/
+       `review-badges`/`booking-reminders`) starting cleanly, no
+       crash-loop.
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       (external tooling first noticed in #148) are still sitting
+       untracked at the repo root — left alone again, same as last
+       phase.
+

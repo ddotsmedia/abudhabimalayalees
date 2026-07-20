@@ -5352,3 +5352,97 @@ Next candidate prompts:
 - A richer per-booking detail/receipt page (this phase's confirmation
   UI is inline on the booking calendar and the my-bookings list, not a
   dedicated permalink).
+
+
+## Business Directory Phase 8.1 — Business verification tiers (2026-07-20)
+
+Reused, not duplicated, the verification machinery Registration Phase
+4.1/4.2/3.1 already built (the approve/reject `verificationStatus`
+workflow, the `verification_badges` table, `business_documents`) —
+Additive migration adds only what didn't already exist: a new
+`verification_level` enum column (`unverified`/`basic`/`advanced`/
+`premium`), `verification_checked_at`, `address_verified_at` (Premium's
+own new "site visit or ID check" signal), and one new
+`'vat_certificate'` value on the existing document-type enum.
+
+- The task's own "verified_by_admin_id" and "verification_documents
+  array" both already existed on `businesses`/`business_documents` —
+  neither was duplicated.
+- A shared `recomputeVerificationLevel` helper (`src/lib/verification-level.ts`,
+  same pattern as `src/lib/badges.ts`'s `setBusinessBadge`) computes the
+  tier from real signals already tracked elsewhere: Basic = the owner's
+  own `email`+`phone` verification badges (Registration Phase 4.1's
+  auto-granted personal badges), Advanced = Basic + a `license` badge
+  (kept in sync by the existing `adminVerifyLicense`), Premium = Advanced
+  + the new `addressVerifiedAt`. Called after every action that can move
+  one of those signals: `adminVerifyLicense`, the new
+  `admin.setAddressVerification`, `admin.verifyBusiness`, and
+  `businesses.requestVerification` itself.
+- `admin.setAddressVerification` is a distinct admin action, not folded
+  into `admin.verifyBusiness`'s approve/reject flow — mirrors
+  `adminVerifyLicense` already being separate from `verifyBusiness`. A
+  business already Advanced can be bumped to Premium later without
+  re-entering the pending queue.
+- `businesses.requestVerification` reuses `uploadLicense`'s exact
+  upload pipeline; OCR only runs for `documentType: 'license'`. Never
+  downgrades an already-`verified`/`pending` business back to `pending`
+  on a fresh submission.
+- `businesses.list` ranking (task 5): `isFeatured` still wins outright,
+  then a SQL `CASE`-weighted tier sort, then the existing alphabetical
+  tiebreak. `discovery.ts`'s `POINTS_VERIFIED` (business branch only)
+  is now tier-scaled: basic +1, advanced +3 (matches the old flat
+  `verified` value), premium +5.
+- Directory filter is a minimum-threshold `minVerificationLevel` (not
+  an exact-tier match) — "Advanced" should still surface Premium too.
+- UI: the detail-page badge sits alongside the existing review-badges
+  card but is a distinct component (compliance tier vs. review-derived
+  badge); the owner submission form is a new `/business-settings/verification`
+  page following `BusinessCaseStudiesManager`'s established pattern;
+  the admin review UI extends the existing `admin-businesses-manager.tsx`
+  (a new "Tier" column + an address-verification toggle in the existing
+  verification-review dialog) rather than a new admin page.
+
+Full reasoning (why no new documents-array column, why
+`verified_by_admin_id` wasn't duplicated, the exact tier-computation
+logic, why address verification needed a distinct admin action, the
+ranking point values chosen) in BLOCKERS.md #149.
+
+**Verified live** via a `createCaller` script (30/30 checks): a fresh
+business started unverified with documents hidden from anonymous
+callers; oversized uploads and unauthorized/non-owner requests were all
+correctly rejected; a real submission (a genuine `sharp`-generated JPEG,
+actually OCR'd) flipped status to pending while the tier correctly
+stayed unverified until real badges existed; granting real email/phone
+badges then admin-approving correctly computed Basic; a real license
+approval correctly computed Advanced; the new address-verification
+toggle correctly computed Premium and correctly reverted to Advanced
+when cleared; re-submitting documents never downgraded an
+already-verified business; the directory's `minVerificationLevel`
+filter correctly included/excluded businesses by threshold; the
+unfiltered list correctly ranked featured-first, then premium > basic >
+unverified; `discovery.getRecommendations` scored candidates in the
+exact expected tier order. All synthetic rows (including 4 leftover
+from one crashed run whose `finally` cleanup never got to run) were
+found and deleted, confirmed via direct row counts. Real HTTP
+(publish-then-restore-to-draft on "Malabar Spice Kitchen" — this app's
+only real business rows, all 3, are currently `draft`): with its tier
+temporarily set to Premium in Postgres, the detail page's
+server-rendered HTML (a Server Component) showed "Verified Supplier —
+Premium" literally; a direct GET on `businesses.list?minVerificationLevel=premium`
+returned exactly that business; the row was restored and re-confirmed
+via direct query afterward. `/business-settings/verification` correctly
+redirected an unauthenticated request. `pnpm tsc --noEmit`/`pnpm lint`
+clean; VPS `pnpm db:migrate` clean (including an `ALTER TYPE ... ADD
+VALUE`, same precedent as migration 0009), `rm -rf .next` → `pnpm build`
+clean with `/business-settings/verification` in the route list, `pm2
+restart adm-web` back online with all four BullMQ workers starting
+cleanly, no crash-loop.
+
+Next candidate prompts:
+- A real per-tier perk beyond the badge itself (e.g. a dedicated
+  homepage carousel slot for Premium businesses) — this phase only
+  changed search-result ordering.
+- Automated re-checks when a `verification_badges.expiresAt` badge
+  actually expires — nothing currently sweeps expired badges to trigger
+  a tier recompute, so a business could keep a stale tier after its
+  license quietly lapses.
