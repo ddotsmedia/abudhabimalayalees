@@ -6214,3 +6214,197 @@ instruction and may need revisiting.
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        are still sitting untracked at the repo root — left alone again,
        same as the last two phases.
+151. **Business Directory Phase 8.3 — credentials summary (quick-glance
+     cards).** Task 1's own credential list mixes real data
+     (verification tier, ratings) with fields that simply didn't exist
+     anywhere yet (founded year, employee count) and one that needed a
+     whole prerequisite table built underneath it (certifications).
+     Sorting out which of the six credentials were "reuse," "new
+     column," or "new table" was most of this phase's real work.
+     - **`founded_year`/`employee_count`**: both genuinely new, nullable
+       `integer` columns on `businesses` — confirmed via a full-schema
+       grep that neither existed under any name. Owner-editable via
+       `businesses.updateMyBusiness`'s existing optional-patch shape
+       (same undefined-means-unchanged convention as phone/website/area
+       already there), surfaced in `business-register-form.tsx`'s
+       per-business settings card via a new `CredentialDetailsEditor`,
+       auto-save-on-blur like `BusinessHoursEditor` right next to it.
+       `foundedYear` is bounded `1900..currentYear` (a future year would
+       make `yearsInBusiness` negative); `employeeCount` is `>= 0`.
+       Neither is a real "clear this field" mutation — same gap every
+       other optional field on `updateMyBusiness` already has, not a
+       new one this phase introduced. "Years in business" was
+       deliberately **not** given its own stored column — task 1 lists
+       it as a separate credential from founded year, but storing it
+       would drift out of sync across every year boundary; it's derived
+       from `foundedYear` at read time in both
+       `businesses.getCredentialsSummary` and the UI's own
+       `buildCredentialItems`, computed independently in each rather
+       than threaded through as one shared value, so both are
+       guaranteed to agree without an extra round trip.
+     - **Certifications table — unbriefed but necessary, same precedent
+       as Phase 1.2.** `grep -rl certification src/server/db/schema
+       src/server/trpc/routers` returned nothing before this phase — no
+       certifications table existed anywhere. Task 1 needs a real
+       "number of certifications" credential to count, and the next
+       queued phase (this brief's own "8.4 — enhance Phase 3.1
+       certifications") presupposes a base certifications feature that
+       doesn't exist in this codebase's own numbering (there is no
+       "Phase 3.1" here that built certifications — that phase number
+       belongs to a different, already-shipped feature in this repo's
+       real history). Exactly the same situation Phase 1.2 hit with
+       `business_reviews`: a brief asks to *enhance* moderation/display
+       on a table that was never actually built, so building the
+       minimal base table first is the only way the phase after this
+       one has anything to extend. Built `certifications` (`id`,
+       `businessId` FK cascade, `name`, `issuer`, `logoUrl`,
+       `expiryDate`, `createdAt`) — deliberately minimal, no category,
+       no priority, no moderation queue. `businesses.addCertification`/
+       `getCertifications`/`deleteCertification` are plain owner-only
+       CRUD (ownership checked via a join back to `businesses` since
+       the child table has no `ownerId` of its own, same one-query
+       shape `adminListCaseStudies` already uses to pull a business's
+       name alongside its child rows). A minimal `CertificationsEditor`
+       was added to `business-register-form.tsx` (name + optional
+       issuer/expiry, no logo-upload UI) specifically so an owner can
+       add a real row through the actual app, not only through a
+       verification script — Phase 8.4 owns the full display polish
+       (category colors, expiry warnings, reordering) and should extend
+       this exact table with a `certificateCategory` enum and a
+       `displayPriority` integer column, not build a second table.
+     - **Verification badge status**: pure reuse, zero new columns.
+       `businesses.verificationLevel` (Phase 8.1) is read directly by
+       `getCredentialsSummary` and by `list`'s row; no recomputation.
+     - **Number of reviews/ratings**: `getCredentialsSummary` inlines
+       the exact same `avg(rating)`/`count(*)` over approved
+       `business_reviews` that `getRatingSummary` already computes,
+       rather than calling that procedure server-side — this codebase
+       has no existing precedent anywhere of one tRPC procedure calling
+       another internally, so the three-line query is duplicated
+       (not the underlying logic, which is trivially small) rather than
+       introducing a new cross-procedure-call pattern for this alone.
+     - **Number of products listed — a disclosed substitution, not a
+       guess, same posture as Phase 1.2's transactions-signal
+       substitution.** No dedicated products table exists yet (Business
+       Directory Phase 9.1, queued after 8.4, is what will build one).
+       `services` (Phase 2.1) is the closest real signal — that table's
+       own schema comment literally calls it "a business's own
+       service/product catalog." Both `getCredentialsSummary` and
+       `list`'s new aggregate count `services` rows with
+       `isActive = true` as the products figure. Once Phase 9.1's real
+       `products` table exists, this credential should be revisited to
+       prefer real product rows (or sum both) — noted below and in
+       PROMPTS.md.
+     - **Every credential is omit-not-zero when its data doesn't
+       exist**, generalized from task 1's own "(if provided)" on
+       employee count to all six: a business with no reviews yet
+       doesn't show a "0 reviews" chip any more than one with no
+       employee count shows "0 employees." `buildCredentialItems` in
+       the new `credentials-badges.tsx` is the single shared filter
+       both the compact card-grid chips and the detail page's grid
+       apply this rule through — one function, not two copies that
+       could drift.
+     - **`list`'s own aggregates, not a per-card `getCredentialsSummary`
+       waterfall.** Extended `businesses.list`'s existing
+       `caseStudyAgg` joined-subquery pattern with three more:
+       `certificationAgg`, `productAgg` (active `services` only), and
+       `reviewAgg` (approved `business_reviews` only, both `avgRating`
+       and `total` from one `GROUP BY`). All three `leftJoin`ed onto the
+       same query `caseStudyAgg` already joins, so a page of 12
+       business cards now costs the same number of queries it did
+       before this phase — not 12 extra round trips to
+       `getCredentialsSummary`. `getCredentialsSummary` itself still
+       exists as its own public procedure (task 2's own literal name)
+       for the detail page and any other single-business caller that
+       doesn't want `list`'s fuller filter/search/pagination surface.
+     - **UI**: one new file, `credentials-badges.tsx`, not two separate
+       components copy-pasted — `buildCredentialItems` and a shared
+       `CredentialTooltip` click-to-expand wrapper (same
+       tap-toggles-Tooltip's-own-open-state pattern
+       `review-badges.tsx`'s `BadgeChip` already established, since
+       Base UI's Tooltip is hover/focus-triggered by default, which
+       doesn't map to touch devices on this mobile-first app) back both
+       `CredentialsBadgesCompact` (small pills, wired into
+       `business-card.tsx`, `e.stopPropagation()` on each chip's click
+       so tapping one doesn't also trigger the card's outer `<Link>`
+       navigation) and `CredentialsCardGrid` (larger tile grid, wired
+       into the detail page right after Phase 8.1/8.2's own
+       trust/supplier-type badges card — credibility signals grouped
+       together). Icons: `Calendar`/`Award`/`ShieldCheck`/`Star`/
+       `Package`/`Users`, matching task 4's own suggestions exactly
+       except certifications and verification, which needed icons
+       distinct from each other and from Phase 8.1's own gold `Star`
+       "Verified Supplier" badge already on the same page — `Award` for
+       certifications, `ShieldCheck` for this component's own
+       verification chip (a plain-language echo of the same tier data,
+       not a duplicate of the gold badge's visual treatment).
+     - **Verified live** via a `createCaller` script (40/40 checks,
+       cleaned up completely afterward): a business with zero
+       credentials of any kind returned every field null/0/omitted
+       without throwing; `updateMyBusiness` correctly rejected an
+       anonymous caller, a non-owner, a `foundedYear` before 1900, and a
+       `foundedYear` in the future, then correctly persisted a real
+       2010/42 founded-year/employee-count pair for the actual owner;
+       certifications CRUD correctly blocked anon/non-owner add and
+       delete, a real two-certification submission read back correctly
+       through the public `getCertifications`, and deleting one left
+       exactly one behind; `getCredentialsSummary` correctly reflected
+       the real founded year, derived `yearsInBusiness`, certification
+       count, and employee count; adding one active and one inactive
+       service correctly counted only the active one as `productCount`;
+       adding one approved and one pending review (different reviewers,
+       to respect the table's own one-review-per-reviewer unique
+       constraint) correctly counted and averaged only the approved
+       one; directly setting `verificationLevel` to `advanced` and
+       re-reading confirmed the summary reflects real tier data with no
+       recomputation of its own; publishing the business and querying
+       `businesses.list` with a matching search term returned a row
+       whose `foundedYear`/`employeeCount`/`certificationCount`/
+       `productCount`/`reviewCount`/`avgRating`/`verificationLevel`
+       every one matched `getCredentialsSummary` exactly, confirming the
+       two code paths agree; a final re-check of the untouched bare
+       business confirmed the writes to the other test business hadn't
+       leaked into its own empty summary. All synthetic users/
+       businesses/certifications/services/reviews were deleted
+       afterward, confirmed via a direct row count (0 remaining test
+       businesses by name).
+       Real HTTP (publish-then-restore-to-draft on "Malabar Spice
+       Kitchen", same recurring test business Phases 8.1/8.2 used):
+       with `foundedYear: 2015`, `employeeCount: 18`,
+       `verificationLevel: 'premium'`, two real certifications, one
+       active service, and one approved review set directly in
+       Postgres, the detail page's server-rendered HTML showed
+       "Est. 2015", "2 Certifications", "Verified — Premium" (this
+       phase's own new chip, alongside Phase 8.1's pre-existing
+       "Verified Supplier — Premium" gold badge, confirmed visually
+       distinct as intended), "5.0★ (1 review)", "1 Product", and
+       "18 Employees" all literally in the response body, plus a
+       "Credentials" section heading; direct GETs on
+       `businesses.list?search=Malabar+Spice+Kitchen` and
+       `businesses.getCredentialsSummary` both returned exactly the
+       same real values. The business-directory grid page itself is a
+       client component (`business-directory-browser.tsx`, `'use
+       client'`) that fetches `list` on mount, so its rendered card
+       chips couldn't be confirmed via a raw HTML `curl` the way the
+       server-rendered detail page could — verified instead at the data
+       layer, by confirming `list`'s own HTTP response carries every
+       field `CredentialsBadgesCompact` (business-card.tsx) reads,
+       exactly matching what the createCaller script already exercised
+       against the same rendering function (`buildCredentialItems`) the
+       detail page's confirmed-correct HTML also goes through. The test
+       business was restored to `status: 'draft'`,
+       `foundedYear/employeeCount: null`, `verificationLevel:
+       'unverified'`, and every synthetic certification/service/
+       review/reviewer-user deleted, confirmed via a direct re-query
+       (0 remaining). `pnpm tsc --noEmit`/`pnpm lint` clean; VPS `pnpm
+       db:generate`/`db:migrate` applied the new `certifications` table
+       and the two new nullable `businesses` columns cleanly (a single
+       additive migration, no `ALTER TYPE`); `rm -rf .next` → `pnpm
+       build` clean with `/business-directory`, `/business-directory/
+       [id]`, and `/business-register` all present in the route list;
+       `pm2 restart adm-web` back online with all four BullMQ workers
+       (`email-campaigns`/`review-moderation`/`review-badges`/
+       `booking-reminders`) starting cleanly, no crash-loop.
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       are still sitting untracked at the repo root — left alone again,
+       same as the last three phases.

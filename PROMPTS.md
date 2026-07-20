@@ -5517,3 +5517,105 @@ Next candidate prompts:
   as its own landing view, rather than only a filter within the general
   directory browser (`getSuppliersByType` exists server-side but has no
   dedicated page consuming it yet).
+
+## Business Directory Phase 8.3 — Business credentials summary (2026-07-20)
+
+Task 1's six credentials split three ways: two were pure reuse
+(verification tier from Phase 8.1, ratings from Phase 1.3's
+`getRatingSummary`), two were brand-new nullable columns on `businesses`
+(`foundedYear`, `employeeCount`), one needed a substitution (products,
+via the `services` table — no dedicated products table exists until
+Phase 9.1), and one needed a whole prerequisite table built from
+scratch first (certifications — this codebase had no certifications
+table under any name before this phase, same "brief presupposes a
+feature that isn't actually built yet" gap Phase 1.2 hit with
+`business_reviews`).
+
+- One additive migration: `certifications` (new table — `id`,
+  `businessId` FK cascade, `name`, `issuer`, `logoUrl`, `expiryDate`,
+  `createdAt`, deliberately minimal since the next phase extends it)
+  plus two new nullable `integer` columns on `businesses`
+  (`founded_year`, `employee_count`). No enum changes.
+- `businesses.getCredentialsSummary` (public, `{ businessId }`) returns
+  `{ foundedYear, yearsInBusiness, certificationCount,
+  verificationLevel, avgRating, reviewCount, productCount,
+  employeeCount }` — every field null/0 for a business with no data,
+  never throws. `yearsInBusiness` is derived from `foundedYear` at read
+  time, never stored, so it can't drift across a year boundary.
+- `businesses.addCertification`/`getCertifications`/
+  `deleteCertification` — minimal owner-only CRUD on the new table (no
+  category, no moderation, no logo-upload UI). A `CertificationsEditor`
+  in `business-register-form.tsx` lets an owner actually add one
+  through the app, not only through a script.
+- `businesses.updateMyBusiness` gained `foundedYear`
+  (`1900..currentYear`) and `employeeCount` (`>= 0`), same
+  optional-patch convention as every other field there. A new
+  `CredentialDetailsEditor` (auto-save-on-blur, same pattern as
+  `BusinessHoursEditor`) surfaces both in the per-business settings
+  card.
+- `businesses.list` gained three more joined-subquery aggregates
+  (`certificationAgg`/`productAgg`/`reviewAgg`), mirroring the existing
+  `caseStudyAgg` pattern — a page of business cards costs the same
+  number of queries it did before this phase, no per-card
+  `getCredentialsSummary` waterfall. `list`'s row now carries
+  `foundedYear`/`employeeCount`/`certificationCount`/`productCount`/
+  `avgRating`/`reviewCount` directly.
+- One new component file, `credentials-badges.tsx`: a shared
+  `buildCredentialItems` (the "omit, don't show 0" rule, generalized
+  from task 1's own "(if provided)" on employee count to every
+  credential) and a shared `CredentialTooltip` click-to-expand wrapper
+  (same tap-toggles-open pattern as `review-badges.tsx`'s `BadgeChip`)
+  back two exported components: `CredentialsBadgesCompact` (small pills
+  on `business-card.tsx`, task 3's own "Est. 2010"/"5 Certifications"/
+  "4.8★ (120 reviews)"/"50+ Products" style, exact counts rather than
+  rounded "+" figures) and `CredentialsCardGrid` (a larger tile grid on
+  `/business-directory/[id]`, placed right after Phase 8.1/8.2's own
+  trust/supplier-type badges card).
+- Icons follow task 4 exactly (`Calendar`/`Star`/`Package`/`Users`)
+  except certifications and verification, which needed to be visually
+  distinct from each other and from Phase 8.1's own gold `Star`
+  "Verified Supplier" badge already on the same page — `Award` and
+  `ShieldCheck` respectively.
+
+Full reasoning (the certifications-table precedent citation, the
+products substitution, why `list` got three new aggregates instead of
+a per-card query, the icon choices) in BLOCKERS.md #151.
+
+**Verified live** via a `createCaller` script (40/40 checks): a
+zero-credential business returned every field gracefully empty; owner-
+only checks correctly blocked anon/non-owner calls on both
+`updateMyBusiness`'s new fields and every certifications CRUD
+mutation; a real founded-year/employee-count/certification submission
+read back correctly; `getCredentialsSummary` correctly counted only
+active services as products and only approved reviews toward the
+rating; `businesses.list`'s new aggregate fields matched
+`getCredentialsSummary` exactly for the same business. All synthetic
+rows were deleted afterward, confirmed via a direct row count. Real
+HTTP (publish-then-restore-to-draft on "Malabar Spice Kitchen"): the
+detail page's server-rendered HTML showed all six credential chips
+with real values, plus a "Credentials" section heading; direct GETs on
+`businesses.list` and `businesses.getCredentialsSummary` matched
+exactly. The directory grid itself is a client component that fetches
+`list` on mount, so its cards couldn't be confirmed via a raw HTML
+`curl` the way the server-rendered detail page could — verified
+instead by confirming `list`'s own HTTP response carries every field
+the card's rendering function already exercised and passed. The test
+business was fully restored and re-confirmed via direct query.
+`pnpm tsc --noEmit`/`pnpm lint` clean; VPS `pnpm db:migrate` applied
+the single additive migration cleanly; `rm -rf .next` → `pnpm build`
+clean; `pm2 restart adm-web` back online with all four BullMQ workers
+starting cleanly, no crash-loop.
+
+Next candidate prompts:
+- Phase 8.4 ("enhance Phase 3.1 certifications" per this brief's own
+  queued numbering) should extend the `certifications` table this
+  phase built with `certificateCategory` and `displayPriority` columns,
+  plus real display polish (category colors, expiry warnings,
+  reordering, a logo-upload UI) — not build a second table.
+- Once Business Directory Phase 9.1 lands a real dedicated `products`
+  table, revisit `productCount` in both `getCredentialsSummary` and
+  `list`'s aggregate to prefer real product rows over the `services`
+  proxy this phase used (or sum both).
+- No UI anywhere yet for uploading a certification's `logoUrl` — the
+  new `CertificationsEditor` only collects name/issuer/expiry; the
+  column exists on the table for Phase 8.4 to actually surface.
