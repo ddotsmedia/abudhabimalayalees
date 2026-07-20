@@ -18,6 +18,7 @@ import {
   complianceAudits,
   documentVault,
   businessReviews,
+  caseStudies,
 } from '@/server/db/schema';
 import {
   COMPLIANCE_CHECK_TYPE_VALUES,
@@ -129,6 +130,7 @@ export const adminRouter = createTRPCRouter({
       [classifiedsTotal],
       [newsTotal],
       [pendingReviewsTotal],
+      [pendingCaseStudiesTotal],
     ] = await Promise.all([
       ctx.db.select({ total: count() }).from(members),
       ctx.db.select({ total: count() }).from(businesses),
@@ -141,6 +143,9 @@ export const adminRouter = createTRPCRouter({
       // Business Directory Phase 1.2 — unbriefed but consistent with
       // every other content type already on this dashboard.
       ctx.db.select({ total: count() }).from(businessReviews).where(or(eq(businessReviews.moderationStatus, 'pending'), eq(businessReviews.moderationStatus, 'flagged'))),
+      // Business Directory Phase 1.4 — same reasoning, case studies
+      // awaiting admin approval.
+      ctx.db.select({ total: count() }).from(caseStudies).where(eq(caseStudies.isPublished, false)),
     ]);
 
     return {
@@ -153,6 +158,7 @@ export const adminRouter = createTRPCRouter({
       classifieds: classifiedsTotal?.total ?? 0,
       newsPosts: newsTotal?.total ?? 0,
       pendingReviews: pendingReviewsTotal?.total ?? 0,
+      pendingCaseStudies: pendingCaseStudiesTotal?.total ?? 0,
     };
   }),
 

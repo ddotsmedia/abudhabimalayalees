@@ -2,7 +2,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { TRPCError } from '@trpc/server';
-import { Globe, Lock, MapPin, MessageCircle, Phone, Star, Store, Tag } from 'lucide-react';
+import { BookOpen, Globe, Lock, MapPin, MessageCircle, Phone, Star, Store, Tag } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { Button } from '@/components/ui/button';
@@ -33,6 +33,7 @@ export default async function BusinessDetailPage({
 
   const badges = await caller.profile.getVerifications({ businessId: business.id });
   const socialLinks = await caller.profile.getSocialLinks({ businessId: business.id });
+  const caseStudies = await caller.businesses.getCaseStudies({ businessId: business.id });
 
   return (
     <>
@@ -166,6 +167,16 @@ export default async function BusinessDetailPage({
                 videoThumbnailUrl={business.videoThumbnailUrl}
               />
             </div>
+          )}
+
+          {caseStudies.length > 0 && (
+            <Link
+              href={`/business-directory/${business.id}/case-studies`}
+              className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-border bg-card p-4 text-sm font-medium text-gold shadow-sm hover:bg-gold/5"
+            >
+              <BookOpen className="size-4" />
+              {caseStudies.length} Case Stud{caseStudies.length === 1 ? 'y' : 'ies'}
+            </Link>
           )}
 
           <div className="mt-4 rounded-lg border border-border bg-card p-6">

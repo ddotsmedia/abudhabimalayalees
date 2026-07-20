@@ -6,6 +6,7 @@ import { auth } from '@/lib/auth';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessSocialLinksManager } from '@/components/business-directory/business-social-links-manager';
+import { BusinessCaseStudiesManager } from '@/components/business-directory/business-case-studies-manager';
 
 export const metadata: Metadata = { title: 'Business Settings | Abu Dhabi Malayalees' };
 
@@ -33,6 +34,14 @@ export default async function BusinessSettingsPage() {
             </Link>
           </div>
           <BusinessSocialLinksManager />
+
+          <div>
+            <h2 className="font-heading text-xl font-semibold text-foreground">Case Studies</h2>
+            <p className="mt-1 text-sm text-text-secondary">
+              Submit a success story for admin approval — it appears on your public profile once published.
+            </p>
+          </div>
+          <BusinessCaseStudiesManager />
         </div>
       </main>
       <SiteFooter />

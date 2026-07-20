@@ -29,3 +29,4 @@ export * from './messages';
 export * from './transactions';
 export * from './fraud-flags';
 export * from './business-reviews';
+export * from './case-studies';

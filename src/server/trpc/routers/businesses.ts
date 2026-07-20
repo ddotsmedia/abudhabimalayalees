@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { businesses, businessDocuments, licenses, businessReviews, user } from '@/server/db/schema';
+import { db } from '@/server/db';
+import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies } from '@/server/db/schema';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
@@ -16,6 +17,48 @@ import { enqueueAutoApprove } from '@/server/jobs/review-moderation';
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
 const MAX_LICENSE_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+// Business Directory Phase 1.4 — same per-photo cap category as
+// Classifieds' own `MAX_PHOTOS`/`MAX_PHOTO_BYTES`, just a slightly
+// larger gallery count since a case study is a longer-form "success
+// story" than a single marketplace listing.
+const MAX_CASE_STUDY_GALLERY_PHOTOS = 8;
+const MAX_CASE_STUDY_IMAGE_BYTES = 2 * 1024 * 1024;
+const CASE_STUDY_IMAGE_MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+};
+const CASE_STUDY_SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const caseStudySlugSchema = z
+  .string()
+  .trim()
+  .min(3)
+  .max(255)
+  .regex(CASE_STUDY_SLUG_REGEX, 'Use lowercase letters, numbers, and hyphens only.');
+const caseStudyImageInputSchema = z.object({
+  filename: z.string().trim().min(1).max(255),
+  contentType: z.enum(['image/jpeg', 'image/png', 'image/gif', 'image/webp']),
+  dataBase64: z.string().min(1),
+});
+
+async function assertCaseStudySlugAvailable(dbClient: typeof db, slug: string, excludeId?: string) {
+  const conditions = [eq(caseStudies.slug, slug)];
+  if (excludeId) conditions.push(sql`${caseStudies.id} != ${excludeId}`);
+  const [existing] = await dbClient.select({ id: caseStudies.id }).from(caseStudies).where(and(...conditions)).limit(1);
+  if (existing) throw new TRPCError({ code: 'CONFLICT', message: 'That slug is already in use — choose a different one.' });
+}
+
+async function uploadCaseStudyImage(image: z.infer<typeof caseStudyImageInputSchema>): Promise<string> {
+  const buffer = Buffer.from(image.dataBase64, 'base64');
+  if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Image is empty' });
+  if (buffer.length > MAX_CASE_STUDY_IMAGE_BYTES) {
+    throw new TRPCError({ code: 'PAYLOAD_TOO_LARGE', message: 'Each image must be 2MB or smaller' });
+  }
+  const ext = CASE_STUDY_IMAGE_MIME_TO_EXT[image.contentType];
+  return uploadBuffer(buffer, `case-studies/${randomUUID()}.${ext}`, image.contentType);
+}
 
 // Same DrizzleQueryError-wrapping gotcha as members.ts's claimHandle
 // (Registration Phase 2.4, BLOCKERS.md #113) — the real SQLSTATE lives on
@@ -68,6 +111,16 @@ export const businessesRouter = createTRPCRouter({
       }
       const where = and(...conditions);
 
+      // Business Directory Phase 1.4 task 4 — "X Case Studies" teaser
+      // count, published only (same "GROUP BY in a joined subquery"
+      // pattern as `classifieds.adminList`'s own `riskAgg`).
+      const caseStudyAgg = ctx.db
+        .select({ businessId: caseStudies.businessId, total: count().as('case_study_total') })
+        .from(caseStudies)
+        .where(eq(caseStudies.isPublished, true))
+        .groupBy(caseStudies.businessId)
+        .as('case_study_agg');
+
       const [rows, totalRows] = await Promise.all([
         ctx.db
           .select({
@@ -78,8 +131,10 @@ export const businessesRouter = createTRPCRouter({
             area: businesses.area,
             isFeatured: businesses.isFeatured,
             reviewBadges: businesses.reviewBadges,
+            caseStudyCount: sql<number>`coalesce(${caseStudyAgg.total}, 0)`,
           })
           .from(businesses)
+          .leftJoin(caseStudyAgg, eq(caseStudyAgg.businessId, businesses.id))
           .where(where)
           .orderBy(desc(businesses.isFeatured), asc(businesses.name))
           .limit(PAGE_SIZE)
@@ -89,7 +144,7 @@ export const businessesRouter = createTRPCRouter({
 
       const total = totalRows[0]?.total ?? 0;
       return {
-        items: rows,
+        items: rows.map((r) => ({ ...r, caseStudyCount: Number(r.caseStudyCount) })),
         page: input.page,
         pageSize: PAGE_SIZE,
         total,
@@ -763,5 +818,150 @@ export const businessesRouter = createTRPCRouter({
         .where(eq(businessReviews.id, input.reviewId))
         .returning();
       return updated;
+    }),
+
+  // Business Directory Phase 1.4 — "business owner + admin" per task
+  // 2's own wording. Always starts unpublished: creating one *is* the
+  // "owner submits" step (task 1's schema has only a single
+  // `is_published` flag, no separate pending state to model a distinct
+  // submission action against).
+  createCaseStudy: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        title: z.string().trim().min(2).max(255),
+        slug: caseStudySlugSchema,
+        challengeSection: z.string().trim().min(10).max(5000),
+        solutionSection: z.string().trim().min(10).max(5000),
+        resultsSection: z.string().trim().min(10).max(5000),
+        clientName: z.string().trim().max(200).optional(),
+        clientIndustry: z.string().trim().max(120).optional(),
+        featuredImage: caseStudyImageInputSchema.optional(),
+        galleryPhotos: z.array(caseStudyImageInputSchema).max(MAX_CASE_STUDY_GALLERY_PHOTOS).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      await assertCaseStudySlugAvailable(ctx.db, input.slug);
+
+      const featuredImageUrl = input.featuredImage ? await uploadCaseStudyImage(input.featuredImage) : null;
+      const galleryPhotos = input.galleryPhotos ? await Promise.all(input.galleryPhotos.map(uploadCaseStudyImage)) : [];
+
+      try {
+        const [created] = await ctx.db
+          .insert(caseStudies)
+          .values({
+            businessId: input.businessId,
+            title: input.title,
+            slug: input.slug,
+            challengeSection: input.challengeSection,
+            solutionSection: input.solutionSection,
+            resultsSection: input.resultsSection,
+            clientName: input.clientName || null,
+            clientIndustry: input.clientIndustry || null,
+            featuredImageUrl,
+            galleryPhotos,
+          })
+          .returning();
+        return created;
+      } catch (err) {
+        if (getPgErrorCode(err) === UNIQUE_VIOLATION) {
+          throw new TRPCError({ code: 'CONFLICT', message: 'That slug is already in use — choose a different one.' });
+        }
+        throw err;
+      }
+    }),
+
+  // Task 3's "/business-directory/[id]/case-studies" list — public,
+  // published only.
+  getCaseStudies: publicProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      return ctx.db
+        .select({
+          id: caseStudies.id,
+          title: caseStudies.title,
+          slug: caseStudies.slug,
+          featuredImageUrl: caseStudies.featuredImageUrl,
+          clientName: caseStudies.clientName,
+          clientIndustry: caseStudies.clientIndustry,
+          createdAt: caseStudies.createdAt,
+        })
+        .from(caseStudies)
+        .where(and(eq(caseStudies.businessId, input.businessId), eq(caseStudies.isPublished, true)))
+        .orderBy(desc(caseStudies.createdAt));
+    }),
+
+  // Unbriefed but necessary: task 3's own dedicated detail route
+  // (`/business-directory/[id]/case-study/[slug]`) needs a single-item
+  // fetch — `getCaseStudies` above only returns list-view fields.
+  getCaseStudy: publicProcedure
+    .input(z.object({ slug: z.string().trim().min(1) }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select()
+        .from(caseStudies)
+        .where(and(eq(caseStudies.slug, input.slug), eq(caseStudies.isPublished, true)))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Case study not found' });
+      return row;
+    }),
+
+  // Unbriefed but necessary: without this, an owner who just submitted
+  // a case study has no way to see it at all until an admin publishes
+  // it (`getCaseStudies` above only ever shows published rows).
+  getMyCaseStudies: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      return ctx.db.select().from(caseStudies).where(eq(caseStudies.businessId, input.businessId)).orderBy(desc(caseStudies.createdAt));
+    }),
+
+  // Task 2's "admin approves" — the real gate. `isPublished` defaults to
+  // `true` (approve) but also accepts `false` so the same procedure
+  // covers un-publishing something that was approved by mistake, rather
+  // than needing a second mutation for that.
+  publishCaseStudy: adminProcedure
+    .input(z.object({ id: z.string().uuid(), isPublished: z.boolean().default(true) }))
+    .mutation(async ({ ctx, input }) => {
+      const [updated] = await ctx.db
+        .update(caseStudies)
+        .set({ isPublished: input.isPublished, updatedAt: new Date() })
+        .where(eq(caseStudies.id, input.id))
+        .returning();
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Case study not found' });
+      return updated;
+    }),
+
+  // Unbriefed but necessary: without this, "admin approves" has nowhere
+  // to discover what's awaiting approval — unpublished rows sort first.
+  adminListCaseStudies: adminProcedure
+    .input(z.object({ page: z.number().int().min(1).default(1) }))
+    .query(async ({ ctx, input }) => {
+      const [rows, totalRows] = await Promise.all([
+        ctx.db
+          .select({ caseStudy: caseStudies, businessName: businesses.name })
+          .from(caseStudies)
+          .innerJoin(businesses, eq(businesses.id, caseStudies.businessId))
+          .orderBy(asc(caseStudies.isPublished), desc(caseStudies.createdAt))
+          .limit(ADMIN_PAGE_SIZE)
+          .offset((input.page - 1) * ADMIN_PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(caseStudies),
+      ]);
+
+      const total = totalRows[0]?.total ?? 0;
+      return {
+        items: rows.map((r) => ({ ...r.caseStudy, businessName: r.businessName })),
+        page: input.page,
+        pageSize: ADMIN_PAGE_SIZE,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)),
+      };
     }),
 });

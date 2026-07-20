@@ -2,6 +2,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import {
   Banknote,
+  BookOpen,
   Building2,
   Car,
   GraduationCap,
@@ -82,14 +83,21 @@ type BusinessCardData = {
   area: string | null;
   isFeatured: boolean;
   reviewBadges?: ReviewBadge[];
+  caseStudyCount?: number;
 };
 
+// Business Directory Phase 1.4 task 4 — the case-study count is its own
+// link to a *different* page (`.../case-studies`), not the business
+// profile itself, so the whole card can no longer be one outer `<Link>`
+// (Next.js `Link` renders a real `<a>`, and nesting one inside another
+// is invalid HTML) — restructured to a plain `Card` with the profile
+// link wrapping the main content and the count badge as a sibling link.
 export function BusinessCard({ business }: { business: BusinessCardData }) {
   const Icon = CATEGORY_ICONS[business.category] ?? Store;
 
   return (
-    <Link href={`/business-directory/${business.id}`}>
-      <Card className="rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
+    <Card className="overflow-hidden rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
+      <Link href={`/business-directory/${business.id}`}>
         <CardContent className="flex flex-col items-center gap-3 py-6 text-center">
           <div className="relative">
             <div className="relative flex size-16 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
@@ -119,7 +127,16 @@ export function BusinessCard({ business }: { business: BusinessCardData }) {
             </span>
           )}
         </CardContent>
-      </Card>
-    </Link>
+      </Link>
+      {!!business.caseStudyCount && business.caseStudyCount > 0 && (
+        <Link
+          href={`/business-directory/${business.id}/case-studies`}
+          className="flex items-center justify-center gap-1 border-t border-border bg-gold/5 py-2 text-xs font-medium text-gold hover:bg-gold/10"
+        >
+          <BookOpen className="size-3.5" />
+          {business.caseStudyCount} Case Stud{business.caseStudyCount === 1 ? 'y' : 'ies'}
+        </Link>
+      )}
+    </Card>
   );
 }
