@@ -7517,3 +7517,117 @@ instruction and may need revisiting.
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        are still sitting untracked at the repo root — left alone again,
        same as every prior phase.
+
+158. **Business Directory Phase 10.3 — combined advanced search
+     (category + emirate + supplier type, new `searchRouter`,
+     `/business-directory/search`, `search_query_log`, `saved_searches.
+     scope`).**
+     - **"`category_id`" reconciled against real schema, same class of
+       fix every prior phase's own literal-brief-vs-real-schema
+       mismatch has needed.** `businesses` has no `category_id` column
+       — `businesses.category` is a single, unrelated top-level enum
+       (restaurant/grocery/medical/etc.), already filtered by the main
+       `/business-directory` grid. The task's own worked example,
+       "Steel Pipes in Dubai from Distributors," names an actual leaf
+       of Business Directory Phase 10.2's hierarchical product
+       taxonomy — so `advancedSearch`'s category filter means
+       `product_categories`, matched via an EXISTS against `products`
+       (any level accepted, expanded server-side to the full
+       descendant subtree, same walk `categories.getDescendantIds`
+       already does), not a new column on `businesses`. Went one step
+       further than an id, too: task 5's own shareable-URL example
+       (`?category=steel&emirate=dubai&supplier_type=distributor`) is
+       a **slug**, not a uuid, so `advancedSearch` accepts
+       `categorySlugs` and resolves them to real ids internally —
+       consistent with `emirateToSlug`/`slugify` already treating a
+       slug, not a raw id, as the public identifier for a filter.
+     - **Facets** answer "how many results if I also picked this
+       option," keeping every *other* current filter applied (standard
+       faceted-search semantics) — computed via ~18 small COUNT
+       queries (7 supplier types + 10 Level-1 categories + 1 grouped
+       emirate query), acceptable at this app's real business-row
+       count (a couple dozen rows, per every prior phase's own
+       verification notes) but a real cost that wouldn't scale past
+       this app's actual size without a rework.
+     - **Sorting**: relevance (existing isFeatured→verification-tier→
+       alphabetical ranking, same as `businesses.list`), rating (avg of
+       approved reviews), newest (createdAt). Distance needs the
+       *viewer's* own coordinates, which nothing in this schema stores
+       — implemented as an optional `lat`/`lng` input (the UI requests
+       browser geolocation lazily, only once "Nearest to me" is picked,
+       never on page load) that silently degrades to relevance
+       ordering when omitted or denied, same "inert until the missing
+       input shows up" precedent as Registration Phase 7.2's Google
+       Places key.
+     - **Smart suggestions ("based on popular searches") needed a real
+       signal that didn't exist anywhere in this schema** — no
+       click/search-analytics infrastructure exists at all (only page
+       views, `businesses.views`/`members.views`, incremented on
+       `getById`). Added a genuinely new, minimal, anonymous
+       `search_query_log` table (category id + emirate + free-text
+       query + result count), written only when a category-or-emirate
+       search actually returns ≥1 result. `getSuggestions` ranks real
+       logged (category, emirate) combos by frequency when no query is
+       typed, topping up with density-based defaults (real live
+       product/business counts per category×emirate pair) when the log
+       is too sparse to fill 6 suggestions — an honest cold-start
+       fallback, not a fake substitute for the real signal. With a
+       query typed, it instead matches category names directly and
+       pairs each with its own real top emirate.
+     - **Saved searches reuse Classifieds Phase 8's existing generic
+       `saved_searches` table** (`queryFilters` jsonb was already
+       domain-agnostic) rather than a parallel table — but that table
+       had no way to tell which feature's filter-shape a row belonged
+       to. Added an additive `scope` varchar column, defaulting to
+       `'classifieds'` (so every pre-existing row keeps meaning exactly
+       what it always did, zero backfill needed) and this phase's own
+       inserts always set `'business_directory'` explicitly. **Every
+       read site had to be re-scoped, not just the new one** —
+       `classifieds.saveSearch`'s own cap-check and
+       `classifieds.getSavedSearches` were patched to filter
+       `scope = 'classifieds'`, otherwise a user's classifieds saved-
+       search list/cap would have silently absorbed their
+       business-directory searches too (and vice versa) the moment
+       both started being written to the same table. No alert wiring
+       for this domain (unlike Classifieds' own `toggleAlert`) — task 4
+       never asked for one, and `search_alerts`' filter-shape parsing
+       is Classifieds-specific; out of scope here.
+     - **Verified live** via a `createCaller` script (29/29 checks,
+       cleaned up completely afterward — 1 synthetic business with a
+       real product on the `steel-pipes` leaf, inserted and fully
+       deleted, including its `search_query_log` rows): category
+       filtering via the exact leaf and via its Level 1 ancestor
+       (descendant expansion) both correctly found the business; a
+       non-matching emirate and a non-matching supplier type both
+       correctly excluded it; free-text `search_query` matched via the
+       product's own name; all 4 sort modes (including `distance` both
+       with and without `lat`/`lng`) returned without error; facets for
+       category/emirate/supplier-type all reflected the real test data;
+       `search_query_log` recorded a real row from these searches;
+       `getSuggestions` with `"Steel"` surfaced the real category chain
+       with the correct top emirate, and with no query returned a
+       real popularity-ranked list; `saveSearch`/`getSavedSearches`/
+       `deleteSavedSearch` round-tripped correctly, confirmed scoped to
+       `business_directory`; **scope isolation directly confirmed** —
+       the new saved search did not leak into
+       `classifieds.getSavedSearches`; anonymous `saveSearch` correctly
+       rejected `UNAUTHORIZED`.
+       Real HTTP: `GET /business-directory/search` returned `200` with
+       the correct page title server-rendered; direct GETs against
+       `/api/trpc/search.advancedSearch` and
+       `/api/trpc/search.getSuggestions` (superjson-wrapped query
+       string) returned the same shapes as the `createCaller` script
+       against the real running server; `/business-directory` was
+       confirmed to render the new "Advanced search" link.
+       `pnpm tsc --noEmit`/`pnpm lint` both clean on the first pass; VPS
+       `pnpm db:generate`/`db:migrate` applied the new
+       `search_query_log` table and the additive `saved_searches.scope`
+       column cleanly (a single migration, no data loss, no changes to
+       any existing column/table/enum besides the new defaulted
+       column); `rm -rf .next` → `pnpm build` clean with
+       `/business-directory/search` present in the route list; `pm2
+       restart adm-web` back online, restart count unchanged after the
+       restart (no crash-loop).
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       are still sitting untracked at the repo root — left alone again,
+       same as every prior phase.

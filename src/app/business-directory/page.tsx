@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import Link from 'next/link';
+import { SlidersHorizontal } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessDirectoryBrowser } from '@/components/business-directory/business-directory-browser';
@@ -22,6 +24,17 @@ export default function BusinessDirectoryPage() {
           <p className="mt-2 text-text-secondary">
             Discover Malayalee-owned businesses and services across Abu Dhabi.
           </p>
+          {/* Business Directory Phase 10.3 -- entry point into the new
+              dedicated advanced-search page (category + emirate +
+              supplier type combined, with facets/sorting/saved
+              searches this page's own filter row doesn't have). */}
+          <Link
+            href="/business-directory/search"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:border-gold hover:text-gold"
+          >
+            <SlidersHorizontal className="size-3.5" />
+            Advanced search
+          </Link>
         </div>
         {/* Business Directory Phase 10.2 task 3 -- expandable product
             category tree, a directory-wide navigation entry point into

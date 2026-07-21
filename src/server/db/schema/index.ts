@@ -38,3 +38,4 @@ export * from './product-categories';
 export * from './products';
 export * from './quote-requests';
 export * from './quotes';
+export * from './search-query-log';

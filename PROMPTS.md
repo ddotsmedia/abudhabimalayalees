@@ -6466,3 +6466,92 @@ the taxonomy's actual top-level structure) in BLOCKERS.md #157.
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
   still sitting untracked at the repo root — left alone again, same as
   every prior phase.
+
+## Business Directory Phase 10.3 — Combined advanced search (2026-07-21)
+
+Search combining category + emirate + supplier type in one place, with
+facets, sorting, smart suggestions, and saved/reusable searches. See
+BLOCKERS.md #158 for the full reconciliation write-up, especially the
+"`category_id`" -> product-taxonomy-slugs decision and the
+`saved_searches.scope` column.
+
+- One additive migration: a new `search_query_log` table (nullable
+  `categoryId` FK to `product_categories` `onDelete: 'set null'`,
+  nullable `emirate`, nullable free-text `searchQuery`, `resultCount`,
+  indexed on `(categoryId, emirate)`) plus a `scope` varchar column on
+  the existing `saved_searches` table, defaulting to `'classifieds'`
+  (zero backfill needed — every pre-existing row keeps its original
+  meaning).
+- New `searchRouter` (`src/server/trpc/routers/search.ts`):
+  - `advancedSearch` (public) — `categorySlugs` (resolved to real
+    `product_categories` ids, expanded to the full descendant subtree,
+    matched via an EXISTS against `products`), `emirate`,
+    `supplierTypes` (any-of), `searchQuery` (name/description/area +
+    product name/description/sku/category), `sortBy`
+    (relevance/rating/newest/distance, `distance` needs optional
+    `lat`/`lng`), paginated. Returns `facets` (per-category,
+    per-emirate, per-supplier-type counts, each computed with every
+    *other* current filter still applied) alongside `items`. Logs a row
+    to `search_query_log` whenever a category-or-emirate search
+    actually returns results.
+  - `getSuggestions` (public) — with a `query`, matches category names
+    and pairs each with its own real top emirate by live product
+    density; with no query, ranks real `search_query_log` popularity,
+    topping up with density-based defaults when the log is too sparse.
+  - `saveSearch`/`getSavedSearches`/`deleteSavedSearch` (protected) —
+    reuse the existing `saved_searches` table, scoped to
+    `'business_directory'`, capped at 20 per user (same cap as
+    Classifieds' own).
+  - `classifieds.saveSearch`/`getSavedSearches` (`classifieds.ts`)
+    patched to filter/set `scope: 'classifieds'` explicitly, so the two
+    domains' saved-search lists and caps stay independent now that both
+    write to the same table.
+- New `/business-directory/search` page
+  (`advanced-search-browser.tsx`): search box with live smart-suggestion
+  chips, a facet sidebar (category checkboxes, emirate buttons,
+  supplier-type checkboxes — each showing its own live count), a sort
+  select, and a saved-searches dialog (save current filters by name,
+  click to reload, delete). Every filter dimension syncs two-way into
+  the URL (`?q=&category=&emirate=&supplier_type=&sort=`, category/
+  supplier_type as comma-separated slugs — `category=steel` matches
+  task 5's own literal example), unlike the main `/business-directory`
+  browser where only emirate/city get that treatment — this page's
+  whole purpose is a shareable link. "Nearest to me" requests browser
+  geolocation lazily, only once picked, and degrades gracefully
+  server-side if denied.
+- Added an "Advanced search" link from the main `/business-directory`
+  page's header into the new page.
+
+**Verified live** via a `createCaller` script (29/29 checks, cleaned up
+completely — 1 synthetic business with a real product on the
+`steel-pipes` leaf, plus its `search_query_log` rows, all deleted and
+re-confirmed at 0 afterward): category filtering via the exact leaf and
+via its Level 1 ancestor (descendant expansion) both found the business;
+a non-matching emirate and a non-matching supplier type both excluded
+it; free-text search matched via the product's own name; all 4 sort
+modes returned without error (including `distance` both with and
+without coordinates); every facet dimension reflected the real test
+data; `search_query_log` recorded a real row; `getSuggestions("Steel")`
+surfaced the real category chain with the correct top emirate, and with
+no query returned a real popularity-ranked list; saved-search
+create/list/delete round-tripped correctly; **scope isolation directly
+confirmed** — the new saved search never appeared in
+`classifieds.getSavedSearches`; anonymous `saveSearch` correctly
+rejected `UNAUTHORIZED`.
+Real HTTP: `GET /business-directory/search` returned `200` with the
+correct page title server-rendered; direct GETs against
+`/api/trpc/search.advancedSearch` and `/api/trpc/search.getSuggestions`
+returned the same shapes as the `createCaller` script against the real
+running server; `/business-directory` confirmed rendering the new
+"Advanced search" link.
+`pnpm tsc --noEmit`/`pnpm lint` both clean; VPS `pnpm db:generate`/
+`pnpm db:migrate` applied the new `search_query_log` table and the
+additive `saved_searches.scope` column cleanly (no data loss, no
+changes to any existing column/table/enum besides the new defaulted
+column); `rm -rf .next` -> `pnpm build` clean with
+`/business-directory/search` present in the route list; `pm2 restart
+adm-web` back online, no crash-loop.
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
+  still sitting untracked at the repo root — left alone again, same as
+  every prior phase.

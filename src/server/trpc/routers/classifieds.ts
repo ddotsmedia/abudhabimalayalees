@@ -687,17 +687,23 @@ export const classifiedsRouter = createTRPCRouter({
   saveSearch: protectedProcedure
     .input(z.object({ title: z.string().trim().min(1).max(200), filters: savedSearchFiltersSchema }))
     .mutation(async ({ ctx, input }) => {
+      // Business Directory Phase 10.3 introduced a second domain
+      // (`search.ts`'s own `business_directory` scope) sharing this
+      // same table -- every read/count here is scoped to
+      // `'classifieds'` (see saved-searches.ts's own `scope` column
+      // comment) so a user's classifieds cap/list is never affected
+      // by, or mixed with, their business-directory saved searches.
       const [{ total }] = await ctx.db
         .select({ total: count() })
         .from(savedSearches)
-        .where(eq(savedSearches.userId, ctx.userId));
+        .where(and(eq(savedSearches.userId, ctx.userId), eq(savedSearches.scope, 'classifieds')));
       if (total >= MAX_SAVED_SEARCHES_PER_USER) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: `You can save up to ${MAX_SAVED_SEARCHES_PER_USER} searches.` });
       }
 
       const [created] = await ctx.db
         .insert(savedSearches)
-        .values({ userId: ctx.userId, title: input.title, queryFilters: input.filters })
+        .values({ userId: ctx.userId, title: input.title, queryFilters: input.filters, scope: 'classifieds' })
         .returning();
       return created;
     }),
@@ -718,7 +724,7 @@ export const classifiedsRouter = createTRPCRouter({
       })
       .from(savedSearches)
       .leftJoin(searchAlerts, eq(searchAlerts.savedSearchId, savedSearches.id))
-      .where(eq(savedSearches.userId, ctx.userId))
+      .where(and(eq(savedSearches.userId, ctx.userId), eq(savedSearches.scope, 'classifieds')))
       .orderBy(desc(savedSearches.createdAt));
 
     return rows.map((r) => ({
