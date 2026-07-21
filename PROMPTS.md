@@ -5871,3 +5871,162 @@ automatically after this one.
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
   still sitting untracked at the repo root — left alone again, same as
   every prior phase.
+
+## Business Directory Phase 9.2 — Quote comparison tool (2026-07-21)
+
+The brief's own "similar to Phase 5.1" precedent doesn't refer to
+anything real in this codebase (confirmed: no `quote`/`quotes`/
+`quote_requests` table, router, or feature exists anywhere before this
+phase — the only "quote" hits anywhere were unrelated prose like
+"realistically quotes MOQ in"). Used `booking.ts` (Business Directory
+Phase 2.2/2.3) as the real structural precedent instead, per the
+brief's own reconciliation notes — the closest existing analog for a
+multi-party request-to-response-to-accept flow with notifications. See
+BLOCKERS.md #154 for the full write-up.
+
+- One additive migration: `quote_requests` (new table — `id`,
+  `productId` FK cascade, `buyerMemberId` FK cascade to `members.id`
+  (not `user.id`, same distinction `service_bookings.memberId` already
+  draws), `quantity`, `urgency` (new `quote_urgency` pgEnum,
+  `standard`/`urgent`, default `standard`), `notes`, `createdAt`; no
+  status column — task 3's own "pending/received/accepted" buckets are
+  fully derivable from whether any quote exists and whether one is
+  accepted) and `quotes` (new table — `id`, `quoteRequestId` FK
+  cascade, `supplierId` FK cascade to `businesses.id` (resolved
+  server-side from the product's own owning business, never taken from
+  client input), `unitPrice` (`numeric(10,2)`), `totalPrice`
+  (`numeric(12,2)`, independent input, not derived — a real quote can
+  fold in bulk discounts), `validityDays`, `paymentTerms` optional,
+  `deliveryTimeDays` optional, `isAccepted` (default `false`),
+  `createdAt`) plus the new `quote_urgency` enum type.
+- New dedicated `quotesRouter`, registered in `root.ts` as `quotes:` —
+  same situation `booking` itself was in before Business Directory
+  Phase 2.3 created it: no `buyer` namespace exists anywhere.
+  - `quotes.requestQuote` (task 2's `buyer.requestQuote`) — resolves
+    the caller's `members.id` from `ctx.userId`, throwing
+    `BAD_REQUEST` if no profile exists yet (same pattern `booking.ts`
+    uses inline); validates the target product exists and is active.
+  - `quotes.getMyQuoteRequests` (unbriefed but necessary — task 3's
+    own "buyer dashboard shows My Quote Requests" needs a real list
+    query, and nothing in the brief's own procedure list returns one)
+    — returns every request the caller sent, each with its own nested
+    `quotes` array and a computed `status` (`pending`/`received`/
+    `accepted`).
+  - `quotes.compareQuotes` (task 2's `buyer.compareQuotes`) — takes
+    2-3 quote ids, validates every one belongs to a `quote_requests`
+    row whose `buyerMemberId` is the calling member (a buyer can only
+    ever compare their OWN quotes), returns a flat side-by-side shape
+    (supplier name, product name, unit price, total price, validity,
+    payment terms, delivery time). Deliberately not scoped to quotes
+    from a single request: since a `quote_requests` row targets one
+    product, and a product has exactly one owning business, a single
+    request can only ever carry one supplier's quote — "compare quotes
+    from multiple suppliers" (task 4's own framing) means comparing
+    across *different* requests a buyer sent for comparable products.
+  - `quotes.acceptQuote` (unbriefed but necessary — task 3's compare
+    view implies an accept action the brief's own procedure list never
+    names) — buyer-only, flips `isAccepted` true on one quote with no
+    effect on sibling quotes on other requests (simplest correct
+    behavior, no rejection-cascade the brief never asked for).
+- `businesses.respondToQuote` (task 2's `business.respondToQuote`,
+  reconciled to the real `businesses` namespace, same "business.X to
+  businesses.X" pattern every prior phase has followed) — owner-only
+  (admin override), `supplierId` on the inserted quote resolved to
+  whichever business owns the quote request's product. Fires the task
+  4 notification synchronously right after the insert (a quote being
+  submitted is "quote received" from the buyer's own perspective, an
+  immediate event, not a time-delayed job) — same WhatsApp-preferred/
+  email-fallback pattern `booking.ts`'s own `notify` helper uses,
+  resolving the buyer's phone/email via their `members`/`user` rows.
+- `businesses.getProduct` (unbriefed but necessary — Business Directory
+  Phase 9.1 only ever built the products grid, never a per-product
+  page, but this phase's own task 3 presupposes one exists, same gap
+  Business Directory Phase 2.2 found and fixed for services) — public,
+  active-only, same shape as `getService`.
+- UI: `/business-directory/[id]/products/[productId]` — new
+  server-rendered product detail page (photo or `Package` fallback,
+  name, SKU, "AED 50/kg"-style price line, MOQ, lead time,
+  description) with a client `RequestQuoteButton` that opens a modal
+  (quantity, urgency `Select`, notes `Textarea`) — signed-out visitors
+  get a login-redirect link instead, same pattern
+  `ServiceBookingCalendar` already uses. `/dashboard/my-quote-requests`
+  — new page, same route/nav convention as Business Directory Phase
+  2.3's own `/dashboard/my-bookings` (a real separate route, linked
+  from a new button on `/dashboard` next to "My Bookings"). Lists every
+  request with its status badge and any quotes received; a buyer can
+  tick 2-3 quotes across *any* requests in the list (checkbox
+  selection is list-level, not nested per request, per the
+  multi-supplier-across-requests reasoning above) and hit a sticky
+  "Compare Selected" bar to open a side-by-side card-grid comparison
+  dialog (unit price, total, validity, payment terms, delivery time),
+  with an "Accept This Quote" action per card.
+- Caught and fixed a real bug during real-HTTP verification: the new
+  product detail page originally imported `formatUnitPrice` from
+  `products-grid.tsx`, a `'use client'` file — Next.js hard-errors when
+  a server component calls a client module's export directly. Fixed by
+  extracting `formatUnitPrice`/`MOQ_UNIT_PRICE_SUFFIX` into a new plain
+  `src/lib/product-format.ts`, imported directly by the server page;
+  `products-grid.tsx` re-exports both from there so its own existing
+  importer (`BusinessProductsManager`) keeps working unchanged.
+
+**Verified live** via a `createCaller` script (29/29 checks, cleaned up
+completely afterward — 2 buyers, 2 supplier owners, 1 user with no
+`members` profile, 2 businesses, 2 products, 2 quote requests, 2
+quotes, all deleted and re-confirmed at 0 remaining afterward):
+anonymous calls to every mutation/query were correctly blocked
+`UNAUTHORIZED`; a caller with no `members` row was blocked
+`BAD_REQUEST` from `requestQuote`; requesting a quote against a
+nonexistent (and later, a deactivated) product both correctly returned
+`NOT_FOUND`; a non-owning supplier was blocked `FORBIDDEN` from
+responding to a quote request for a product they don't own;
+`respondToQuote` against a nonexistent request returned `NOT_FOUND`;
+two real quotes, from two different suppliers on two different
+requests, were submitted and correctly recorded with `supplierId`
+resolved to the right business each time — firing a real
+`[email] Would send "New quote received — ..."` stub log line each
+time (the live app's `.env` now has a real `RESEND_API_KEY`
+configured, unlike at Business Directory Phase 2.3's own verification
+time, so the script ran with `RESEND_API_KEY` unset for its own
+process only, exercising the same stub code path without firing a real
+Resend API call at a fake test address); `getMyQuoteRequests`'s derived
+status correctly flipped `pending` to `received` once a quote existed;
+a second buyer was blocked `FORBIDDEN` from both `compareQuotes` and
+`acceptQuote` on the first buyer's own quotes; `compareQuotes` returned
+exactly 2 rows with correct supplier/price/delivery-time fields per
+row; accepting one quote flipped only its own request's derived status
+to `accepted`, leaving a sibling request untouched (confirming no
+cross-request cascade); `businesses.getProduct` correctly served an
+active product publicly and returned `NOT_FOUND` for an inactive one.
+Real HTTP (publish-then-restore-to-draft on "Malabar Spice Kitchen,"
+the same recurring test business every prior phase in this project
+used): a real product ("HTTP Verify Basmati Rice 25kg," AED 45/box,
+MOQ 50 boxes, lead time 5 days) was inserted and the business briefly
+published; the new product detail page returned `200` with the
+product's own name, "AED 45/box", "MOQ: 50 boxes", "Lead time: 5 days",
+and a "Request Quote" button all present in the server-rendered RSC
+payload (this is where the `formatUnitPrice` bug above was actually
+caught, before the fix); `/dashboard/my-quote-requests` correctly
+returned a `307` redirect for a signed-out request; a direct GET on
+`/api/trpc/businesses.getProduct` returned the full product row
+intact. The test product was deleted and the business restored to
+`status: 'draft'` afterward, confirmed via a direct re-query.
+`pnpm tsc --noEmit`/`pnpm lint` clean; VPS `pnpm db:generate`/
+`db:migrate` applied the new `quote_requests`/`quotes` tables and
+`quote_urgency` enum cleanly (a single additive migration, no data
+loss, no changes to any existing table/enum); `rm -rf .next` →
+`pnpm build` clean with
+`/business-directory/[id]/products/[productId]` and
+`/dashboard/my-quote-requests` both present in the route list; `pm2
+restart adm-web` back online with all four BullMQ workers
+(`email-campaigns`/`review-moderation`/`review-badges`/
+`booking-reminders`) starting cleanly, no crash-loop.
+
+Full reasoning (the "Phase 5.1" substitution, the
+`buyerMemberId`/`supplierId` FK resolutions, the no-status-column
+decision, the cross-request compare scoping, the accept-quote
+addition, the notification timing, the `formatUnitPrice` server/client
+boundary fix) in BLOCKERS.md #154.
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
+  still sitting untracked at the repo root — left alone again, same as
+  every prior phase.

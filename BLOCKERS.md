@@ -6772,3 +6772,176 @@ instruction and may need revisiting.
        same as every prior phase. This was the last phase queued — no
        further phase launches automatically after this one completes
        and is verified.
+
+154. **Business Directory Phase 9.2 — quote comparison tool (new
+     `quote_requests`/`quotes` tables, dedicated `quotes` router,
+     `businesses.respondToQuote`, product detail page, buyer dashboard
+     compare view).** The brief's own "similar to Phase 5.1" precedent
+     doesn't refer to anything real — checked `root.ts` and grepped
+     every schema file for "quote" before writing anything; the only
+     hits anywhere were unrelated prose ("realistically quotes MOQ
+     in," Business Directory Phase 9.1's own enum comment). Used
+     `booking.ts` (Business Directory Phase 2.2/2.3) as the real
+     structural precedent instead, per the brief's own reconciliation
+     notes — closest existing analog for a multi-party
+     request-to-response-to-accept flow with notifications.
+     - **New dedicated `quotes` router, not folded into `businesses`/
+       `members`.** Same situation `booking` itself was in before
+       Business Directory Phase 2.3 created it: no `buyer` namespace
+       exists anywhere. The task's own `buyer.requestQuote`/
+       `buyer.compareQuotes` are `quotes.requestQuote`/
+       `quotes.compareQuotes`; `business.respondToQuote` reconciled to
+       the real `businesses` router instead, same "business.X to
+       businesses.X" pattern every prior phase has followed (e.g.
+       Business Directory Phase 1.2's `respondToReview`).
+     - **`buyerMemberId` resolution.** FK to `members.id`, not
+       `user.id` — resolved from `ctx.userId` via
+       `db.select({id: members.id}).from(members).where(eq(members.userId,
+       ctx.userId))`, throwing `BAD_REQUEST` if the caller has no
+       `members` profile yet, the exact pattern `booking.ts`'s own
+       procedures use inline. Verified directly: a real auth user with
+       no `members` row was correctly blocked from `requestQuote`.
+     - **`supplierId` on `quotes` resolved to `businesses.id`, not a
+       user id.** The task names the column generically; a quote is
+       always submitted by whichever business owns the product the
+       quote request targets — `businesses.respondToQuote` resolves
+       this server-side via a join (`quoteRequests` -> `products` ->
+       `businesses`), never from client input, and validates
+       `business.ownerId === ctx.userId` (admin override) the same way
+       every other owner-only business mutation in this router does.
+       Since a `quote_requests` row targets exactly one product, and a
+       product has exactly one owning business, a single request can
+       only ever carry one supplier's quote — "compare quotes from
+       multiple suppliers" (task 4's own framing) therefore means
+       comparing across *different* quote requests a buyer sent for
+       comparable products, not multiple quotes nested inside one
+       request. `quotes.compareQuotes` is written generically over any
+       set of 2-3 quote ids for exactly this reason (not scoped to one
+       request), and the buyer dashboard's compare-selection state is
+       list-level, not per-request-card, to match.
+     - **`urgency` enum.** Real Postgres enum
+       (`quote_urgency`, `'standard'`/`'urgent'`), task 1's own literal
+       2-value list. Kept in `enums.ts`, not colocated in
+       `quote-requests.ts`, same reasoning as `MOQ_UNIT_VALUES` right
+       above it there — the buyer-facing request-quote modal needs the
+       list independent of the table's row type.
+     - **No status column on `quote_requests`.** Task 1's own literal
+       migration spec never lists one, and task 3's own
+       "pending/received/accepted" buckets are fully derivable from
+       whether any `quotes` row exists for a request and whether one
+       is accepted — storing a second, redundant status would just be
+       one more thing that could drift out of sync with the real
+       quotes. `quotes.getMyQuoteRequests` (unbriefed but necessary —
+       task 3's own "buyer dashboard shows My Quote Requests" needs a
+       real list query, and nothing in the brief's own procedure list
+       returns one) computes the bucket per request at read time.
+     - **New product detail page
+       (`/business-directory/[id]/products/[productId]`).** Business
+       Directory Phase 9.1 only ever built the
+       `/business-directory/[id]/products` grid, never a per-product
+       page, but this phase's own task 3 ("product detail page shows
+       Request Quote button") presupposes one exists — same gap
+       Business Directory Phase 2.2 found and fixed for services with
+       its own per-service detail page, which this page mirrors
+       structurally (server shell fetching one product via the new
+       `businesses.getProduct`, wrapping a client `RequestQuoteButton`
+       modal). Caught and fixed a real bug during this phase's own
+       real-HTTP verification pass: the page originally imported
+       `formatUnitPrice` from `products-grid.tsx`, a `'use client'`
+       file, which Next.js hard-errors on ("Attempted to call
+       formatUnitPrice() from the server but formatUnitPrice is on the
+       client") since a server component can't invoke a client
+       module's export directly. Fixed by extracting
+       `formatUnitPrice`/`MOQ_UNIT_PRICE_SUFFIX` into a new plain
+       `src/lib/product-format.ts` (no `'use client'`), which the
+       server page imports directly and `products-grid.tsx`
+       re-exports from so its own existing importer
+       (`BusinessProductsManager`) keeps working unchanged.
+     - **`quotes.acceptQuote` (unbriefed but necessary).** Task 3's
+       compare view implies an accept action the brief's own procedure
+       list never names. Buyer-only (validated via the
+       `quote_requests.buyerMemberId` chain, same ownership check
+       `compareQuotes` uses). Accepting one quote does nothing to
+       sibling quotes on other requests — simplest correct behavior,
+       no rejection-cascade the brief never asked for. Verified
+       directly: accepting one request's quote flipped that request's
+       own derived status to `accepted` while a second, unrelated
+       request stayed `received` with its own quote's `isAccepted`
+       still `false` — confirming no cross-request side effects.
+     - **Notification timing (task 4).** Fires synchronously inside
+       `businesses.respondToQuote`, right after the insert — a quote
+       being submitted is "quote received" from the buyer's own
+       perspective, an immediate event, not a time-delayed job, so no
+       BullMQ queueing (this app only queues genuinely delayed work,
+       e.g. `booking-reminders`). Same WhatsApp-preferred/
+       email-fallback pattern `booking.ts`'s own `notify` helper uses:
+       `sendMessage` (WhatsApp) attempted first only if the buyer has a
+       phone on file and `isWhatsAppConfigured()`, `sendEmail` as
+       fallback otherwise. Verified directly via a `createCaller`
+       script with `RESEND_API_KEY` unset for that process only (the
+       live app's own `.env` now has a real `RESEND_API_KEY`
+       configured, unlike at Business Directory Phase 2.3's own
+       verification time — unsetting it just for the verification
+       script's process, rather than touching the live `.env`, avoided
+       firing a real Resend API call at a fake test address while
+       still exercising the exact same code path): a real
+       `[email] Would send "New quote received — ..."` stub log line
+       appeared for both `respondToQuote` calls, confirming the
+       WhatsApp-not-configured fallback to email fires correctly.
+     - **Verified live** via a `createCaller` script (29/29 checks,
+       cleaned up completely afterward — 2 buyers, 2 supplier owners, 1
+       user with no `members` profile, 2 businesses, 2 products, 2
+       quote requests, 2 quotes, all deleted and re-confirmed at 0
+       remaining afterward): anonymous calls to every mutation/query
+       (`requestQuote`, `respondToQuote`, `compareQuotes`,
+       `acceptQuote`) were correctly blocked `UNAUTHORIZED`; a caller
+       with no `members` row was blocked `BAD_REQUEST` from
+       `requestQuote`; requesting a quote against a nonexistent (and
+       later, a deactivated) product both correctly returned
+       `NOT_FOUND`; a non-owning supplier was blocked `FORBIDDEN` from
+       responding to a quote request for a product they don't own,
+       and `respondToQuote` against a nonexistent request returned
+       `NOT_FOUND`; two real quotes (from two different suppliers, on
+       two different quote requests) were submitted and correctly
+       recorded with `supplierId` resolved to the right business each
+       time; `getMyQuoteRequests`'s derived status correctly flipped
+       `pending` to `received` once a quote existed; a second buyer was
+       blocked `FORBIDDEN` from both `compareQuotes` and `acceptQuote`
+       on the first buyer's own quotes, while comparing a nonexistent
+       quote id returned `NOT_FOUND`; `compareQuotes` returned exactly
+       2 rows with correct supplier name/unit price/delivery time per
+       row; accepting one quote flipped it (and only its own request's
+       derived status) to `accepted`, leaving the sibling request
+       untouched; `businesses.getProduct` correctly served an active
+       product publicly/anonymously and returned `NOT_FOUND` for an
+       inactive one.
+       Real HTTP (publish-then-restore-to-draft on "Malabar Spice
+       Kitchen," the same recurring test business every prior phase in
+       this project used): a real product ("HTTP Verify Basmati Rice
+       25kg," AED 45/box, MOQ 50 boxes, lead time 5 days) was inserted
+       directly and the business briefly published; the new
+       `/business-directory/[id]/products/[productId]` page returned
+       `200` with the product's own name, "AED 45/box", "MOQ: 50
+       boxes", "Lead time: 5 days", and a "Request Quote" button all
+       present in the server-rendered RSC payload (this is where the
+       `formatUnitPrice` server/client-boundary bug above was actually
+       caught, before the fix); `/dashboard/my-quote-requests`
+       returned a `307` redirect for a signed-out request (middleware
+       auth gate, expected); a direct GET on `/api/trpc/
+       businesses.getProduct` returned the full product row intact.
+       The test product was deleted and the business restored to
+       `status: 'draft'` afterward, confirmed via a direct re-query (0
+       products remaining, status verified).
+       `pnpm tsc --noEmit`/`pnpm lint` clean; VPS `pnpm db:generate`/
+       `db:migrate` applied the new `quote_requests`/`quotes` tables
+       and `quote_urgency` enum cleanly (a single additive migration,
+       no data loss, no changes to any existing table/enum); `rm -rf
+       .next` → `pnpm build` clean with
+       `/business-directory/[id]/products/[productId]` and
+       `/dashboard/my-quote-requests` both present in the route list;
+       `pm2 restart adm-web` back online with all four BullMQ workers
+       (`email-campaigns`/`review-moderation`/`review-badges`/
+       `booking-reminders`) starting cleanly, no crash-loop.
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       are still sitting untracked at the repo root — left alone again,
+       same as every prior phase.
