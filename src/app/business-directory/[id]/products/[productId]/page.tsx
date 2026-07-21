@@ -8,6 +8,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { getServerCaller } from '@/lib/trpc/server';
 import { RequestQuoteButton } from '@/components/business-directory/request-quote-button';
+import { InquiryButton } from '@/components/business-directory/inquiry-button';
 import { formatUnitPrice } from '@/lib/product-format';
 import { BulkOrderTierTable } from '@/components/business-directory/bulk-order-info';
 
@@ -97,8 +98,14 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
               </div>
             )}
 
-            <div className="mt-6">
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
               <RequestQuoteButton productId={product.id} productName={product.name} businessId={id} />
+              {/* Business Directory Phase 11.3 task 1 -- a second,
+                  distinct CTA alongside Phase 9.2's own structured
+                  "Request Quote" button (quantity/urgency, member-
+                  gated) -- this one's a general, anonymous-friendly
+                  inquiry, see InquiryButton's own comment. */}
+              <InquiryButton businessId={id} businessName={business.name} productId={product.id} productName={product.name} source="product_page" />
             </div>
           </div>
         </div>

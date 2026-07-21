@@ -48,6 +48,9 @@ export default async function BusinessSettingsPage() {
             <Link href="/business-settings/verification" className="mt-1 block text-sm text-gold hover:underline">
               Business verification &rarr;
             </Link>
+            <Link href="/business-settings/inquiries" className="mt-1 block text-sm text-gold hover:underline">
+              View inquiries &rarr;
+            </Link>
           </div>
           <BusinessSocialLinksManager />
 

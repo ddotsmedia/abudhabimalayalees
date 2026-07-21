@@ -6767,3 +6767,68 @@ moved by exactly one (no crash-loop).
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
   still sitting untracked at the repo root — left alone again, same as
   every prior phase.
+
+## Business Directory Phase 11.3 — Quick contact/inquiry button (2026-07-21)
+
+A prominent "Contact Supplier" lead-gen CTA on business and product
+pages, backed by a real inquiry inbox for owners. See BLOCKERS.md #162
+for the full reconciliation write-up, especially the HTML-injection
+fix and the "SMS optional" decision.
+
+- One additive migration: a new `inquiry_source` enum (business_page/
+  product_page/search) and a new `inquiries` table (`businessId`
+  required, `productId`/`memberId` both nullable per task 1's own
+  "optional," name/email/phone/company/message, source, createdAt).
+- New `inquiriesRouter`: `submitInquiry` (public — no login required,
+  IP rate-limited to 5/hour via the existing `checkRateLimit` helper,
+  validates a given `productId` actually belongs to the business,
+  auto-resolves `memberId` from `ctx.userId` when signed in, emails the
+  business owner via the existing `sendEmail` helper with all
+  user-submitted fields HTML-escaped) and `getInquiries` (owner-only,
+  paginated, newest-first).
+- New `InquiryButton` on `/business-directory/[id]` and the product
+  detail page: a modal form (name/email/phone required, company
+  optional, message required), a fixed sticky bar on mobile only
+  (`sm:static` on desktop), and referrer-derived source detection
+  (`document.referrer` pointing at `/business-directory` or
+  `/business-directory/search` overrides the base source to
+  `'search'`). Coexists with Business Directory Phase 9.2's own
+  "Request Quote" button on the product page — genuinely different
+  flows (structured member-gated RFQ vs. general anonymous-friendly
+  inquiry), kept visually distinct.
+- New `/business-settings/inquiries` dashboard (`BusinessInquiriesManager`):
+  one card per owned business, paginated inquiry list with a source
+  badge (icon + label) per row, linked from the settings hub.
+
+**Verified live** via a `createCaller` script (18/18 checks, cleaned up
+completely — 1 synthetic business, 1 product, 4 inquiries across every
+source/anonymous/signed-in combination, all deleted and re-confirmed
+at 0 afterward): business-page and product-page inquiries both created
+correctly (the latter carrying its real `productId`); a mismatched
+product/business combo and a nonexistent business both correctly
+rejected; a signed-in submitter's `memberId` correctly auto-resolved,
+an anonymous one stayed null; `getInquiries` correctly scoped/ordered/
+paginated, rejected a non-owner `FORBIDDEN` and an anonymous caller
+`UNAUTHORIZED`; the rate limit confirmed tripping on a 6th rapid
+submission.
+Real HTTP: both pages returned `200` with the "Contact Supplier" CTA
+present (and both CTAs coexisting on the product page); the settings
+page correctly `307`-redirected when signed out; a real inquiry was
+POSTed straight to the live `/api/trpc/inquiries.submitInquiry`
+endpoint (not just via `createCaller`) and confirmed to both persist a
+real row *and* fire the exact owner-notification log line — proof the
+full request path works end to end, not just the underlying procedure.
+Test data cleaned up afterward.
+`pnpm tsc --noEmit`/`pnpm lint` both clean (a real HTML-injection gap
+in the notification email and a `react-hooks/set-state-in-effect`
+violation were both caught and fixed before the final pass — see
+BLOCKERS.md #162); VPS `pnpm db:generate`/`pnpm db:migrate` applied the
+new table/enum cleanly (no data loss, no changes to any existing
+column/table/enum); `rm -rf .next` -> `pnpm build` clean with
+`/business-settings/inquiries` in the build output; `pm2 restart
+adm-web` back online, restart count moved by exactly one (no
+crash-loop).
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
+  still sitting untracked at the repo root — left alone again, same as
+  every prior phase.

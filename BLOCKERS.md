@@ -7958,3 +7958,123 @@ instruction and may need revisiting.
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        are still sitting untracked at the repo root — left alone again,
        same as every prior phase.
+
+162. **Business Directory Phase 11.3 — quick contact/inquiry button
+     (new `inquiries` table + `inquiry_source` enum,
+     `inquiriesRouter.submitInquiry`/`getInquiries`, `InquiryButton`,
+     `/business-settings/inquiries`).**
+     - **Reconciled "inquiry.submitInquiry"/"inquiry.getInquiries" to
+       the real plural `inquiries.X` namespace**, same fix every prior
+       phase's own literal singular-brief-vs-real-router-name wording
+       has needed.
+     - **Genuinely distinct from Business Directory Phase 9.2's own
+       `quote_requests`/`quotes` RFQ flow** — that system requires a
+       signed-in `members` profile and carries quantity/urgency fields
+       this brief never asks for. This is the broader, anonymous-
+       friendly "Contact Supplier" CTA task 3 describes (name/email/
+       phone/company/message captured directly on the row, no login
+       required) — `memberId` is auto-resolved server-side from
+       `ctx.userId` only when the submitter happens to be signed in,
+       never accepted as a raw client input (a spoofed member_id would
+       misattribute someone else's inquiry). Both CTAs now coexist on
+       the product detail page without confusion: "Request Quote"
+       (Phase 9.2, structured RFQ) and "Contact Supplier" (this phase,
+       general inquiry), visually distinct, side by side.
+     - **Task 4's "email on inquiry received (if configured)"** reuses
+       the existing `sendEmail`/`isEmailConfigured` helper (already
+       gracefully degrades to a console log when `RESEND_API_KEY` isn't
+       set) and the exact owner-email-resolution pattern
+       `admin.verifyBusiness` already established
+       (`select({email: user.email}).from(user).where(eq(user.id,
+       ownerId))`) — reused, not reinvented. **A real HTML-injection
+       risk was caught and fixed before shipping**: the notification
+       email interpolates raw, anonymous, public-submitted fields
+       (name/email/phone/company/message) directly into an HTML email
+       body — added a small local `escapeHtml` helper (no such utility
+       existed anywhere in this codebase; checked first) rather than
+       trusting unescaped user input inside `<p>${...}</p>` template
+       literals, which would otherwise let a malicious submitter inject
+       markup/links into the business owner's inbox.
+     - **Task 4's "SMS optional" was not built** — same reconciliation
+       Registration Phase 2.3's booking reminders already made for
+       identical wording: Twilio SMS exists in this app only as OTP's
+       own fallback channel, not a general notifier, and this app's
+       WhatsApp integration is a customer-facing outbound channel on
+       the business's own public number, not an inbox with a clean
+       semantic fit for automated owner alerts (unlike Phase 2.3's own
+       WhatsApp reminders, which target a real person's personal
+       number). Left genuinely optional/unbuilt, not silently dropped
+       -- disclosed here.
+     - **Rate-limited by IP** (`checkRateLimit`, reused, same helper
+       every other public-form abuse guard in this app already uses) —
+       5 submissions/hour, generous enough for a real visitor contacting
+       a few suppliers in one session, tight enough to blunt a scripted
+       flood. Verified live: a 6th rapid submission from the same
+       caller correctly hit `TOO_MANY_REQUESTS`.
+     - **Task 5's "inquiry source (product page vs business page vs
+       search)" is a real referrer-derived signal, not a guess or a
+       fourth CTA on the search page itself** (task 1 never asks for a
+       CTA there) — `InquiryButton` receives a literal base source
+       ('business_page'/'product_page') from whichever page rendered
+       it, overridden to `'search'` at submit time only when
+       `document.referrer`'s own path shows the visitor actually
+       arrived via `/business-directory` or `/business-directory/
+       search`.
+     - **Task 1's "always visible (sticky on mobile)"** — a `fixed
+       inset-x-0 bottom-0` bar up to the `sm` breakpoint only (`sm:
+       static` on desktop, where a fixed CTA would just cover content
+       for no benefit on a wide viewport), with a same-height spacer div
+       so the fixed bar never overlaps content sitting below it — same
+       "mobile-first" standing rule as every other phase in this
+       project.
+     - **A real `react-hooks/set-state-in-effect` lint violation was
+       caught and fixed before shipping** — the first draft reset the
+       "submitted" success state via a `useEffect` keyed on the dialog's
+       `open` state (the same class of problem this project's own
+       eslint config has flagged in Registration Phase 8.1/8.3 before);
+       fixed by moving the reset into the existing `openDialog()`
+       handler alongside every other field reset, removing the effect
+       entirely rather than working around the lint rule.
+     - **Verified live** via a `createCaller` script (18/18 checks,
+       cleaned up completely — 1 synthetic business, 1 product, 4
+       inquiries across every source/anonymous/signed-in combination,
+       all deleted and re-confirmed at 0 remaining afterward): a
+       business-page inquiry and a product-page inquiry (correctly
+       carrying its `productId`) were both created; a `productId`
+       belonging to a different business was correctly rejected
+       `NOT_FOUND`; a nonexistent `businessId` was correctly rejected;
+       a signed-in submitter's `memberId` was correctly auto-resolved
+       (an anonymous one correctly stayed `null`); `getInquiries`
+       returned every inquiry newest-first, correctly scoped to the
+       right business; a real non-owner was rejected `FORBIDDEN`, an
+       anonymous caller `UNAUTHORIZED`; the rate limit was directly
+       confirmed to trip on a 6th rapid submission.
+       Real HTTP: `/business-directory/<id>` and its product page both
+       returned real `200`s with the "Contact Supplier" CTA text
+       present (and, on the product page, both CTAs — "Request Quote"
+       and "Contact Supplier" — coexisting); `/business-settings/
+       inquiries` correctly `307`-redirected an unauthenticated
+       request; a real inquiry was POSTed straight to the live
+       `/api/trpc/inquiries.submitInquiry` endpoint (not just via
+       `createCaller`) and confirmed to both persist a real row *and*
+       fire the exact same owner-notification log line, direct proof
+       the full request path — not just the underlying procedure logic
+       — works end to end. Test data deleted and re-confirmed at 0
+       rows afterward.
+       `pnpm tsc --noEmit`/`pnpm lint` both clean (two real issues
+       fixed before the final pass — the HTML-injection gap and the
+       set-state-in-effect violation, both described above); VPS
+       `pnpm db:generate`/`db:migrate` applied the new `inquiries` table
+       and `inquiry_source` enum cleanly (a single additive migration,
+       no data loss, no changes to any existing column/table/enum);
+       `rm -rf .next` → `pnpm build` clean with `/business-settings/
+       inquiries` present in the build output; `pm2 restart adm-web`
+       back online, restart count moved by exactly one (no crash-loop).
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       are still sitting untracked at the repo root — left alone again,
+       same as every prior phase. Also unrelated and untouched: two
+       other PM2-managed projects on this shared VPS (`ayurconnect-web`,
+       `ddots-web`) were mid-build/restarting during this phase's own
+       verification window — noticed only because they briefly competed
+       for CPU with this project's own build, never inspected or acted
+       on, per the standing "never touch other VPS projects" rule.

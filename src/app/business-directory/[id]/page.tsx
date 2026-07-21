@@ -22,6 +22,7 @@ import { BulkOrderSpecialistBadge, BulkOrderTierTable } from '@/components/busin
 import { BusinessServicesDisplay } from '@/components/business-directory/business-services-display';
 import { BusinessAboutSection } from '@/components/business-directory/business-about-section';
 import { ContactCard } from '@/components/business-directory/contact-card';
+import { InquiryButton } from '@/components/business-directory/inquiry-button';
 
 export default async function BusinessDetailPage({
   params,
@@ -137,6 +138,15 @@ export default async function BusinessDetailPage({
               component's own comment for the "prominent" placement
               reconciliation. */}
           <ContactCard business={business} />
+
+          {/* Business Directory Phase 11.3 task 1 -- the "Contact
+              Supplier" lead-gen CTA, right after the contact card
+              itself (the most prominent position this single-column
+              page has -- see that component's own comment on the
+              "top-right/sticky" reconciliation). */}
+          <div className="mt-4">
+            <InquiryButton businessId={business.id} businessName={business.name} source="business_page" />
+          </div>
 
           {/* Registration Phase 6.3 task 3 — brief says "above gallery",
               but this page has no gallery section at all (nothing in this

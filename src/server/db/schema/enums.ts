@@ -326,3 +326,14 @@ export const UAE_EMIRATE_VALUES = [
 ] as const;
 export type UaeEmirate = (typeof UAE_EMIRATE_VALUES)[number];
 
+// Business Directory Phase 11.3 -- task 5's own literal "inquiry
+// source (product page vs business page vs search)" bucket. Kept here
+// in enums.ts, not colocated in inquiries.ts, same reasoning as
+// `QUOTE_URGENCY_VALUES`/`SUPPLIER_TYPE_VALUES` right above it: the
+// public-facing `InquiryButton` (passing which page it was opened
+// from) needs this list independent of the `inquiries` table's own row
+// type.
+export const INQUIRY_SOURCE_VALUES = ['business_page', 'product_page', 'search'] as const;
+export const inquirySourceEnum = pgEnum('inquiry_source', INQUIRY_SOURCE_VALUES);
+export type InquirySource = (typeof INQUIRY_SOURCE_VALUES)[number];
+
