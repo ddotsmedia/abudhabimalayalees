@@ -7631,3 +7631,127 @@ instruction and may need revisiting.
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        are still sitting untracked at the repo root — left alone again,
        same as every prior phase.
+
+159. **Business Directory Phase 10.4 — industry-specific landing pages
+     (new `industries` table, `pagesRouter`, `/industries`,
+     `/industries/[slug]`).**
+     - **No single existing concept covered all 5 named industries, so
+       each row blends up to three independent, already-existing
+       signals.** Checked before building anything: `businesses.
+       category` (a business's own single enum) covers healthcare
+       ('medical')/retail('retail')/automotive('automotive') but has no
+       'building-materials' or 'manufacturing' value at all; the
+       Business Directory Phase 10.2 product taxonomy covers
+       'building-materials' and 'automotive-parts' as real Level 1
+       slugs but has nothing for healthcare/retail (it categorizes
+       products, not business type); Phase 8.2's `supplierTypes` jsonb
+       has 'manufacturer', the only real signal for "Manufacturing" at
+       all. Rather than forcing every industry through one signal, the
+       new `industries` reference table stores independent
+       `businessCategories`/`productCategorySlugs`/`supplierTypes`
+       arrays per row (any non-empty ones OR together — see that
+       schema's own header comment for the full per-industry mapping).
+       Automotive is the one industry that genuinely matches on two
+       signals at once (`businessCategoryEnum: 'automotive'` AND
+       product taxonomy `'automotive-parts'`), verified live to
+       actually widen the match, not just tolerate redundancy.
+     - **Seeded via idempotent migration `INSERT ... ON CONFLICT (slug)
+       DO NOTHING`**, same "genuinely static reference data ships with
+       its own schema change, not `pnpm db:seed`" precedent as Phase
+       10.2's own 170-row taxonomy (BLOCKERS.md #157) — 5 rows this
+       time, one per named industry, task 2's own literal set ("start
+       with top 5").
+     - **"Popular products" needed a real signal `products` itself
+       doesn't have** — checked before writing this: no view/inquiry
+       counter exists on `products` (Phase 2.1's own `inquiryCount`
+       lives on the unrelated `services` table). The one real demand
+       signal this schema has for a specific product is Business
+       Directory Phase 9.2's `quote_requests` — ranked by that count
+       (COUNT via a joined subquery, same pattern this app's
+       aggregate-ranking code already uses everywhere), newest as the
+       tiebreak for products with none yet. Verified live that a
+       product with a real quote request outranks/appears over an
+       unrelated one with none.
+     - **"Category breakdown" degrades honestly, not fake, for
+       industries with no product-taxonomy signal.** Building
+       materials/manufacturing/automotive get a real Level-2-under-
+       Level-1 breakdown (also doubling as task 3's "popular categories
+       grid," with real per-category product counts scoped to *both*
+       the industry's own match condition *and* that specific
+       subcategory). Healthcare/retail — which have no product-category
+       signal at all — fall back to a real emirate breakdown of their
+       own matched businesses instead of inventing categories that
+       don't exist for those industries. The page's own UI labels the
+       section differently ("Popular Categories" vs. "Businesses by
+       Emirate") rather than pretending both are the same kind of data.
+     - **"Search filtered to that industry, pre-filled" resolved to
+       whichever existing filtered view actually understands that
+       industry's primary signal**, rather than a fourth reimplementation
+       of business filtering: product-taxonomy-anchored industries link
+       to Business Directory Phase 10.3's `/business-directory/search`
+       (the only surface that understands `product_categories` slugs
+       plus supplier type — `?category=building-materials`,
+       `?category=industrial-equipment&supplier_type=manufacturer`);
+       purely-`businessCategoryEnum`-anchored industries (healthcare,
+       retail) link to the main `/business-directory?category=medical`
+       grid instead, since `search.advancedSearch` has no
+       `businesses.category` filter at all and adding one was out of
+       this phase's own scope.
+     - **Task 5's "og:title, og:description" is a genuinely new
+       addition** — no page anywhere in this app set Open Graph fields
+       before this phase (checked via a full grep first). Schema.org
+       structured data is a `CollectionPage`/`ItemList` of the page's
+       own featured businesses, embedded via a plain `<script
+       type="application/ld+json">` with `<` escaped in the serialized
+       JSON so a business name could never prematurely close the
+       script tag.
+     - A real bug caught and fixed during this phase's own
+       type-checking, not live testing: the first draft built the
+       `productCategoryIds`-matching EXISTS condition with a raw
+       `sql\`... in ${array}\`` template — the exact same "doesn't
+       produce a real Postgres array via this app's postgres-js driver"
+       trap Business Directory Phase 7.3's own bulk-import phase hit
+       and documented (BLOCKERS.md #125). Fixed before ever running it,
+       using `exists()` + `inArray()` (the same proven pattern Business
+       Directory Phase 10.3's `search.ts` already established), not
+       discovered only by luck.
+     - **Verified live** via a `createCaller` script (29/29 checks,
+       cleaned up completely — 4 synthetic businesses across all 4
+       matching-signal shapes (business-category-only, product-
+       taxonomy-only, both-at-once, and a deliberately-absent
+       manufacturer case) plus 2 products and 1 quote request, all
+       deleted and re-confirmed at 0 afterward): `listIndustries`
+       returned exactly the 5 seeded rows; an unknown slug correctly
+       returned `null`; the healthcare/retail test businesses were each
+       found on their own industry page and correctly absent from each
+       other's; the building-materials test business and its product
+       were found, correctly excluded an unrelated automotive product,
+       and correctly outranked by its real quote request; the
+       automotive test business was confirmed matching via *both*
+       signals; every industry's `searchHref` resolved to the correct
+       one of the two existing filtered views;
+       `listIndustries`' own business count for building-materials was
+       confirmed to increase after inserting the test business.
+       Real HTTP: `/industries` and `/industries/building-materials`/
+       `/industries/healthcare` all returned real `200`s;
+       `/industries/nonexistent-xyz` correctly returned a real `404`;
+       `/industries/building-materials`'s actual server-rendered HTML
+       was confirmed to carry the correct `<title>`, `og:title`,
+       `og:description`, and meta `description`, plus a real embedded
+       `application/ld+json` `CollectionPage`/`ItemList` block; the
+       homepage was confirmed rendering both the new "Industries" nav
+       link and the new "Browse by Industry" section.
+       `pnpm tsc --noEmit`/`pnpm lint` both clean (one real type error
+       — a discriminated-union narrowing failure inside a shared
+       `.map()` callback across `categoryBreakdown`'s two possible
+       shapes — and one lint error/warning, both fixed before the final
+       clean pass); VPS `pnpm db:generate`/`db:migrate` applied the new
+       `industries` table and its 5-row seed cleanly (a single additive
+       migration, no data loss, no changes to any existing column/
+       table/enum); `rm -rf .next` → `pnpm build` clean with
+       `/industries` and `/industries/[slug]` present in the route
+       list; `pm2 restart adm-web` back online, restart count moved by
+       exactly one (no crash-loop).
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       are still sitting untracked at the repo root — left alone again,
+       same as every prior phase.

@@ -6555,3 +6555,92 @@ adm-web` back online, no crash-loop.
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
   still sitting untracked at the repo root — left alone again, same as
   every prior phase.
+
+## Business Directory Phase 10.4 — Industry-specific landing pages (2026-07-21)
+
+Curated landing pages for 5 major industries, combining signals from
+three pre-existing, independent schema concepts. See BLOCKERS.md #159
+for the full reconciliation write-up, especially the per-industry
+signal mapping and the "category breakdown" honest-fallback decision.
+
+- One additive migration: a new `industries` table (`slug` unique,
+  `name`, `description`, `heroImageUrl`, three jsonb arrays —
+  `businessCategories`/`productCategorySlugs`/`supplierTypes` — plus
+  `displayOrder`), seeded with the task's own 5 named industries via
+  idempotent `INSERT ... ON CONFLICT (slug) DO NOTHING` statements in
+  the same migration file (same precedent as Phase 10.2's own taxonomy
+  seed): Building Materials (`productCategorySlugs: ['building-
+  materials']`), Healthcare (`businessCategories: ['medical']`), Retail
+  (`businessCategories: ['retail']`), Manufacturing
+  (`productCategorySlugs: ['industrial-equipment']`,
+  `supplierTypes: ['manufacturer']`), Automotive
+  (`businessCategories: ['automotive']`,
+  `productCategorySlugs: ['automotive-parts']`).
+- New `pagesRouter` (`src/server/trpc/routers/pages.ts`):
+  - `getIndustryPage` (public) — resolves an industry by slug, matches
+    businesses via an OR across whichever of the 3 signals that
+    industry has configured (product-category matches expand to the
+    full descendant subtree, same walk Phase 10.3's `search.ts`
+    established), and returns featured businesses (isFeatured →
+    verification-tier → rating ranked, capped for a carousel), a
+    category breakdown (real Level-2 product-category counts when the
+    industry has that signal, else a real emirate breakdown of matched
+    businesses), popular products (ranked by real `quote_requests`
+    count — the only genuine demand signal `products` has, since
+    Phase 2.1's `inquiryCount` lives on `services` instead — scoped to
+    the industry's own category ids when it has any), stats
+    (business/product counts), and a `searchHref` pointing at whichever
+    existing filtered view (`/business-directory/search` or the main
+    `/business-directory` grid) actually understands that industry's
+    primary signal.
+  - `listIndustries` (public) — all 5 rows plus a real live business
+    count each, backing `/industries`.
+- New `/industries` (index, grid of all 5 with live counts) and
+  `/industries/[slug]` (one dynamic route serving every named slug,
+  same "dynamic route over N static files" convention as
+  `/categories/[slug]`): hero ("{Industry} Suppliers in UAE"), stats,
+  a featured-businesses `CardCarousel`, the category/emirate breakdown
+  grid, a popular-products grid (reusing the existing `ProductCard`),
+  and a "Search {industry} businesses" CTA linking to the resolved
+  `searchHref`.
+- SEO: `generateMetadata` sets `title`/`description`/`openGraph`
+  (`og:title`/`og:description` — a genuinely new addition, no page in
+  this app set Open Graph fields before this phase) plus a real
+  `application/ld+json` `CollectionPage`/`ItemList` of the page's own
+  featured businesses.
+- Navigation: added "Industries" to the top-nav `PRIMARY_LINKS`
+  (`site-header.tsx`) and a new homepage `BrowseByIndustry` section
+  (a Server Component, same posture as `PopularCategories`) — both of
+  task 4's "homepage link ... or top nav" options shipped together
+  since neither was expensive.
+
+**Verified live** via a `createCaller` script (29/29 checks, cleaned up
+completely — 4 synthetic businesses covering every matching-signal
+shape, 2 products, 1 quote request, all deleted and re-confirmed at 0
+afterward): `listIndustries` returned exactly the 5 seeded rows; an
+unknown slug returned `null`; healthcare/retail test businesses were
+each found on their own page and correctly excluded from the other's;
+the building-materials business/product were found, a real quote
+request confirmed to affect popular-product ranking, an unrelated
+product correctly excluded; the automotive business confirmed matching
+via *both* its signals at once; every `searchHref` resolved correctly.
+Real HTTP: `/industries`, `/industries/building-materials`, and
+`/industries/healthcare` all returned real `200`s; an unknown slug
+returned a real `404`; the building-materials page's actual
+server-rendered HTML carried the correct title/og:title/og:description/
+meta description plus a real embedded JSON-LD block; the homepage
+rendered both the new nav link and the new section.
+`pnpm tsc --noEmit`/`pnpm lint` both clean (one real discriminated-union
+narrowing error and one lint issue fixed before the final pass — see
+BLOCKERS.md #159 for a second real bug caught by `tsc` before it ever
+ran, a raw-SQL-array-interpolation trap this project has hit before);
+VPS `pnpm db:generate`/`pnpm db:migrate` applied the new `industries`
+table and its 5-row seed cleanly (no data loss, no changes to any
+existing column/table/enum); `rm -rf .next` -> `pnpm build` clean with
+`/industries` and `/industries/[slug]` present in the route list;
+`pm2 restart adm-web` back online, restart count moved by exactly one
+(no crash-loop).
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
+  still sitting untracked at the repo root — left alone again, same as
+  every prior phase.

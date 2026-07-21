@@ -39,3 +39,4 @@ export * from './products';
 export * from './quote-requests';
 export * from './quotes';
 export * from './search-query-log';
+export * from './industries';

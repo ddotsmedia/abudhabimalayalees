@@ -7,6 +7,7 @@ import { PopularCategories } from '@/components/home/popular-categories';
 import { FeaturedListings } from '@/components/home/featured-listings';
 import { TrustStrip } from '@/components/home/trust-strip';
 import { NearbyBusinesses } from '@/components/home/nearby-businesses';
+import { BrowseByIndustry } from '@/components/home/browse-by-industry';
 
 export default function Home() {
   return (
@@ -26,6 +27,13 @@ export default function Home() {
             emirate resolves -- see nearby-businesses.tsx. */}
         <NearbyBusinesses />
         <FeaturedListings />
+        {/* Business Directory Phase 10.4 task 4 -- "homepage link to
+            'Browse by Industry'," a real Server Component so it's
+            wrapped in its own Suspense boundary rather than blocking
+            the rest of the page on its query. */}
+        <Suspense fallback={null}>
+          <BrowseByIndustry />
+        </Suspense>
         <TrustStrip />
       </main>
       <SiteFooter />

@@ -18,6 +18,7 @@ const PRIMARY_LINKS = [
   { label: 'Home', href: '/' },
   { label: 'Directory', href: '/directory' },
   { label: 'Businesses', href: '/business-directory' },
+  { label: 'Industries', href: '/industries' },
   { label: 'Jobs', href: '/jobs' },
 ];
 

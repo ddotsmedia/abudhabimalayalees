@@ -22,6 +22,7 @@ import { bookingRouter } from '@/server/trpc/routers/booking';
 import { quotesRouter } from '@/server/trpc/routers/quotes';
 import { categoriesRouter } from '@/server/trpc/routers/categories';
 import { searchRouter } from '@/server/trpc/routers/search';
+import { pagesRouter } from '@/server/trpc/routers/pages';
 
 export const appRouter = createTRPCRouter({
   auth: authRouter,
@@ -47,6 +48,7 @@ export const appRouter = createTRPCRouter({
   quotes: quotesRouter,
   categories: categoriesRouter,
   search: searchRouter,
+  pages: pagesRouter,
 });
 
 export type AppRouter = typeof appRouter;
