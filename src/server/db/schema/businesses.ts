@@ -187,6 +187,15 @@ export const businesses = pgTable(
     // sign-off, not done in this pass). See BLOCKERS.md.
     index('businesses_category_idx').on(table.category),
     index('businesses_area_idx').on(table.area),
+    // Business Directory Phase 10.1 -- the new emirate selector's
+    // `list`/`searchByLocation` filters and `getAreasByEmirate` all key
+    // off this column (via a case-insensitive `ilike` match, same
+    // reasoning `businesses_area_idx` right above already documents for
+    // its own free-text column -- a plain btree still helps the
+    // no-wildcard exact-match case `ilike(businesses.emirate, input.emirate)`
+    // produces, even though it wouldn't accelerate a leading-wildcard
+    // search).
+    index('businesses_emirate_idx').on(table.emirate),
     index('businesses_verification_status_idx').on(table.verificationStatus),
     // Business Directory Phase 8.1 — the directory filter and the
     // `list` ranking sort both key off this column.

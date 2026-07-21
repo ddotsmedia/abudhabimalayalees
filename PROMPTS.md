@@ -6140,3 +6140,154 @@ computation decision) in BLOCKERS.md #155.
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
   still sitting untracked at the repo root — left alone again, same as
   every prior phase.
+
+
+## Business Directory Phase 10.1 — Emirate-based filtering (2026-07-21)
+
+Location-based discovery by emirate + city, added to the existing
+business directory rather than a new "business_locations" table (see
+BLOCKERS.md #156 -- that table, named in this phase's own brief as
+already existing since "Phase 3.2," does not exist anywhere in this
+codebase's real history).
+
+- No new table and no migration to the `businesses` table's own
+  columns -- `emirate` (varchar, free text, default 'Abu Dhabi') and
+  `area` (varchar, free text) already existed and are exactly this
+  task's "emirate"/"city" concepts. One additive migration was still
+  needed: a plain btree `businesses_emirate_idx` (the new emirate
+  filter's own query needs it, same precedent as the existing
+  `businesses_area_idx`/`businesses_category_idx`) -- no enum
+  conversion of the existing NOT NULL `emirate` column, which would
+  have needed a lossy `ALTER COLUMN ... USING` cast against real rows
+  that don't all match one canonical spelling.
+- `UAE_EMIRATE_VALUES` (enums.ts) -- a plain 7-value TS list (Dubai,
+  Abu Dhabi, Sharjah, Ajman, Ras Al Khaimah, Fujairah, Umm Al Quwain),
+  not a real Postgres enum, same free-text reasoning `businesses.area`
+  already established -- and explicitly distinct from the pre-existing
+  `uaeAreaEnum`/`UAE_AREA_VALUES`, which is a members-only,
+  Abu-Dhabi-emirate-only sub-area breakdown that doesn't fit a business
+  based anywhere in the UAE.
+- `businesses.list` gained optional `emirate`/`city` filters (same
+  optional-filter convention as every other filter already there),
+  matched case-insensitively against the free-text columns via
+  `ilike` (no wildcard = exact match, case-insensitive) rather than a
+  strict `=`. `businesses.searchByLocation` -- task 2's own literal
+  "business.searchByLocation," reconciled to the real `businesses`
+  namespace -- is a thin dedicated public wrapper around the same
+  filter (`emirate` required, `city` optional), same "list already
+  has the filter, but the brief names a dedicated procedure" split
+  Phase 8.2's `getSuppliersByType` already established.
+  `businesses.getAreasByEmirate` -- task 3's "city-level sub-filters
+  if available" -- is a real `SELECT DISTINCT` against live published
+  data (never a hardcoded list, since `area` is free text), and the
+  directory UI only renders the sub-filter once it returns more than
+  one option. `analytics.getBusinessesByEmirate` -- task 2's own
+  literal name, already the real router -- groups by
+  `lower(emirate)` and returns all 7 canonical emirates in order with
+  a real 0 count where there's no data, plus a trailing "Other"
+  bucket only when a stray non-canonical value actually exists.
+- UI: `business-directory-browser.tsx` gained an emirate selector (a
+  single-select button row, not a checkbox group -- a business has
+  exactly one emirate) at the top of the page, each button showing its
+  live count from `getBusinessesByEmirate`, plus a conditional city
+  `Select` sub-filter. Task 4's URL sync (`?emirate=dubai&city=
+  downtown`) is this app's first genuine two-way filter<->URL sync --
+  every prior filter (including this same component's own `category`)
+  only ever read an initial value once on mount. A new
+  `src/lib/emirate-slug.ts` defines the canonical lowercase-hyphenated
+  slug format (reusing this app's existing `slugify` helper) and
+  slug<->display-name conversion; `city` slugs are resolved dynamically
+  against `getAreasByEmirate`'s own live result at the call site (no
+  fixed city list exists to build a reverse map ahead of time). Two
+  `react-hooks/set-state-in-effect` lint errors surfaced while wiring
+  this up (both call sites doing "apply data once it arrives") and were
+  fixed by deriving the value instead of mirroring it into state via an
+  effect, same fix `i18n/context.tsx`'s own `LocaleProvider` already
+  uses for the identical class of problem.
+- `geo.ts` gained `reverseGeocode` (coordinates -> city/emirate via
+  Google's Geocoding API) -- nothing in this file previously went
+  coordinates -> place, only text -> coordinates
+  (`autocompletePlaces`/`getPlaceDetails`). Same "configured: false,
+  not an error" graceful-degrade contract as `autocompletePlaces`.
+- Homepage: new `src/components/home/nearby-businesses.tsx`
+  (`NearbyBusinesses`), wired into `page.tsx` between
+  `PopularCategories` and `FeaturedListings`. Client-side
+  `navigator.geolocation` (optional permission) -> `geo.reverseGeocode`
+  -> `businesses.searchByLocation`; renders nothing at all (no
+  reserved space, no skeleton, no permission-prompt-shaped placeholder)
+  unless a real coordinate resolves all the way through to a real
+  emirate with real published businesses in it.
+
+**Verified live** via a `createCaller` script (19/19 checks, cleaned
+up completely afterward -- 5 synthetic businesses across Dubai
+(3, mixed-case emirate spellings 'Dubai'/'dubai'/'DUBAI' to prove the
+case-insensitive match) and Abu Dhabi (1), plus 1 Dubai draft business,
+all deleted and re-confirmed at 0 remaining afterward, with the
+`analytics.getBusinessesByEmirate` counts confirmed restored to their
+exact pre-test baseline): `list(emirate: 'Dubai')` matched all three
+differently-cased Dubai rows and excluded both the draft business and
+the Abu Dhabi business; `list` with an added `city` filter correctly
+narrowed to only the matching area; `searchByLocation` matched the
+same semantics as a dedicated endpoint for both Dubai and Abu Dhabi;
+`getAreasByEmirate` returned exactly the distinct, sorted, published-
+only area list (correctly deduping two businesses that shared one
+area); `getBusinessesByEmirate` returned all 7 canonical emirates
+with count deltas matching exactly (+3 Dubai, +1 Abu Dhabi, draft
+excluded from both); `geo.reverseGeocode` correctly returned
+`configured: false` with no `GOOGLE_PLACES_API_KEY` set in this
+environment (the only path this environment can actually exercise --
+see below). Real HTTP (publish-then-restore-to-draft on "Malabar
+Spice Kitchen," the same recurring test business every prior phase in
+this project used -- temporarily set to `published`, `emirate:
+'Dubai'`, `area: 'Business Bay'`): direct GETs on
+`businesses.list?emirate=Dubai`, `businesses.searchByLocation?
+emirate=Dubai&city=Business Bay`, `businesses.getAreasByEmirate?
+emirate=Dubai`, and `analytics.getBusinessesByEmirate` against the
+real running server all returned the business/its area correctly; a
+GET on `/business-directory?emirate=dubai` returned `200`. The row
+was restored afterward to its exact original seed values (`status:
+'draft'`, `emirate: 'Abu Dhabi'`, `area: 'Musaffah'` -- found in
+`seed-businesses.ts`'s own placeholder data, since this task's own
+edit was the first time this project's Malabar Spice Kitchen
+verification trick touched `emirate`/`area`), confirmed via a direct
+re-query; total real business row count confirmed still exactly 3
+(unchanged) afterward.
+
+**Could not verify / real limits, stated plainly**: the homepage's
+`NearbyBusinesses` browser-geolocation path (task 5) could not be
+exercised end-to-end in this environment -- there is no real browser
+GPS available here, and `GOOGLE_PLACES_API_KEY` is unset, so only the
+graceful "nothing renders" degrade path is actually provable (verified
+above via `geo.reverseGeocode`'s own `configured: false` response,
+and by direct code review of `nearby-businesses.tsx`'s render-gating
+logic). The component's happy path (a granted coordinate -> a resolved
+emirate -> a populated carousel) is unverified by any automated check
+in this pass, though the query it ultimately calls
+(`businesses.searchByLocation`) is independently verified correct
+above.
+
+`pnpm tsc --noEmit`/`pnpm lint` clean (two interim
+`react-hooks/set-state-in-effect` errors, fixed by deriving state
+instead of an effect, per above); VPS `pnpm db:generate`/`db:migrate`
+applied the single additive `businesses_emirate_idx` index cleanly (no
+data loss, no changes to any existing column/table/enum); `rm -rf
+.next` -> `pnpm build` clean with `/` and `/business-directory` both
+present in the route list; `pm2 restart adm-web` back online with all
+four BullMQ workers (`email-campaigns`/`review-moderation`/
+`review-badges`/`booking-reminders`) starting cleanly, no crash-loop.
+
+Full reasoning (the "Phase 3.2 business_locations" substitution, the
+no-enum-conversion decision, the city=area mapping, the list vs.
+searchByLocation split, the URL slug format, the geolocation
+graceful-degrade approach and its verification limits) in BLOCKERS.md
+#156.
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+  are still sitting untracked at the repo root — left alone again, same
+  as every prior phase.
+- **Next candidate prompts**: retrofit the same genuine URL sync
+  pattern this phase established for emirate/city onto this
+  component's other filters (category, verification level, supplier
+  types, bulk-order-only, service search/price) -- deliberately left
+  alone this phase as real scope beyond a single 50-line-prompt
+  feature, per this phase's own brief.

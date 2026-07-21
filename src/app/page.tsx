@@ -6,6 +6,7 @@ import { Hero } from '@/components/home/hero';
 import { PopularCategories } from '@/components/home/popular-categories';
 import { FeaturedListings } from '@/components/home/featured-listings';
 import { TrustStrip } from '@/components/home/trust-strip';
+import { NearbyBusinesses } from '@/components/home/nearby-businesses';
 
 export default function Home() {
   return (
@@ -17,6 +18,13 @@ export default function Home() {
       <main className="flex flex-1 flex-col">
         <Hero />
         <PopularCategories />
+        {/* Business Directory Phase 10.1 task 5 -- "Businesses in
+            [Current City]," placed right after the category grid so a
+            visitor who grants location access sees it early, before
+            the more generic FeaturedListings section. Renders nothing
+            at all (no reserved space, no skeleton) unless/until a real
+            emirate resolves -- see nearby-businesses.tsx. */}
+        <NearbyBusinesses />
         <FeaturedListings />
         <TrustStrip />
       </main>

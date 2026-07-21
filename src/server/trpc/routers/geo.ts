@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, publicProcedure } from '@/server/trpc/trpc';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+import { UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
 
 // Registration Phase 7.2 — no session/business context needed for either
 // call (both are public), so abuse-prevention is by IP rather than by
@@ -13,6 +14,14 @@ const AUTOCOMPLETE_WINDOW_SECONDS = 60;
 
 type PlaceSuggestion = { placeId: string; description: string };
 type PlaceDetails = { address: string; latitude: number | null; longitude: number | null };
+// Business Directory Phase 10.1 task 5 -- homepage "Businesses in
+// [Current City]" section. `emirate` is only ever one of the 7
+// canonical `UAE_EMIRATE_VALUES` spellings (matched case-insensitively
+// against Google's own `administrative_area_level_1` component, which
+// already uses the real emirate name) or null -- never an arbitrary
+// Google string -- so the homepage component can pass it straight into
+// `businesses.searchByLocation` without a second reconciliation step.
+type ReverseGeocodeResult = { configured: boolean; city: string | null; emirate: (typeof UAE_EMIRATE_VALUES)[number] | null };
 
 function isConfigured(): boolean {
   return !!process.env.GOOGLE_PLACES_API_KEY;
@@ -97,5 +106,54 @@ export const geoRouter = createTRPCRouter({
         latitude: data.result?.geometry?.location?.lat ?? null,
         longitude: data.result?.geometry?.location?.lng ?? null,
       };
+    }),
+
+  // Business Directory Phase 10.1 task 5 -- "auto-populated based on
+  // user location if available." `autocompletePlaces`/`getPlaceDetails`
+  // above only ever go text -> coordinates; nothing in this file (or
+  // anywhere else, checked before writing this) goes coordinates -> a
+  // human-readable place, which the homepage's own browser-geolocation
+  // section needs (a raw lat/lng is meaningless as a section heading).
+  // Same "configured: false, not an error" graceful-degrade contract
+  // as `autocompletePlaces` above -- an unset `GOOGLE_PLACES_API_KEY`,
+  // an API-side failure, or a coordinate Google can't place all degrade
+  // to a null result rather than a thrown error, so the homepage
+  // section can simply not render rather than showing an error state
+  // for what is really just "this feature isn't provisioned" or "nothing
+  // to show here." Public, IP-rate-limited the same way
+  // `autocompletePlaces`/`getPlaceDetails` already are -- there's no
+  // session/business context to key off here either.
+  reverseGeocode: publicProcedure
+    .input(z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }))
+    .query(async ({ ctx, input }): Promise<ReverseGeocodeResult> => {
+      if (!isConfigured()) return { configured: false, city: null, emirate: null };
+
+      const rateLimit = await checkRateLimit(`geo:reverse:ip:${ctx.clientIp}`, AUTOCOMPLETE_LIMIT, AUTOCOMPLETE_WINDOW_SECONDS);
+      if (!rateLimit.allowed) {
+        throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: `Too many requests. Try again in ${formatRetryAfter(rateLimit.retryAfterSeconds)}.` });
+      }
+
+      try {
+        const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
+        url.searchParams.set('latlng', `${input.latitude},${input.longitude}`);
+        url.searchParams.set('key', process.env.GOOGLE_PLACES_API_KEY!);
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (data.status !== 'OK' || !Array.isArray(data.results) || data.results.length === 0) {
+          return { configured: true, city: null, emirate: null };
+        }
+
+        const components: { long_name: string; types: string[] }[] = data.results[0]?.address_components ?? [];
+        const cityComponent =
+          components.find((c) => c.types.includes('locality')) ?? components.find((c) => c.types.includes('sublocality'));
+        const emirateComponent = components.find((c) => c.types.includes('administrative_area_level_1'));
+        const matchedEmirate =
+          UAE_EMIRATE_VALUES.find((e) => e.toLowerCase() === (emirateComponent?.long_name ?? '').toLowerCase()) ?? null;
+
+        return { configured: true, city: cityComponent?.long_name ?? null, emirate: matchedEmirate };
+      } catch {
+        return { configured: true, city: null, emirate: null };
+      }
     }),
 });

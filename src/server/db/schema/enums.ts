@@ -300,3 +300,29 @@ export type MoqUnit = (typeof MOQ_UNIT_VALUES)[number];
 export const QUOTE_URGENCY_VALUES = ['standard', 'urgent'] as const;
 export const quoteUrgencyEnum = pgEnum('quote_urgency', QUOTE_URGENCY_VALUES);
 export type QuoteUrgency = (typeof QUOTE_URGENCY_VALUES)[number];
+
+// Business Directory Phase 10.1 -- emirate-based filtering. Not a real
+// Postgres enum -- `businesses.emirate` (varchar, free text, default
+// 'Abu Dhabi', see businesses.ts) already exists and stores real
+// registration data that doesn't reliably match one canonical spelling,
+// same reasoning that table's own `area` column is free text rather
+// than a closed enum. Converting the existing NOT NULL `emirate` column
+// itself to a pgEnum would need a lossy `ALTER COLUMN ... USING` cast
+// against rows that may not exactly match one of these 7 spellings --
+// not a clean additive migration, so this stays a plain TS list used
+// only for the directory's own emirate-selector UI and for matching
+// case-insensitively against the stored free text (`ilike`, never a
+// strict `=`). Distinct from `UAE_AREA_VALUES` above -- that list is a
+// members-only, Abu-Dhabi-emirate-only sub-area breakdown; a business
+// can be based in any of the 7 real UAE emirates. See BLOCKERS.md #156.
+export const UAE_EMIRATE_VALUES = [
+  'Dubai',
+  'Abu Dhabi',
+  'Sharjah',
+  'Ajman',
+  'Ras Al Khaimah',
+  'Fujairah',
+  'Umm Al Quwain',
+] as const;
+export type UaeEmirate = (typeof UAE_EMIRATE_VALUES)[number];
+

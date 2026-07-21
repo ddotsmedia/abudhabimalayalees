@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { Percent, Search, Store } from 'lucide-react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { MapPin, Percent, Search, Store } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -17,11 +17,14 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { BusinessCard, CATEGORY_LABELS, CATEGORY_VALUES } from '@/components/business-directory/business-card';
-import { BUSINESS_VERIFICATION_LEVEL_VALUES, SUPPLIER_TYPE_VALUES } from '@/server/db/schema/enums';
+import { BUSINESS_VERIFICATION_LEVEL_VALUES, SUPPLIER_TYPE_VALUES, UAE_EMIRATE_VALUES, type UaeEmirate } from '@/server/db/schema/enums';
 import { SUPPLIER_TYPE_ICONS, SUPPLIER_TYPE_LABELS } from '@/components/business-directory/supplier-type-badges';
 import { BusinessDiscoverySections } from '@/components/business-directory/business-discovery-sections';
+import { emirateToSlug, slugToEmirate, slugify } from '@/lib/emirate-slug';
 
 export function BusinessDirectoryBrowser() {
+  const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const initialCategory = searchParams.get('category');
   const [searchInput, setSearchInput] = useState('');
@@ -63,6 +66,32 @@ export function BusinessDirectoryBrowser() {
   const [maxPriceInput, setMaxPriceInput] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
 
+  // Business Directory Phase 10.1 — emirate/city location filter, the
+  // first filter in this app with genuine two-way URL sync (task 4).
+  // Initial state is read from `?emirate=`/`?city=` on mount, same as
+  // `category` above; unlike `category`, every change from here on
+  // also writes back to the URL (the effect below), so a click-driven
+  // filter change produces a shareable link, not just a load-time
+  // default. `city` can't be resolved from its URL slug until
+  // `getAreasByEmirate`'s own live area list has loaded (there's no
+  // fixed city list to reverse a slug against ahead of time — `area`
+  // is free text) — `pendingCitySlug` holds the raw slug until that
+  // happens, then is cleared. See BLOCKERS.md #156.
+  const initialEmirateSlug = searchParams.get('emirate');
+  const initialCitySlug = searchParams.get('city');
+  const [emirate, setEmirate] = useState<UaeEmirate | undefined>(slugToEmirate(initialEmirateSlug));
+  // `undefined` = no explicit user choice yet (fall back to the URL's
+  // own `?city=` slug, resolved against the live area list once it
+  // loads); `null` = the user explicitly cleared it (or switched
+  // emirate, which always clears the sub-filter). Deriving `city` below
+  // from this plus the async area list avoids a setState-from-effect
+  // for the "apply the URL's city once real data arrives" case -- same
+  // "derive it, don't setState it" fix i18n/context.tsx's own
+  // LocaleProvider already uses (this project's eslint-plugin-react-hooks
+  // config flags synchronous setState-in-effect even for that
+  // legitimate case).
+  const [cityOverride, setCityOverride] = useState<string | null | undefined>(undefined);
+
   // Debounce the search box — same UX as /directory.
   useEffect(() => {
     const id = setTimeout(() => {
@@ -83,6 +112,34 @@ export function BusinessDirectoryBrowser() {
     return () => clearTimeout(id);
   }, [serviceNameInput, serviceCategoryInput, minPriceInput, maxPriceInput]);
 
+  const emirateCounts = trpc.analytics.getBusinessesByEmirate.useQuery();
+  const areaOptions = trpc.businesses.getAreasByEmirate.useQuery({ emirate: emirate! }, { enabled: !!emirate });
+
+  // Resolves a `?city=` slug from the URL once the real area list for
+  // the selected emirate has loaded — matches by slugifying each real
+  // area and comparing, same slug format `emirateToSlug` uses. A plain
+  // derived value, not effect + setState (see `cityOverride`'s own
+  // comment above).
+  const resolvedCityFromUrl = initialCitySlug ? areaOptions.data?.find((a) => slugify(a) === initialCitySlug) : undefined;
+  const city = cityOverride !== undefined ? (cityOverride ?? undefined) : resolvedCityFromUrl;
+
+  // Two-way URL sync (task 4) — every emirate/city change replaces the
+  // URL's own `emirate`/`city` params (via `router.replace`, no new
+  // history entry per click) without disturbing any other param already
+  // present (e.g. `category`, which stays read-once-on-mount per this
+  // component's own existing convention — see BLOCKERS.md #156 for why
+  // only emirate/city get this treatment in this phase).
+  useEffect(() => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (emirate) params.set('emirate', emirateToSlug(emirate));
+    else params.delete('emirate');
+    if (city) params.set('city', slugify(city));
+    else params.delete('city');
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately keyed on emirate/city only, not searchParams/router/pathname's own identity, to avoid a replace-triggered re-run loop
+  }, [emirate, city]);
+
   const { data, isLoading, isFetching } = trpc.businesses.list.useQuery({
     page,
     search: search || undefined,
@@ -95,10 +152,85 @@ export function BusinessDirectoryBrowser() {
     minVerificationLevel: minVerificationLevel as (typeof BUSINESS_VERIFICATION_LEVEL_VALUES)[number] | undefined,
     supplierTypes: supplierTypes.length > 0 ? (supplierTypes as (typeof SUPPLIER_TYPE_VALUES)[number][]) : undefined,
     bulkOrderOnly: bulkOrderOnly || undefined,
+    emirate,
+    city,
   });
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      {/* Business Directory Phase 10.1 task 3 — emirate selector, top
+          of page as the brief specifies. A single-select button row
+          (not a checkbox group like supplier types below) — a business
+          has exactly one `emirate`, so "filters to that emirate only"
+          is naturally an exclusive choice, with an "All Emirates"
+          option to clear it. Each button shows its real published-
+          business count from `analytics.getBusinessesByEmirate`. */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-1 text-sm font-medium text-text-secondary">
+          <MapPin className="size-4" strokeWidth={1.75} />
+          Emirate:
+        </span>
+        <Button
+          type="button"
+          size="sm"
+          variant={!emirate ? 'default' : 'outline'}
+          onClick={() => {
+            setEmirate(undefined);
+            setCityOverride(null);
+            setPage(1);
+          }}
+        >
+          All Emirates
+        </Button>
+        {UAE_EMIRATE_VALUES.map((e) => {
+          const count = emirateCounts.data?.find((row) => row.emirate === e)?.count;
+          return (
+            <Button
+              key={e}
+              type="button"
+              size="sm"
+              variant={emirate === e ? 'default' : 'outline'}
+              onClick={() => {
+                setEmirate(e);
+                setCityOverride(null);
+                setPage(1);
+              }}
+            >
+              {e}
+              {count != null && <span className="ml-1 text-xs opacity-70">({count})</span>}
+            </Button>
+          );
+        })}
+      </div>
+
+      {/* Task 3 — "city-level sub-filters if available." Only rendered
+          once the selected emirate actually has more than one distinct
+          `area` value among its published businesses — a single-option
+          (or empty) sub-filter would just be dead UI. */}
+      {emirate && (areaOptions.data?.length ?? 0) > 1 && (
+        <div className="mb-6">
+          <Select
+            value={city ?? 'all'}
+            onValueChange={(value) => {
+              setCityOverride(!value || value === 'all' ? null : value);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger className="h-10 w-full rounded-lg bg-card sm:w-64">
+              <SelectValue placeholder={`All areas in ${emirate}`} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{`All areas in ${emirate}`}</SelectItem>
+              {areaOptions.data!.map((a) => (
+                <SelectItem key={a} value={a}>
+                  {a}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
       <div className="mb-8 flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-secondary" />

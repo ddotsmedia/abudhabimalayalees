@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, asc, count, desc, eq, exists, gte, ilike, inArray, lte, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
 import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
-import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES } from '@/server/db/schema/enums';
+import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
 import { setBusinessBadge } from '@/lib/badges';
@@ -179,11 +179,24 @@ export const businessesRouter = createTRPCRouter({
         // `topRatedOnly` above (a plain `eq` condition added to the
         // `where` array when set, not a three-state filter).
         bulkOrderOnly: z.boolean().optional(),
+        // Business Directory Phase 10.1 task 4 -- "?emirate=dubai&city=
+        // downtown filters via URL." Folded into this procedure's own
+        // filter surface, same convention as every other optional filter
+        // above -- `city` maps to the existing free-text `area` column
+        // (no separate city taxonomy exists anywhere on `businesses`).
+        // Matched case-insensitively against the stored free text
+        // (`ilike` with no wildcard = case-insensitive exact match), not
+        // a strict `=`, since real data doesn't reliably match one
+        // canonical spelling/casing. See BLOCKERS.md #156.
+        emirate: z.enum(UAE_EMIRATE_VALUES).optional(),
+        city: z.string().trim().max(120).optional(),
       })
     )
     .query(async ({ ctx, input }) => {
       const conditions = [eq(businesses.status, 'published')];
       if (input.category) conditions.push(eq(businesses.category, input.category));
+      if (input.emirate) conditions.push(ilike(businesses.emirate, input.emirate));
+      if (input.city) conditions.push(ilike(businesses.area, input.city));
       if (input.topRatedOnly) conditions.push(sql`${businesses.reviewBadges} @> '[{"type":"top_rated"}]'::jsonb`);
       if (input.minVerificationLevel && input.minVerificationLevel !== 'unverified') {
         conditions.push(sql`${VERIFICATION_LEVEL_WEIGHT_SQL} >= ${VERIFICATION_LEVEL_RANK[input.minVerificationLevel]}`);
@@ -589,6 +602,92 @@ export const businessesRouter = createTRPCRouter({
         total,
         totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
       };
+    }),
+
+  // Business Directory Phase 10.1 task 2 -- "business.searchByLocation
+  // (takes emirate + city, returns businesses with locations in that
+  // area)," reconciled to `businesses.searchByLocation` (the real
+  // router namespace, same fix every prior phase has made). A thin
+  // dedicated public endpoint on top of the same `ilike`-against-
+  // free-text filter `list` above just gained -- same "list already
+  // has the same optional filter, but the brief names this procedure
+  // explicitly" precedent as `getSuppliersByType` right above: a
+  // caller wanting "every published business in Dubai" (an
+  // integration, or this phase's own verify script) shouldn't have to
+  // reach for `list`'s fuller search/service-price/supplier-type
+  // surface just to ask a two-parameter location question. `city`
+  // maps to the existing free-text `area` column -- there is no
+  // separate city taxonomy anywhere on `businesses` (Phase 3.2's
+  // "business_locations table" named in this brief does not exist in
+  // this codebase's own history -- see BLOCKERS.md #156). `emirate`
+  // is required here (unlike `list`'s own optional filter) since a
+  // location search with no location isn't really a location search.
+  searchByLocation: publicProcedure
+    .input(
+      z.object({
+        emirate: z.enum(UAE_EMIRATE_VALUES),
+        city: z.string().trim().max(120).optional(),
+        page: z.number().int().min(1).default(1),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const conditions = [eq(businesses.status, 'published'), ilike(businesses.emirate, input.emirate)];
+      if (input.city) conditions.push(ilike(businesses.area, input.city));
+      const where = and(...conditions);
+
+      const [rows, totalRows] = await Promise.all([
+        ctx.db
+          .select({
+            id: businesses.id,
+            name: businesses.name,
+            logoUrl: businesses.logoUrl,
+            category: businesses.category,
+            area: businesses.area,
+            emirate: businesses.emirate,
+            isFeatured: businesses.isFeatured,
+            reviewBadges: businesses.reviewBadges,
+            verificationLevel: businesses.verificationLevel,
+            supplierTypes: businesses.supplierTypes,
+          })
+          .from(businesses)
+          .where(where)
+          .orderBy(desc(businesses.isFeatured), asc(businesses.name))
+          .limit(PAGE_SIZE)
+          .offset((input.page - 1) * PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(businesses).where(where),
+      ]);
+
+      const total = totalRows[0]?.total ?? 0;
+      return {
+        items: rows,
+        page: input.page,
+        pageSize: PAGE_SIZE,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+      };
+    }),
+
+  // Business Directory Phase 10.1 task 3 -- dynamic city/area sub-filter
+  // options for the selected emirate ("city-level sub-filters if
+  // available"). `area` is free text and genuinely varies business to
+  // business, so this is a real `SELECT DISTINCT` against live,
+  // published data -- never a hardcoded list. The directory browser
+  // only renders the sub-filter UI once this returns more than one
+  // distinct value, hiding it otherwise (see
+  // business-directory-browser.tsx). Public and read-only, same shape
+  // as `getSuppliersByType` above.
+  getAreasByEmirate: publicProcedure
+    .input(z.object({ emirate: z.enum(UAE_EMIRATE_VALUES) }))
+    .query(async ({ ctx, input }) => {
+      const rows = await ctx.db
+        .selectDistinct({ area: businesses.area })
+        .from(businesses)
+        .where(and(eq(businesses.status, 'published'), ilike(businesses.emirate, input.emirate), isNotNull(businesses.area)));
+
+      return rows
+        .map((r) => r.area)
+        .filter((a): a is string => !!a && a.trim().length > 0)
+        .sort((a, b) => a.localeCompare(b));
     }),
 
   // Registration Phase 3.1 — self-service business creation. Nothing like

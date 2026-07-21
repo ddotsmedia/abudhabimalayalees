@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { and, eq, gte, isNotNull, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure } from '@/server/trpc/trpc';
-import { classifieds, priceHistory } from '@/server/db/schema';
-import { CLASSIFIED_CATEGORY_VALUES, UAE_AREA_VALUES } from '@/server/db/schema/enums';
+import { businesses, classifieds, priceHistory } from '@/server/db/schema';
+import { CLASSIFIED_CATEGORY_VALUES, UAE_AREA_VALUES, UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
 
 // Task's own literal example ("100-200 AED bucket = 12 listings") — a
 // fixed 100 AED bin width, not a dynamically-sized one.
@@ -129,4 +129,39 @@ export const analyticsRouter = createTRPCRouter({
         spanDays: Math.round(spanDays),
       };
     }),
+
+  // Business Directory Phase 10.1 task 2 -- "analytics.getBusinessesByEmirate
+  // (public, counts per emirate)." `businesses.emirate` is free text
+  // (see enums.ts's own UAE_EMIRATE_VALUES comment), so this groups by
+  // `lower(emirate)` and maps each group back onto the 7 canonical
+  // emirates case-insensitively -- returning all 7 in canonical order
+  // with a real 0 for any emirate with no published businesses yet,
+  // rather than only the emirates that happen to have rows (the
+  // directory's own emirate-selector buttons need a stable, complete
+  // list to render every button with a count). Any published business
+  // whose free-text `emirate` doesn't match one of the 7 canonical
+  // spellings at all (a stray legacy value) is folded into a trailing
+  // "Other" bucket instead of being silently dropped -- only included
+  // when it has at least one real row.
+  getBusinessesByEmirate: publicProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db.execute<{ emirate_lower: string; total: number }>(sql`
+      select lower(${businesses.emirate}) as emirate_lower, count(*)::int as total
+      from ${businesses}
+      where ${eq(businesses.status, 'published')}
+      group by 1
+    `);
+
+    const countByLower = new Map(rows.map((r) => [r.emirate_lower, Number(r.total)]));
+    const canonicalLower = new Set(UAE_EMIRATE_VALUES.map((e) => e.toLowerCase()));
+    const otherCount = rows
+      .filter((r) => !canonicalLower.has(r.emirate_lower))
+      .reduce((sum, r) => sum + Number(r.total), 0);
+
+    const result = UAE_EMIRATE_VALUES.map((emirate) => ({
+      emirate,
+      count: countByLower.get(emirate.toLowerCase()) ?? 0,
+    }));
+
+    return otherCount > 0 ? [...result, { emirate: 'Other', count: otherCount }] : result;
+  }),
 });
