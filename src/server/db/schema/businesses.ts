@@ -47,11 +47,28 @@ export const businesses = pgTable(
   description: text('description'),
   logoUrl: text('logo_url'),
   phone: varchar('phone', { length: 40 }),
+  // Business Directory Phase 11.2 -- task 1's own "phone (primary +
+  // alternate), email (primary + alternate)... WeChat (optional),
+  // postal address." `whatsapp`/`phone`/`email`/`website`/`address`
+  // above already cover the primary contact fields (WhatsApp was
+  // already "integrated" per that task's own parenthetical -- see
+  // every existing `wa.me/<phone>` link elsewhere in this app); these
+  // four are the genuinely new ones. `postalAddress` is deliberately
+  // separate from the existing `address` column above -- a UAE
+  // business's mailing/PO Box address commonly differs from its real
+  // street/map address, and `address` already backs the map-embed use
+  // case this phase's own task 3 needs, so overloading it would lose
+  // that distinction. All nullable: every business that existed before
+  // this phase has none of these.
+  alternatePhone: varchar('alternate_phone', { length: 40 }),
   whatsapp: varchar('whatsapp', { length: 40 }),
   email: varchar('email', { length: 120 }),
+  alternateEmail: varchar('alternate_email', { length: 120 }),
+  wechatId: varchar('wechat_id', { length: 100 }),
   website: varchar('website', { length: 200 }),
   area: varchar('area', { length: 120 }),
   address: text('address'),
+  postalAddress: text('postal_address'),
   // Registration Phase 7.2 — populated from a Google Places "Place
   // Details" lookup when the owner selects an autocomplete suggestion
   // for `area` (see geo.ts's own two-call autocomplete-then-details

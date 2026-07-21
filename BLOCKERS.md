@@ -7853,3 +7853,108 @@ instruction and may need revisiting.
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        are still sitting untracked at the repo root — left alone again,
        same as every prior phase.
+
+161. **Business Directory Phase 11.2 — contact information display
+     (`alternate_phone`/`alternate_email`/`wechat_id`/`postal_address`
+     on `businesses`, `businesses.getContactInfo`, new `ContactCard`/
+     `CopyButton`).**
+     - **Reconciled "business.getContactInfo" to the real
+       `businesses.getContactInfo` namespace**, same fix every prior
+       phase's own literal "business.X" brief wording has needed.
+     - **"Public, returns all contact fields" doesn't override this
+       table's own standing `contactInfoVisible` gate.** `toDetail()`
+       (the same helper `getById` already uses, "reused deliberately,
+       not reinvented" per Phase 4 task 6) already blanks
+       phone/whatsapp/email for anonymous visitors — extended, not
+       redesigned, to blank the 3 new sensitive fields
+       (alternatePhone/alternateEmail/wechatId) the same way, and
+       `getContactInfo` applies the identical gating rather than
+       becoming a second, ungated door to the same data. `website`/
+       `address`/`postalAddress`/coordinates stay ungated, matching
+       this function's own pre-existing posture for those fields.
+       Verified live in both directions: an anonymous caller gets every
+       sensitive field blanked (and a real HTTP check confirmed zero
+       occurrences of the test business's real phone/email anywhere in
+       the anonymously-fetched page), an authenticated one gets all of
+       them.
+     - **No new mutation for the 4 new fields** — added to the existing
+       `updateMyBusiness` general patch mutation instead (same optional-
+       patch shape as every other field there). Task 2 only names a
+       getter; `updateMyBusiness` already owns every other contact
+       field (phone/whatsapp/email/website/address), so splitting the 4
+       new ones into a second, dedicated mutation would fragment one
+       logical "edit contact info" action into two round trips for no
+       real benefit.
+     - **`postalAddress` kept as a genuinely separate column from the
+       existing `address``** — a UAE business's mailing/PO Box address
+       commonly differs from its real street address, and `address`
+       already backs this same phase's own map-embed requirement, so
+       collapsing the two would lose real information and break the
+       map feature's own input.
+     - **Task 3's "top-right or sticky header" reconciled against this
+       app's real page layout** — `/business-directory/[id]` is a
+       single-column, mobile-first page with no two-column shell a
+       "top-right sidebar" could live in anywhere. Built as its own
+       high-visibility card placed immediately after the hero profile
+       card (the next most prominent position the real layout has),
+       same "reconcile the brief's spatial description with the actual
+       page" precedent as Registration Phase 6.3's video placement.
+       Consolidated (not duplicated) the page's pre-existing inline
+       phone/whatsapp/email block and "Website" link into this one new
+       component, which now owns the full `contactInfoVisible` gate
+       itself.
+     - **Google Maps embed needs no API key** — used the plain
+       `google.com/maps?q=...&output=embed` iframe form (distinct from
+       the JS Maps Embed API, which does require one), so this phase
+       works today regardless of Registration Phase 7.2's own
+       still-unset `GOOGLE_PLACES_API_KEY`. Real coordinates (when a
+       business has them) give a precise pin; the fallback for the far
+       more common case — no coordinates — is a text-query embed built
+       from address/area/emirate, which still resolves to a real map
+       for any genuine UAE address. Verified live: a real lat/lng pair
+       produced the exact expected `q=<lat>,<lng>` embed URL in the
+       actual rendered page.
+     - **vCard export is pure client-side** (a plain vCard 3.0 string
+       assembled from data already on the page, downloaded via a
+       `Blob`/temporary `<a>` — task 5's own ".vcf file download," no
+       server endpoint needed since nothing in it is more sensitive
+       than what `contactInfoVisible` already reveals). Comma/
+       semicolon/newline field values are escaped per the vCard spec.
+     - **Copy-to-clipboard reuses `ShareProfileButton`'s own
+       Check/Copy-toggle-plus-silent-catch pattern** (Registration
+       Phase 2.4), extracted into a new generic `CopyButton` — not
+       reinvented, and now reusable by any future field-level copy
+       affordance in this app, not just this phase's own contact
+       fields.
+     - **Verified live** via a `createCaller` script (30/30 checks,
+       cleaned up completely — 1 synthetic business with every new
+       field populated, deleted and re-confirmed at 0 remaining
+       afterward): every sensitive field correctly blanked for an
+       anonymous caller and correctly revealed for an authenticated
+       one, on *both* `getContactInfo` and `getById`; every ungated
+       field (website/address/postalAddress/coordinates) confirmed
+       visible to an anonymous caller on both; a nonexistent business
+       id correctly returned `NOT_FOUND`; `updateMyBusiness` correctly
+       wrote the 4 new fields while leaving untouched ones alone; a
+       real non-owner was correctly rejected `NOT_FOUND` attempting to
+       edit them.
+       Real HTTP: a real published test business with every field
+       populated was fetched anonymously against the real running
+       server — the actual rendered HTML was confirmed to contain the
+       website/address/postal-address text, the real "Sign in to view
+       phone..." gate, a "Save contact" (vCard) button, and a real
+       `<iframe>` embed with the exact `q=25.197197,55.274376` map URL
+       (HTML-entity-escaped `&amp;`, as expected) — and confirmed to
+       contain **zero** occurrences of the test business's real phone
+       number or primary email anywhere in that anonymous response,
+       direct proof the gating holds in the real rendered page, not
+       just in the API layer. Test data deleted and re-confirmed at 0
+       rows afterward.
+       `pnpm tsc --noEmit`/`pnpm lint` both clean; VPS `pnpm db:generate`/
+       `db:migrate` applied the 4 new additive `businesses` columns
+       cleanly (no data loss, no changes to any existing column/table/
+       enum); `rm -rf .next` → `pnpm build` clean; `pm2 restart adm-web`
+       back online, restart count moved by exactly one (no crash-loop).
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       are still sitting untracked at the repo root — left alone again,
+       same as every prior phase.

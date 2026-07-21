@@ -2,10 +2,9 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { TRPCError } from '@trpc/server';
-import { BookOpen, Globe, Lock, MapPin, MessageCircle, Package, Phone, Star, Store, Tag } from 'lucide-react';
+import { BookOpen, MapPin, Package, Star, Store, Tag } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
-import { Button } from '@/components/ui/button';
 import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { getServerCaller } from '@/lib/trpc/server';
 import { VerificationBadges } from '@/components/directory/verification-badges';
@@ -22,6 +21,7 @@ import { CertificationsGrid } from '@/components/business-directory/certificatio
 import { BulkOrderSpecialistBadge, BulkOrderTierTable } from '@/components/business-directory/bulk-order-info';
 import { BusinessServicesDisplay } from '@/components/business-directory/business-services-display';
 import { BusinessAboutSection } from '@/components/business-directory/business-about-section';
+import { ContactCard } from '@/components/business-directory/contact-card';
 
 export default async function BusinessDetailPage({
   params,
@@ -120,17 +120,6 @@ export default async function BusinessDetailPage({
                   {business.area}, {business.emirate}
                 </span>
               )}
-              {business.website && (
-                <a
-                  href={business.website}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1 text-gold hover:underline"
-                >
-                  <Globe className="size-4" />
-                  Website
-                </a>
-              )}
             </div>
 
             {business.description && (
@@ -138,44 +127,16 @@ export default async function BusinessDetailPage({
             )}
 
             <SocialLinksDisplay links={socialLinks} />
-
-            <div className="w-full border-t border-border pt-4">
-              {business.contactInfoVisible ? (
-                business.phone || business.whatsapp || business.email ? (
-                  <div className="flex flex-col items-center gap-1 text-sm">
-                    {business.phone && (
-                      <span className="flex items-center gap-1.5 text-foreground">
-                        <Phone className="size-4 text-gold" />
-                        {business.phone}
-                      </span>
-                    )}
-                    {business.whatsapp && (
-                      <span className="flex items-center gap-1.5 text-foreground">
-                        <MessageCircle className="size-4 text-gold" />
-                        {business.whatsapp}
-                      </span>
-                    )}
-                    {business.email && <span className="text-text-secondary">{business.email}</span>}
-                  </div>
-                ) : (
-                  <p className="text-sm text-text-secondary">No contact information on file.</p>
-                )
-              ) : (
-                <div className="flex flex-col items-center gap-2 text-sm text-text-secondary">
-                  <span className="flex items-center gap-1.5">
-                    <Lock className="size-4" />
-                    Sign in to view contact information
-                  </span>
-                  <Button
-                    render={<Link href={`/login?redirect=/business-directory/${business.id}`} />}
-                    className="bg-gold text-foreground hover:bg-gold/85"
-                  >
-                    Sign in
-                  </Button>
-                </div>
-              )}
-            </div>
           </div>
+
+          {/* Business Directory Phase 11.2 task 3 -- the prominent
+              contact section, replacing the old inline phone/whatsapp/
+              email block and the compact "Website" link that used to
+              sit in the hero row above (ContactCard now owns website
+              display too, so that link isn't duplicated) -- see that
+              component's own comment for the "prominent" placement
+              reconciliation. */}
+          <ContactCard business={business} />
 
           {/* Registration Phase 6.3 task 3 — brief says "above gallery",
               but this page has no gallery section at all (nothing in this

@@ -128,10 +128,26 @@ function getPgErrorCode(err: unknown): string | undefined {
 
 // Same contactInfoVisible pattern as Phase 3's members router (see
 // src/server/trpc/routers/members.ts) — reused deliberately, not
-// reinvented, per Phase 4 task 6.
+// reinvented, per Phase 4 task 6. Business Directory Phase 11.2 —
+// extended (not re-designed) to also blank the 3 new sensitive contact
+// fields (alternatePhone/alternateEmail/wechatId) the same way as
+// phone/whatsapp/email — they're the same kind of direct-contact info,
+// so an anonymous visitor gets the same "sign in to view" gate on all
+// of them, not a gap where the alternates leak through unblanked.
+// `website`/`address`/`postalAddress` stay ungated, same posture this
+// function already had for those fields (never blanked here).
 function toDetail(row: typeof businesses.$inferSelect, isAuthed: boolean) {
   if (isAuthed) return { ...row, contactInfoVisible: true as const };
-  return { ...row, phone: null, whatsapp: null, email: null, contactInfoVisible: false as const };
+  return {
+    ...row,
+    phone: null,
+    alternatePhone: null,
+    whatsapp: null,
+    email: null,
+    alternateEmail: null,
+    wechatId: null,
+    contactInfoVisible: false as const,
+  };
 }
 
 // Business Directory Phase 10.2 — resolves a `categoryId` input to its
@@ -824,11 +840,25 @@ export const businessesRouter = createTRPCRouter({
         category: z.enum(BUSINESS_CATEGORY_VALUES).optional(),
         description: z.string().trim().max(4000).optional(),
         phone: z.string().trim().max(40).optional(),
+        // Business Directory Phase 11.2 -- owner-editable inputs for
+        // the 4 new contact columns, same optional-patch shape as
+        // every other field here (undefined = leave unchanged).
+        // Reused this existing general-purpose patch mutation rather
+        // than a dedicated one -- task 2 only names a getter
+        // (`getContactInfo`), and `updateMyBusiness` already owns
+        // every other contact field (phone/whatsapp/email/website/
+        // address), so the 4 new ones belong here too, not in a
+        // second mutation that would split one logical "contact info"
+        // edit into two round trips.
+        alternatePhone: z.string().trim().max(40).optional(),
         whatsapp: z.string().trim().max(40).optional(),
         email: z.string().trim().email().max(120).optional(),
+        alternateEmail: z.string().trim().email().max(120).optional(),
+        wechatId: z.string().trim().max(100).optional(),
         website: z.string().trim().max(200).optional(),
         area: z.string().trim().max(120).optional(),
         address: z.string().trim().max(2000).optional(),
+        postalAddress: z.string().trim().max(500).optional(),
         // Registration Phase 4.3 — added specifically so the
         // business_hours compliance check is actually satisfiable by an
         // owner; without this field here, `businesses.businessHours`
@@ -936,6 +966,57 @@ export const businessesRouter = createTRPCRouter({
         .limit(1);
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
       return row;
+    }),
+
+  // Business Directory Phase 11.2 task 2 -- "business.getContactInfo
+  // (public, returns all contact fields)," reconciled to
+  // `businesses.getContactInfo` (the real router namespace, same fix
+  // every prior phase's own literal "business.X" brief wording has
+  // needed). "Public" doesn't override this table's own standing
+  // `contactInfoVisible` gate (see `toDetail`'s own comment above, and
+  // Phase 4 task 6's original reasoning) -- a second procedure
+  // shouldn't hand an anonymous caller phone/email contact details
+  // `getById` itself wouldn't. `website`/`address`/`postalAddress`
+  // stay ungated, same posture `toDetail` already established for
+  // those fields. Deliberately not gated to `status: 'published'` like
+  // `getById` -- an owner previewing their still-draft business's
+  // contact card is a real, legitimate use, same posture as
+  // `getVerificationStatus`/`getAbout`.
+  getContactInfo: publicProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select({
+          phone: businesses.phone,
+          alternatePhone: businesses.alternatePhone,
+          whatsapp: businesses.whatsapp,
+          email: businesses.email,
+          alternateEmail: businesses.alternateEmail,
+          wechatId: businesses.wechatId,
+          website: businesses.website,
+          address: businesses.address,
+          postalAddress: businesses.postalAddress,
+          area: businesses.area,
+          emirate: businesses.emirate,
+          latitude: businesses.latitude,
+          longitude: businesses.longitude,
+        })
+        .from(businesses)
+        .where(eq(businesses.id, input.businessId))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+
+      if (ctx.session?.user) return { ...row, contactInfoVisible: true as const };
+      return {
+        ...row,
+        phone: null,
+        alternatePhone: null,
+        whatsapp: null,
+        email: null,
+        alternateEmail: null,
+        wechatId: null,
+        contactInfoVisible: false as const,
+      };
     }),
 
   // Registration Phase 6.3 task 2 — the raw video bytes go through the

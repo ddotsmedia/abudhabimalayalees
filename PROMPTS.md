@@ -6704,3 +6704,66 @@ moved by exactly one (no crash-loop).
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
   still sitting untracked at the repo root — left alone again, same as
   every prior phase.
+
+## Business Directory Phase 11.2 — Contact information display (2026-07-21)
+
+Clear, prominent contact info on every business profile — phone/email
+alternates, WeChat, postal address, a Google Maps embed, WhatsApp
+button, per-field copy buttons, and a vCard download. See BLOCKERS.md
+#161 for the full reconciliation write-up, especially the
+`contactInfoVisible` gating extension and the "top-right" placement
+decision.
+
+- One additive migration: 4 new nullable `businesses` columns —
+  `alternatePhone`/`alternateEmail`/`wechatId`/`postalAddress`.
+  WhatsApp was already integrated (existing `whatsapp` column, already
+  used in `wa.me` links elsewhere in this app); `address`/`website`/
+  coordinates already existed too.
+- `businesses.getContactInfo` (public) returns every contact field,
+  but doesn't bypass this table's own standing `contactInfoVisible`
+  gate — `toDetail()` (already shared with `getById`) was extended to
+  also blank the 3 new sensitive fields for anonymous callers, and
+  `getContactInfo` applies the identical rule rather than becoming a
+  second, ungated path to the same data. `website`/`address`/
+  `postalAddress`/coordinates stay ungated. The 4 new fields were added
+  to the existing `updateMyBusiness` patch mutation (no new mutation
+  needed).
+- New `ContactCard` (`src/components/business-directory/contact-card.tsx`)
+  on `/business-directory/[id]`: real `tel:`/`mailto:` links, a `wa.me`
+  WhatsApp button (same normalization every other WhatsApp link in this
+  app already uses), a Google Maps `<iframe>` embed (the key-free plain
+  `google.com/maps?q=...&output=embed` form — pinned to real
+  coordinates when available, else a text-query fallback from address/
+  area/emirate), a per-field `CopyButton` (new, generic, extracted from
+  `ShareProfileButton`'s existing Check/Copy pattern), and a "Save
+  contact" button that builds and downloads a real vCard 3.0 `.vcf`
+  file client-side. Consolidated the page's old inline phone/whatsapp/
+  email block and separate "Website" link into this one component,
+  which now owns the sign-in gate itself. "Top-right/sticky" reconciled
+  to "own card right after the hero" — this page has no two-column
+  shell for a literal sidebar.
+
+**Verified live** via a `createCaller` script (30/30 checks, cleaned up
+completely — 1 synthetic business, deleted and re-confirmed at 0
+afterward): every sensitive field correctly blanked/revealed by
+auth state on both `getContactInfo` and `getById`; every ungated field
+confirmed visible either way; `updateMyBusiness` correctly wrote the
+new fields; a real non-owner rejected `NOT_FOUND`.
+Real HTTP: a real published test business with every field populated
+was fetched anonymously from the real running server — the actual
+rendered HTML contained the website/address/postal-address text, the
+real sign-in gate, the vCard button, and a real map `<iframe>` with
+the exact expected coordinates in its URL — and was confirmed to
+contain **zero** occurrences of the test business's real phone number
+or email anywhere in that response, direct proof the visibility gate
+holds in the real page, not just the API. Test data cleaned up
+afterward.
+`pnpm tsc --noEmit`/`pnpm lint` both clean; VPS `pnpm db:generate`/
+`pnpm db:migrate` applied the 4 new additive columns cleanly (no data
+loss, no changes to any existing column/table/enum); `rm -rf .next` ->
+`pnpm build` clean; `pm2 restart adm-web` back online, restart count
+moved by exactly one (no crash-loop).
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
+  still sitting untracked at the repo root — left alone again, same as
+  every prior phase.

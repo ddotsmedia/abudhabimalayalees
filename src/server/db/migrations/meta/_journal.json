@@ -421,6 +421,13 @@
       "when": 1784659431904,
       "tag": "0059_naive_famine",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1784663594229,
+      "tag": "0060_dry_tyrannus",
+      "breakpoints": true
     }
   ]
 }
