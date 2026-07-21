@@ -1,5 +1,6 @@
 import { pgTable, uuid, varchar, text, numeric, integer, boolean, timestamp, jsonb, index } from 'drizzle-orm/pg-core';
 import { businesses } from './businesses';
+import { productCategories } from './product-categories';
 import { moqUnitEnum } from './enums';
 
 // Business Directory Phase 9.1 — a dedicated B2B product catalog, a
@@ -43,6 +44,22 @@ export const products = pgTable(
     sku: varchar('sku', { length: 100 }),
     description: text('description'),
     category: varchar('category', { length: 120 }),
+    // Business Directory Phase 10.2 — the new structured, hierarchical
+    // assignment (a leaf `product_categories` row), added *alongside*
+    // the free-text `category` column above rather than replacing it —
+    // Business Directory Phase 9.1's own `getProducts`/`businesses.ts`
+    // ilike search/filter logic still reads `category` directly, and
+    // rewriting every existing product row's search behavior wasn't
+    // this phase's job. `addProduct`/`updateProduct` auto-populate
+    // `category` from the chosen leaf category's own `name` whenever
+    // `categoryId` is set (see businesses.ts's own comment on that) —
+    // the simplest coherent way to keep the old ilike search working
+    // for newly-categorized products without a second data-migration
+    // pass over old rows. `onDelete: 'set null'` (not 'cascade' like
+    // `product_categories.parentId`'s own self-reference) — a real
+    // product row must never be deleted just because its category was
+    // reorganized or removed; it simply becomes uncategorized.
+    categoryId: uuid('category_id').references(() => productCategories.id, { onDelete: 'set null' }),
     unitPrice: numeric('unit_price', { precision: 10, scale: 2 }).notNull(),
     currency: varchar('currency', { length: 10 }).notNull().default('AED'),
     minOrderQuantity: integer('min_order_quantity').notNull().default(1),
@@ -58,5 +75,8 @@ export const products = pgTable(
     // `getMyProducts`'s per-business list and `getProducts`'s public
     // active-only filter.
     index('products_business_id_is_active_idx').on(table.businessId, table.isActive),
+    // Backs `/categories/[slug]`'s own "every active product whose
+    // categoryId is in this category's descendant set" aggregation.
+    index('products_category_id_is_active_idx').on(table.categoryId, table.isActive),
   ]
 );

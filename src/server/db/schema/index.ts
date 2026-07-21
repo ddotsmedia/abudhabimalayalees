@@ -34,6 +34,7 @@ export * from './services';
 export * from './certifications';
 export * from './service-availability';
 export * from './service-bookings';
+export * from './product-categories';
 export * from './products';
 export * from './quote-requests';
 export * from './quotes';

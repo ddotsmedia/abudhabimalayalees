@@ -27,6 +27,11 @@ export type ProductRow = {
   sku: string | null;
   description: string | null;
   category: string | null;
+  // Business Directory Phase 10.2 — the structured leaf assignment,
+  // alongside the pre-existing free-text `category` above. Nullable —
+  // most existing products (created before this phase) have no
+  // structured category yet.
+  categoryId: string | null;
   unitPrice: string;
   currency: string;
   minOrderQuantity: number;

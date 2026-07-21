@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes } from '@/server/db/schema';
+import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
@@ -132,6 +132,28 @@ function getPgErrorCode(err: unknown): string | undefined {
 function toDetail(row: typeof businesses.$inferSelect, isAuthed: boolean) {
   if (isAuthed) return { ...row, contactInfoVisible: true as const };
   return { ...row, phone: null, whatsapp: null, email: null, contactInfoVisible: false as const };
+}
+
+// Business Directory Phase 10.2 — resolves a `categoryId` input to its
+// own leaf (`level: 3`) row, or throws. Shared by `addProduct`/
+// `updateProduct` below rather than duplicated: both need the exact
+// same "must exist, must be a real leaf" validation plus the row's own
+// `name` for the free-text `category` auto-populate (see that column's
+// own comment in products.ts). Products are only ever assigned to
+// Level 3 categories — this taxonomy's own seed (see migration 0056)
+// guarantees every Level 1/2 row always has children, so "leaf" and
+// "level 3" are the same set of rows for this data; a non-leaf
+// `categoryId` is a caller error, not a valid structured assignment,
+// hence `BAD_REQUEST` rather than silently accepting it.
+async function resolveLeafCategory(categoryId: string): Promise<{ id: string; name: string }> {
+  const [row] = await db
+    .select({ id: productCategories.id, name: productCategories.name, level: productCategories.level })
+    .from(productCategories)
+    .where(eq(productCategories.id, categoryId))
+    .limit(1);
+  if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Category not found' });
+  if (row.level !== 3) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Products can only be assigned to a leaf (Level 3) category' });
+  return row;
 }
 
 export const businessesRouter = createTRPCRouter({
@@ -1992,6 +2014,18 @@ export const businessesRouter = createTRPCRouter({
   // `photos`, when given, are uploaded and stored directly as an array
   // of URLs on the row's own `productPhotos` jsonb column — no second
   // table, see products.ts's own header comment on that choice.
+  //
+  // Business Directory Phase 10.2 — `categoryId`, when given, is
+  // resolved via `resolveLeafCategory` above and its own `name` always
+  // overwrites `category` (the free-text field), regardless of
+  // whether `category` was also passed — once a structured assignment
+  // is made, the leaf category's own name is the authoritative label,
+  // same "structured data wins over the parallel free-text field it
+  // was added to keep working" reasoning as products.ts's own comment
+  // on this pair of columns. This keeps Business Directory Phase 9.1's
+  // existing `getProducts`/`businesses.list` ilike search over
+  // `category` working for newly-categorized products with no separate
+  // backfill migration needed.
   addProduct: protectedProcedure
     .input(
       z.object({
@@ -2000,6 +2034,7 @@ export const businessesRouter = createTRPCRouter({
         sku: z.string().trim().max(100).optional(),
         description: z.string().trim().max(2000).optional(),
         category: z.string().trim().max(120).optional(),
+        categoryId: z.string().uuid().optional(),
         unitPrice: z.number().min(0),
         currency: z.string().trim().length(3).optional(),
         minOrderQuantity: z.number().int().min(1).optional(),
@@ -2014,6 +2049,8 @@ export const businessesRouter = createTRPCRouter({
       if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
       if (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
 
+      const leafCategory = input.categoryId ? await resolveLeafCategory(input.categoryId) : null;
+
       const productPhotos =
         input.photos && input.photos.length > 0 ? await Promise.all(input.photos.map((img) => uploadBusinessContentImage(img, 'products'))) : [];
 
@@ -2024,7 +2061,8 @@ export const businessesRouter = createTRPCRouter({
           name: input.name,
           sku: input.sku || null,
           description: input.description || null,
-          category: input.category || null,
+          category: leafCategory ? leafCategory.name : input.category || null,
+          categoryId: input.categoryId ?? null,
           unitPrice: String(input.unitPrice),
           currency: input.currency ? input.currency.toUpperCase() : 'AED',
           minOrderQuantity: input.minOrderQuantity ?? 1,
@@ -2040,7 +2078,12 @@ export const businessesRouter = createTRPCRouter({
 
   // `photos`, when provided, replaces the product's entire photo array
   // (not appended) — same "edit form re-submits everything" convention
-  // as `updateService`'s own photo handling.
+  // as `updateService`'s own photo handling. `categoryId` follows the
+  // same nullable-optional convention as `sku`/`description` above it —
+  // `undefined` leaves the existing assignment untouched, `null`
+  // explicitly clears it back to uncategorized, a real uuid re-resolves
+  // and re-validates against `resolveLeafCategory` exactly like
+  // `addProduct`.
   updateProduct: protectedProcedure
     .input(
       z.object({
@@ -2049,6 +2092,7 @@ export const businessesRouter = createTRPCRouter({
         sku: z.string().trim().max(100).nullable().optional(),
         description: z.string().trim().max(2000).nullable().optional(),
         category: z.string().trim().max(120).nullable().optional(),
+        categoryId: z.string().uuid().nullable().optional(),
         unitPrice: z.number().min(0).optional(),
         currency: z.string().trim().length(3).optional(),
         minOrderQuantity: z.number().int().min(1).optional(),
@@ -2064,7 +2108,15 @@ export const businessesRouter = createTRPCRouter({
       const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, existing.businessId)).limit(1);
       if (!business || (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId)) throw new TRPCError({ code: 'FORBIDDEN' });
 
-      const { id, photos, unitPrice, currency, ...rest } = input;
+      const { id, photos, unitPrice, currency, categoryId, category, ...rest } = input;
+
+      // `categoryId === null` explicitly clears the assignment (and,
+      // since there's no leaf name to derive from anymore, leaves
+      // `category` exactly as the caller separately passed it — no
+      // implicit clearing of the free-text field just because the
+      // structured one was cleared). A real uuid resolves + overwrites
+      // `category` from the leaf's own name, same as `addProduct`.
+      const leafCategory = categoryId ? await resolveLeafCategory(categoryId) : null;
 
       let productPhotos: string[] | undefined;
       if (photos) {
@@ -2075,6 +2127,14 @@ export const businessesRouter = createTRPCRouter({
         .update(products)
         .set({
           ...rest,
+          ...(categoryId !== undefined ? { categoryId } : {}),
+          // `category`'s own inclusion is keyed off `category` itself
+          // (not `categoryId`) — a caller can explicitly set/clear the
+          // free-text field independently of touching `categoryId` at
+          // all; `leafCategory` (only set when a real `categoryId` was
+          // resolved) always wins over whatever `category` value was
+          // also passed, same "structured wins" rule as `addProduct`.
+          ...(leafCategory ? { category: leafCategory.name } : category !== undefined ? { category } : {}),
           ...(unitPrice !== undefined ? { unitPrice: String(unitPrice) } : {}),
           ...(currency !== undefined ? { currency: currency.toUpperCase() } : {}),
           ...(productPhotos !== undefined ? { productPhotos } : {}),
@@ -2116,6 +2176,15 @@ export const businessesRouter = createTRPCRouter({
         page: z.number().int().min(1).default(1),
         search: z.string().trim().max(200).optional(),
         category: z.string().trim().max(120).optional(),
+        // Business Directory Phase 10.2 — task 4's `/categories/[slug]`
+        // own "products whose categoryId is in that set" aggregation
+        // (the resolved category itself plus every descendant, from
+        // `categories.getDescendantIds`), folded into this existing
+        // filter set rather than a second dedicated procedure — same
+        // "list already has the filter" convention as Business
+        // Directory Phase 10.1's own emirate/city filters on this
+        // same `list`-style pattern.
+        categoryIds: z.array(z.string().uuid()).optional(),
         minPrice: z.number().min(0).optional(),
         maxPrice: z.number().min(0).optional(),
         minMoq: z.number().int().min(0).optional(),
@@ -2129,6 +2198,7 @@ export const businessesRouter = createTRPCRouter({
       const conditions = [eq(products.isActive, true), eq(businesses.status, 'published')];
       if (input.businessId) conditions.push(eq(products.businessId, input.businessId));
       if (input.category) conditions.push(ilike(products.category, `%${input.category}%`));
+      if (input.categoryIds && input.categoryIds.length > 0) conditions.push(inArray(products.categoryId, input.categoryIds));
       if (input.minPrice != null) conditions.push(gte(products.unitPrice, String(input.minPrice)));
       if (input.maxPrice != null) conditions.push(lte(products.unitPrice, String(input.maxPrice)));
       if (input.minMoq != null) conditions.push(gte(products.minOrderQuantity, input.minMoq));
@@ -2157,6 +2227,7 @@ export const businessesRouter = createTRPCRouter({
             sku: products.sku,
             description: products.description,
             category: products.category,
+            categoryId: products.categoryId,
             unitPrice: products.unitPrice,
             currency: products.currency,
             minOrderQuantity: products.minOrderQuantity,

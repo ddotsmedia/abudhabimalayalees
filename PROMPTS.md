@@ -6291,3 +6291,178 @@ graceful-degrade approach and its verification limits) in BLOCKERS.md
   types, bulk-order-only, service search/price) -- deliberately left
   alone this phase as real scope beyond a single 50-line-prompt
   feature, per this phase's own brief.
+
+## Business Directory Phase 10.2 — Hierarchical product categories (2026-07-21)
+
+Multiple product categories (Level 1 -> Level 2 -> Level 3) for the B2B
+product catalog (Business Directory Phase 9.1), genuinely distinct from
+two pre-existing, unrelated concepts already in this schema: `products.category`
+(free text, used by the Phase 9.1 ilike search/filter) and
+`businessCategoryEnum`/`BUSINESS_CATEGORY_VALUES` (a business's own
+single top-level category). See BLOCKERS.md #157 for the full
+reconciliation write-up, especially the "seed via migration INSERT, not
+`pnpm db:seed`" decision.
+
+- One additive migration: a new `product_categories` table (`id`,
+  `name`, `slug` unique, `parentId` nullable self-referencing FK
+  `onDelete: 'cascade'`, `description`, `iconUrl`, `level` integer
+  1/2/3 with a `product_categories_level_range` CHECK, same pattern as
+  this schema's other CHECK-backstopped columns e.g.
+  `business_reviews_rating_range`) plus a nullable `categoryId` FK
+  column added to the existing `products` table (`onDelete: 'set
+  null'` — deliberately different from `parentId`'s own cascade, since
+  a real product row must never be deleted just because its category
+  was reorganized). `products.category` (the existing free-text
+  column) is untouched, kept for backward compatibility with Phase
+  9.1's own search/filter logic.
+  - The same migration file also seeds the full 170-row taxonomy (10
+    Level 1 + 40 Level 2 + 120 Level 3) via real `INSERT ... ON
+    CONFLICT (slug) DO NOTHING` statements written directly into the
+    migration SQL — not `pnpm db:seed`. This project's standing
+    session rule against that command is specifically about never
+    running this app's own demo/fake-data seed script; genuinely
+    static reference/taxonomy data a feature needs to function at all
+    (this table's entire purpose) is a different thing, and shipping
+    it as idempotent migration INSERTs is the standard safe way to do
+    it. See BLOCKERS.md #157.
+  - Taxonomy covers a real UAE B2B wholesale spread: Building
+    Materials, Electrical & Electronics, Industrial Equipment,
+    Packaging & Printing, Textiles & Apparel, Food & Beverage,
+    Chemicals & Plastics, Automotive Parts, Furniture & Fittings,
+    Safety & PPE — each with 4 Level 2 children, each of those with 3
+    Level 3 leaves. Building Materials -> Steel Products -> Steel
+    Pipes (the brief's own worked example) is a real chain in this
+    seed. Every Level 1/Level 2 node always has children in this
+    design, so "Level 3" and "leaf" are the same set of rows —
+    verified directly, no childless-branch edge case exists in this
+    taxonomy.
+- New dedicated `categoriesRouter`, registered in `root.ts` as
+  `categories:` — same precedent as `quotes`/`booking` becoming
+  genuinely new routers when no real namespace existed.
+  - `categories.getHierarchy` (public) — returns the full 3-level tree
+    nested, assembled in memory from one query (170 rows is a trivial
+    payload).
+  - `categories.getCategoriesByLevel` (public, `{ level: 1|2|3 }`) —
+    task's own "for level 3, returns leaf categories for product
+    assignment"; a plain `WHERE level = ?` filter, safe given every
+    Level 1/2 node always has children in this taxonomy.
+  - `categories.getBySlug`, `categories.getDescendantIds` (unbriefed
+    but necessary — task 4's own "resolve the slug ... recursively
+    collect all descendant category IDs" needs a real procedure, kept
+    separate/reusable rather than only inlined in the page) and
+    `categories.getCategoryPage` (unbriefed but necessary — a single
+    round-trip combining the resolved category, its breadcrumb, its
+    direct children, and its full descendant id set, everything
+    `/categories/[slug]` needs at once).
+  - `businesses.addProduct`/`updateProduct` (Business Directory Phase
+    9.1) gained an optional `categoryId`, validated against a shared
+    `resolveLeafCategory` helper (must exist, must be `level: 3`,
+    otherwise `NOT_FOUND`/`BAD_REQUEST`). When a real `categoryId` is
+    resolved, the leaf's own `name` always overwrites the free-text
+    `category` field too (regardless of whatever `category` string was
+    also passed) — keeps Phase 9.1's existing ilike search working for
+    newly-categorized products without a separate backfill migration.
+    `updateProduct`'s `categoryId` follows the same nullable-optional
+    convention as its sibling fields — omitted leaves the existing
+    assignment untouched, `null` explicitly clears it (leaving
+    `category` exactly as separately passed, no implicit clearing),
+    a real uuid re-resolves. `businesses.getProducts` gained an
+    optional `categoryIds` array filter (an "any of these ids" match),
+    backing `/categories/[slug]`'s own product aggregation — same
+    "list already has the filter" convention as Business Directory
+    Phase 10.1's own emirate/city filters.
+- UI: `CategoryCascadeSelect` (new) — a Level 1 -> Level 2 -> Level 3
+  cascading `Select` trio driven by one `getHierarchy` fetch (child
+  options are just `.children` of whichever parent is selected, no
+  extra round trips per cascade step), wired into
+  `business-products-manager.tsx`'s `ProductForm` above the existing
+  free-text category input (which is disabled once a structured
+  category is chosen, since the server always derives it from the
+  leaf's own name in that case). `CategoryTreeBrowser` (new) — an
+  expandable Level 1/2/3 tree, added to `/business-directory` as a
+  distinct "Browse Products by Category" section above the existing
+  business filter/grid (this taxonomy categorizes products, not
+  businesses — a deliberately separate surface, not folded into the
+  business filters). `/categories/[slug]` (new route) — resolves the
+  slug via `categories.getCategoryPage`, 404s on an unknown slug,
+  renders a breadcrumb + direct-subcategory links server-side, and a
+  new client `CategoryProductsGrid` (search/sort/paginate, same
+  structure as Phase 9.1's own `ProductsGrid` but scoped by
+  `categoryIds` instead of a single `businessId`, and rendering
+  `ProductCard` without a `businessId` prop so each card shows its own
+  `businessName` — products here span every business).
+- Both `CategoryCascadeSelect` and `CategoryTreeBrowser`'s own
+  expand/collapse used plain component state (no `useEffect` mirroring
+  data into state) — `CategoryCascadeSelect` recovers an already-
+  assigned leaf's Level 1/2 ancestors via the same "override ??
+  derived-from-data" pattern `business-directory-browser.tsx`
+  established in Business Directory Phase 10.1 for the identical
+  `set-state-in-effect` lint class of problem (see BLOCKERS.md #156).
+
+**Verified live** via a `createCaller` script (41/41 checks, cleaned up
+completely afterward — 1 owner, 1 non-owner, 1 admin, 1 synthetic
+business, 3 synthetic products, all deleted and re-confirmed at 0
+remaining afterward; the seeded 170-row taxonomy itself was never
+touched, re-confirmed still exactly 170 rows before and after):
+`product_categories` row counts confirmed 170 total, split exactly
+10/40/120 across Level 1/2/3, with the Building Materials -> Steel
+Products -> Steel Pipes parent-id chain confirmed correct by direct id
+comparison; `getHierarchy` returned exactly 10 root nodes with 40 total
+Level 2 and 120 total Level 3 descendants, and the same 3-level chain
+present in the nested tree; `getCategoriesByLevel` returned 10/40/120
+for levels 1/2/3 respectively; `getBySlug`/`getDescendantIds` (17 ids
+for `building-materials` = 1 + 4 Level 2 + 12 Level 3; exactly 1 id —
+itself — for a leaf) and `getCategoryPage` (correct breadcrumb, direct
+children, and descendant-id count for both a Level 1 and a Level 2
+category, `null` for an unknown slug) all matched hand-computed
+expectations exactly; anonymous/non-owner calls to `addProduct` were
+correctly blocked `UNAUTHORIZED`/`FORBIDDEN`; a non-leaf (Level 1)
+`categoryId` and a nonexistent `categoryId` were both correctly
+rejected (`BAD_REQUEST`/`NOT_FOUND`); a real product assigned to the
+`steel-pipes` leaf correctly got `category: 'Steel Pipes'`
+auto-populated; `updateProduct` correctly re-resolved a new leaf
+(re-deriving `category` to match), correctly cleared `categoryId` via
+`null` while leaving `category` text untouched, correctly accepted a
+direct free-text `category` edit when `categoryId` was left alone, and
+correctly rejected a non-leaf `categoryId`; an admin successfully
+added a product to a business it doesn't own; `getProducts({
+categoryIds })` correctly found a product under its own exact leaf,
+correctly excluded it from an unrelated branch's descendant set
+(Electrical & Electronics), and correctly included it via the
+`/categories/[slug]` page's own aggregation logic (Building Materials'
+full descendant set, several levels up from the actual leaf).
+Real HTTP (publish-then-restore-to-draft on "Malabar Spice Kitchen,"
+the same recurring test business every prior phase in this project
+used): a real product ("HTTP Verify Steel Pipe Bundle," assigned to the
+`steel-pipes` leaf) was inserted directly and the business briefly
+published; `/categories/steel-pipes` and `/categories/building-materials`
+both returned `200` with "Steel Pipes" present in the server-rendered
+breadcrumb/heading; `/categories/nonexistent-xyz-slug` correctly
+returned `404`; direct GETs against the real running server on
+`/api/trpc/categories.getCategoryPage` (superjson-wrapped input) and
+`/api/trpc/categories.getHierarchy` returned the exact same shapes as
+the `createCaller` script; `/api/trpc/businesses.getProducts?
+categoryIds=[...]` correctly found the one real product by its leaf
+category id. The test product was deleted and the business restored to
+`status: 'draft'` (with its original `emirate`/`area` untouched)
+afterward, confirmed via a direct re-query — total real business row
+count confirmed still exactly 3 and product row count back to 0
+(unchanged) afterward.
+`pnpm tsc --noEmit`/`pnpm lint` clean; VPS `pnpm db:generate`/
+`db:migrate` applied the new `product_categories` table, the new
+`products.categoryId` column, and the 170-row taxonomy seed cleanly (a
+single additive migration, no data loss, no changes to any existing
+column/table/enum besides the new nullable FK); `rm -rf .next` ->
+`pnpm build` clean with `/categories/[slug]` and `/business-directory`
+both present in the route list; `pm2 restart adm-web` back online with
+all four BullMQ workers (`email-campaigns`/`review-moderation`/
+`review-badges`/`booking-reminders`) starting cleanly, no crash-loop.
+
+Full reasoning (the `pnpm db:seed`-vs-migration-INSERT reconciliation,
+the `categoryId`/`category` dual-column auto-populate decision, the
+`parentId` cascade-delete vs. `products.categoryId` set-null decision,
+the taxonomy's actual top-level structure) in BLOCKERS.md #157.
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
+  still sitting untracked at the repo root — left alone again, same as
+  every prior phase.

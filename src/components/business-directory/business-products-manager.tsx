@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MOQ_UNIT_VALUES } from '@/server/db/schema/enums';
 import { formatUnitPrice, type ProductRow } from '@/components/business-directory/products-grid';
+import { CategoryCascadeSelect } from '@/components/business-directory/category-cascade-select';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -42,6 +43,15 @@ function ProductForm({ businessId, existing, onSaved }: { businessId: string; ex
   const [sku, setSku] = useState(existing?.sku ?? '');
   const [description, setDescription] = useState(existing?.description ?? '');
   const [category, setCategory] = useState(existing?.category ?? '');
+  // Business Directory Phase 10.2 — the structured leaf assignment,
+  // driven by `CategoryCascadeSelect` below. `undefined` here means
+  // "no structured category chosen" — the free-text `category` field
+  // above stays untouched/editable in that case; once a leaf is
+  // picked, `addProduct`/`updateProduct` overwrite `category` from the
+  // leaf's own name server-side (see businesses.ts's own comment on
+  // that), so the free-text input becomes read-only display of that
+  // choice rather than a second source of truth.
+  const [categoryId, setCategoryId] = useState<string | undefined>(existing?.categoryId ?? undefined);
   const [unitPrice, setUnitPrice] = useState(existing?.unitPrice ?? '');
   const [currency, setCurrency] = useState(existing?.currency ?? 'AED');
   const [minOrderQuantity, setMinOrderQuantity] = useState(existing?.minOrderQuantity?.toString() ?? '1');
@@ -87,6 +97,7 @@ function ProductForm({ businessId, existing, onSaved }: { businessId: string; ex
         sku: sku.trim() || undefined,
         description: description.trim() || undefined,
         category: category.trim() || undefined,
+        categoryId,
         unitPrice: Number(unitPrice),
         currency: currency.trim() || undefined,
         minOrderQuantity: minOrderQuantity.trim() ? Number(minOrderQuantity) : undefined,
@@ -112,15 +123,25 @@ function ProductForm({ businessId, existing, onSaved }: { businessId: string; ex
         <Label htmlFor="prod-name">Name</Label>
         <Input id="prod-name" value={name} onChange={(e) => setName(e.target.value)} required />
       </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="prod-sku">SKU (optional)</Label>
-          <Input id="prod-sku" value={sku} onChange={(e) => setSku(e.target.value)} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="prod-category">Category (optional)</Label>
-          <Input id="prod-category" value={category} onChange={(e) => setCategory(e.target.value)} />
-        </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="prod-sku">SKU (optional)</Label>
+        <Input id="prod-sku" value={sku} onChange={(e) => setSku(e.target.value)} />
+      </div>
+
+      {/* Business Directory Phase 10.2 task 3 -- cascading Level 1 ->
+          Level 2 -> Level 3 category selector, driving the new
+          structured `categoryId`. */}
+      <CategoryCascadeSelect value={categoryId} onChange={setCategoryId} />
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="prod-category">Category text (optional)</Label>
+        <Input
+          id="prod-category"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          disabled={!!categoryId}
+          placeholder={categoryId ? 'Set automatically from your selection above' : 'e.g. Steel Pipes'}
+        />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="prod-description">Description (optional)</Label>

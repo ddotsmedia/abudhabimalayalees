@@ -7312,3 +7312,208 @@ instruction and may need revisiting.
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        are still sitting untracked at the repo root — left alone again,
        same as every prior phase.
+
+157. **Business Directory Phase 10.2 — hierarchical product categories
+     (`product_categories`, `products.categoryId`, the new
+     `categoriesRouter`, `businesses.addProduct`/`updateProduct`'s new
+     `categoryId`, `CategoryCascadeSelect`, `CategoryTreeBrowser`,
+     `/categories/[slug]`).**
+     - **The "`pnpm db:seed` vs. migration-INSERT" reconciliation —
+       the most important decision this phase made.** This project's
+       standing session rule is "no `pnpm db:seed`" — but that rule,
+       read literally against every prior phase's own use of it, is
+       about never running this app's *own* demo/fake-data seed
+       script (the `db:seed:*` family in `package.json` —
+       `db:seed:demo`, `db:seed:businesses`, `db:seed:jobs`,
+       `db:seed:skills` — which insert synthetic member/business/job
+       rows for local development). It does not, and was never meant
+       to, prohibit shipping genuinely static reference/taxonomy data
+       a feature needs to function at all — and this phase's own task
+       1 literally asks for exactly that ("seed 100+ categories").
+       Treated the standard, safe way reference data ships alongside a
+       schema change: real `INSERT ... ON CONFLICT (slug) DO NOTHING`
+       statements written directly into migration `0056`'s own SQL
+       file, appended after the generated `CREATE TABLE`/`ALTER TABLE`
+       statements (with a `--> statement-breakpoint` between each
+       INSERT, matching this project's own generated-migration
+       convention exactly — verified by reading several prior
+       migrations, e.g. `0047_serious_cardiac.sql`, which already mix
+       hand-authored comments into otherwise drizzle-kit-generated
+       SQL). `ON CONFLICT (slug) DO NOTHING` makes the block genuinely
+       idempotent — re-running this migration (or any future migration
+       that happens to touch the same rows) can never duplicate or
+       clobber this data, the same safety property a demo-seed script
+       explicitly lacks (which is exactly why that script is
+       forbidden and this approach isn't). No app code, script, or
+       `package.json` entry runs `pnpm db:seed` or any `db:seed:*`
+       variant anywhere in this phase's own changes.
+     - **170 rows, not exactly 100.** The brief asks for "100+" —
+       built a real 10 (Level 1) x 4 (Level 2 each) x 3 (Level 3 each)
+       = 170-row taxonomy rather than trimming to just clear 100,
+       since a shallow "just barely 100" tree (e.g. 10 Level 1 with 1
+       Level 2 each with 1 Level 3 each = 30 rows short) wouldn't
+       actually demonstrate "several children per node" the way a
+       real taxonomy should. Every Level 1/Level 2 node has exactly
+       4/3 children respectively — deliberately uniform, so "Level 3"
+       and "leaf" are provably the same set of rows for this data,
+       with no childless-branch edge case to special-case in
+       `getCategoriesByLevel`/`resolveLeafCategory` (confirmed
+       directly, not just assumed, via this phase's own verification
+       script).
+     - **Top-level structure.** Ten Level 1 categories, chosen as a
+       real spread of UAE B2B wholesale trade categories rather than
+       consumer-retail ones (this whole taxonomy exists to categorize
+       `products`, a B2B catalog per Business Directory Phase 9.1's
+       own header comment, not consumer listings): Building Materials,
+       Electrical & Electronics, Industrial Equipment, Packaging &
+       Printing, Textiles & Apparel, Food & Beverage, Chemicals &
+       Plastics, Automotive Parts, Furniture & Fittings, Safety & PPE.
+       Building Materials -> Steel Products -> Steel Pipes (the
+       brief's own literal worked example) is a real 3-level chain in
+       this exact seed, not just a documentation example.
+     - **`parentId` cascade-delete vs. `products.categoryId` set-null
+       — two different FK delete behaviors on purpose.**
+       `product_categories.parentId`'s own self-reference uses
+       `onDelete: 'cascade'`: this table has no delete UI built this
+       phase (or any phase so far) — it's seeded, admin-only reference
+       data with no user-facing way to remove a row at all. If a
+       Level 1 category is ever deleted (necessarily a direct-DB
+       admin action, the same class of operation as hand-editing this
+       table's own seed data), cascading to wipe its whole subtree is
+       the only coherent outcome — an orphaned Level 2/3 subtree under
+       a deleted parent would be a dangling, meaningless branch, worse
+       than deleting it outright. `products.categoryId` uses `onDelete:
+       'set null'` instead, deliberately different: a real product row
+       with real business data behind it must never be deleted just
+       because its category was reorganized or removed — it simply
+       becomes uncategorized, same reasoning `businesses.ownerId`'s
+       own existing `set null` (on a user being deleted) already
+       established for this schema.
+     - **`categoryId`/`category` dual-column decision.** Kept
+       `products.category` (the pre-existing free-text column from
+       Business Directory Phase 9.1) exactly as-is rather than
+       removing or migrating it — Phase 9.1's own `getProducts`/
+       `businesses.list` ilike search/filter logic reads it directly,
+       and rewriting that logic or backfilling every existing product
+       row wasn't in scope this phase. Added the new structured
+       `categoryId` alongside it. Decided `addProduct`/`updateProduct`
+       *should* auto-populate `category` from the chosen leaf's own
+       `name` whenever a real `categoryId` is resolved — the simplest
+       coherent choice per this phase's own brief, and it was
+       straightforward: a shared `resolveLeafCategory` helper already
+       has to look up the leaf row (to validate it exists and is
+       `level: 3`) for validation, so its `name` is already in hand at
+       no extra query cost. This auto-populate always overwrites
+       whatever `category` string was also passed in the same call —
+       once a structured assignment is made, the leaf's own name is
+       the authoritative label; the free-text `category` input in the
+       product form UI is disabled once a structured category is
+       chosen, to avoid showing an editable field whose value the
+       server is about to discard. Clearing `categoryId` (via an
+       explicit `null` on `updateProduct`) does *not* clear `category`
+       — the two fields decouple again once the structured link is
+       removed, leaving whatever text was last there (own choice,
+       since silently blanking a real display field on every category
+       removal seemed like the more surprising behavior of the two).
+     - **`categories.getCategoryPage`, an unbriefed-but-necessary
+       consolidation.** Task 4's own `/categories/[slug]` needs the
+       resolved category, its breadcrumb, its direct children (for
+       subcategory links), and every descendant id (for the product
+       aggregation) all at once. Rather than have the page call
+       `getBySlug` + walk `getHierarchy`'s full tree + call
+       `getDescendantIds` separately (three round trips, one of them
+       — `getHierarchy` — fetching all 170 rows just to extract one
+       node's ancestor chain), added one combined procedure that does
+       a single `SELECT *` and builds breadcrumb/children/descendant-
+       ids from the in-memory row set once. `getBySlug`/
+       `getDescendantIds` were kept as their own separate, genuinely
+       reusable procedures anyway (not deleted in favor of the
+       combined one) — each is independently useful (e.g.
+       `getDescendantIds` is exactly what this phase's own
+       verification script calls directly to prove the descendant-
+       collection logic in isolation from the page's own combined
+       shape).
+     - **Two distinct UI surfaces, both built, per the brief's own
+       wording.** Task 3 ("`/business-directory` category browser
+       shows tree, expandable") and task 4 ("`/categories/[slug]`
+       shows all products in that category + subcategories") name two
+       different things — a directory-wide navigation entry point
+       (`CategoryTreeBrowser`, added to `/business-directory` itself)
+       versus a single category's own product-listing page. Neither
+       subsumes the other, so both were built rather than treating one
+       as satisfying both requirements.
+     - **`set-state-in-effect` avoided again, same class of fix as
+       Business Directory Phase 10.1 (BLOCKERS.md #156).**
+       `CategoryCascadeSelect` needs to recover an already-assigned
+       leaf's Level 1/Level 2 ancestors when editing an existing
+       product — the "apply data once it's available" case that
+       previously triggered this project's own
+       `eslint-plugin-react-hooks` `set-state-in-effect` rule even for
+       legitimate uses. Fixed the same way Phase 10.1's own `city`/
+       `cityOverride` pattern did: `l1Override`/`l2Override` are
+       `undefined` (no explicit user choice yet, derive from `value`'s
+       own tree path) or `null` (explicitly cleared) — a plain derived
+       expression during render, no effect needed. `pnpm lint` was
+       clean on the first pass this time (no interim violations to
+       fix), confirming the pattern is now the default approach rather
+       than something discovered mid-phase.
+     - **Verified live** via a `createCaller` script (41/41 checks,
+       cleaned up completely afterward — 1 owner, 1 non-owner, 1 admin
+       user, 1 synthetic business, 3 synthetic products, all deleted
+       and re-confirmed at 0 remaining afterward; the seeded 170-row
+       taxonomy itself was never touched or deleted by the script,
+       confirmed still exactly 170 rows both before and after):
+       `product_categories` counts (170 total, 10/40/120 by level),
+       the Building Materials -> Steel Products -> Steel Pipes
+       parent-id chain, `getHierarchy`'s full nested tree shape,
+       `getCategoriesByLevel`'s per-level counts, `getBySlug`/
+       `getDescendantIds`/`getCategoryPage`'s exact returned shapes
+       (breadcrumb, children, descendant-id counts, `null` for an
+       unknown slug) were all confirmed against hand-computed
+       expectations; `addProduct`/`updateProduct`'s full `categoryId`
+       validation/auto-populate/clear-without-clearing-category
+       behavior and ownership/admin-override checks were exercised
+       end to end; `businesses.getProducts({ categoryIds })` was
+       proven to correctly scope to an exact leaf, correctly exclude
+       an unrelated branch, and correctly include a leaf-level product
+       via a higher (Level 1) category's own descendant aggregation —
+       the exact query `/categories/[slug]` itself depends on.
+       Real HTTP (publish-then-restore-to-draft on "Malabar Spice
+       Kitchen," the same recurring test business every prior phase in
+       this project used): a real product assigned to the
+       `steel-pipes` leaf was inserted directly and the business
+       briefly published; `/categories/steel-pipes` and
+       `/categories/building-materials` both returned real `200`s with
+       the category's own name present server-rendered;
+       `/categories/<unknown-slug>` correctly returned `404`; direct
+       GETs against the real running server on
+       `/api/trpc/categories.getCategoryPage` (superjson-wrapped GET
+       input — confirmed the correct query-string shape by testing
+       against the real endpoint rather than assuming) and
+       `/api/trpc/categories.getHierarchy` returned the same shapes as
+       the `createCaller` script; a direct GET on
+       `/api/trpc/businesses.getProducts?categoryIds=[...]` found the
+       one real product by its exact leaf category id. The test
+       product was deleted and the business restored to `status:
+       'draft'` (with its untouched `emirate`/`area` confirmed still
+       intact) afterward, confirmed via a direct re-query; total real
+       business row count confirmed still exactly 3 and product row
+       count back to 0 (unchanged from before this phase's own testing
+       began) afterward.
+       `pnpm tsc --noEmit`/`pnpm lint` clean throughout (two interim
+       warnings — a `useMemo` dependency shape and one truly-unused
+       `db` import in the new router — fixed before the final clean
+       pass); VPS `pnpm db:generate`/`db:migrate` applied the new
+       `product_categories` table, its `parentId`/`level` FK and CHECK
+       constraints, the new `products.categoryId` column and its own
+       FK/index, and the full 170-row taxonomy seed cleanly (a single
+       additive migration, no data loss, no changes to any existing
+       column/table/enum); `rm -rf .next` -> `pnpm build` clean with
+       `/categories/[slug]` and `/business-directory` both present in
+       the route list; `pm2 restart adm-web` back online with all four
+       BullMQ workers (`email-campaigns`/`review-moderation`/
+       `review-badges`/`booking-reminders`) starting cleanly across
+       every restart in this phase's own session, no crash-loop.
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       are still sitting untracked at the repo root — left alone again,
+       same as every prior phase.
