@@ -174,6 +174,22 @@ export const businesses = pgTable(
   // would. See BLOCKERS.md.
   foundedYear: integer('founded_year'),
   employeeCount: integer('employee_count'),
+  // Business Directory Phase 11.1 -- rich "About" company profile,
+  // genuinely distinct from the existing short `description` above
+  // (shown right in the profile-card hero, a one-liner) -- this is a
+  // longer-form narrative section of its own (task 3's "About" tab).
+  // All nullable: every business that existed before this phase has
+  // none of this content, and an owner filling in only some of these
+  // fields (e.g. mission but not a founding history) is a normal,
+  // valid partial state, not an error. `companyValues` mirrors the
+  // jsonb-array-of-strings shape this table already uses for
+  // `supplierTypes`/`reviewBadges` rather than a separate join table
+  // -- a handful of short value tags, not a real relational concept.
+  companyDescription: text('company_description'),
+  companyMission: text('company_mission'),
+  companyVision: text('company_vision'),
+  companyValues: jsonb('company_values').$type<string[]>().notNull().default([]),
+  aboutHistory: text('about_history'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },

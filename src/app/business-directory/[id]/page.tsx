@@ -21,6 +21,7 @@ import { CredentialsCardGrid } from '@/components/business-directory/credentials
 import { CertificationsGrid } from '@/components/business-directory/certifications-grid';
 import { BulkOrderSpecialistBadge, BulkOrderTierTable } from '@/components/business-directory/bulk-order-info';
 import { BusinessServicesDisplay } from '@/components/business-directory/business-services-display';
+import { BusinessAboutSection } from '@/components/business-directory/business-about-section';
 
 export default async function BusinessDetailPage({
   params,
@@ -191,6 +192,15 @@ export default async function BusinessDetailPage({
               />
             </div>
           )}
+
+          {/* Business Directory Phase 11.1 task 3 -- the rich "About"
+              section, placed right after the video and before the
+              case-studies/products teasers -- a fuller narrative about
+              the company belongs before the credibility/catalog
+              content further down the page. `getById`'s own full-row
+              select already carries these fields (see businesses.ts's
+              own `getAbout` comment), so no extra fetch here. */}
+          <BusinessAboutSection business={business} businessName={business.name} />
 
           {caseStudies.length > 0 && (
             <Link

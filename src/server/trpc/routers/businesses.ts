@@ -860,6 +860,84 @@ export const businessesRouter = createTRPCRouter({
       return updated;
     }),
 
+  // Business Directory Phase 11.1 task 2 -- "business.updateAbout
+  // (owner, all fields)," reconciled to `businesses.updateAbout` (the
+  // real router namespace, same fix every prior phase's own literal
+  // "business.X" brief wording has needed). Same single atomic
+  // `id + ownerId` update as `updateMyBusiness` right above -- kept as
+  // its own dedicated mutation (not folded into that one) matching
+  // this router's own established precedent for a task-named procedure
+  // (`setSupplierTypes`, `requestVerification`) even where the general
+  // patch mutation could technically also do it. `companyValues`
+  // always replaces the full array, never merges -- same "full
+  // replace, not incremental" convention `setSupplierTypes` already
+  // established for this table's other jsonb-array-of-strings column.
+  // Length caps are generous ceilings, not the task's own "500-1000
+  // chars" treated as a hard floor -- an owner filling in a shorter
+  // first draft shouldn't be blocked from saving at all; the UI shows
+  // the 500-1000 range as a hint, not a validation error (see
+  // BLOCKERS.md).
+  updateAbout: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        companyDescription: z.string().trim().max(2000).optional(),
+        companyMission: z.string().trim().max(500).optional(),
+        companyVision: z.string().trim().max(500).optional(),
+        companyValues: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+        aboutHistory: z.string().trim().max(4000).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { businessId, ...patch } = input;
+      const [updated] = await ctx.db
+        .update(businesses)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(and(eq(businesses.id, businessId), eq(businesses.ownerId, ctx.userId)))
+        .returning({
+          id: businesses.id,
+          companyDescription: businesses.companyDescription,
+          companyMission: businesses.companyMission,
+          companyVision: businesses.companyVision,
+          companyValues: businesses.companyValues,
+          aboutHistory: businesses.aboutHistory,
+        });
+
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      return updated;
+    }),
+
+  // Task 2's "business.getAbout (public)." A thin dedicated public
+  // read, same "getById already returns this, but the brief names this
+  // procedure explicitly" precedent as getVideo/getBulkOrderInfo/
+  // getCredentialsSummary elsewhere in this router. Deliberately not
+  // gated to status:'published' like getById -- an owner previewing
+  // their still-draft business's About content before it goes live is
+  // a real, legitimate use, same posture as getVerificationStatus.
+  // The public `/business-directory/[id]` page itself doesn't call
+  // this separately -- `getById`'s own full-row select already carries
+  // these same columns, so reusing that avoids a redundant round trip;
+  // this procedure exists as its own real, independently-useful
+  // capability (e.g. a future owner-preview widget), same posture as
+  // `getVerificationStatus` co-existing with `getById`.
+  getAbout: publicProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select({
+          companyDescription: businesses.companyDescription,
+          companyMission: businesses.companyMission,
+          companyVision: businesses.companyVision,
+          companyValues: businesses.companyValues,
+          aboutHistory: businesses.aboutHistory,
+        })
+        .from(businesses)
+        .where(eq(businesses.id, input.businessId))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      return row;
+    }),
+
   // Registration Phase 6.3 task 2 — the raw video bytes go through the
   // dedicated `POST /api/businesses/upload-video` route first (see that
   // file for why: a 50MB video wouldn't fit through tRPC's base64-in-JSON

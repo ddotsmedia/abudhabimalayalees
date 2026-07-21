@@ -6644,3 +6644,63 @@ existing column/table/enum); `rm -rf .next` -> `pnpm build` clean with
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
   still sitting untracked at the repo root — left alone again, same as
   every prior phase.
+
+## Business Directory Phase 11.1 — Company descriptions / rich content profiles (2026-07-21)
+
+Comprehensive company bio/about sections — description, mission,
+vision, values, and founding history, all rich-text capable. See
+BLOCKERS.md #160 for the full reconciliation write-up, especially the
+"500-1000 chars as a hint not a floor" and "timeline -> prose"
+decisions.
+
+- One additive migration: 5 new nullable `businesses` columns —
+  `companyDescription`/`companyMission`/`companyVision` (text),
+  `companyValues` (jsonb array of strings, defaults `[]`, same shape
+  as this table's existing `supplierTypes`), `aboutHistory` (text).
+- `businesses.updateAbout` (owner, single atomic `id + ownerId`
+  update, same pattern as `updateMyBusiness`) and `businesses.getAbout`
+  (public) — both reconciled from the brief's "business.X" to the real
+  `businesses.X` namespace. `companyValues` always fully replaces, not
+  merges.
+- New `BusinessAboutSection` on `/business-directory/[id]`: a native
+  `<details>`/`<summary>` expandable block (no Tabs primitive exists in
+  this app) showing the rich-text description, mission/vision side by
+  side, values as removable-looking gold tags, and an "Our Story"
+  section for the founding history — renders nothing at all unless at
+  least one field is filled in. Reuses `getById`'s own already-fetched
+  data rather than a second `getAbout` round trip.
+- New `BusinessAboutManager` on `/business-settings`: one form per
+  owned business (same "list every owned business" pattern as
+  `BusinessSocialLinksManager`), a tag-input for values (Enter or
+  "Add", capped at 20, deduped), a live character counter and a
+  "500-1000 characters" hint (not enforced) on the description field,
+  Markdown hint text on every rich-text field.
+- Rich text: reused the existing `ProseMarkdown` component
+  (`react-markdown`, already a dependency, already used by `/news` and
+  case studies) — no new library needed. Applied to description,
+  mission, vision, and history alike.
+
+**Verified live** via a `createCaller` script (14/14 checks, cleaned up
+completely — 1 synthetic business, deleted and re-confirmed at 0
+afterward): a fresh business's `getAbout` correctly returned
+null/empty for every field; rich Markdown content round-tripped
+through `updateAbout`/`getAbout` correctly; `getById` (the public
+page's real data source) confirmed to carry the same fields directly;
+a real non-owner rejected `NOT_FOUND`, an anonymous caller rejected
+`UNAUTHORIZED`; `companyValues`'s full-replace semantics confirmed.
+Real HTTP: a real published test business with genuine bold/italic/
+link Markdown was inserted and its detail page fetched live — the
+actual server-rendered HTML was confirmed to contain real
+`<strong>`/`<em>`/`<a href>` tags (not raw markdown syntax), both
+value tags, and the Mission/Vision/Our Story sections with their own
+content, proof the feature actually shipped and renders correctly, not
+just code-reviewed. Test data cleaned up afterward.
+`pnpm tsc --noEmit`/`pnpm lint` both clean; VPS `pnpm db:generate`/
+`pnpm db:migrate` applied the 5 new additive columns cleanly (no data
+loss, no changes to any existing column/table/enum); `rm -rf .next` ->
+`pnpm build` clean; `pm2 restart adm-web` back online, restart count
+moved by exactly one (no crash-loop).
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
+  still sitting untracked at the repo root — left alone again, same as
+  every prior phase.

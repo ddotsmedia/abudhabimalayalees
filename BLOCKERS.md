@@ -7755,3 +7755,101 @@ instruction and may need revisiting.
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        are still sitting untracked at the repo root — left alone again,
        same as every prior phase.
+
+160. **Business Directory Phase 11.1 — company descriptions / rich
+     content profiles (`company_description`/`company_mission`/
+     `company_vision`/`company_values`/`about_history` on `businesses`,
+     `businesses.updateAbout`/`getAbout`, `BusinessAboutSection`,
+     `BusinessAboutManager`).**
+     - **Reconciled "business.updateAbout"/"business.getAbout" to the
+       real `businesses.X` namespace**, same fix every prior phase's
+       own literal "business.X" brief wording has needed — no
+       standalone `business` (singular) router exists anywhere in this
+       app.
+     - **Genuinely distinct from the existing `businesses.description`
+       column** (a short one-liner shown right in the profile-card
+       hero, unaffected by this phase) — this is a longer-form "About"
+       narrative section of its own, task 3's own dedicated tab/
+       section. All 5 new columns are nullable/empty-array-default: a
+       business that existed before this phase has none of this
+       content, and an owner filling in only some fields (e.g. mission
+       but no founding history) is a normal partial state, not an
+       error.
+     - **Task 1's "500-1000 chars" treated as a UI hint, not a hard
+       validation floor.** `companyDescription`'s zod schema caps at a
+       generous 2000-char ceiling with no minimum — blocking an owner
+       from saving a genuine, honest 300-character first draft just
+       because a brief's own illustrative example named a longer range
+       would be worse UX than the alternative; the settings form shows
+       "Aim for around 500-1000 characters" as guidance text and a live
+       character counter instead.
+     - **`companyValues` always fully replaces, never merges** — same
+       "full replace, not incremental" convention `setSupplierTypes`
+       already established for this table's other jsonb-array-of-
+       strings column. Verified live directly (an owner resubmitting a
+       single value correctly dropped the two others, not appended to
+       them).
+     - **Task 3's "history timeline if provided" rendered as a single
+       prose narrative ("Our Story"), not a multi-entry dated
+       timeline** — task 1's own migration spec is one plain
+       `about_history text` column, not a structured list of
+       milestones, so there's no real data to back an actual timeline
+       UI with; inventing one would mean fabricating structure the
+       brief's own schema never asked for.
+     - **Task 3's "expandable/tab" is a native `<details>`/`<summary>`
+       element**, not a new Tabs UI primitive — no Tabs component
+       exists anywhere in this codebase (checked before building
+       this), and `<details>` is the standard, zero-JS, fully
+       accessible HTML idiom for "expandable section." Defaults open
+       (not collapsed) since About content is primary, not secondary,
+       information — a visitor can still collapse it.
+     - **Task 4's "support bold/italic/links... or basic Markdown"
+       reuses the existing `ProseMarkdown` component** (Registration
+       Phase 3 / Business Directory Phase 1.4 precedent, already used
+       by `/news` and case studies) — applied to `companyDescription`,
+       `companyMission`, `companyVision`, and `aboutHistory` alike.
+       `react-markdown` was already a dependency; no new rich-text
+       library was needed.
+     - **The public `/business-directory/[id]` page doesn't call the
+       new `getAbout` separately** — `getById`'s own pre-existing
+       full-row select already carries these same columns once added
+       to the schema, so reusing that data avoids a redundant round
+       trip. `getAbout` still exists as its own real, independently
+       callable capability (task 2's own explicit ask, and exercised
+       directly by this phase's verification script), same
+       coexistence pattern `getVerificationStatus` already has
+       alongside `getById`.
+     - **Verified live** via a `createCaller` script (14/14 checks,
+       cleaned up completely afterward — 1 synthetic business, deleted
+       and re-confirmed at 0 remaining): a fresh business's `getAbout`
+       correctly returned `null`/`[]` for every unset field;
+       `updateAbout` round-tripped rich Markdown content
+       (bold/italic/links) through `getAbout` correctly; `getById`
+       (the public page's own real data source) was directly confirmed
+       to also carry the new fields without a second call; a real
+       non-owner was correctly rejected `NOT_FOUND` (not `FORBIDDEN` —
+       same ownership-check convention this router already uses
+       everywhere else); an anonymous caller was correctly rejected
+       `UNAUTHORIZED`; `getAbout` for a nonexistent id correctly
+       returned `NOT_FOUND`; the full-replace-not-merge semantics of
+       `companyValues` were directly confirmed.
+       Real HTTP: a real published test business with genuine
+       Markdown-formatted content (bold/italic/a real link, 2 values,
+       a bold-text founding story) was inserted directly, its detail
+       page fetched with a live `curl` against the real running
+       server, and the actual rendered server HTML was confirmed to
+       contain real `<strong>`/`<em>`/`<a href>` tags (not raw
+       `**`/`*`/`[]()` markdown syntax), both value tags, the "Our
+       Story" heading with its own bold text, and the Mission/Vision
+       headings with their own content — proof the rich-text rendering
+       and the new About section actually shipped, not just
+       code-reviewed. Test data deleted and re-confirmed at 0 rows
+       afterward.
+       `pnpm tsc --noEmit`/`pnpm lint` both clean; VPS `pnpm db:generate`/
+       `db:migrate` applied the 5 new additive `businesses` columns
+       cleanly (no data loss, no changes to any existing column/table/
+       enum); `rm -rf .next` → `pnpm build` clean; `pm2 restart adm-web`
+       back online, restart count moved by exactly one (no crash-loop).
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       are still sitting untracked at the repo root — left alone again,
+       same as every prior phase.

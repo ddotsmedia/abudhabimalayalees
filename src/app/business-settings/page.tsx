@@ -7,6 +7,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessSocialLinksManager } from '@/components/business-directory/business-social-links-manager';
 import { BusinessCaseStudiesManager } from '@/components/business-directory/business-case-studies-manager';
+import { BusinessAboutManager } from '@/components/business-directory/business-about-manager';
 
 export const metadata: Metadata = { title: 'Business Settings | Abu Dhabi Malayalees' };
 
@@ -49,6 +50,18 @@ export default async function BusinessSettingsPage() {
             </Link>
           </div>
           <BusinessSocialLinksManager />
+
+          {/* Business Directory Phase 11.1 task 2/3 -- owner-facing form
+              for the new company description/mission/vision/values/
+              history fields, placed alongside this page's other
+              per-business content managers. */}
+          <div>
+            <h2 className="font-heading text-xl font-semibold text-foreground">About Your Business</h2>
+            <p className="mt-1 text-sm text-text-secondary">
+              Add a company description, mission, vision, values, and founding story — shown on your public profile.
+            </p>
+          </div>
+          <BusinessAboutManager />
 
           <div>
             <h2 className="font-heading text-xl font-semibold text-foreground">Case Studies</h2>
