@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { Tag, Briefcase, User, ExternalLink, Heart, BarChart3, MessageCircle, Receipt, CalendarCheck } from 'lucide-react';
+import { Tag, Briefcase, User, ExternalLink, Heart, BarChart3, MessageCircle, Receipt, CalendarCheck, FileText } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -51,10 +51,20 @@ export function DashboardView() {
         {/* Business Directory Phase 2.3 task 5's own literal
             "/dashboard/my-bookings" — a real separate route, not another
             inline tab like the section buttons below. */}
-        <Button variant="outline" render={<Link href="/dashboard/my-bookings" />}>
-          <CalendarCheck className="size-4" />
-          My Bookings
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" render={<Link href="/dashboard/my-bookings" />}>
+            <CalendarCheck className="size-4" />
+            My Bookings
+          </Button>
+          {/* Business Directory Phase 9.2 task 3's own literal
+              "/dashboard/my-quote-requests" -- same real-separate-route
+              convention as "My Bookings" right above it (Business
+              Directory Phase 2.3), not another inline tab. */}
+          <Button variant="outline" render={<Link href="/dashboard/my-quote-requests" />}>
+            <FileText className="size-4" />
+            My Quote Requests
+          </Button>
+        </div>
       </div>
 
       <div className="mt-6">

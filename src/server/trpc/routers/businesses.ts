@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products } from '@/server/db/schema';
+import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
@@ -15,6 +15,8 @@ import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { verifyCaptcha, isCaptchaConfigured } from '@/lib/hcaptcha';
 import { computeReviewRiskScore, pickFlaggedReason, formatModerationNotes, LOW_RISK_THRESHOLD, HIGH_RISK_THRESHOLD } from '@/lib/review-spam-detection';
 import { enqueueAutoApprove } from '@/server/jobs/review-moderation';
+import { sendEmail } from '@/lib/email';
+import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -2000,6 +2002,99 @@ export const businessesRouter = createTRPCRouter({
       return ctx.db.select().from(products).where(eq(products.businessId, input.businessId)).orderBy(desc(products.createdAt));
     }),
 
+  // Business Directory Phase 9.2 — unbriefed but necessary prerequisite
+  // for the new `/business-directory/[id]/products/[productId]` detail
+  // page (Business Directory Phase 9.1 only ever built the grid, same
+  // gap Business Directory Phase 2.2 found and fixed for services with
+  // its own `getService`) — public, active-only, same shape as
+  // `getService` right above the service equivalents of this section.
+  getProduct: publicProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select()
+        .from(products)
+        .where(and(eq(products.id, input.id), eq(products.isActive, true)))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Product not found' });
+      return row;
+    }),
+
+  // Business Directory Phase 9.2 — the task's own literal
+  // "business.respondToQuote (supplier submits quote)" reconciled to
+  // the real `businesses` namespace, same reconciliation every prior
+  // phase has made for a singular `business.` prefix (e.g. Business
+  // Directory Phase 1.2's `respondToReview`) — there is no `business`
+  // singular router anywhere. Owner-only: `supplierId` on the inserted
+  // `quotes` row is whichever business owns the product the quote
+  // request targets, resolved server-side (not taken from input) and
+  // validated the same `business.ownerId === ctx.userId` (admin
+  // override) way every other owner-only business mutation in this
+  // router already does. Task 4's "notify buyer via email/WhatsApp" —
+  // a quote being submitted is "quote received" from the buyer's own
+  // perspective — fires synchronously here, right after the insert,
+  // same WhatsApp-preferred/email-fallback pattern `booking.ts`'s own
+  // `notify` helper uses (this is an immediate event, not a
+  // time-delayed job, so no BullMQ queueing).
+  respondToQuote: protectedProcedure
+    .input(
+      z.object({
+        quoteRequestId: z.string().uuid(),
+        unitPrice: z.number().min(0),
+        totalPrice: z.number().min(0),
+        validityDays: z.number().int().min(1).max(365),
+        paymentTerms: z.string().trim().max(200).optional(),
+        deliveryTimeDays: z.number().int().min(0).max(3650).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [full] = await ctx.db
+        .select({
+          productName: products.name,
+          businessId: businesses.id,
+          businessName: businesses.name,
+          businessOwnerId: businesses.ownerId,
+          quantity: quoteRequests.quantity,
+          buyerName: members.name,
+          buyerEmail: user.email,
+          buyerPhone: members.phone,
+        })
+        .from(quoteRequests)
+        .innerJoin(products, eq(products.id, quoteRequests.productId))
+        .innerJoin(businesses, eq(businesses.id, products.businessId))
+        .innerJoin(members, eq(members.id, quoteRequests.buyerMemberId))
+        .innerJoin(user, eq(user.id, members.userId))
+        .where(eq(quoteRequests.id, input.quoteRequestId))
+        .limit(1);
+      if (!full) throw new TRPCError({ code: 'NOT_FOUND', message: 'Quote request not found' });
+      if (ctx.session.user.role !== 'admin' && full.businessOwnerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const [created] = await ctx.db
+        .insert(quotes)
+        .values({
+          quoteRequestId: input.quoteRequestId,
+          supplierId: full.businessId,
+          unitPrice: String(input.unitPrice),
+          totalPrice: String(input.totalPrice),
+          validityDays: input.validityDays,
+          paymentTerms: input.paymentTerms || null,
+          deliveryTimeDays: input.deliveryTimeDays ?? null,
+        })
+        .returning();
+
+      const subject = `New quote received — ${full.productName}`;
+      const bodyHtml = `<p>Hi ${full.buyerName}, ${full.businessName} sent you a quote for <strong>${full.productName}</strong> (qty ${full.quantity}): ${input.unitPrice} per unit, total ${input.totalPrice}. <a href="${process.env.NEXT_PUBLIC_APP_URL ?? 'https://abudhabimalayalees.com'}/dashboard/my-quote-requests">View and compare quotes &rarr;</a></p>`;
+      let delivered = false;
+      if (full.buyerPhone && isWhatsAppConfigured()) {
+        const plain = bodyHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        delivered = (await sendWhatsApp(full.buyerPhone, plain)) !== null;
+      }
+      if (!delivered) {
+        await sendEmail({ to: full.buyerEmail, subject, html: bodyHtml });
+      }
+
+      return created;
+    }),
 
   // Business Directory Phase 2.2 task 4's "bulk set hours per service"
   // — the whole week is authoritative on every call: existing rows for

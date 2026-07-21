@@ -9,28 +9,15 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { MOQ_UNIT_VALUES } from '@/server/db/schema/enums';
+// Business Directory Phase 9.2 -- both moved to the plain (non-'use
+// client') src/lib/product-format.ts, re-exported here so this file's
+// own existing importers (BusinessProductsManager) keep working
+// unchanged -- see that module's own header comment for why.
+import { formatUnitPrice, MOQ_UNIT_PRICE_SUFFIX } from '@/lib/product-format';
 
 type MoqUnit = (typeof MOQ_UNIT_VALUES)[number];
 
-// Business Directory Phase 9.1 — display label for "price per unit"
-// (task's own worked example, "AED 50/kg"). Distinct from the raw enum
-// value used for the MOQ figure itself ("100 kg" reads fine with the
-// plural-ish enum value directly; "AED 50/kg" needs the same word, but
-// "AED 10/pieces" would read oddly, hence a singular map for the price
-// line only).
-export const MOQ_UNIT_PRICE_SUFFIX: Record<MoqUnit, string> = {
-  pieces: 'piece',
-  kg: 'kg',
-  liters: 'liter',
-  meters: 'meter',
-  boxes: 'box',
-  pallets: 'pallet',
-  tons: 'ton',
-};
-
-export function formatUnitPrice(unitPrice: string, currency: string, moqUnit: MoqUnit) {
-  return `${currency} ${Number(unitPrice).toLocaleString()}/${MOQ_UNIT_PRICE_SUFFIX[moqUnit]}`;
-}
+export { formatUnitPrice, MOQ_UNIT_PRICE_SUFFIX };
 
 export type ProductRow = {
   id: string;

@@ -290,3 +290,13 @@ export const MOQ_UNIT_VALUES = ['pieces', 'kg', 'liters', 'meters', 'boxes', 'pa
 export const moqUnitEnum = pgEnum('moq_unit', MOQ_UNIT_VALUES);
 export type MoqUnit = (typeof MOQ_UNIT_VALUES)[number];
 
+
+// Business Directory Phase 9.2 -- quote-request urgency. Task 1's own
+// literal 2-value list ('standard'/'urgent'). Kept here in enums.ts,
+// not colocated in quote-requests.ts, same reasoning as MOQ_UNIT_VALUES
+// right above it -- the buyer-facing request-quote modal needs this
+// list independent of the quote_requests table's row type. See
+// BLOCKERS.md #154.
+export const QUOTE_URGENCY_VALUES = ['standard', 'urgent'] as const;
+export const quoteUrgencyEnum = pgEnum('quote_urgency', QUOTE_URGENCY_VALUES);
+export type QuoteUrgency = (typeof QUOTE_URGENCY_VALUES)[number];
