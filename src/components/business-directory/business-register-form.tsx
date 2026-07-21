@@ -2,7 +2,7 @@
 
 import { useRef, useState, type DragEvent, type FormEvent } from 'react';
 import Link from 'next/link';
-import { Award, CheckCircle2, ChevronDown, ChevronUp, Loader2, Trash2, UploadCloud } from 'lucide-react';
+import { Award, CheckCircle2, ChevronDown, ChevronUp, Loader2, Percent, Plus, Trash2, UploadCloud } from 'lucide-react';
 import HCaptcha from '@hcaptcha/react-hcaptcha';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
@@ -56,6 +56,10 @@ type MyBusiness = {
   // Business Directory Phase 8.3 -- owner-editable credential fields.
   foundedYear: number | null;
   employeeCount: number | null;
+  // Business Directory Phase 9.3 -- owner-editable bulk order fields.
+  bulkOrderCapable: boolean;
+  bulkOrderMinQuantity: number | null;
+  bulkOrderDiscountTiers: { qty: number; discountPercent: number }[];
 };
 
 export function BusinessRegisterForm() {
@@ -157,6 +161,12 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             employeeCount={business.employeeCount}
           />
           <CertificationsEditor businessId={business.id} />
+          <BulkOrderEditor
+            businessId={business.id}
+            bulkOrderCapable={business.bulkOrderCapable}
+            bulkOrderMinQuantity={business.bulkOrderMinQuantity}
+            tiers={business.bulkOrderDiscountTiers}
+          />
           <BusinessVideoUpload
             businessId={business.id}
             videoUrl={business.videoUrl}
@@ -868,3 +878,188 @@ function CertificationsEditor({ businessId }: { businessId: string }) {
   );
 }
 
+
+
+type BulkOrderTierInput = { qty: string; discountPercent: string };
+
+// Business Directory Phase 9.3 task 3 -- "/business-register has 'Offer
+// bulk discounts?' toggle + discount tier input form." Same card/editor
+// convention as SupplierTypesEditor/CertificationsEditor above --
+// local draft state, one mutation on explicit Save (not per-keystroke),
+// full-replace semantics matching `setBulkOrderInfo`'s own contract.
+// Disabling the toggle and saving does NOT clear the tier rows shown
+// here or stored server-side -- same "don't force a re-type on
+// re-enable" reasoning as the mutation itself (see BLOCKERS.md).
+function BulkOrderEditor({
+  businessId,
+  bulkOrderCapable,
+  bulkOrderMinQuantity,
+  tiers,
+}: {
+  businessId: string;
+  bulkOrderCapable: boolean;
+  bulkOrderMinQuantity: number | null;
+  tiers: { qty: number; discountPercent: number }[];
+}) {
+  const utils = trpc.useUtils();
+  const [capable, setCapable] = useState(bulkOrderCapable);
+  const [minQuantity, setMinQuantity] = useState(bulkOrderMinQuantity != null ? String(bulkOrderMinQuantity) : '');
+  const [rows, setRows] = useState<BulkOrderTierInput[]>(
+    tiers.length > 0
+      ? tiers.map((t) => ({ qty: String(t.qty), discountPercent: String(t.discountPercent) }))
+      : [{ qty: '', discountPercent: '' }]
+  );
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const setBulkOrderInfo = trpc.businesses.setBulkOrderInfo.useMutation({
+    onSuccess: () => {
+      utils.businesses.getMyBusinesses.invalidate();
+      setSaved(true);
+      setError(null);
+    },
+  });
+
+  const updateRow = (index: number, field: keyof BulkOrderTierInput, value: string) => {
+    setSaved(false);
+    setRows((prev) => prev.map((r, i) => (i === index ? { ...r, [field]: value } : r)));
+  };
+
+  const addRow = () => {
+    setSaved(false);
+    setRows((prev) => [...prev, { qty: '', discountPercent: '' }]);
+  };
+
+  const removeRow = (index: number) => {
+    setSaved(false);
+    setRows((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const onSave = () => {
+    setError(null);
+    const trimmedMin = minQuantity.trim();
+    const parsedMin = trimmedMin === '' ? null : Number(trimmedMin);
+    if (parsedMin != null && (!Number.isInteger(parsedMin) || parsedMin < 1)) {
+      setError('Minimum order quantity must be a whole number of 1 or more.');
+      return;
+    }
+
+    const filledRows = rows.filter((r) => r.qty.trim() !== '' || r.discountPercent.trim() !== '');
+    const parsedTiers: { qty: number; discountPercent: number }[] = [];
+    for (const row of filledRows) {
+      const qty = Number(row.qty);
+      const discountPercent = Number(row.discountPercent);
+      if (!Number.isInteger(qty) || qty < 1) {
+        setError('Each tier needs a whole-number quantity of 1 or more.');
+        return;
+      }
+      if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+        setError('Each tier\'s discount must be between 0 and 100%.');
+        return;
+      }
+      parsedTiers.push({ qty, discountPercent });
+    }
+
+    setBulkOrderInfo.mutate({
+      businessId,
+      bulkOrderCapable: capable,
+      bulkOrderMinQuantity: parsedMin,
+      tiers: parsedTiers,
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+        <Percent className="size-4 text-emerald-600" strokeWidth={2} />
+        Bulk ordering
+      </p>
+      <Label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-foreground">
+        <Checkbox
+          checked={capable}
+          onCheckedChange={(c) => {
+            setCapable(c === true);
+            setSaved(false);
+          }}
+        />
+        Offer bulk discounts?
+      </Label>
+
+      {capable && (
+        <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`bulk-min-qty-${businessId}`}>Minimum order quantity for bulk pricing (optional)</Label>
+            <Input
+              id={`bulk-min-qty-${businessId}`}
+              type="number"
+              min={1}
+              value={minQuantity}
+              onChange={(e) => {
+                setMinQuantity(e.target.value);
+                setSaved(false);
+              }}
+              placeholder="e.g. 50"
+              className="sm:w-56"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <p className="text-xs text-text-secondary">Discount tiers -- e.g. 100+ units = 5% off, 500+ units = 10% off.</p>
+            {rows.map((row, index) => (
+              <div key={index} className="flex items-center gap-2">
+                <Input
+                  type="number"
+                  min={1}
+                  placeholder="Qty (e.g. 100)"
+                  value={row.qty}
+                  onChange={(e) => updateRow(index, 'qty', e.target.value)}
+                  className="flex-1"
+                />
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  placeholder="Discount % (e.g. 5)"
+                  value={row.discountPercent}
+                  onChange={(e) => updateRow(index, 'discountPercent', e.target.value)}
+                  className="flex-1"
+                />
+                <button
+                  type="button"
+                  aria-label="Remove tier"
+                  onClick={() => removeRow(index)}
+                  className="shrink-0 text-text-secondary hover:text-error"
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+            ))}
+            <Button type="button" variant="outline" onClick={addRow} className="w-fit gap-1.5">
+              <Plus className="size-4" />
+              Add tier
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" className="text-sm text-error">
+          {error}
+        </p>
+      )}
+      {saved && !error && (
+        <p aria-live="polite" className="text-xs text-success">
+          Saved.
+        </p>
+      )}
+      <Button
+        type="button"
+        disabled={setBulkOrderInfo.isPending}
+        onClick={onSave}
+        className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
+      >
+        {setBulkOrderInfo.isPending ? 'Saving...' : 'Save bulk ordering'}
+      </Button>
+    </div>
+  );
+}

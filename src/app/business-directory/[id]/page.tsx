@@ -19,6 +19,7 @@ import { VerificationTierBadge } from '@/components/business-directory/verificat
 import { SupplierTypeBadges } from '@/components/business-directory/supplier-type-badges';
 import { CredentialsCardGrid } from '@/components/business-directory/credentials-badges';
 import { CertificationsGrid } from '@/components/business-directory/certifications-grid';
+import { BulkOrderSpecialistBadge, BulkOrderTierTable } from '@/components/business-directory/bulk-order-info';
 import { BusinessServicesDisplay } from '@/components/business-directory/business-services-display';
 
 export default async function BusinessDetailPage({
@@ -52,6 +53,10 @@ export default async function BusinessDetailPage({
   // uses one -- that component re-polls after a visitor submits a
   // review; nothing on this page can change a credential mid-visit).
   const credentialsSummary = await caller.businesses.getCredentialsSummary({ businessId: business.id });
+  // Business Directory Phase 9.3 -- same server-side fetch-for-display
+  // pattern as credentialsSummary right above (public, read-once data,
+  // no reason for a client round trip on initial load).
+  const bulkOrderInfo = await caller.businesses.getBulkOrderInfo({ businessId: business.id });
 
   return (
     <>
@@ -225,6 +230,13 @@ export default async function BusinessDetailPage({
                 trust/quality signal, so SupplierTypeBadges uses its own
                 visually distinct (slate, not gold) chip style. */}
             <SupplierTypeBadges types={business.supplierTypes} />
+            {/* Business Directory Phase 9.3 task 3 -- "shows 'Bulk Order
+                Specialist' badge if enabled," placed in the same
+                trust-signal card as the verification tier / review /
+                supplier-type badges above it -- a fourth, visually
+                distinct (emerald) badge in that same row rather than a
+                new card of its own. */}
+            <BulkOrderSpecialistBadge visible={bulkOrderInfo.bulkOrderCapable} />
           </div>
 
           {/* Business Directory Phase 8.3 task 3 -- "detail page shows
@@ -243,6 +255,17 @@ export default async function BusinessDetailPage({
               chip -- that chip never had a destination for a visitor to
               click through to individual certifications until now. */}
           <CertificationsGrid businessId={business.id} />
+
+          {/* Business Directory Phase 9.3 task 3 -- discount tier table,
+              shown right after the certifications grid (near the other
+              credibility/credential content) only when the business has
+              actually enabled bulk ordering. */}
+          {bulkOrderInfo.bulkOrderCapable && bulkOrderInfo.tiers.length > 0 && (
+            <div className="mt-4 flex flex-col gap-2">
+              <h2 className="font-heading text-sm font-semibold text-foreground">Bulk order pricing</h2>
+              <BulkOrderTierTable tiers={bulkOrderInfo.tiers} minQuantity={bulkOrderInfo.bulkOrderMinQuantity} />
+            </div>
+          )}
 
           <BusinessServicesDisplay businessId={business.id} />
 

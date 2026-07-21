@@ -17,6 +17,17 @@ export const REVIEW_BADGE_TYPE_VALUES = ['top_rated', 'most_reviewed', 'rising_s
 export type ReviewBadgeType = (typeof REVIEW_BADGE_TYPE_VALUES)[number];
 export type ReviewBadge = { type: ReviewBadgeType; achievedAt: string };
 
+// Business Directory Phase 9.3 -- bulk ordering support/tags. Not a
+// real Postgres enum/table -- these values live inside the
+// `bulk_order_discount_tiers` jsonb array below, not their own column
+// or row, same "colocate a small type with the jsonb column it types"
+// pattern as `ReviewBadge` right above. `discountPercent` is a plain
+// numeric percent (e.g. 5, not 0.05 or "5%") -- the brief's own worked
+// example ("100+ = 5%, 500+ = 10%") writes round numbers; storing the
+// bare number and formatting the `%` only at display time avoids
+// baking a display format into stored data.
+export type BulkOrderTier = { qty: number; discountPercent: number };
+
 // Community business directory — distinct from `ads` (paid banner/campaign
 // listings for the /advertise page). Genuinely new domain, not a reuse of
 // an existing table — see BLOCKERS.md Phase 4 task 1 for the analysis.
@@ -124,6 +135,22 @@ export const businesses = pgTable(
   // "recompute nightly, remove if criteria no longer met" means this
   // array can shrink as well as grow on any given run.
   reviewBadges: jsonb('review_badges').$type<ReviewBadge[]>().notNull().default([]),
+  // Business Directory Phase 9.3 -- bulk ordering support/tags. Task 1's
+  // own literal three columns. `bulkOrderMinQuantity` is the minimum
+  // order size to qualify for bulk pricing at all -- a distinct concept
+  // from any individual tier's own `qty` threshold inside
+  // `bulkOrderDiscountTiers` below (a business could, for example,
+  // require a 50-unit minimum order before bulk pricing applies at all,
+  // with tiers only kicking in at 100/500). Nullable: most businesses
+  // never set this and it's meaningless while `bulkOrderCapable` is
+  // false. Disabling `bulkOrderCapable` deliberately does NOT clear
+  // `bulkOrderMinQuantity`/`bulkOrderDiscountTiers` -- a business
+  // re-enabling later shouldn't have to retype its tiers; all UI/badge
+  // display gates on `bulkOrderCapable` being true, not on the tiers
+  // array being non-empty. See BLOCKERS.md.
+  bulkOrderCapable: boolean('bulk_order_capable').notNull().default(false),
+  bulkOrderMinQuantity: integer('bulk_order_min_quantity'),
+  bulkOrderDiscountTiers: jsonb('bulk_order_discount_tiers').$type<BulkOrderTier[]>().notNull().default([]),
   // Business Directory Phase 8.2 — supplier types/tags (Distributor,
   // Wholesaler, Manufacturer, Retailer, etc.), task 1's own literal
   // "supplier_types JSONB array (multi-select enum)." Plain jsonb array

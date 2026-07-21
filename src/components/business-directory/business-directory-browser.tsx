@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Search, Store } from 'lucide-react';
+import { Percent, Search, Store } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -47,6 +47,10 @@ export function BusinessDirectoryBrowser() {
   // above) since `businesses.list`'s own `supplierTypes` filter accepts
   // an array (any-of match), not a single value.
   const [supplierTypes, setSupplierTypes] = useState<string[]>([]);
+  // Business Directory Phase 9.3 task 4 — "Bulk order specialists"
+  // filter, a plain checkbox matching `topRatedOnly`'s own presentation
+  // (a single optional boolean, not a multi-select).
+  const [bulkOrderOnly, setBulkOrderOnly] = useState(false);
   // Business Directory Phase 2.1 task 4 — "search/filter by service
   // name, category, price range." Debounced the same way as the main
   // search box below.
@@ -90,6 +94,7 @@ export function BusinessDirectoryBrowser() {
     maxPrice: maxPrice ? Number(maxPrice) : undefined,
     minVerificationLevel: minVerificationLevel as (typeof BUSINESS_VERIFICATION_LEVEL_VALUES)[number] | undefined,
     supplierTypes: supplierTypes.length > 0 ? (supplierTypes as (typeof SUPPLIER_TYPE_VALUES)[number][]) : undefined,
+    bulkOrderOnly: bulkOrderOnly || undefined,
   });
 
   return (
@@ -136,6 +141,18 @@ export function BusinessDirectoryBrowser() {
             }}
           />
           Top Rated only ⭐
+        </Label>
+
+        <Label className="w-fit cursor-pointer text-text-secondary">
+          <Checkbox
+            checked={bulkOrderOnly}
+            onCheckedChange={(c) => {
+              setBulkOrderOnly(c === true);
+              setPage(1);
+            }}
+          />
+          <Percent className="mr-0.5 inline size-3.5" strokeWidth={2} />
+          Bulk order specialists
         </Label>
 
         <Select

@@ -174,6 +174,11 @@ export const businessesRouter = createTRPCRouter({
         // wants businesses that are either, not only businesses that are
         // both.
         supplierTypes: z.array(z.enum(SUPPLIER_TYPE_VALUES)).max(SUPPLIER_TYPE_VALUES.length).optional(),
+        // Business Directory Phase 9.3 task 4 — "Bulk order specialists"
+        // filter, same optional-boolean-checkbox convention as
+        // `topRatedOnly` above (a plain `eq` condition added to the
+        // `where` array when set, not a three-state filter).
+        bulkOrderOnly: z.boolean().optional(),
       })
     )
     .query(async ({ ctx, input }) => {
@@ -187,6 +192,9 @@ export const businessesRouter = createTRPCRouter({
         conditions.push(
           or(...input.supplierTypes.map((t) => sql`${businesses.supplierTypes} @> ${JSON.stringify([t])}::jsonb`))!
         );
+      }
+      if (input.bulkOrderOnly) {
+        conditions.push(eq(businesses.bulkOrderCapable, true));
       }
       if (input.search) {
         const term = `%${input.search}%`;
@@ -1409,6 +1417,97 @@ export const businessesRouter = createTRPCRouter({
         reviewCount: Number(reviewRow?.reviewCount ?? 0),
         productCount: Number(productRow?.total ?? 0),
         employeeCount: business.employeeCount,
+      };
+    }),
+
+  // Business Directory Phase 9.3 -- task 2's own literal
+  // "business.setBulkOrderInfo (owner sets capability + thresholds)"
+  // reconciled to the real `businesses` namespace, same "business.X to
+  // businesses.X" pattern every prior phase has made (e.g. Business
+  // Directory Phase 1.2's `respondToReview`). Owner-only (admin
+  // override), same ownership-check shape as `setSupplierTypes` above.
+  // Always replaces the full tier set (not incremental/additive edits)
+  // -- same "edit form re-submits everything" convention `updateProduct`'s
+  // own photo handling and `setSupplierTypes` both already use. Tiers
+  // are validated (non-negative qty/discountPercent, discountPercent
+  // capped at 0-100) and sorted ascending by qty server-side, not
+  // trusted from client order, so `getBulkOrderInfo`/the tier table UI
+  // always render a consistent low-to-high progression regardless of
+  // what order the owner added rows in. `bulkOrderCapable` can be
+  // toggled off independently of the stored tiers -- disabling never
+  // clears `bulkOrderMinQuantity`/`bulkOrderDiscountTiers`, so a
+  // business re-enabling later doesn't have to retype them; all
+  // display of the badge/table gates on `bulkOrderCapable` alone. See
+  // BLOCKERS.md.
+  setBulkOrderInfo: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        bulkOrderCapable: z.boolean(),
+        bulkOrderMinQuantity: z.number().int().min(1).nullable().optional(),
+        tiers: z
+          .array(
+            z.object({
+              qty: z.number().int().min(1),
+              discountPercent: z.number().min(0).max(100),
+            })
+          )
+          .max(20)
+          .optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (ctx.session.user.role !== 'admin' && business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const patch: Partial<typeof businesses.$inferInsert> = {
+        bulkOrderCapable: input.bulkOrderCapable,
+        updatedAt: new Date(),
+      };
+      if (input.bulkOrderMinQuantity !== undefined) patch.bulkOrderMinQuantity = input.bulkOrderMinQuantity;
+      if (input.tiers !== undefined) {
+        patch.bulkOrderDiscountTiers = [...input.tiers].sort((a, b) => a.qty - b.qty);
+      }
+
+      const [updated] = await ctx.db
+        .update(businesses)
+        .set(patch)
+        .where(eq(businesses.id, input.businessId))
+        .returning({
+          id: businesses.id,
+          bulkOrderCapable: businesses.bulkOrderCapable,
+          bulkOrderMinQuantity: businesses.bulkOrderMinQuantity,
+          bulkOrderDiscountTiers: businesses.bulkOrderDiscountTiers,
+        });
+
+      return updated;
+    }),
+
+  // Business Directory Phase 9.3 -- task 2's own literal
+  // "business.getBulkOrderInfo (public)," reconciled to `businesses`
+  // same as `setBulkOrderInfo` above. Public, gracefully empty for a
+  // business with no bulk info ever set (never throws) -- same
+  // "sparser but still valid" posture as `getCredentialsSummary`
+  // right above.
+  getBulkOrderInfo: publicProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select({
+          bulkOrderCapable: businesses.bulkOrderCapable,
+          bulkOrderMinQuantity: businesses.bulkOrderMinQuantity,
+          bulkOrderDiscountTiers: businesses.bulkOrderDiscountTiers,
+        })
+        .from(businesses)
+        .where(eq(businesses.id, input.businessId))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+
+      return {
+        bulkOrderCapable: row.bulkOrderCapable,
+        bulkOrderMinQuantity: row.bulkOrderMinQuantity,
+        tiers: row.bulkOrderDiscountTiers,
       };
     }),
 

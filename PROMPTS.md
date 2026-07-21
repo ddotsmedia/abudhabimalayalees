@@ -6030,3 +6030,113 @@ boundary fix) in BLOCKERS.md #154.
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
   still sitting untracked at the repo root — left alone again, same as
   every prior phase.
+
+## Business Directory Phase 9.3 — Bulk ordering support/tags (2026-07-21)
+
+Tag businesses that support bulk orders and large quantities, with
+owner-set discount tiers surfaced on the business and product detail
+pages plus a directory filter.
+
+- One additive migration: `businesses` gained `bulkOrderCapable`
+  (boolean, default `false`), `bulkOrderMinQuantity` (nullable
+  integer), `bulkOrderDiscountTiers` (`jsonb`, default `[]`, typed via
+  a new colocated `BulkOrderTier = { qty: number; discountPercent:
+  number }`, same "colocate a small type with the jsonb column it
+  types" pattern as this same file's own `ReviewBadge`).
+  `discountPercent` is a plain numeric percent (`5`, not `0.05` or
+  `"5%"`) — the brief's own worked example ("100+ = 5%, 500+ = 10%")
+  writes round numbers; the `%` is only added at display time.
+  `bulkOrderMinQuantity` is a distinct concept from any individual
+  tier's own `qty` — the minimum order size to qualify for bulk
+  pricing at all, independent of where the tiers themselves kick in.
+- `businesses.setBulkOrderInfo`/`businesses.getBulkOrderInfo` — task
+  2's own literal `business.X` names reconciled to the real
+  `businesses` namespace, same reconciliation every prior phase has
+  made. `setBulkOrderInfo` is owner-only (admin override), validates
+  every tier (`qty >= 1`, `0 <= discountPercent <= 100`) and sorts
+  tiers ascending by `qty` server-side rather than trusting client
+  order, always replaces the full tier set on a save (not
+  incremental), and can flip `bulkOrderCapable` independently of the
+  stored tiers — disabling never clears
+  `bulkOrderMinQuantity`/`bulkOrderDiscountTiers`, so a business
+  re-enabling later doesn't have to retype them; all display gates on
+  `bulkOrderCapable` alone. `getBulkOrderInfo` is public and never
+  throws for a business with no bulk info ever set, returning a sparse
+  `{ bulkOrderCapable: false, bulkOrderMinQuantity: null, tiers: [] }`.
+- UI: `/business-register`'s existing per-business settings card
+  gained a new `BulkOrderEditor` (toggle + add/remove tier-row form,
+  same local-draft-state/explicit-save convention as
+  `SupplierTypesEditor`/`CertificationsEditor` right beside it) below
+  `CertificationsEditor`. `/business-directory/[id]` gained a new
+  emerald `BulkOrderSpecialistBadge` (visually distinct from the gold
+  `VerificationTierBadge` and the slate `SupplierTypeBadges` it sits
+  next to — a third, distinct kind of signal: pricing/commercial
+  capability, not trust or supply-chain role) plus a `BulkOrderTierTable`
+  (qty threshold -> discount %) shown right after the certifications
+  grid. The product detail page
+  (`/business-directory/[id]/products/[productId]`) reuses the same
+  table, contextualized with the product's own `unitPrice` to show a
+  computed per-tier discounted price (a nice-to-have per the brief's
+  own "don't over-scope" note — included since it was a small, low-risk
+  addition, not a structural one).
+- Task 4: `businesses.list` gained an optional `bulkOrderOnly` boolean
+  filter, same convention as the existing `minVerificationLevel`/
+  `supplierTypes` filters (a plain `eq(businesses.bulkOrderCapable,
+  true)` condition pushed onto the `where` array when set), wired into
+  `business-directory-browser.tsx` as a checkbox alongside "Top Rated
+  only."
+
+**Verified live** via a `createCaller` script (25/25 checks, cleaned up
+completely afterward — 3 synthetic users owner/non-owner/admin, 1
+synthetic business, all deleted and re-confirmed at 0 remaining
+afterward): anonymous calls to `setBulkOrderInfo` were correctly
+blocked `UNAUTHORIZED`; a non-owner was blocked `FORBIDDEN`; a
+nonexistent business id returned `NOT_FOUND`; `getBulkOrderInfo`
+correctly returned the sparse empty shape before anything was set;
+setting out-of-order tiers (`[{500,10%},{100,5%}]`) correctly came back
+sorted ascending (`[{100,5%},{500,10%}]`) both in the mutation's own
+return value and a subsequent `getBulkOrderInfo`; negative `qty`,
+`discountPercent > 100`, and negative `discountPercent` were all
+correctly rejected `BAD_REQUEST`; disabling `bulkOrderCapable` (tiers
+omitted from the input) correctly left both stored tiers intact while
+flipping the flag false, and re-enabling without resending tiers
+correctly kept them; an admin override successfully updated a business
+it doesn't own; `businesses.list({ bulkOrderOnly: true })` correctly
+found the business while capable and excluded it once disabled, while
+a plain `list` call (no filter) still found it regardless — confirming
+the business record itself is unaffected by the flag.
+Real HTTP (publish-then-restore-to-draft on "Malabar Spice Kitchen,"
+the same recurring test business every prior phase in this project
+used): bulk order info (capable=true, min qty 50, tiers 100+/5%,
+500+/10%) was set directly in Postgres and a real product ("HTTP
+Verify Basmati Rice 25kg," AED 45/box) was inserted; the business
+detail page's server-rendered HTML showed the "Bulk Order Specialist"
+badge and the discount tier table (100+/5%/, 500+/10%, "Minimum order
+for bulk pricing: 50") intact; the product detail page showed the same
+table with correctly computed discounted prices (AED 42.75 at the 5%
+tier, AED 40.50 at the 10% tier — both verified against 45 * (1 -
+discount/100)); direct GETs on `/api/trpc/businesses.getBulkOrderInfo`
+and `/api/trpc/businesses.list?bulkOrderOnly=true` both returned the
+expected data against the real running server. The test product was
+deleted and the business restored to `status: 'draft'` with
+`bulkOrderCapable` reset to `false` and tiers reset to `[]` afterward,
+confirmed via a direct re-query — total real business row count
+confirmed still exactly 3 (unchanged) afterward.
+`pnpm tsc --noEmit`/`pnpm lint` clean; VPS `pnpm db:generate`/
+`db:migrate` applied the three new `businesses` columns cleanly (a
+single additive migration, no data loss, no changes to any existing
+column/table/enum); `rm -rf .next` -> `pnpm build` clean with
+`/business-directory/[id]`, `/business-directory/[id]/products/
+[productId]`, and `/business-register` all present in the route list;
+`pm2 restart adm-web` back online with all four BullMQ workers
+(`email-campaigns`/`review-moderation`/`review-badges`/
+`booking-reminders`) starting cleanly, no crash-loop.
+
+Full reasoning (the tier-shape/percent-storage choice, the
+min-quantity vs. per-tier-qty distinction, why disabling doesn't clear
+stored tiers, the badge color choice, the product-page discounted-price
+computation decision) in BLOCKERS.md #155.
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
+  still sitting untracked at the repo root — left alone again, same as
+  every prior phase.

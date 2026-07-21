@@ -6945,3 +6945,159 @@ instruction and may need revisiting.
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        are still sitting untracked at the repo root — left alone again,
        same as every prior phase.
+
+155. **Business Directory Phase 9.3 — bulk ordering support/tags (new
+     `bulkOrderCapable`/`bulkOrderMinQuantity`/`bulkOrderDiscountTiers`
+     columns on `businesses`, `businesses.setBulkOrderInfo`/
+     `getBulkOrderInfo`, register-form tier editor, detail-page badge +
+     table, product-page table, directory filter).**
+     - **Tier shape / percent-storage choice.** A plain colocated TS
+       type, `BulkOrderTier = { qty: number; discountPercent: number }`,
+       same "colocate a small type with the jsonb column it types"
+       pattern as `businesses.ts`'s own pre-existing `ReviewBadge`
+       right above it — not a real Postgres enum or a second table,
+       since the brief's own migration spec literally calls this a
+       "JSONB" column. `discountPercent` is stored as a bare number
+       (`5`, not `0.05` or `"5%"`) even though the brief's own worked
+       example writes it with a percent sign ("100+ = 5%, 500+ = 10%")
+       — the sign is a display-time formatting choice, not part of the
+       stored value; storing `0.05` would read as a fraction (5%) to a
+       human glancing at raw data but is indistinguishable from "5%
+       stored as a fraction of 100%" without a comment, and storing the
+       literal string `"5%"` would make every consumer parse a string
+       to do arithmetic (the product-page discounted-price computation
+       needs a real number). A plain `0-100` integer-range number is
+       the least surprising choice and needs no parsing anywhere it's
+       consumed.
+     - **`bulkOrderMinQuantity` vs. per-tier `qty` — deliberately kept
+       distinct, not merged.** The brief's task 1 lists them as two
+       separate concepts (`bulk_order_min_quantity` as its own column,
+       `bulk_order_discount_tiers` as a separate array each with its
+       own `qty`), and they answer different questions: "what's the
+       smallest order I'll even consider as a bulk order" (a floor
+       that could, in principle, sit below, at, or above the first
+       tier's own `qty`) vs. "at what quantity does a specific discount
+       kick in." Collapsing them (e.g. treating the lowest tier's `qty`
+       as an implicit minimum) would silently break a business that
+       wants a real minimum-order floor with no tiered discount below
+       it, or a floor set independently of its tier ladder. Kept as two
+       independent, both-optional pieces of data instead — the UI and
+       the table component both accept `minQuantity` as a wholly
+       separate, purely informational field.
+     - **Why disabling `bulkOrderCapable` doesn't clear stored tiers.**
+       `setBulkOrderInfo`'s own `patch` object only ever writes
+       `bulkOrderDiscountTiers`/`bulkOrderMinQuantity` when the
+       caller's input actually includes them (`input.tiers !==
+       undefined`, `input.bulkOrderMinQuantity !== undefined`) — the
+       toggle itself (`bulkOrderCapable`) is always written, but a
+       caller flipping it off doesn't have to (and the register-form UI
+       doesn't) resend the tier list, so the existing stored tiers
+       survive untouched. This mirrors how every other "toggle +
+       structured data" pair in this app already behaves (e.g.
+       `supplierTypes` isn't cleared by anything else on this table)
+       and avoids punishing a business that temporarily pauses bulk
+       ordering (e.g. during a stock shortage) by making them retype
+       a whole tier ladder to resume later. All display — the
+       `BulkOrderSpecialistBadge`, both `BulkOrderTierTable` instances
+       — gates purely on `bulkOrderCapable === true`, never on whether
+       `bulkOrderDiscountTiers` happens to be non-empty, so stale
+       tiers sitting behind a `false` flag are never accidentally shown
+       anywhere. Verified directly: disabling left both tiers intact in
+       the mutation's own return value and in a follow-up
+       `getBulkOrderInfo`; re-enabling without resending tiers kept
+       them.
+     - **Server-side tier sort.** `setBulkOrderInfo` sorts
+       `input.tiers` ascending by `qty` before writing
+       (`[...input.tiers].sort((a, b) => a.qty - b.qty)`) rather than
+       trusting whatever order the client's add/remove-row UI happens
+       to submit — `BulkOrderTierTable` doesn't re-sort on render, so
+       every consumer (the register-form editor's own row list after a
+       reload, the detail-page table, the product-page table) sees a
+       consistent low-to-high progression regardless of the order rows
+       were originally added in. Verified directly: submitting
+       `[{500,10%},{100,5%}]` came back as `[{100,5%},{500,10%}]` both
+       in the mutation's own response and a subsequent
+       `getBulkOrderInfo`.
+     - **Badge color choice.** Emerald (`bg-emerald-500/15
+       text-emerald-700`, `Percent` icon), distinct from
+       `VerificationTierBadge`'s gold (a trust/compliance-tier signal)
+       and `SupplierTypeBadges`'s slate (a supply-chain-role
+       classification) — this is a third, genuinely different kind of
+       signal (a pricing/commercial capability a buyer would filter or
+       search for), so it gets its own color rather than reusing either
+       existing treatment and risking a visitor conflating "verified"
+       or "a wholesaler" with "offers bulk discounts." Placed in the
+       same trust-signal card as those two badges (plus the review
+       badges) on the detail page, since that's where visitors already
+       look for this class of at-a-glance signal, not merged into any
+       one of them.
+     - **Product-page discounted-price computation — included, kept
+       simple.** The brief calls this a nice-to-have
+       ("don't over-scope"); it was included because it added only a
+       few lines (`unitPrice * (1 - discountPercent / 100)`, formatted
+       to 2 decimals) to a `BulkOrderTierTable` component already being
+       built for the plain qty->discount% case, and because a buyer
+       looking at one specific product's own price is the single most
+       useful place to show what a tier actually means in real
+       currency. The business detail page's own table (which has no
+       single product's price to anchor to) omits the price column
+       entirely — `unitPrice` is an optional prop, and the "Price per
+       unit" table header only renders when it's provided. No rounding
+       edge cases were specially handled beyond `.toFixed(2)` (the same
+       precision every other price display in this codebase already
+       uses, e.g. `formatUnitPrice`) — this is presentational rounding
+       for display, not a stored or transacted value.
+     - **Verified live** via a `createCaller` script (25/25 checks,
+       cleaned up completely afterward — 3 synthetic users
+       owner/non-owner/admin, 1 synthetic business, all deleted and
+       re-confirmed at 0 remaining afterward): anonymous
+       `setBulkOrderInfo` blocked `UNAUTHORIZED`; a non-owner blocked
+       `FORBIDDEN`; a nonexistent business id returned `NOT_FOUND`;
+       `getBulkOrderInfo` on a business with nothing set returned the
+       sparse empty shape (`bulkOrderCapable: false`, `tiers: []`,
+       `bulkOrderMinQuantity: null`) rather than throwing; setting
+       out-of-order tiers came back sorted ascending both in the
+       mutation's own response and a follow-up `getBulkOrderInfo`;
+       negative `qty`, `discountPercent > 100`, and negative
+       `discountPercent` were each rejected `BAD_REQUEST` by the zod
+       schema; disabling `bulkOrderCapable` with tiers omitted from the
+       input left both stored tiers intact while the flag flipped
+       false, and re-enabling without resending tiers kept them; an
+       admin override successfully updated a business it doesn't own;
+       `businesses.list({ bulkOrderOnly: true })` found the business
+       while capable and excluded it once disabled, while an unfiltered
+       `list` call still found it either way (confirming the filter
+       doesn't affect the underlying record).
+       Real HTTP (publish-then-restore-to-draft on "Malabar Spice
+       Kitchen," the same recurring test business every prior phase in
+       this project used): bulk order info (capable=true, min qty 50,
+       tiers 100+/5%, 500+/10%) was set directly in Postgres and a real
+       product ("HTTP Verify Basmati Rice 25kg," AED 45/box) was
+       inserted; the business detail page's server-rendered HTML
+       carried the "Bulk Order Specialist" badge and the discount tier
+       table (100+/5%, 500+/10%, "Minimum order for bulk pricing: 50");
+       the product detail page carried the same table with correctly
+       computed discounted prices (AED 42.75 at the 5% tier, AED 40.50
+       at the 10% tier, both matching `45 * (1 - discount/100)`); direct
+       GETs on `/api/trpc/businesses.getBulkOrderInfo` and
+       `/api/trpc/businesses.list?bulkOrderOnly=true` (superjson-wrapped
+       `input={"json":{...}}`, this app's own tRPC transformer) both
+       returned the expected data against the real running server. The
+       test product was deleted and the business restored to `status:
+       'draft'` with `bulkOrderCapable` reset false and tiers reset to
+       `[]` afterward, confirmed via a direct re-query — total real
+       business row count confirmed still exactly 3 (unchanged)
+       afterward.
+       `pnpm tsc --noEmit`/`pnpm lint` clean; VPS `pnpm db:generate`/
+       `db:migrate` applied the three new `businesses` columns cleanly
+       (a single additive migration, no data loss, no changes to any
+       existing column/table/enum); `rm -rf .next` -> `pnpm build`
+       clean with `/business-directory/[id]`,
+       `/business-directory/[id]/products/[productId]`, and
+       `/business-register` all present in the route list; `pm2
+       restart adm-web` back online with all four BullMQ workers
+       (`email-campaigns`/`review-moderation`/`review-badges`/
+       `booking-reminders`) starting cleanly, no crash-loop.
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       are still sitting untracked at the repo root — left alone again,
+       same as every prior phase.

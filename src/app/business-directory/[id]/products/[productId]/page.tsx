@@ -9,6 +9,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { getServerCaller } from '@/lib/trpc/server';
 import { RequestQuoteButton } from '@/components/business-directory/request-quote-button';
 import { formatUnitPrice } from '@/lib/product-format';
+import { BulkOrderTierTable } from '@/components/business-directory/bulk-order-info';
 
 export const metadata: Metadata = { title: 'Product | Abu Dhabi Malayalees' };
 
@@ -36,6 +37,11 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
     throw err;
   });
   if (!product || product.businessId !== id) notFound();
+
+  // Business Directory Phase 9.3 task 3 -- "product detail page shows
+  // bulk pricing table if tiers available." Fetched server-side, same
+  // read-once posture as everything else on this page.
+  const bulkOrderInfo = await caller.businesses.getBulkOrderInfo({ businessId: id });
 
   return (
     <>
@@ -73,6 +79,23 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
               )}
             </p>
             {product.description && <p className="mt-3 text-sm text-foreground/90">{product.description}</p>}
+
+            {/* Business Directory Phase 9.3 task 3 -- bulk pricing table,
+                contextualized with this product's own unitPrice for a
+                computed per-tier discounted price (nice-to-have per the
+                brief's own "don't over-scope" note -- a plain qty ->
+                discount% table alone would already satisfy it). */}
+            {bulkOrderInfo.bulkOrderCapable && bulkOrderInfo.tiers.length > 0 && (
+              <div className="mt-4 flex flex-col gap-2">
+                <h2 className="text-sm font-semibold text-foreground">Bulk pricing</h2>
+                <BulkOrderTierTable
+                  tiers={bulkOrderInfo.tiers}
+                  minQuantity={bulkOrderInfo.bulkOrderMinQuantity}
+                  unitPrice={Number(product.unitPrice)}
+                  currency={product.currency}
+                />
+              </div>
+            )}
 
             <div className="mt-6">
               <RequestQuoteButton productId={product.id} productName={product.name} businessId={id} />
