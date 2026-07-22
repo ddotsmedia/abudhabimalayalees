@@ -324,15 +324,26 @@ export interface PageMetadataResult {
   twitter: NonNullable<Metadata['twitter']>;
   // SEO Phase 1.3 task 2/3 — the real, already-typed `Metadata[
   // 'alternates']` field (verified against alternative-urls-types.d.ts
-  // — no gap the way og:type had). Optional here for exactly one
-  // branch: 'notFound' deliberately omits it rather than pointing a
-  // 404 response's canonical at the homepage (the pre-existing og:url
-  // for that branch already does that, a Phase 1.2 call this phase
-  // isn't relitigating) — a 404 isn't a real indexable resource, so no
-  // canonical is the more correct choice than a fabricated one that
-  // would itself be a "canonical points at the wrong target" bug. See
-  // BLOCKERS.md.
-  alternates?: NonNullable<Metadata['alternates']>;
+  // — no gap the way og:type had). A REAL Next.js behavior discovered
+  // while wiring the 'notFound' branch below: metadata merges across
+  // parent/child segments by iterating the RETURNED object's own keys
+  // (`for (const key_ in metadata)` in resolve-metadata.js) — a key
+  // that's simply OMITTED is not "cleared," it's left inherited from
+  // the closest parent segment untouched. Since the root layout's own
+  // metadata sets `alternates.canonical` to the homepage, omitting this
+  // field on a 404 branch does NOT produce "no canonical" the way
+  // omitting og:url's `type` field safely does elsewhere in this file —
+  // it silently inherits the homepage's canonical instead, which is
+  // exactly the "canonical points at the wrong target" bug this task
+  // warns against. Confirmed live via curl before this was caught (see
+  // BLOCKERS.md). The real fix: explicitly pass `alternates: null`
+  // (not omit it) — `resolveAlternates` treats a null/falsy `alternates`
+  // as "no alternates at all" (`if (!alternates) return null`),
+  // clearing the parent's inherited value rather than leaving it
+  // unset for inheritance to fill in. Typed as `Metadata['alternates']`
+  // (not `NonNullable<...>`) specifically so `null` is a valid value
+  // callers can pass.
+  alternates?: Metadata['alternates'];
   // SEO Phase 1.2 — only ever set on the 'homepage' branch. Discovered
   // live via curl, not assumed: Next's `opengraph-image.tsx` file
   // convention takes priority over a route's own config-based
@@ -819,12 +830,16 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         keywords: [],
         openGraph: buildOpenGraph({ title, description, path: '/', image: null, type: 'website' }),
         twitter: buildTwitter({ title, description, image: null }),
-        // Deliberately NO `alternates.canonical` — see this pageType's
-        // own comment on `PageMetadataResult.alternates` above: a 404
-        // response isn't a real indexable resource, so omitting the
-        // field is more correct than pointing it at the homepage (which
-        // is what the pre-existing og:url for this branch already does,
-        // a Phase 1.2 call this phase isn't relitigating).
+        // Explicitly `null`, NOT omitted — see `PageMetadataResult.
+        // alternates`'s own comment above for the real Next.js
+        // inheritance behavior this works around. A 404 response isn't
+        // a real indexable resource, so no canonical is the correct
+        // choice (pointing it at the homepage, which is what the
+        // pre-existing og:url for this branch already does, would be
+        // exactly the "wrong target" bug this task warns against — a
+        // Phase 1.2 call for og:url this phase isn't relitigating, but
+        // not one worth repeating for the new canonical field).
+        alternates: null,
       };
     }
   }
