@@ -6,6 +6,7 @@ import { getServerLocale, dirForLocale } from '@/lib/i18n/server';
 import { SkipToContentLink } from '@/components/skip-to-content-link';
 import { ThemeProvider } from '@/components/theme-provider';
 import { WebVitalsReporter } from '@/components/web-vitals-reporter';
+import { getPageMetadata } from '@/lib/metadata';
 import './globals.css';
 
 const playfair = Playfair_Display({
@@ -18,10 +19,14 @@ const inter = Inter({
   subsets: ['latin'],
 });
 
-export const metadata: Metadata = {
-  title: 'Abu Dhabi Malayalees Community',
-  description: 'Find everything Malayalees need in Abu Dhabi.',
-};
+// SEO Phase 1.1 task 4 — homepage metadata is static (no dynamic
+// content on `/`, since it has no page.tsx-level override — this root
+// layout's own metadata is what Next serves for it), so no
+// `generateMetadata` is needed here, just this existing object refined
+// through the same centralized getPageMetadata (real character-limit
+// enforcement, real community content — no business name invented for
+// what is a community homepage, not a business page).
+export const metadata: Metadata = getPageMetadata({ pageType: 'homepage' });
 
 export default async function RootLayout({
   children,

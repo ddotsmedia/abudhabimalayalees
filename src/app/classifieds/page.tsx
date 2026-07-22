@@ -6,11 +6,14 @@ import { ClassifiedsBrowser } from '@/components/classifieds/classifieds-browser
 import { TrendingClassifieds } from '@/components/classifieds/trending-classifieds';
 import { SavedSearchesSidebar } from '@/components/classifieds/saved-searches-sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
+import { getPageMetadata } from '@/lib/metadata';
 
-export const metadata: Metadata = {
-  title: 'Classifieds | Abu Dhabi Malayalees',
-  description: 'Buy, sell, and find services within the Abu Dhabi Malayalee community.',
-};
+// SEO Phase 1.1 task 2 — routed through the same centralized
+// getPageMetadata every other page in this pass uses, rather than the
+// plain literal this file had before (real content, same "static-but-
+// real generateMetadata per section, not per-item" ask as /jobs
+// below). See BLOCKERS.md for the title-format note this creates.
+export const metadata: Metadata = getPageMetadata({ pageType: 'classifiedsList' });
 
 export default async function ClassifiedsPage({
   searchParams,

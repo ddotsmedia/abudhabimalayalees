@@ -1,7 +1,23 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import type { Metadata } from 'next';
 import { auth } from '@/lib/auth';
 import { AdminSidebar } from '@/components/admin/admin-sidebar';
+
+// SEO Phase 1.1 task 2 — ONE shared metadata entry covering all 15
+// admin subpages via this layout, not 15 individual `generateMetadata`
+// exports. These are internal dashboard pages, not content meant to
+// rank (and every subpage is already auth-gated by this same layout
+// below), so `robots: { index: false, follow: false }` is the whole
+// point here — each subpage's own existing `export const metadata`
+// (page-specific titles like "Manage Businesses | Abu Dhabi
+// Malayalees") is left untouched and simply merges with this layout's
+// `robots` field via Next's metadata inheritance, same as any other
+// nested layout/page metadata pair in the App Router. See BLOCKERS.md.
+export const metadata: Metadata = {
+  title: 'Admin | Abu Dhabi Malayalees',
+  robots: { index: false, follow: false },
+};
 
 // The real signed-in-AND-role==='admin' check. Middleware only checks for a
 // session cookie (see BLOCKERS.md #17 for why the role check can't live

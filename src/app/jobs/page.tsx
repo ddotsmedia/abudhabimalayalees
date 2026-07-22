@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { JobsBrowser } from '@/components/jobs/jobs-browser';
+import { getPageMetadata } from '@/lib/metadata';
 
-export const metadata: Metadata = {
-  title: 'Jobs Board | Abu Dhabi Malayalees',
-  description: 'Job openings posted by the Malayalee community in Abu Dhabi.',
-};
+// SEO Phase 1.1 task 2 — same "route the existing real static metadata
+// through the centralized getPageMetadata" treatment as /classifieds.
+export const metadata: Metadata = getPageMetadata({ pageType: 'jobsList' });
 
 export default function JobsPage() {
   return (

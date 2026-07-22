@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
 import { TRPCError } from '@trpc/server';
 import { BookOpen, MapPin, Package, Star, Store, Tag } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { getServerCaller } from '@/lib/trpc/server';
+import { getPageMetadata } from '@/lib/metadata';
 import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
 import { BusinessVideoPlayer } from '@/components/business-directory/business-video-player';
@@ -24,6 +26,31 @@ import { BusinessAboutSection } from '@/components/business-directory/business-a
 import { ContactCard } from '@/components/business-directory/contact-card';
 import { InquiryButton } from '@/components/business-directory/inquiry-button';
 import { BusinessComparisonPicker } from '@/components/business-directory/business-comparison-picker';
+
+// SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata.
+// `getById` already gates to `status: 'published'` (see businesses.ts),
+// so a still-draft business's page 404s the same way it does for an
+// anonymous visitor loading the page itself — this never generates
+// metadata for an unpublished listing.
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const caller = await getServerCaller();
+  const business = await caller.businesses.getById({ id }).catch((err) => {
+    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    throw err;
+  });
+  if (!business) return getPageMetadata({ pageType: 'notFound', entityLabel: 'Business' });
+
+  return getPageMetadata({
+    pageType: 'business',
+    name: business.name,
+    description: business.description,
+    companyDescription: business.companyDescription,
+    category: business.category,
+    emirate: business.emirate,
+    verificationLevel: business.verificationLevel,
+  });
+}
 
 export default async function BusinessDetailPage({
   params,

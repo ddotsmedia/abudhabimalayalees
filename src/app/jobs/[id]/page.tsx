@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
 import { TRPCError } from '@trpc/server';
 import { Briefcase, Building2, Globe, Lock, Mail, MapPin, Wallet } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
@@ -7,6 +8,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { Button } from '@/components/ui/button';
 import { JOB_REMOTE_LABELS, JOB_TYPE_LABELS, formatSalary } from '@/components/jobs/job-card';
 import { getServerCaller } from '@/lib/trpc/server';
+import { getPageMetadata } from '@/lib/metadata';
 
 const EXPERIENCE_LABELS: Record<string, string> = {
   entry: 'Entry level',
@@ -15,6 +17,29 @@ const EXPERIENCE_LABELS: Record<string, string> = {
   executive: 'Executive',
   any: 'Any level',
 };
+
+// SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata.
+// `getById` already gates to published + not-expired (see jobs.ts), so
+// a draft/closed/expired job never generates real metadata either.
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const caller = await getServerCaller();
+  const job = await caller.jobs.getById({ id }).catch((err) => {
+    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    throw err;
+  });
+  if (!job) return getPageMetadata({ pageType: 'notFound', entityLabel: 'Job' });
+
+  return getPageMetadata({
+    pageType: 'jobDetail',
+    title: job.title,
+    company: job.company,
+    description: job.description,
+    industry: job.industry,
+    area: job.area,
+    employmentType: job.employmentType,
+  });
+}
 
 export default async function JobDetailPage({
   params,

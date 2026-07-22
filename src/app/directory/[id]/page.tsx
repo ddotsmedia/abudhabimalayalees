@@ -2,6 +2,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
 import { TRPCError } from '@trpc/server';
 import { Briefcase, Lock, MapPin, Phone, Star, UserRound } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
@@ -15,6 +16,33 @@ import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
 import { SocialLinksDisplay } from '@/components/directory/social-links-display';
 import { ProfileQrButton } from '@/components/directory/profile-qr-button';
+import { getPageMetadata } from '@/lib/metadata';
+
+// SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata;
+// `restricted`/`bio`/`uaeArea` pass straight through the same
+// applyVisibility gate `caller.members.getById` already enforces (see
+// members.ts), so a private/members-only profile's real bio/area never
+// reaches a public <meta> tag, same as this page's own rendering below.
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const caller = await getServerCaller();
+  const member = await caller.members.getById({ id }).catch((err) => {
+    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    throw err;
+  });
+  if (!member) return getPageMetadata({ pageType: 'notFound', entityLabel: 'Profile' });
+
+  return getPageMetadata({
+    pageType: 'member',
+    name: member.name,
+    restricted: member.restricted,
+    occupation: member.occupation,
+    company: member.company,
+    careerLevel: member.careerLevel,
+    bio: member.bio,
+    uaeArea: member.uaeArea,
+  });
+}
 
 export default async function MemberDetailPage({
   params,

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
 import { TRPCError } from '@trpc/server';
 import ReactMarkdown from 'react-markdown';
 import { CalendarDays, Newspaper } from 'lucide-react';
@@ -7,6 +8,33 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { NEWS_CATEGORY_LABELS, formatNewsDate } from '@/components/news/news-card';
 import { getServerCaller } from '@/lib/trpc/server';
+import { getPageMetadata } from '@/lib/metadata';
+
+// SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata.
+// `posts.metaTitle`/`metaDescription` (author-set SEO overrides that
+// already existed on this table before this phase — confirmed via
+// schema before writing this, see BLOCKERS.md) are preferred verbatim
+// when set; getPageMetadata still truncates them defensively.
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const caller = await getServerCaller();
+  const post = await caller.news.getBySlug({ slug }).catch((err) => {
+    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    throw err;
+  });
+  if (!post) return getPageMetadata({ pageType: 'notFound', entityLabel: 'Article' });
+
+  return getPageMetadata({
+    pageType: 'newsArticle',
+    title: post.title,
+    metaTitle: post.metaTitle,
+    metaDescription: post.metaDescription,
+    excerpt: post.excerpt,
+    content: post.content,
+    category: post.category,
+    tags: post.tags,
+  });
+}
 
 export default async function NewsDetailPage({
   params,

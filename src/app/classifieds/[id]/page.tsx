@@ -1,6 +1,7 @@
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
 import { TRPCError } from '@trpc/server';
 import { MapPin, Lock, Phone, Tag, BadgeCheck } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
@@ -17,6 +18,31 @@ import { ClassifiedRating } from '@/components/classifieds/classified-rating';
 import { RelatedListings } from '@/components/classifieds/related-listings';
 import { SellerPerformanceCard } from '@/components/classifieds/seller-performance-card';
 import { MessageSellerButton } from '@/components/classifieds/message-seller-button';
+import { getPageMetadata } from '@/lib/metadata';
+
+// SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata.
+// Same NOT_FOUND catch as the page body below — `getById` also 404s a
+// sold/expired listing for anyone but its own owner/admin (see
+// classifieds.ts), so this never generates real metadata for a listing
+// an anonymous visitor's own page load wouldn't be able to see either.
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const caller = await getServerCaller();
+  const item = await caller.classifieds.getById({ id }).catch((err) => {
+    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    throw err;
+  });
+  if (!item) return getPageMetadata({ pageType: 'notFound', entityLabel: 'Listing' });
+
+  return getPageMetadata({
+    pageType: 'classifiedDetail',
+    title: item.title,
+    description: item.description,
+    category: item.category,
+    uaeArea: item.uaeArea,
+    condition: item.condition,
+  });
+}
 
 export default async function ClassifiedDetailPage({
   params,
