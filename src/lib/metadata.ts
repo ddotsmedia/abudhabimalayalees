@@ -31,6 +31,25 @@ import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
 // when backed by an actual file). See the og:type reconciliation
 // comment further down — it is the one part of this phase that could
 // not be implemented the way the brief literally describes.
+//
+// SEO Phase 1.3 — extends the same function again with `twitter`
+// (Next's real, fully-typed `Metadata['twitter']` field — verified
+// directly in node_modules/next/dist/lib/metadata/types/twitter-
+// types.d.ts, no union gap the way og:type had) and `alternates.
+// canonical` (also real/typed, alternative-urls-types.d.ts). Twitter
+// title/description are reused verbatim from the same values as OG
+// (same "keep it simple, don't hand-tune a third copy" call as Phase
+// 1.2 made for OG vs SEO-1.1), and the image is the exact same
+// already-resolved `OgImage` each page's own `generateMetadata` passed
+// in for `og:image` — never a second sharp read. `twitter:card` is
+// `summary_large_image` only when a real content image is behind that
+// `OgImage` (business cover/logo, member photo, classified listing
+// photo, news featured image) — the shared 1200x630 GENERATED fallback
+// does not count as a real photo for this purpose, so a page with no
+// real content image gets `summary` even though `og:image` still
+// renders something. `twitter:creator`/`twitter:site` are never set —
+// see BLOCKERS.md, this app has no real Twitter/X handle to attribute
+// them to, and both are genuinely optional per the Twitter Card spec.
 
 const TITLE_MAX = 59; // "< 60 chars"
 const DESCRIPTION_MAX = 159; // "< 160 chars"
@@ -300,6 +319,20 @@ export interface PageMetadataResult {
   // OG_TYPE_OVERRIDES above (see the reconciliation comment); every
   // other pageType sets a real typed value ('website' or 'profile').
   openGraph: NonNullable<Metadata['openGraph']>;
+  // SEO Phase 1.3 — same shape/reasoning as `openGraph` above, every
+  // branch below sets one.
+  twitter: NonNullable<Metadata['twitter']>;
+  // SEO Phase 1.3 task 2/3 — the real, already-typed `Metadata[
+  // 'alternates']` field (verified against alternative-urls-types.d.ts
+  // — no gap the way og:type had). Optional here for exactly one
+  // branch: 'notFound' deliberately omits it rather than pointing a
+  // 404 response's canonical at the homepage (the pre-existing og:url
+  // for that branch already does that, a Phase 1.2 call this phase
+  // isn't relitigating) — a 404 isn't a real indexable resource, so no
+  // canonical is the more correct choice than a fabricated one that
+  // would itself be a "canonical points at the wrong target" bug. See
+  // BLOCKERS.md.
+  alternates?: NonNullable<Metadata['alternates']>;
   // SEO Phase 1.2 — only ever set on the 'homepage' branch. Discovered
   // live via curl, not assumed: Next's `opengraph-image.tsx` file
   // convention takes priority over a route's own config-based
@@ -333,6 +366,13 @@ export interface PageMetadataResult {
 // branches inside the valid `OpenGraph` union (its "no type key at
 // all" `OpenGraphMetadata` variant) instead of hitting the runtime
 // throw described above.
+// SEO Phase 1.3 — shared by buildOpenGraph and buildTwitter below so
+// both ever resolve to the exact same fallback object, not two
+// independently-constructed literals that could drift apart later.
+function resolveSocialImage(image: OgImage | null): OgImage {
+  return image ?? getFallbackImage();
+}
+
 function buildOpenGraph(input: {
   title: string;
   description: string;
@@ -340,7 +380,7 @@ function buildOpenGraph(input: {
   image: OgImage | null;
   type?: 'website' | 'profile';
 }): NonNullable<Metadata['openGraph']> {
-  const resolvedImage = input.image ?? getFallbackImage();
+  const resolvedImage = resolveSocialImage(input.image);
   const base = {
     title: input.title,
     description: input.description,
@@ -349,6 +389,33 @@ function buildOpenGraph(input: {
     images: [resolvedImage],
   };
   return input.type ? { ...base, type: input.type } : base;
+}
+
+// SEO Phase 1.3 task 1 — twitter:title/description reused verbatim
+// from the same values og:title/og:description already use (same
+// "don't hand-tune a third copy" call Phase 1.2 made for OG vs the
+// SEO 1.1 base meta tags). `card` is the one piece of real judgment
+// this task calls for: `summary_large_image` when `input.image` is a
+// genuine resolved content image (passed in by the caller from the
+// same `resolveContentImage` result used for og:image), `summary` when
+// it's `null` (no real photo — the generated 1200x630 fallback still
+// renders as the image, but doesn't upgrade the card size, since it
+// isn't real content). No `site`/`creator` — see BLOCKERS.md, this app
+// has no real Twitter/X handle to attribute either field to, and both
+// are genuinely optional per the Twitter Card spec (a card renders
+// fine without them).
+function buildTwitter(input: {
+  title: string;
+  description: string;
+  image: OgImage | null;
+}): NonNullable<Metadata['twitter']> {
+  const resolvedImage = resolveSocialImage(input.image);
+  return {
+    card: input.image ? 'summary_large_image' : 'summary',
+    title: input.title,
+    description: input.description,
+    images: [resolvedImage],
+  };
 }
 
 // Real TS discriminated union per page type (task 1's own explicit ask
@@ -461,6 +528,21 @@ export type PageMetadataInput =
       image: OgImage | null;
     }
   | { pageType: 'homepage' }
+  // SEO Phase 1.3 tasks 2/3's own literal examples — `/directory` (members
+  // list) and `/business-directory` (business list) both needed a
+  // canonical tag; both are now routed through this same centralized
+  // builder rather than each keeping (or, for business-directory,
+  // gaining a brand-new) one-off literal `export const metadata`
+  // object, so twitter/canonical come for free the same way jobsList/
+  // classifiedsList already do. See BLOCKERS.md for the two real
+  // findings this uncovered: `/directory`'s pre-existing title changes
+  // from the old pipe format to this file's dash format, and
+  // `/business-directory` had NO metadata export at all before this
+  // (not even the old pipe-format one `/directory` had) — a real gap
+  // this phase's own required canonical work surfaced and fixed, not
+  // scope creep invented for its own sake.
+  | { pageType: 'memberList' }
+  | { pageType: 'businessList' }
   // Shared 404 fallback for every dynamic detail page below — same
   // shape `categories/[slug]`/`industries/[slug]`'s own generateMetadata
   // already uses (a short, honest "not found" title/description),
@@ -496,6 +578,11 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // getOgTypeOverride / the reconciliation comment above), not
         // through this typed field.
         openGraph: buildOpenGraph({ title, description, path: input.path, image: input.image }),
+        twitter: buildTwitter({ title, description, image: input.image }),
+        // Detail page — canonicalizes to its OWN real id URL, never the
+        // `/business-directory` list page (the exact "wrong target"
+        // mistake the task warns against).
+        alternates: { canonical: toAbsoluteUrl(input.path) },
       };
     }
 
@@ -518,6 +605,8 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
           description,
           keywords: buildKeywords(occupationLine, careerLabel),
           openGraph: buildOpenGraph({ title, description, path: input.path, image: input.image, type: 'profile' }),
+          twitter: buildTwitter({ title, description, image: input.image }),
+          alternates: { canonical: toAbsoluteUrl(input.path) },
         };
       }
 
@@ -529,6 +618,10 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         description,
         keywords: buildKeywords(occupationLine, input.uaeArea, careerLabel),
         openGraph: buildOpenGraph({ title, description, path: input.path, image: input.image, type: 'profile' }),
+        twitter: buildTwitter({ title, description, image: input.image }),
+        // Detail page — canonicalizes to its own /directory/[id] URL,
+        // never the /directory list page.
+        alternates: { canonical: toAbsoluteUrl(input.path) },
       };
     }
 
@@ -544,6 +637,10 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // No `type` here either — 'product' is a raw <meta> override,
         // same reasoning as the business case above.
         openGraph: buildOpenGraph({ title, description, path: input.path, image: input.image }),
+        twitter: buildTwitter({ title, description, image: input.image }),
+        // Detail page — canonicalizes to its own /classifieds/[id] URL,
+        // never the /classifieds list page.
+        alternates: { canonical: toAbsoluteUrl(input.path) },
       };
     }
 
@@ -555,6 +652,20 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         description,
         keywords: buildKeywords('Classifieds', 'Buy and Sell', 'Abu Dhabi Malayalees', 'UAE'),
         openGraph: buildOpenGraph({ title, description, path: '/classifieds', image: null, type: 'website' }),
+        twitter: buildTwitter({ title, description, image: null }),
+        // SEO Phase 1.3 task 4 — the one confirmed real pagination case
+        // (`?page=N` really syncs to the URL in classifieds-browser.tsx).
+        // This canonical is a fixed literal regardless of ANY query
+        // string on the actual request (page, q, category, area,
+        // condition, priceMin, priceMax, rating, verified, view — every
+        // filter/sort/pagination param that component's own
+        // useSearchParams calls read, not just `page`): none of them
+        // designates a distinct indexable resource, they're all
+        // client-side view state over the same underlying list. See
+        // classifieds/page.tsx's own generateMetadata for why this is
+        // wired as an async function despite the value never actually
+        // depending on searchParams.
+        alternates: { canonical: toAbsoluteUrl('/classifieds') },
       };
     }
 
@@ -570,6 +681,12 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // the generated fallback image, real typed 'website' (task's
         // own og:type ask only names business/classifieds).
         openGraph: buildOpenGraph({ title, description, path: input.path, image: null, type: 'website' }),
+        // No real photo exists for jobs at all — always `summary`, never
+        // `summary_large_image`.
+        twitter: buildTwitter({ title, description, image: null }),
+        // Detail page — canonicalizes to its own /jobs/[id] URL, never
+        // the /jobs list page.
+        alternates: { canonical: toAbsoluteUrl(input.path) },
       };
     }
 
@@ -581,6 +698,14 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         description,
         keywords: buildKeywords('Jobs', 'Job Board', 'Careers', 'Abu Dhabi Malayalees'),
         openGraph: buildOpenGraph({ title, description, path: '/jobs', image: null, type: 'website' }),
+        twitter: buildTwitter({ title, description, image: null }),
+        // /jobs-browser.tsx's own `page` state has no URL sync at all
+        // (checked — plain `useState(1)`, no useSearchParams/router.
+        // replace for `page`), so `?page=` never appears in a real
+        // reachable URL for this list — a plain self-referential
+        // canonical is correct and sufficient here, no pagination-
+        // stripping logic invented for a param that never occurs.
+        alternates: { canonical: toAbsoluteUrl('/jobs') },
       };
     }
 
@@ -599,6 +724,10 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // generated fallback — see this variant's own `image` field
         // comment above for the correction to this phase's initial recon.
         openGraph: buildOpenGraph({ title, description, path: input.path, image: input.image, type: 'website' }),
+        twitter: buildTwitter({ title, description, image: input.image }),
+        // Detail page — canonicalizes to its own /news/[slug] URL, never
+        // the /news list page.
+        alternates: { canonical: toAbsoluteUrl(input.path) },
       };
     }
 
@@ -615,7 +744,69 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         description,
         keywords: buildKeywords('Abu Dhabi Malayalees', 'Malayalee community UAE', 'Kerala community Abu Dhabi', 'Abu Dhabi directory'),
         openGraph: buildOpenGraph({ title, description, path: '/', image: null, type: 'website' }),
+        twitter: buildTwitter({ title, description, image: null }),
+        // `toAbsoluteUrl('/')` — `getSiteUrl()` (no trailing slash, per
+        // its own env-var convention: 'https://abudhabimalayalees.com')
+        // plus this one leading '/' gives exactly one slash between
+        // them, never a double slash. Confirmed live via curl (see
+        // BLOCKERS.md).
+        alternates: { canonical: toAbsoluteUrl('/') },
         metadataBase: new URL(getSiteUrl()),
+      };
+    }
+
+    case 'memberList': {
+      // SEO Phase 1.3 — /directory's pre-existing static `metadata`
+      // const is replaced by this branch (see the pageType union's own
+      // comment on why); title/description content unchanged in
+      // substance from the old object, just re-composed through
+      // `truncateTitle`/`truncateDescription` like every other list
+      // pageType here, which changes the format from the old literal
+      // pipe separator to this file's dash convention. See BLOCKERS.md
+      // (same pipe-vs-dash inconsistency already logged at #166).
+      const title = truncateTitle(`Members Directory${TITLE_SUFFIX}`);
+      const description = truncateDescription('Browse Malayalee professionals and community members across Abu Dhabi.');
+      return {
+        title,
+        description,
+        keywords: buildKeywords('Members Directory', 'Malayalee Professionals', 'Abu Dhabi Community', 'UAE'),
+        openGraph: buildOpenGraph({ title, description, path: '/directory', image: null, type: 'website' }),
+        twitter: buildTwitter({ title, description, image: null }),
+        // directory-browser.tsx's own `page` state has no URL sync at
+        // all (checked — plain `useState(1)`, no useSearchParams/
+        // router.replace for `page`), so `?page=` never appears in a
+        // real reachable URL for this list — a plain self-referential
+        // canonical is correct and sufficient here.
+        alternates: { canonical: toAbsoluteUrl('/directory') },
+      };
+    }
+
+    case 'businessList': {
+      // SEO Phase 1.3 — `/business-directory/page.tsx` had NO metadata
+      // export at all before this (a real gap this phase's own required
+      // canonical work surfaced — see BLOCKERS.md), so this is new
+      // content, not a reformat of a pre-existing object the way
+      // memberList above is.
+      const title = truncateTitle(`Business Directory${TITLE_SUFFIX}`);
+      const description = truncateDescription('Discover Malayalee-owned businesses and services across Abu Dhabi.');
+      return {
+        title,
+        description,
+        keywords: buildKeywords('Business Directory', 'Malayalee Businesses', 'Abu Dhabi', 'UAE'),
+        openGraph: buildOpenGraph({ title, description, path: '/business-directory', image: null, type: 'website' }),
+        twitter: buildTwitter({ title, description, image: null }),
+        // business-directory-browser.tsx has real URL-synced `emirate`/
+        // `city` filter params (via router.replace — checked), but no
+        // `page` sync (plain `useState(1)`, same as directory/jobs
+        // above) — and `emirate`/`city` aren't pagination either way.
+        // Per this task's own general rule, a filtered view of the SAME
+        // list still canonicalizes to the clean base path unless it's
+        // already a real distinct route (like `/industries/[slug]` —
+        // Business Directory Phase 10.4 — which self-canonicalizes on
+        // its own page, untouched here). So: plain self-referential
+        // canonical, deliberately ignoring emirate/city/category query
+        // params on this one shared list URL.
+        alternates: { canonical: toAbsoluteUrl('/business-directory') },
       };
     }
 
@@ -627,6 +818,13 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         description,
         keywords: [],
         openGraph: buildOpenGraph({ title, description, path: '/', image: null, type: 'website' }),
+        twitter: buildTwitter({ title, description, image: null }),
+        // Deliberately NO `alternates.canonical` — see this pageType's
+        // own comment on `PageMetadataResult.alternates` above: a 404
+        // response isn't a real indexable resource, so omitting the
+        // field is more correct than pointing it at the homepage (which
+        // is what the pre-existing og:url for this branch already does,
+        // a Phase 1.2 call this phase isn't relitigating).
       };
     }
   }

@@ -13,7 +13,35 @@ import { getPageMetadata } from '@/lib/metadata';
 // plain literal this file had before (real content, same "static-but-
 // real generateMetadata per section, not per-item" ask as /jobs
 // below). See BLOCKERS.md for the title-format note this creates.
-export const metadata: Metadata = getPageMetadata({ pageType: 'classifiedsList' });
+//
+// SEO Phase 1.3 task 4 — converted from the static `export const
+// metadata` above to this `generateMetadata({ searchParams })` form.
+// The canonical getPageMetadata({ pageType: 'classifiedsList' })
+// already returns is a fixed literal ('/classifieds') that doesn't
+// actually vary with any query string — a static export would have
+// produced the identical, already-correct output for `?page=2` too.
+// This conversion is done anyway per the task's own explicit
+// instruction (its literal ask: prove the `/classifieds?page=2` →
+// canonical `/classifieds` case is handled at the request level, not
+// just "happens to be correct because the value never changes"). The
+// awaited `searchParams` below is deliberately not threaded into the
+// canonical computation — see the comment there.
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<Metadata> {
+  // Consumed only to make explicit that every real filter/sort/
+  // pagination param this list's own ClassifiedsBrowser reads (page, q,
+  // category, area, condition, priceMin, priceMax, rating, verified,
+  // view — see classifieds-browser.tsx's own useSearchParams calls) is
+  // stripped from the canonical, not just the one (`page`) the brief
+  // named — none of them designates a distinct indexable resource.
+  // getPageMetadata's own 'classifiedsList' branch already hardcodes
+  // the clean base path regardless of what's read here.
+  void (await searchParams);
+  return getPageMetadata({ pageType: 'classifiedsList' });
+}
 
 export default async function ClassifiedsPage({
   searchParams,

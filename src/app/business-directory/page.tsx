@@ -7,11 +7,13 @@ import { SiteFooter } from '@/components/site-footer';
 import { BusinessDirectoryBrowser } from '@/components/business-directory/business-directory-browser';
 import { CategoryTreeBrowser } from '@/components/business-directory/category-tree-browser';
 import { FeaturedSuppliersCarousel } from '@/components/business-directory/featured-suppliers-carousel';
+import { getPageMetadata } from '@/lib/metadata';
 
-export const metadata: Metadata = {
-  title: 'Business Directory | Abu Dhabi Malayalees',
-  description: 'Discover Malayalee-owned businesses and services across Abu Dhabi.',
-};
+// SEO Phase 1.3 — this file had NO metadata export at all before this
+// (a real gap this phase's own required canonical work surfaced — see
+// BLOCKERS.md), routed through the same centralized getPageMetadata
+// every other list page in this app uses.
+export const metadata: Metadata = getPageMetadata({ pageType: 'businessList' });
 
 export default function BusinessDirectoryPage() {
   return (
