@@ -300,6 +300,27 @@ export interface PageMetadataResult {
   // OG_TYPE_OVERRIDES above (see the reconciliation comment); every
   // other pageType sets a real typed value ('website' or 'profile').
   openGraph: NonNullable<Metadata['openGraph']>;
+  // SEO Phase 1.2 — only ever set on the 'homepage' branch. Discovered
+  // live via curl, not assumed: Next's `opengraph-image.tsx` file
+  // convention takes priority over a route's own config-based
+  // `openGraph.images` when BOTH live at the exact same segment (this
+  // is documented Next.js precedence, "file-based metadata takes higher
+  // priority than config-based metadata" — the root layout and the root
+  // `src/app/opengraph-image.tsx` are that one same segment; every other
+  // page in this app sets its own `openGraph.images` one segment
+  // deeper, where it correctly overrides the root's file-convention
+  // default, confirmed live for `/classifieds`). Since the file-based
+  // image always wins at that one segment regardless of what
+  // `openGraph.images` says, the real bug to fix was NOT "my array
+  // isn't used" — it was that Next's own auto-resolution of that file's
+  // image fell back to `http://localhost:3120/...` because no
+  // `metadataBase` was set anywhere. Setting it once, here, on the root
+  // layout is Next's own documented fix for exactly this, and (per
+  // `metadataBase`'s whole purpose) cascades to every other route's
+  // metadata resolution too — harmless for the other 6 pages, which
+  // already emit fully-qualified absolute URLs themselves. See
+  // BLOCKERS.md.
+  metadataBase?: URL;
 }
 
 // Composes the shared shape every branch below needs: title/description
@@ -584,6 +605,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         description,
         keywords: buildKeywords('Abu Dhabi Malayalees', 'Malayalee community UAE', 'Kerala community Abu Dhabi', 'Abu Dhabi directory'),
         openGraph: buildOpenGraph({ title, description, path: '/', image: null, type: 'website' }),
+        metadataBase: new URL(getSiteUrl()),
       };
     }
 
