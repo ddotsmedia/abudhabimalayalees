@@ -7115,3 +7115,103 @@ times (`pm2 status` showed no crash-loop, real HTTP 200s throughout).
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
   still sitting untracked at the repo root, left alone again.
 
+## SEO Phase 1.1 — Dynamic meta tags (2026-07-22)
+
+First entry in a new "SEO Phase" track, separate from the "Business
+Directory Phase" numbering this project has run through Phase 13.2.
+Dynamic `<title>`/`<meta name="description">`/`<meta name="keywords">`
+for every real content page that had none before, plus a refined
+homepage and a shared admin noindex. Full reconciliation/design-decision
+notes in BLOCKERS.md #166.
+
+- `src/lib/metadata.ts` — the one centralized `getPageMetadata(input)`
+  every page's `generateMetadata` (or static `metadata`) below funnels
+  through, keyed by a real TS discriminated union (`business`, `member`,
+  `classifiedDetail`, `classifiedsList`, `jobDetail`, `jobsList`,
+  `newsArticle`, `homepage`, `notFound`) — not a loose `context: any`
+  bag. Title format is `"[Name] - Abu Dhabi Malayalees"` (task 3's own
+  literal dash format); description is `first ~160 chars of the real
+  closest content field + a real location/context suffix`; keywords are
+  built from real category/emirate/verification-equivalent data per
+  page type, never fabricated. The hard `title < 60` / `description <
+  160` character limits are enforced structurally inside this file's
+  own `buildTitle`/`buildDescription`/`truncate` helpers (word-boundary
+  truncation with an ellipsis, brand/location suffix reserved first so
+  it survives truncation rather than the body silently swallowing it),
+  not left as a convention callers have to remember — every branch
+  returns through them. Category/condition/verification-tier label
+  lookups are imported directly from the same non-`'use client'`
+  constants files each page's own UI already renders from (e.g.
+  `classified-constants.ts`, `business-card.tsx`), never a second
+  hand-copied label map.
+- Wired in: `src/app/directory/[id]/page.tsx` (members — mirrors
+  `members.ts`'s own `applyVisibility` privacy gate 1:1, never leaking
+  a restricted profile's real bio/area into a public `<meta>` tag),
+  `src/app/business-directory/[id]/page.tsx` (businesses — prefers
+  Business Directory Phase 11.1's rich `companyDescription` over the
+  older short `description`), `src/app/classifieds/page.tsx` +
+  `src/app/classifieds/[id]/page.tsx`, `src/app/jobs/page.tsx` +
+  `src/app/jobs/[id]/page.tsx`, `src/app/news/[slug]/page.tsx`
+  (preferring the pre-existing `posts.metaTitle`/`metaDescription`
+  editor-override columns verbatim when set — see BLOCKERS.md #166),
+  `src/app/layout.tsx` (homepage — refined the existing static object
+  through the same centralized function rather than a separate
+  file, since `/` has no `page.tsx`-level override), and
+  `src/app/admin/layout.tsx` (ONE shared `robots: { index: false,
+  follow: false }` covering all 15 admin subpages, not 15 individual
+  `generateMetadata` exports — see BLOCKERS.md #166).
+- **Title-format inconsistency, documented not silently unified**: the
+  two pre-existing Business Directory Phase 10.4 pages
+  (`categories/[slug]`, `industries/[slug]`) already use a pipe format
+  (`"Name | Abu Dhabi Malayalees"`); this task's own brief specifies a
+  dash format for its own scope. Both now coexist live, deliberately —
+  see BLOCKERS.md #166.
+- Real production data had 0 published businesses (Phase 13.1/13.2's
+  own already-documented finding), 0 jobs, and 0 news posts at all
+  (confirmed via direct query before assuming) — synthetic rows were
+  inserted directly via `db` (throwaway `verify-seo-1-1.ts`, same
+  convention as Phase 13.2's own `verify-sitemap.ts`, never committed,
+  deleted after use) to curl-test `/business-directory/[id]`,
+  `/jobs/[id]`, and `/news/[slug]`; `/classifieds/[id]` and
+  `/directory/[id]` both had real usable rows already.
+- **Character-limit truncation explicitly proven against a synthetic
+  ~135-char business name + ~600-char description**: the live
+  `<title>` came back at 56 characters and `<meta name="description">`
+  at 156 — both under the 60/160 hard limits — with the brand suffix
+  and the `Services in Abu Dhabi.` location suffix both still intact.
+- **"Submit to Google Search Console preview" was deliberately not
+  attempted** — a real external account action this sandbox has no
+  access to, same disclosed-not-attempted posture Phase 13.2's own
+  BLOCKERS.md entry already used. The emitted tags themselves were
+  verified correct and live so a human can check GSC's own preview tool
+  afterward.
+
+**Verified live** via real `curl` against every page type on the live
+domain: homepage `/` (`Abu Dhabi Malayalees Community - Abu Dhabi
+Malayalees`, real community description/keywords), `/classifieds` +
+`/jobs` list pages (now routed through the centralized function),
+`/classifieds/ae9ef9d2-...` (real active listing — `Perf verify L1 -
+Abu Dhabi Malayalees`, real category/area/condition keywords),
+`/directory/[id]` on two real members (one with every optional field
+null, correctly falling back to a generic description with empty
+keywords; one with real `uaeArea`/`careerLevel` set, both correctly
+reflected), `/business-directory/[id]` (synthetic — both a
+normal-length pass and the deliberately-long truncation test above),
+`/jobs/[id]` (synthetic — `industry`/`employmentType`/`area` all real
+data in the description/keywords), `/news/[slug]` (synthetic, tested
+both with and without the `metaTitle`/`metaDescription` override), and
+`/admin` (unauthenticated `curl -I` returns a real `307` to `/login` —
+the noindex tag itself was not confirmed rendering in an authenticated
+admin page's HTML, the same recurring no-admin-session sandbox gap this
+project has hit before; see BLOCKERS.md #166 for the full disclosure).
+Also reconfirmed `/categories/[slug]` untouched (still pipe-format).
+`pnpm tsc --noEmit`/`pnpm lint` both clean; no migration needed (every
+column read here already existed, including `posts.metaTitle`/
+`metaDescription`); `rm -rf .next` → `pnpm build` clean with every
+touched route still in the manifest as `ƒ` dynamic; `pm2 restart
+adm-web` back online and stable (`pm2 status` showed no crash-loop,
+real HTTP 200s throughout).
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+  still sitting untracked at the repo root, left alone again.
+

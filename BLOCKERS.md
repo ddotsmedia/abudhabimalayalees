@@ -8499,3 +8499,141 @@ instruction and may need revisiting.
        times (`pm2 status` showed no crash-loop).
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        still sitting untracked at the repo root, left alone again.
+
+166. **SEO Phase 1.1 — dynamic meta tags (title/description/keywords
+     per page), the first entry in a new "SEO Phase" track separate
+     from the "Business Directory Phase" numbering.**
+     - **Title-format inconsistency, documented rather than silently
+       "fixed"**: Business Directory Phase 10.4's `categories/[slug]`
+       and `industries/[slug]` `generateMetadata` already use a pipe
+       format (`"${name} | Abu Dhabi Malayalees"`), confirmed unchanged
+       by a live curl of `/categories/building-materials` during this
+       phase's own verification (still shows `Building Materials |
+       Abu Dhabi Malayalees`). This task's own brief explicitly
+       specifies a dash format (`"[Name] - Abu Dhabi Malayalees"`) for
+       every page in ITS scope — `src/lib/metadata.ts`'s `buildTitle`
+       implements the dash format verbatim, applied only to the 7 pages
+       this phase actually touches. The two pre-existing pipe-format
+       pages were deliberately left alone (out of this task's scope,
+       and unifying every title format app-wide was never asked for
+       here) — the app now has two real, live title formats
+       side-by-side. A future phase should either pick one and migrate
+       the other, or explicitly decide pipe vs. dash is fine to vary
+       by content type.
+     - **`posts.metaTitle`/`metaDescription` already existed on the
+       schema before this phase** (confirmed via a schema read before
+       writing any code) — an editor-set SEO override, presumably added
+       in an earlier phase but never actually wired into
+       `/news/[slug]`'s `<head>` until now. Decision: when set, used
+       **verbatim** (only run through the same truncation safety net as
+       every computed value, never forced into the dash-suffix format)
+       rather than having `- Abu Dhabi Malayalees` appended — an
+       editor-authored override field's whole purpose is letting them
+       set the *exact* final title/description (the same convention
+       Yoast-style SEO plugins use), and forcing a suffix onto explicit
+       author content risks a duplicated brand name if they already
+       included one themselves. Verified live: inserting a synthetic
+       published post without a meta override showed the computed
+       dash-format fallback title; adding `metaTitle`/`metaDescription`
+       to the same row then showed them verbatim in the re-curled HTML.
+     - **Jobs have no `category`/`emirate` columns to literally satisfy
+       task 3's "category + emirate + verified status" keyword
+       formula** — adapted to this table's real closest columns:
+       `industry` (free-text, nullable) stands in for category, `area`
+       (free-text, default `'Abu Dhabi'`, same modeling choice as
+       `businesses.area` — see businesses.ts's own comment) stands in
+       for emirate. No "verified status" concept exists on `jobs` at
+       all (no verification workflow for job postings anywhere in this
+       app), so that third keyword slot is dropped rather than
+       fabricated for this page type.
+     - **Members have no schema-level "verified status" or "category"
+       either** — `getPageMetadata`'s `member` branch instead builds
+       keywords from `occupation`/`uaeArea`/`careerLevel`, the real
+       closest identity-level fields, gated by the exact same
+       `restricted` flag `members.ts`'s own `applyVisibility` already
+       computes (see members.ts) — `bio`/`uaeArea` are never read for a
+       restricted profile (same fields the page itself hides),
+       `occupation`/`company`/`careerLevel` are used unconditionally
+       (same as the page itself, since `applyVisibility` never nulls
+       those). No restricted (non-`public` `profile_visibility`) member
+       exists in real production data to curl-test directly — confirmed
+       via a direct query before assuming — so this gate is verified by
+       code-level parity with `applyVisibility`'s own field list, not a
+       live restricted-profile curl.
+     - **Real production data has 0 jobs and 0 news posts at all**
+       (confirmed via direct query before assuming), on top of Phase
+       13.1/13.2's already-documented "0 published businesses" finding
+       — meaning `/business-directory/[id]`, `/jobs/[id]`, and
+       `/news/[slug]` all had no real row to curl-test against.
+       Synthetic rows were inserted directly via `db` (a throwaway
+       `verify-seo-1-1.ts` script, same convention as Phase 13.2's own
+       `verify-sitemap.ts` — written to the VPS over SSH since the DB
+       is only reachable from there, never committed, deleted after use)
+       for a synthetic published business, a synthetic published job,
+       and a synthetic published news post, each curled live then fully
+       deleted; real production counts (3 draft businesses, 0 jobs, 0
+       posts) reconfirmed unchanged afterward. `/classifieds/[id]` and
+       `/directory/[id]` did have real usable rows (2 real active
+       classifieds, several real public members), so no synthetic
+       insert was needed for those two.
+     - **Character-limit truncation explicitly tested against a
+       synthetic long-name/long-description business** (same synthetic
+       business row above, updated in place with a ~135-char name and a
+       ~600-char description, then re-curled): the live `<title>` came
+       back at 56 characters and `<meta name="description">` at 156
+       characters — both under the 60/160 hard limits — with the
+       ` - Abu Dhabi Malayalees` brand suffix and the `Services in
+       Abu Dhabi.` location suffix both still intact (the truncation
+       logic reserves the suffix's length first, so a giant source
+       string never silently drops the brand/location context, only the
+       body text ahead of it).
+     - **`/admin/*`'s new shared `robots: { index: false, follow: false
+       }` in `admin/layout.tsx` was NOT confirmed rendering in a real
+       authenticated admin page's HTML** — same recurring
+       no-admin-session sandbox gap this project has hit repeatedly
+       (see `feedback_abudhabimalayalees_admin_verification_gap.md`).
+       What WAS confirmed live: an unauthenticated `curl -I
+       https://abudhabimalayalees.com/admin` returns a real `307` to
+       `/login?redirect=%2Fadmin` (the layout's own `redirect()` call
+       firing before any HTML — including its `<head>` — is ever sent),
+       so an anonymous crawler never actually receives the admin
+       layout's HTML at all regardless of the noindex tag; the 307
+       itself already keeps `/admin` out of a well-behaved crawler's
+       index. Only 1 shared `export const metadata` was added to
+       `admin/layout.tsx` (not 15 individual ones on each admin
+       subpage) — Next's metadata inheritance merges this layout's
+       `robots` field onto every subpage's own existing `title` (none
+       of the 15 subpages set their own `robots`, so nothing overrides
+       it), a code-review-confirmed mechanism, not a live-curled one for
+       the reason above.
+     - **"Submit to Google Search Console preview" was deliberately not
+       attempted** — a real external account action this sandbox has no
+       access to, same disclosed-not-attempted posture Phase 13.2's own
+       BLOCKERS.md entry (#165) already used for the identical ask. The
+       emitted tags themselves were verified correct and live so a human
+       can check GSC's preview tool afterward.
+     - **Verified live** via real `curl`/`view-source`-style checks
+       against every page type on the live domain: homepage `/`
+       (dash-format title, real community description/keywords, all
+       under the limits), `/classifieds` and `/jobs` list pages (both
+       now routed through the same centralized `getPageMetadata` rather
+       than their prior hand-written literals), `/classifieds/[id]`
+       (real active listing), `/directory/[id]` (two real members — one
+       with every optional field null, correctly falling back to the
+       generic description with empty keywords; one with real
+       `uaeArea`/`careerLevel` set, correctly reflected in both
+       description and keywords), `/business-directory/[id]` (synthetic,
+       both normal-length and deliberately-long variants), `/jobs/[id]`
+       and `/news/[slug]` (both synthetic, news additionally tested with
+       and without the `metaTitle`/`metaDescription` override), and
+       `/admin` (unauthenticated 307, per the disclosed gap above). Also
+       reconfirmed `/categories/[slug]` untouched (still pipe-format,
+       per the title-inconsistency note above). `pnpm tsc --noEmit`/
+       `pnpm lint` both clean; no migration needed (every column read
+       here already existed, including `posts.metaTitle`/
+       `metaDescription`); `rm -rf .next` → `pnpm build` clean with
+       every touched route still in the manifest as `ƒ` dynamic;
+       `pm2 restart adm-web` back online and stable (`pm2 status`
+       showed no crash-loop).
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       still sitting untracked at the repo root, left alone again.
