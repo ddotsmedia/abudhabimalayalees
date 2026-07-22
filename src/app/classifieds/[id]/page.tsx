@@ -18,13 +18,20 @@ import { ClassifiedRating } from '@/components/classifieds/classified-rating';
 import { RelatedListings } from '@/components/classifieds/related-listings';
 import { SellerPerformanceCard } from '@/components/classifieds/seller-performance-card';
 import { MessageSellerButton } from '@/components/classifieds/message-seller-button';
-import { getPageMetadata } from '@/lib/metadata';
+import { getPageMetadata, getOgTypeOverride, resolveContentImage } from '@/lib/metadata';
+import { OgTypeMeta } from '@/components/seo/og-type-meta';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata.
 // Same NOT_FOUND catch as the page body below — `getById` also 404s a
 // sold/expired listing for anyone but its own owner/admin (see
 // classifieds.ts), so this never generates real metadata for a listing
 // an anonymous visitor's own page load wouldn't be able to see either.
+//
+// SEO Phase 1.2 — `photoUrls` (a Postgres text ARRAY column) is real
+// per-listing photo data; its first element is used as the primary
+// image, resolved once via `resolveContentImage`. `og:type` ('product')
+// is a raw <meta> tag rendered in this page's own JSX below, same
+// reconciliation as the business page — see metadata.ts's own comment.
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const caller = await getServerCaller();
@@ -34,6 +41,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   });
   if (!item) return getPageMetadata({ pageType: 'notFound', entityLabel: 'Listing' });
 
+  const image = await resolveContentImage(item.photoUrls?.[0]);
   return getPageMetadata({
     pageType: 'classifiedDetail',
     title: item.title,
@@ -41,8 +49,15 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     category: item.category,
     uaeArea: item.uaeArea,
     condition: item.condition,
+    path: `/classifieds/${id}`,
+    image,
   });
 }
+
+// SEO Phase 1.2 — see BUSINESS_OG_TYPE's own comment in
+// business-directory/[id]/page.tsx; identical reasoning, 'product'
+// instead of 'business.business'.
+const CLASSIFIED_OG_TYPE = getOgTypeOverride('classifiedDetail');
 
 export default async function ClassifiedDetailPage({
   params,
@@ -71,6 +86,9 @@ export default async function ClassifiedDetailPage({
 
   return (
     <>
+      {/* SEO Phase 1.2 — real og:type override; React 19 hoists this
+          <meta> into <head> regardless of where in the tree it renders. */}
+      {CLASSIFIED_OG_TYPE && <OgTypeMeta content={CLASSIFIED_OG_TYPE} />}
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">

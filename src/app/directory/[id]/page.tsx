@@ -16,13 +16,23 @@ import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
 import { SocialLinksDisplay } from '@/components/directory/social-links-display';
 import { ProfileQrButton } from '@/components/directory/profile-qr-button';
-import { getPageMetadata } from '@/lib/metadata';
+import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata;
 // `restricted`/`bio`/`uaeArea` pass straight through the same
 // applyVisibility gate `caller.members.getById` already enforces (see
 // members.ts), so a private/members-only profile's real bio/area never
 // reaches a public <meta> tag, same as this page's own rendering below.
+//
+// SEO Phase 1.2 — `member.photo` (the same real professional photo this
+// page renders as the profile picture below, NOT the separate
+// `coverImageUrl` banner field — see BLOCKERS.md) resolved once here via
+// `resolveContentImage` (real `sharp`-read dimensions when the file is
+// reachable, `null` dims otherwise, never fabricated); falls back to the
+// shared generated 1200x630 image inside getPageMetadata when the member
+// has no photo at all. `og:type` uses Next's real typed `'profile'`
+// value — no override needed for this page, see metadata.ts's own
+// og:type reconciliation comment.
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const caller = await getServerCaller();
@@ -32,6 +42,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   });
   if (!member) return getPageMetadata({ pageType: 'notFound', entityLabel: 'Profile' });
 
+  const image = await resolveContentImage(member.photo);
   return getPageMetadata({
     pageType: 'member',
     name: member.name,
@@ -41,6 +52,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     careerLevel: member.careerLevel,
     bio: member.bio,
     uaeArea: member.uaeArea,
+    path: `/directory/${id}`,
+    image,
   });
 }
 

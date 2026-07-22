@@ -8,7 +8,8 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { getServerCaller } from '@/lib/trpc/server';
-import { getPageMetadata } from '@/lib/metadata';
+import { getPageMetadata, getOgTypeOverride, resolveContentImage } from '@/lib/metadata';
+import { OgTypeMeta } from '@/components/seo/og-type-meta';
 import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
 import { BusinessVideoPlayer } from '@/components/business-directory/business-video-player';
@@ -32,6 +33,16 @@ import { BusinessComparisonPicker } from '@/components/business-directory/busine
 // so a still-draft business's page 404s the same way it does for an
 // anonymous visitor loading the page itself — this never generates
 // metadata for an unpublished listing.
+//
+// SEO Phase 1.2 — task 2's own literal "cover_image if available, else
+// logo" fallback: `coverImageUrl ?? logoUrl ?? null`, resolved once via
+// `resolveContentImage` (real dimensions when readable); `getPageMetadata`
+// itself falls back further to the shared generated image when both are
+// null. `og:type` ('business.business') is emitted as a raw <meta> tag
+// in this page's own JSX below (see the `getOgTypeOverride` import and
+// metadata.ts's own reconciliation comment) — `openGraph.type` is
+// deliberately NOT set for this pageType, so there is exactly one
+// og:type tag, not two.
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const caller = await getServerCaller();
@@ -41,6 +52,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   });
   if (!business) return getPageMetadata({ pageType: 'notFound', entityLabel: 'Business' });
 
+  const image = await resolveContentImage(business.coverImageUrl ?? business.logoUrl);
   return getPageMetadata({
     pageType: 'business',
     name: business.name,
@@ -49,8 +61,21 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     category: business.category,
     emirate: business.emirate,
     verificationLevel: business.verificationLevel,
+    path: `/business-directory/${id}`,
+    image,
   });
 }
+
+// SEO Phase 1.2 — see the og:type reconciliation comment in
+// metadata.ts: Next's typed `openGraph.type` union has no 'business'/
+// 'business.business' value (and casting to it would throw at render
+// time), and its `other` catch-all renders `name=`, not `property=`, so
+// neither gets a real `<meta property="og:type">` tag onto the page.
+// React 19's native support for hoisting a `<meta>` rendered anywhere
+// in a Server Component's tree up into the real document `<head>` is
+// the one path that actually produces that literal tag — rendered once,
+// below, only when this pageType has an override configured.
+const BUSINESS_OG_TYPE = getOgTypeOverride('business');
 
 export default async function BusinessDetailPage({
   params,
@@ -90,6 +115,10 @@ export default async function BusinessDetailPage({
 
   return (
     <>
+      {/* SEO Phase 1.2 — real og:type override, see BUSINESS_OG_TYPE's
+          own comment above; React 19 hoists this <meta> into <head>
+          regardless of where in the tree it renders. */}
+      {BUSINESS_OG_TYPE && <OgTypeMeta content={BUSINESS_OG_TYPE} />}
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">

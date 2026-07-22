@@ -33,6 +33,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     content: post.content,
     category: post.category,
     tags: post.tags,
+    path: `/news/${slug}`,
   });
 }
 

@@ -38,6 +38,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     industry: job.industry,
     area: job.area,
     employmentType: job.employmentType,
+    path: `/jobs/${id}`,
   });
 }
 
