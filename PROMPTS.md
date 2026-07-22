@@ -6912,3 +6912,99 @@ this kind of check — go through the app's own real connection path).
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
   still sitting untracked at the repo root — left alone again, same as
   every prior phase.
+
+## Business Directory Phase 13.1 — Business comparison (2026-07-22)
+
+Side-by-side comparison of businesses and of products, both a real
+tRPC router and matching UI. The brief's own "Similar to Phase 6.4"
+framing doesn't match this project's real history — no such precedent
+exists anywhere; see BLOCKERS.md #164 for the full reconciliation and
+every other design decision below.
+
+- New `comparisonRouter` (`comparison.ts`, registered in `root.ts`):
+  `compareBusinesses` (2-3 business UUIDs, public) returns per business:
+  name/logoUrl/category/area/emirate, `avgRating`/`reviewCount`
+  (approved reviews only), `yearsInBusiness` (derived from
+  `foundedYear` at read time, never stored — same convention as
+  `getCredentialsSummary`), `supplierTypes`, a real capped certification
+  list (top 5 by `displayPriority`, not just a count), a real capped
+  key-product list (top 3 cheapest active products), and `contactInfo`
+  gated by the exact same `contactInfoVisible` pattern
+  `businesses.getContactInfo` already uses (anonymous callers get
+  phone/email/whatsapp/etc. nulled; signed-in callers see everything;
+  `website`/`address`/`postalAddress` stay ungated). `compareProducts`
+  (2-3 product UUIDs, public) returns name/price/currency/MOQ/lead time
+  plus the supplying business's own `id`+`name`. Both are batched via
+  `inArray(id, ids)` queries (never N+1 per-row round trips) and throw
+  `NOT_FOUND`/zod `BAD_REQUEST` per the brief's own spec.
+- No single "business price" field exists on this schema — the
+  comparison view's "Price range" row is derived from the same
+  `keyProducts` sample the API already returns (min/max across those
+  same cheapest-3 products), not an invented stored value. See
+  BLOCKERS.md #164.
+- UI: `/business-directory/[id]` gained a `BusinessComparisonPicker`
+  ("Compare" button + a simple debounced-search dialog reusing
+  `businesses.list`'s own search filter) that navigates to
+  `/business-directory/compare?businesses=id1,id2[,id3]`. That new page
+  renders a desktop side-by-side table (rating/reviews/years in
+  business/supplier types/certifications/key products/price range/
+  contact/website) and a mobile swipeable card layout reusing the
+  existing `CardCarousel` (plain CSS scroll-snap, no JS library) — one
+  full card per business. Standout values (highest rating, most years,
+  most certifications, lowest price) are bolded in this app's existing
+  `text-gold-text` token, no new colors.
+- New top-level `/products/compare` (this app's first top-level
+  `/products` route — see BLOCKERS.md #164) renders the same
+  desktop-table/mobile-card pattern for name/price/MOQ/lead time/linked
+  supplier. The existing product listing
+  (`/business-directory/[id]/products`) gained "Compare Selected"
+  checkboxes + a sticky bottom bar, mirroring
+  `MyQuoteRequestsView`'s own existing quote-comparison UX pattern,
+  navigating to `/products/compare?products=...` on submit (capped at
+  3, this router's own max).
+
+**Verified live** via a `createCaller` script (52/52 checks, cleaned up
+completely — 3 synthetic businesses across every certification/rating/
+product-pricing scenario + 1 synthetic draft business + 2 synthetic
+reviewer users + 7 synthetic products, all deleted and re-confirmed at
+0 remaining afterward): the contact-info privacy gate held correctly
+for both anonymous and signed-in callers; `yearsInBusiness` derived
+correctly (and null with no `foundedYear`); ratings correctly excluded
+a pending review; certifications correctly capped at 5 in priority
+order; key products correctly capped at 3 cheapest, excluding an
+inactive one; unknown/draft business ids and unknown/inactive/
+unpublished-business product ids all correctly `NOT_FOUND`; zod's
+`min(2).max(3)` correctly rejected 1-id and 4-id arrays;
+`compareProducts` correctly linked a cross-business comparison to each
+product's own real supplier.
+Real HTTP (freshly-inserted-then-deleted synthetic businesses/products
+against the live running app, no real data touched): both
+`/business-directory/compare` and `/products/compare` returned `200`
+with every expected row/name/link present, the desktop table wrapper
+and mobile `CardCarousel` wrapper both present in the compiled markup,
+the contact-info gate correctly hiding a phone number from an
+anonymous request, and the gold-highlighted winning cells (highest
+rating/most years/most certs/lowest price/lowest MOQ/shortest lead
+time) all present. Real production counts (3 businesses, 21 users, 0
+products/certifications/reviews) reconfirmed unchanged after cleanup.
+`pnpm tsc --noEmit`/`pnpm lint` both clean (locally and on the VPS); no
+migration needed (every column read here already existed); `rm -rf
+.next` -> `pnpm build` clean with both new routes in the build output;
+`pm2 restart adm-web` back online and stable, no crash-loop.
+
+**A pre-existing, unrelated Redis infra anomaly was found in passing**
+(`adm_redis`'s host port mapping was completely gone despite `docker
+ps`/an in-container `redis-cli ping` both looking healthy) — not caused
+by this phase, not fully resolved (a cautious recovery attempt safely
+no-op'd rather than risk `adm_postgres`), and doesn't block anything
+this phase touches (the comparison router is entirely Redis-free; only
+background BullMQ workers are affected; `adm-web` itself served every
+real HTTP check with a healthy 200 throughout). Full write-up and a
+note for the next phase in BLOCKERS.md #164.
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
+  still sitting untracked at the repo root — left alone again, same as
+  every prior phase. The 3 real rows in `businesses` are all leftover
+  `status: 'draft'` test data from earlier phases (not this one's
+  doing) — flagged for a future cleanup pass, not touched here.
+

@@ -8212,3 +8212,194 @@ instruction and may need revisiting.
        session — noticed only in passing via `pm2 status`, never
        inspected or touched, per the standing "never touch other VPS
        projects" rule.
+
+164. **Business Directory Phase 13.1 — business/product side-by-side
+     comparison (new `comparisonRouter`: `compareBusinesses`/
+     `compareProducts`; `/business-directory/compare`, new top-level
+     `/products/compare`, `BusinessComparisonPicker`, "Compare Selected"
+     checkboxes on the product listing).**
+     - **The task's own "Similar to Phase 6.4, but enhanced for B2B"
+       framing does not match this project's real history.** Checked
+       every numbering track: Registration Phase 6.4 was social media
+       links (see that phase's own PROMPTS.md entry); there is no
+       business/product comparison feature anywhere in this project's
+       history before this one, under any phase number. Not blocked on
+       — built directly from this brief's own tasks 1-5 instead, same
+       "reconcile and continue" precedent as every prior phase that
+       found its own brief's cited precedent didn't match reality (e.g.
+       #153, #159).
+     - **No single "business price" field exists anywhere on this
+       schema**, and the brief itself anticipated this ("don't invent
+       one; use real product-derived data"). The desktop/mobile "Price
+       range" comparison row is derived entirely from `keyProducts`
+       (itself the top 3 *cheapest* active products per business,
+       ordered ascending) — min/max across that same returned sample,
+       using the first product's own `currency`. This is a real,
+       defensible number (it's the actual price span of that
+       business's own cheapest catalog items), not a fabricated
+       "average business price" the schema was never designed to hold.
+       A business with zero active products renders "No pricing data"
+       rather than a misleading `AED 0`.
+     - **Certifications capped at 5 by `displayPriority`, key products
+       capped at 3 by cheapest price** — both real lists (name/issuer/
+       category for certs; name/unitPrice/currency for products), not
+       just counts, per the brief's own explicit "not just a count"
+       instruction. Both batched via a single `inArray(businessId, ids)`
+       query per entity (never N+1 per-business round trips), then
+       grouped and capped in memory — same `certificationAgg`/
+       `productAgg`/`reviewAgg` subquery-join *pattern* `businesses.list`
+       already established, adapted to a 2-3-id lookup instead of a
+       full paginated scan (a real joined-subquery approach doesn't fit
+       here since the brief needs full row lists, not just per-business
+       counts).
+     - **`contactInfoVisible` gate reused exactly as-is**, same shape as
+       `businesses.getContactInfo`/`toDetail`: an anonymous caller gets
+       `phone`/`alternatePhone`/`whatsapp`/`email`/`alternateEmail`/
+       `wechatId` nulled out with `contactInfoVisible: false`; a
+       signed-in caller sees everything. `website`/`address`/
+       `postalAddress` stay ungated (same posture those two functions
+       already establish) — the comparison view actually surfaces
+       `website` as its own "Visit site" row so this ungated-vs-gated
+       contrast is visible in the real UI, not just returned-but-unused
+       API data.
+     - **`compareBusinesses`/`compareProducts` are both gated to
+       published businesses / active products belonging to a published
+       business** — the exact same `status: 'published'`/`isActive`
+       gates `getById`/`getProducts` already enforce. A comparison URL
+       naming a draft business or an inactive product's id 404s
+       (`NOT_FOUND`), same as loading that business/product directly
+       would.
+     - **`/products/compare` is genuinely this app's first top-level
+       `/products` route** — confirmed via a full route-tree check
+       before building: every existing product-related page is nested
+       under `/business-directory/[id]/products` or
+       `/categories/[slug]`. The brief's own task 3 flagged this itself
+       ("don't be alarmed"); noted here for the record, not a gap this
+       phase introduced.
+     - **Product "Compare Selected" UX mirrors
+       `MyQuoteRequestsView`'s existing quote-comparison pattern**
+       (checkboxes on each card + a sticky bottom bar once 2+ are
+       selected), read directly from `my-quote-requests-view.tsx` per
+       the brief's own pointer — but navigates to a real page
+       (`/products/compare?products=...`) rather than opening a dialog
+       in place, since product comparison needed its own shareable URL
+       the quote-comparison dialog never did. Capped at 3 selections
+       (this router's own max), not 2 like the quote dialog.
+     - **The business comparison picker (`BusinessComparisonPicker`) is
+       intentionally simple**, per the brief's own "doesn't need to be
+       fancy" — a debounced search box + checkbox list reusing
+       `businesses.list`'s existing `search` filter, same "search box +
+       dropdown of results" shape as this app's own established
+       `PlacesAutocompleteInput`, not a new dedicated search endpoint or
+       a full combobox component (none exists in this codebase's `ui/`
+       folder).
+     - **A pre-existing, unrelated infra anomaly was found in
+       passing during this phase's own verification, distinct from the
+       orphaned-docker-proxy incident BLOCKERS.md already documents
+       under Phase 12.1.** `adm_redis`'s `docker inspect
+       .NetworkSettings.Ports` came back completely empty (`{}`) —
+       not a stale docker-proxy this time, just no port mapping at all
+       — even though `docker ps`/`docker compose ps` both reported it
+       "Up 2 hours" and `docker exec adm_redis redis-cli ping` returned
+       `PONG` from inside the container. A raw `redis-cli -h 127.0.0.1
+       -p 6390 ping` from the host (the same real path the app itself
+       uses) confirmed `Connection refused` — this project's own
+       standing lesson ("container status alone is not sufficient,
+       always verify with a raw connect test to the real published
+       port") held up again, a third time. A cautious `docker compose
+       up -d` recovery attempt (the same remedy that worked for the
+       Phase 12.1 incident) was tried, but errored immediately
+       (`cannot stop container: ... permission denied`) on `adm_postgres`
+       before touching either container — confirmed via each
+       container's own unchanged `State.StartedAt` timestamp that
+       *neither* container was actually recreated or restarted, so
+       `adm_postgres` was never at risk despite the alarming error
+       text. **Not pursued further** — this Redis outage only affects
+       BullMQ background workers (email campaigns, review moderation,
+       review badges nightly job, booking reminders), none of which
+       this phase touches; the comparison router is 100% Redis-free
+       (`publicProcedure`, no `cachedProcedure`), and `adm-web` itself
+       served every real HTTP check in this phase's own verification
+       with a healthy 200. Flagging for whoever picks up the next phase
+       — the underlying fix (likely a `docker restart adm_redis` from a
+       fully permission-clean shell, or investigating why two different
+       `docker-proxy` binary paths exist on this host, `/snap/docker/
+       .../docker-proxy` for long-lived containers vs. `/usr/bin/
+       docker-proxy` for ones started more recently, suggesting a
+       docker install migration mid-flight) is out of scope for this
+       phase and risks touching shared infra other projects on this VPS
+       depend on.
+     - **The 3 real rows in `businesses` are all `status: 'draft'`**
+       (`Verify42 Test Cafe`, `Compliance Test Biz`, `Malabar Spice
+       Kitchen` — evidently leftover synthetic/seed rows from earlier
+       phases' own verification passes that were never cleaned up, not
+       this phase's doing). None are publicly comparable as-is (both
+       comparison procedures gate to `status: 'published'`, matching
+       `getById`), so the brief's own "compare 3 real businesses" step
+       used entirely synthetic data instead (created via direct insert,
+       exercised through both the real `createCaller` path and real
+       HTTP, then deleted) — exactly the fallback the brief's own Verify
+       section explicitly allowed ("if no 3 real ones with rich-enough
+       data exist"). Flagging the 3 leftover draft rows themselves for
+       a future cleanup pass, not touched here (out of this phase's own
+       scope, and none of them belong to this phase).
+     - **Verified live** via a `createCaller` script (52/52 checks,
+       cleaned up completely — 3 synthetic businesses (A/B/C, varying
+       foundedYear/supplierTypes/certifications/products/reviews) + 1
+       synthetic draft business + 2 synthetic reviewer users + 7
+       synthetic products, all deleted and re-confirmed at 0 remaining
+       afterward): anonymous callers got `contactInfoVisible: false`
+       with every sensitive contact field nulled while `website`/
+       `address`/`postalAddress` passed through ungated; a signed-in
+       caller (fabricated session context, no real signup needed for a
+       read-only check) saw every contact field; `yearsInBusiness`
+       derived correctly from `foundedYear` (and `null` for a business
+       with none); `avgRating`/`reviewCount` counted only the approved
+       review, correctly excluding a pending one with an extreme rating
+       that would have skewed the average; certifications correctly
+       capped at 5 (6 inserted) in `displayPriority` order, with a
+       second business's 2 certifications (under the cap) unaffected;
+       `keyProducts` correctly capped at 3 cheapest (of 4 active +1
+       inactive inserted), the inactive product correctly excluded; an
+       unknown business id and a draft (unpublished) business both
+       correctly threw `NOT_FOUND`; 1-id and 4-id arrays were both
+       correctly rejected by zod's `min(2).max(3)`; `compareProducts`
+       correctly returned cross-business rows (2 products from 2
+       different suppliers) with the supplier's own `id`+`name` linked,
+       correctly threw `NOT_FOUND` for an unknown product id, an
+       inactive product, and a product belonging to an unpublished
+       business. Real HTTP (separate from the `createCaller` pass,
+       against the live running app on the VPS, using freshly-inserted-
+       then-deleted synthetic rows so no real business/product data was
+       ever touched): `/business-directory/compare?businesses=A,B`
+       returned `200` with both business names, the "Compare" button on
+       `/business-directory/[id]`, the desktop table wrapper
+       (`hidden ... md:block`), the mobile `CardCarousel` wrapper
+       (`md:hidden`, `snap-x snap-mandatory`), the "Sign in to view"
+       contact gate (anonymous curl, no session cookie), the new
+       "Visit site" website row, and the gold-highlighted winning cells
+       all present in the real rendered HTML; `/products/compare?products=
+       X,Y` returned `200` with both product names, the linked supplier
+       business name/href, correct MOQ/lead-time/price formatting, and
+       the lower-MOQ/lower-price/shorter-lead-time cells correctly
+       gold-highlighted as the standouts. Real production counts (3
+       businesses, 21 users, 0 products/certifications/reviews)
+       reconfirmed unchanged after every synthetic insert was cleaned
+       up. `pnpm tsc --noEmit`/`pnpm lint` both clean (both locally and
+       on the VPS); no migration needed (every column this phase reads
+       already existed); `rm -rf .next` → `pnpm build` clean (confirmed
+       both `/business-directory/compare` and `/products/compare` in
+       the route manifest); `pm2 restart adm-web` back online and
+       stable (`pm2 status` showed no crash-loop, real HTTP 200s on
+       `/` and `/business-directory` after restart).
+     - **Verification gap disclosed, same standing posture as every
+       prior phase**: the mobile swipeable `CardCarousel` layout was
+       confirmed via its real compiled markup (`snap-x snap-mandatory`,
+       `overflow-x-auto`, `md:hidden`) over real HTTP, not a headless
+       browser/visual screenshot at a real mobile viewport — this
+       sandbox has no such tool, same disclosed limitation as every
+       phase before it.
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       still sitting untracked at the repo root, left alone again.
+       `ayurconnect-api` was not specifically re-checked this phase
+       (Phase 12.1's own note about its crash-looping stands).
