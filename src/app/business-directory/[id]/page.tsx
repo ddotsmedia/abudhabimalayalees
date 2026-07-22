@@ -23,6 +23,7 @@ import { BusinessServicesDisplay } from '@/components/business-directory/busines
 import { BusinessAboutSection } from '@/components/business-directory/business-about-section';
 import { ContactCard } from '@/components/business-directory/contact-card';
 import { InquiryButton } from '@/components/business-directory/inquiry-button';
+import { BusinessComparisonPicker } from '@/components/business-directory/business-comparison-picker';
 
 export default async function BusinessDetailPage({
   params,
@@ -69,7 +70,13 @@ export default async function BusinessDetailPage({
             <Link href="/business-directory" className="text-sm text-gold hover:underline">
               &larr; Back to business directory
             </Link>
-            <ProfileQrButton target={{ businessId: business.id }} label={business.name} />
+            <div className="flex items-center gap-2">
+              {/* Business Directory Phase 13.1 task 2 -- placed alongside
+                  the existing QR button in this same header row, the
+                  most natural "profile-level action" spot on the page. */}
+              <BusinessComparisonPicker currentBusinessId={business.id} currentBusinessName={business.name} />
+              <ProfileQrButton target={{ businessId: business.id }} label={business.name} />
+            </div>
           </div>
 
           <CoverBanner coverImageUrl={business.coverImageUrl} coverImageAttribution={business.coverImageAttribution} alt={`${business.name}'s cover photo`} />

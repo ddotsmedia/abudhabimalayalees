@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { Package, Search } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Package, Scale, Search } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { MOQ_UNIT_VALUES } from '@/server/db/schema/enums';
 // Business Directory Phase 9.2 -- both moved to the plain (non-'use
@@ -40,9 +42,31 @@ export type ProductRow = {
   productPhotos: string[];
 };
 
-export function ProductCard({ product, businessId }: { product: ProductRow; businessId?: string }) {
+// Business Directory Phase 13.1 -- `selected`/`onToggleSelect` are both
+// optional and only rendered together (the checkbox overlay never
+// appears unless a caller opts in). `industries/[slug]` and
+// `CategoryProductsGrid` both render this same card without either prop
+// -- same "additive, opt-in prop" convention as `businessId` itself
+// already established two phases ago, so neither of those existing call
+// sites needs to change.
+export function ProductCard({
+  product,
+  businessId,
+  selected,
+  onToggleSelect,
+}: {
+  product: ProductRow;
+  businessId?: string;
+  selected?: boolean;
+  onToggleSelect?: () => void;
+}) {
   return (
-    <div className="flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+    <div className={`relative flex flex-col overflow-hidden rounded-lg border bg-card shadow-sm ${selected ? 'border-gold ring-1 ring-gold' : 'border-border'}`}>
+      {onToggleSelect && (
+        <label className="absolute top-2 right-2 z-10 flex size-7 items-center justify-center rounded-full bg-card/90 shadow-sm">
+          <Checkbox checked={!!selected} onCheckedChange={() => onToggleSelect()} aria-label={`Select ${product.name} to compare`} />
+        </label>
+      )}
       <div className="relative aspect-square bg-gold/10">
         {product.productPhotos[0] ? (
           <Image src={product.productPhotos[0]} alt={product.name} fill sizes="(min-width: 1024px) 300px, 45vw" className="object-cover" />
@@ -80,6 +104,7 @@ export function ProductCard({ product, businessId }: { product: ProductRow; busi
 // catalog via `businessId` (see businesses.getProducts's own comment on
 // why that param is optional server-side — this page always passes it).
 export function ProductsGrid({ businessId }: { businessId: string }) {
+  const router = useRouter();
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [minPriceInput, setMinPriceInput] = useState('');
@@ -96,6 +121,23 @@ export function ProductsGrid({ businessId }: { businessId: string }) {
   const [maxLead, setMaxLead] = useState('');
   const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc'>('newest');
   const [page, setPage] = useState(1);
+  // Business Directory Phase 13.1 task 3 -- same "Compare Selected"
+  // checkboxes + sticky bar UX as MyQuoteRequestsView's own quote
+  // comparison (my-quote-requests-view.tsx), capped at 3 (this router's
+  // own `compareProducts` max) rather than 2 like that quote-comparison
+  // dialog -- product comparison's own brief explicitly says "2-3
+  // products." Navigates to a real page (`/products/compare?products=`)
+  // rather than opening a dialog in place, since product comparison is
+  // this app's first top-level `/products` route and deserves its own
+  // shareable URL, unlike the quote dialog which never needed one.
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+
+  const toggleProduct = (id: string) => {
+    setSelectedProductIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      return prev.length >= 3 ? prev : [...prev, id];
+    });
+  };
 
   // Same 300ms debounce as business-directory-browser.tsx's own
   // serviceName/minPrice/maxPrice filters.
@@ -129,7 +171,7 @@ export function ProductsGrid({ businessId }: { businessId: string }) {
   const rows = (data?.items as ProductRow[] | undefined) ?? [];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className={`flex flex-col gap-6 ${selectedProductIds.length >= 2 ? 'pb-20' : ''}`}>
       <div className="flex flex-col gap-2.5">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-secondary" />
@@ -169,8 +211,26 @@ export function ProductsGrid({ businessId }: { businessId: string }) {
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {rows.map((p) => (
-            <ProductCard key={p.id} product={p} businessId={businessId} />
+            <ProductCard
+              key={p.id}
+              product={p}
+              businessId={businessId}
+              selected={selectedProductIds.includes(p.id)}
+              onToggleSelect={() => toggleProduct(p.id)}
+            />
           ))}
+        </div>
+      )}
+
+      {selectedProductIds.length >= 2 && (
+        <div className="fixed inset-x-0 bottom-0 z-40 flex justify-center border-t border-border bg-card p-3 shadow-lg">
+          <Button
+            onClick={() => router.push(`/products/compare?products=${selectedProductIds.join(',')}`)}
+            className="bg-gold text-foreground hover:bg-gold/85"
+          >
+            <Scale className="size-4" />
+            Compare Selected ({selectedProductIds.length})
+          </Button>
         </div>
       )}
 
