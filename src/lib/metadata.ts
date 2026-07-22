@@ -450,6 +450,15 @@ export type PageMetadataInput =
       category: string;
       tags: string[] | null;
       path: string;
+      // Correction to this phase's own initial recon: `posts.featuredImage`
+      // DOES exist (checked directly in src/server/db/schema/posts.ts
+      // while wiring this up) — the earlier "no cover/photo exists for
+      // news posts at all" note was wrong for this table (right only for
+      // jobs, which really has no image column). Using it here rather
+      // than leaving real, already-populated data on the table unused in
+      // favor of always falling back to the generated image. See
+      // BLOCKERS.md.
+      image: OgImage | null;
     }
   | { pageType: 'homepage' }
   // Shared 404 fallback for every dynamic detail page below — same
@@ -586,9 +595,10 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         title,
         description,
         keywords: buildKeywords(categoryLabel, ...(input.tags ?? []).slice(0, 5)),
-        // No cover image field exists on posts at all (checked) —
-        // always the generated fallback image.
-        openGraph: buildOpenGraph({ title, description, path: input.path, image: null, type: 'website' }),
+        // `posts.featuredImage` when the author set one, else the shared
+        // generated fallback — see this variant's own `image` field
+        // comment above for the correction to this phase's initial recon.
+        openGraph: buildOpenGraph({ title, description, path: input.path, image: input.image, type: 'website' }),
       };
     }
 

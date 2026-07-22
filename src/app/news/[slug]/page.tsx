@@ -8,13 +8,19 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { NEWS_CATEGORY_LABELS, formatNewsDate } from '@/components/news/news-card';
 import { getServerCaller } from '@/lib/trpc/server';
-import { getPageMetadata } from '@/lib/metadata';
+import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata.
 // `posts.metaTitle`/`metaDescription` (author-set SEO overrides that
 // already existed on this table before this phase — confirmed via
 // schema before writing this, see BLOCKERS.md) are preferred verbatim
 // when set; getPageMetadata still truncates them defensively.
+//
+// SEO Phase 1.2 — `posts.featuredImage` (real, already-existing column —
+// see metadata.ts's own note correcting this phase's initial recon,
+// which had assumed news posts had no image field at all) resolved once
+// via `resolveContentImage`; falls back to the shared generated image
+// when unset.
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const caller = await getServerCaller();
@@ -24,6 +30,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   });
   if (!post) return getPageMetadata({ pageType: 'notFound', entityLabel: 'Article' });
 
+  const image = await resolveContentImage(post.featuredImage);
   return getPageMetadata({
     pageType: 'newsArticle',
     title: post.title,
@@ -34,6 +41,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     category: post.category,
     tags: post.tags,
     path: `/news/${slug}`,
+    image,
   });
 }
 
