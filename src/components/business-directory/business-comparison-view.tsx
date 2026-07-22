@@ -239,6 +239,25 @@ function BusinessComparisonTable({ businesses }: { businesses: ComparisonBusines
               </td>
             ))}
           </tr>
+          <tr>
+            {/* `website` stays ungated for every caller, same posture
+                `toDetail`/`getContactInfo` already establish -- shown
+                here (unlike phone/email above) regardless of
+                `contactInfoVisible`, so this row's own contrast with
+                the gated Contact row above is visible in the real UI. */}
+            <td className="px-4 py-3 font-medium text-text-secondary">Website</td>
+            {businesses.map((b) => (
+              <td key={b.id} className="px-4 py-3 text-center text-foreground">
+                {b.website ? (
+                  <a href={b.website} target="_blank" rel="noopener noreferrer" className="text-gold hover:underline">
+                    Visit site
+                  </a>
+                ) : (
+                  '—'
+                )}
+              </td>
+            ))}
+          </tr>
         </tbody>
       </table>
     </div>
@@ -343,6 +362,18 @@ function BusinessComparisonCards({ businesses }: { businesses: ComparisonBusines
                     <Link href={`/business-directory/${b.id}`} className="text-gold hover:underline">
                       Sign in to view
                     </Link>
+                  )}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-text-secondary">Website</dt>
+                <dd>
+                  {b.website ? (
+                    <a href={b.website} target="_blank" rel="noopener noreferrer" className="text-gold hover:underline">
+                      Visit site
+                    </a>
+                  ) : (
+                    <span className="text-foreground">—</span>
                   )}
                 </dd>
               </div>
