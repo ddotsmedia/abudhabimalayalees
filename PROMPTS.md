@@ -7008,3 +7008,110 @@ note for the next phase in BLOCKERS.md #164.
   `status: 'draft'` test data from earlier phases (not this one's
   doing) — flagged for a future cleanup pass, not touched here.
 
+## Business Directory Phase 13.2 — Sitemap for SEO (2026-07-22)
+
+Combined XML sitemap, a hand-rolled per-type sitemap index, `robots.txt`,
+and a human-readable `/sitemap` page — every entry backed by real
+current DB rows through the exact same public gating this app's own
+queries already enforce. Full reconciliation/design-decision notes in
+BLOCKERS.md #165.
+
+- `src/app/sitemap.ts` — the combined `/sitemap.xml`, using Next 16's
+  native `MetadataRoute.Sitemap` convention (auto-served, correct
+  `application/xml`). Entries for every `published` business
+  (`/business-directory/[id]`, weekly, priority 0.7), every product
+  category at all 3 levels (`/categories/[slug]`, monthly, 0.5), all 5
+  industries (`/industries/[slug]`, monthly, 0.5), and every
+  publicly-viewable product (`isActive` under a `published` business)
+  at its real nested URL,
+  `/business-directory/[businessId]/products/[productId]` — not the
+  brief's own literal `/products/[id]`, which doesn't exist in this app
+  (see BLOCKERS.md #165). Products get the same `weekly`/0.7-adjacent
+  cadence as businesses (priority 0.6) — undocumented by the brief,
+  documented choice in BLOCKERS.md #165. `lastmod` uses real
+  `updatedAt` for businesses/products; omitted for categories/
+  industries since neither table has one (see BLOCKERS.md #165 — not
+  fabricated from `createdAt`).
+- `src/lib/sitemap.ts` — the shared data-fetching + XML-building layer
+  every sitemap surface below reuses (`getSiteUrl()` following this
+  app's own established `NEXT_PUBLIC_APP_URL ?? 'https://
+  abudhabimalayalees.com'` fallback convention verbatim, plus
+  `buildUrlsetXml`/`buildSitemapIndexXml` XML-string builders), so the
+  gating logic and XML assembly each live in exactly one place instead
+  of being duplicated across 5+ files.
+- `src/app/sitemap_index.xml/route.ts` — a real hand-rolled
+  `<sitemapindex>` route handler (Next's own `generateSitemaps()`
+  convention produces `/sitemap/0.xml`-style numeric paths instead, not
+  the named-index shape this task asked for), listing 4 real child
+  sitemaps: `src/app/sitemaps/{businesses,categories,industries,
+  products}.xml/route.ts`, each returning only its own entity type. A
+  literal `.xml`-suffixed folder name as a route segment compiles and
+  serves correctly under Next 16's App Router — confirmed with a real
+  build + curl, so the brief's own fallback naming wasn't needed (see
+  BLOCKERS.md #165).
+- `src/app/robots.ts` — Next's native `MetadataRoute.Robots`
+  convention, disallowing `/admin`/`/dashboard`/`/account`/`/api` and
+  listing both `/sitemap.xml` and `/sitemap_index.xml` under `sitemap`
+  (Next's own array support), per the brief's own explicit ask that
+  both be discoverable.
+- `src/app/sitemap/page.tsx` — a human-readable Server Component (no
+  client interactivity), reusing this app's own existing data and
+  ranking rather than inventing anything new: `categories.getHierarchy`
+  for the full category tree (rendered fully expanded, not
+  progressively disclosed like the client-side `CategoryTreeBrowser`
+  widget), `businesses.list`'s own default input/sort (`isFeatured`
+  desc → verification level desc → name asc) for "top businesses," and
+  `pages.listIndustries` for the industries list — the same procedures
+  `/categories`/`/business-directory`/`/industries` already call.
+- **Found and fixed a real staleness gap**: `src/app/sitemap.ts` has no
+  `headers()`/`cookies()` call (unlike every other page in this app),
+  so Next statically renders it once at build time with no way to pick
+  up a newly-published business or product until the next deploy —
+  confirmed directly in the build output, where it was the only
+  sitemap-family route marked `○` static instead of `ƒ` dynamic. Fixed
+  with `export const revalidate = 3600` (hourly ISR). The hand-rolled
+  `/sitemap_index.xml` + 4 child route handlers needed no such fix —
+  they were already `ƒ` dynamic, querying fresh on every request. Full
+  write-up in BLOCKERS.md #165.
+- **"Submit to Google Search Console" (the brief's own task 5) was
+  deliberately not attempted** — a real external action against an
+  account this sandbox has no access to. The sitemap URLs themselves
+  were verified correct and live so a human can do that submission
+  afterward. Same disclosed-not-attempted posture this project already
+  uses for the recurring admin-session gap.
+
+**Verified live** via real `curl` against every new surface on the live
+domain (no `createCaller` script needed for the read side — this
+task is almost entirely server-rendered XML/HTML): `/sitemap.xml`
+returned `200` with well-formed `<urlset>` XML (verified with a
+balanced-tag structural check) and 175 real `<url>` entries — 170
+categories + 5 industries + 0 businesses/products, matching real
+current production data (all 3 real `businesses` rows are `status:
+'draft'`, none published — a pre-existing, unrelated fact Phase 13.1's
+own BLOCKERS.md #164 already flagged, not this phase's doing).
+`/sitemap_index.xml` returned `200` with a real `<sitemapindex>` and
+all 4 child `<loc>` URLs, each of which independently returned `200`
+with well-formed `<urlset>` XML. `/robots.txt` returned `200` with both
+`Sitemap:` lines and the expected `Disallow` rules. `/sitemap` (HTML)
+returned `200` with real category names ("Building Materials", "Steel
+Products", etc.), all 5 real industry names, and the correct "No
+published businesses yet" empty state given real current data.
+To also confirm the *positive* case (a published business/active
+product actually appearing), a synthetic published business + active
+product were inserted directly via `db` (throwaway script, never
+committed), confirmed present in `/sitemaps/businesses.xml` and
+`/sitemaps/products.xml` (both dynamic — no rebuild needed to see
+them), then flipped to `draft` and reconfirmed absent from both, then
+fully deleted — real production counts (0 published, 3 draft)
+reconfirmed unchanged afterward.
+`pnpm tsc --noEmit`/`pnpm lint` both clean; no migration needed (every
+column read here already existed); `rm -rf .next` → `pnpm build` clean
+twice (once before the `revalidate` fix, once after) with every new
+route in the manifest (`/sitemap.xml`, `/sitemap_index.xml`,
+`/sitemaps/{businesses,categories,industries,products}.xml`, `/sitemap`,
+`/robots.txt`); `pm2 restart adm-web` back online and stable both
+times (`pm2 status` showed no crash-loop, real HTTP 200s throughout).
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+  still sitting untracked at the repo root, left alone again.
+

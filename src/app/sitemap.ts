@@ -37,7 +37,7 @@ import { getSiteUrl, getSitemapBusinesses, getSitemapCategories, getSitemapIndus
 // `pnpm build`. An hourly ISR revalidation keeps it acceptably fresh
 // for a sitemap (crawlers re-fetch periodically anyway, not on every
 // publish) without going fully dynamic/per-request. See BLOCKERS.md
-// #166.
+// #165.
 export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

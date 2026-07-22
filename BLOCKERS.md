@@ -8403,3 +8403,99 @@ instruction and may need revisiting.
        still sitting untracked at the repo root, left alone again.
        `ayurconnect-api` was not specifically re-checked this phase
        (Phase 12.1's own note about its crash-looping stands).
+
+165. **Business Directory Phase 13.2 — SEO sitemap (combined
+     `/sitemap.xml` via Next's native `sitemap.ts`; hand-rolled
+     `/sitemap_index.xml` + 4 per-type child sitemaps; `/robots.txt`;
+     human-readable `/sitemap` page).**
+     - **The brief's own literal `/products/[id]` doesn't exist —
+       reconciled to this app's real nested route**,
+       `/business-directory/[businessId]/products/[productId]` (the
+       only place a product is publicly viewable — confirmed via a
+       full `src/app/products` tree check, which only turned up
+       `/products/compare` from Phase 13.1). Same "brief's literal path
+       vs. real app route" reconciliation this project has made many
+       times before (e.g. #153, #156, #159).
+     - **`lastmod` omitted for the categories and industries
+       sitemaps** — checked both schemas directly before assuming:
+       `product_categories` and `industries` each have only
+       `createdAt`, no `updatedAt` (confirmed in `product-categories.ts`
+       /`industries.ts`), and neither table has any edit UI anywhere in
+       this app, so `createdAt` would never actually reflect a real
+       modification. Omitted rather than fabricated, same "don't invent
+       data" posture as Phase 11.1's own "don't fake categories."
+       Businesses/products both have real `updatedAt` columns and use
+       them.
+     - **Products given the same `weekly` changefreq as businesses
+       (priority 0.6 vs. businesses' 0.7)** — undocumented by the
+       brief. Chosen because a live B2B catalog row's price/MOQ/
+       availability can change about as often as a business's own
+       listing details; priority set slightly lower only because a
+       product page sits one level deeper in the site hierarchy than
+       the business page it belongs to.
+     - **A literal `.xml`-suffixed folder name (`businesses.xml/`,
+       `categories.xml/`, etc.) as a Next App Router route-handler
+       segment compiles and serves correctly** — confirmed with a real
+       `pnpm build` (all 4 appear in the route manifest as `ƒ`) + real
+       `curl` (`200` on all 4) before considering this done. The
+       brief's own fallback ("use `/sitemaps/businesses/route.ts`
+       instead if Next's routing doesn't accept it") wasn't needed.
+     - **Found and fixed a real staleness gap in `/sitemap.xml`
+       specifically (not the hand-rolled routes)**: unlike every other
+       page in this app, `src/app/sitemap.ts` never calls
+       `headers()`/`cookies()`, so Next statically renders it once at
+       build time — confirmed directly in the build output, where
+       `/sitemap.xml` was the *only* sitemap-family route marked `○`
+       static instead of `ƒ` dynamic (the hand-rolled
+       `/sitemap_index.xml` + 4 child route handlers were all already
+       `ƒ`, querying fresh on every request with no extra work needed).
+       Left un-annotated, a business publishing or a product going
+       active/inactive between deploys would never show up in
+       `/sitemap.xml` until the next `pnpm build`. Fixed with `export
+       const revalidate = 3600` (hourly ISR) — a deliberate middle
+       ground between "static forever" and "fully dynamic per request,"
+       appropriate for a sitemap crawlers only re-fetch periodically
+       anyway. Confirmed in the rebuilt route manifest (`/sitemap.xml`
+       now shows `1h` revalidate).
+     - **Real production data currently has 0 published businesses**
+       (all 3 real rows are `status: 'draft'` — the same leftover
+       synthetic/seed rows from earlier phases' own verification passes
+       that Phase 13.1's own BLOCKERS.md entry (#164) already flagged
+       for a future cleanup, not this phase's doing). This meant the
+       "confirm a real draft business is excluded" check had a real
+       negative case for free (`/sitemap.xml`/`/sitemaps/businesses.xml`
+       both correctly show 0 business/product entries right now), but
+       to also confirm the *positive* case a synthetic published
+       business + active product were inserted directly via `db`
+       (`status: 'published'`/`isActive: true` defaults), confirmed
+       present in `/sitemaps/businesses.xml`+`/sitemaps/products.xml`
+       (both dynamic, no rebuild needed), then flipped to `draft` and
+       reconfirmed absent from both, then fully deleted — real
+       production counts (0 published businesses, 3 draft) reconfirmed
+       unchanged afterward.
+     - **"Submit to Google Search Console" (the brief's own task 5) was
+       deliberately not attempted** — a real external action against an
+       account this sandbox has no access to, same disclosed-not-
+       attempted posture this project already uses for the admin-
+       session gap (see `feedback_abudhabimalayalees_admin_verification
+       _gap.md`). The sitemap URLs themselves were verified correct and
+       live so a human can do that submission afterward.
+     - **Verified live**: real `curl` against every new surface on the
+       live domain — `/sitemap.xml` (200, well-formed `<urlset>` XML,
+       175 real `<url>` entries: 170 categories + 5 industries + 0
+       businesses/products matching real current data), `/sitemap_index
+       .xml` (200, real `<sitemapindex>` with all 4 child `<loc>`
+       entries), all 4 child sitemaps individually (200 each, well-
+       formed), `/robots.txt` (200, both `Sitemap:` lines present,
+       `/admin`/`/dashboard`/`/account`/`/api` disallowed), and
+       `/sitemap` HTML (200, real category names like "Building
+       Materials"/"Steel Products", all 5 industry names, and the
+       correct "No published businesses yet" empty state given real
+       current data). `pnpm tsc --noEmit`/`pnpm lint` both clean; no
+       migration needed (every column read here already existed); `rm
+       -rf .next` → `pnpm build` clean twice (once before the
+       `revalidate` fix, once after) with every new route in the
+       manifest; `pm2 restart adm-web` back online and stable both
+       times (`pm2 status` showed no crash-loop).
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       still sitting untracked at the repo root, left alone again.
