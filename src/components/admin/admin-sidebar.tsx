@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, UserPlus, ShieldCheck, Upload } from 'lucide-react';
+import { LayoutDashboard, Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, UserPlus, ShieldCheck, Upload, Sparkles } from 'lucide-react';
 
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/admin', icon: LayoutDashboard },
   { label: 'Members', href: '/admin/members', icon: Users },
   { label: 'Businesses', href: '/admin/businesses', icon: Building2 },
+  { label: 'Featured Businesses', href: '/admin/featured-businesses', icon: Sparkles },
   { label: 'Jobs', href: '/admin/jobs', icon: Briefcase },
   { label: 'Gallery', href: '/admin/gallery', icon: Images },
   { label: 'Events', href: '/admin/events', icon: CalendarDays },

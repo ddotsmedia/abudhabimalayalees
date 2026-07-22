@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, asc, count, desc, eq, exists, ilike, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, products, productCategories, businessReviews, savedSearches, searchQueryLog } from '@/server/db/schema';
+import { businesses, products, productCategories, businessReviews, savedSearches, searchQueryLog, featuredBusinesses } from '@/server/db/schema';
 import { UAE_EMIRATE_VALUES, SUPPLIER_TYPE_VALUES } from '@/server/db/schema/enums';
 
 // Business Directory Phase 10.3 -- a genuinely new dedicated router,
@@ -164,6 +164,35 @@ export const searchRouter = createTRPCRouter({
     if (expandedCategoryIds.length > 0) conditions.push(categoryExistsCondition(ctx.db, expandedCategoryIds));
     const where = and(...conditions);
 
+    // Business Directory Phase 12.1 task 4 -- "featured businesses
+    // ranked higher (first in results for category if featured on
+    // category page)." Scoped to `expandedCategoryIds` (the matched
+    // category plus its full descendant subtree, same set the category
+    // filter itself matches against) so a feature set on a Level 1
+    // category still surfaces its business first when browsing that
+    // category's own page, not only on an exact-slug match. Only
+    // queried when a category filter is actually present -- an
+    // unfiltered search has no "this category's featured business" to
+    // rank.
+    const now = new Date();
+    const featuredBusinessIds =
+      expandedCategoryIds.length > 0
+        ? (
+            await ctx.db
+              .selectDistinct({ businessId: featuredBusinesses.businessId })
+              .from(featuredBusinesses)
+              .where(
+                and(
+                  eq(featuredBusinesses.featuredType, 'category_page'),
+                  inArray(featuredBusinesses.categoryId, expandedCategoryIds),
+                  eq(featuredBusinesses.isActive, true),
+                  lte(featuredBusinesses.startDate, now),
+                  gte(featuredBusinesses.endDate, now)
+                )
+              )
+          ).map((r) => r.businessId)
+        : [];
+
     const reviewAgg = ctx.db
       .select({
         businessId: businessReviews.businessId,
@@ -187,6 +216,13 @@ export const searchRouter = createTRPCRouter({
         ? sql`((${businesses.latitude} - ${input.lat}) * (${businesses.latitude} - ${input.lat}) + (${businesses.longitude} - ${input.lng}) * (${businesses.longitude} - ${input.lng}))`
         : null;
 
+    // Task 4's own ranking-boost applies only to the default relevance
+    // ordering -- a visitor who explicitly asked for "Newest" or
+    // "Highest rated" is asking for exactly that, and silently
+    // reordering those on top of their own explicit choice would be a
+    // worse experience than honoring it.
+    const featuredFirstSql = featuredBusinessIds.length > 0 ? sql`(case when ${inArray(businesses.id, featuredBusinessIds)} then 0 else 1 end)` : null;
+
     const orderBy =
       input.sortBy === 'newest'
         ? [desc(businesses.createdAt)]
@@ -194,7 +230,12 @@ export const searchRouter = createTRPCRouter({
           ? [desc(sql`coalesce(${reviewAgg.avgRating}, 0)`), desc(businesses.isFeatured)]
           : distanceSql
             ? [sql`(case when ${businesses.latitude} is null then 1 else 0 end)`, asc(distanceSql)]
-            : [desc(businesses.isFeatured), desc(VERIFICATION_LEVEL_WEIGHT_SQL), asc(businesses.name)];
+            : [
+                ...(featuredFirstSql ? [asc(featuredFirstSql)] : []),
+                desc(businesses.isFeatured),
+                desc(VERIFICATION_LEVEL_WEIGHT_SQL),
+                asc(businesses.name),
+              ];
 
     const [rows, totalRows] = await Promise.all([
       ctx.db

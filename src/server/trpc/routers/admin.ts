@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { count, eq, desc, inArray, or, sql } from 'drizzle-orm';
+import { and, count, eq, desc, inArray, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, adminProcedure } from '@/server/trpc/trpc';
 import { getCacheStats } from '@/lib/cache';
 import {
@@ -19,6 +19,8 @@ import {
   documentVault,
   businessReviews,
   caseStudies,
+  featuredBusinesses,
+  productCategories,
 } from '@/server/db/schema';
 import {
   COMPLIANCE_CHECK_TYPE_VALUES,
@@ -26,6 +28,7 @@ import {
   UAE_AREA_VALUES,
   BUSINESS_CATEGORY_VALUES,
   REVIEW_FLAGGED_REASON_VALUES,
+  FEATURED_TYPE_VALUES,
 } from '@/server/db/schema/enums';
 import { setBusinessBadge } from '@/lib/badges';
 import { recomputeVerificationLevel } from '@/lib/verification-level';
@@ -47,6 +50,12 @@ const COMPLIANCE_RECHECK_DAYS = 90;
 const MAX_IMPORT_ROWS = 500;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_REGEX = /^\+?[0-9\s-]{7,20}$/;
+
+// Business Directory Phase 12.1 task 1's own "limit 5-10 featured per
+// type" -- picked the generous end of that range (see
+// `adminCreateFeaturedBusiness`'s own comment for the per-category vs.
+// per-type scoping).
+const MAX_FEATURED_PER_TYPE = 10;
 
 type RowOutcome = { row: number; status: 'valid' | 'error' | 'duplicate'; errors: string[] };
 
@@ -699,5 +708,104 @@ export const adminRouter = createTRPCRouter({
         .returning();
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Review not found' });
       return updated;
+    }),
+
+  // Business Directory Phase 12.1 task 2 -- "/admin/featured-businesses
+  // shows management interface." Reconciled "select business + feature
+  // type + duration" into this app's own real fields
+  // (businessId/featuredType/startDate/endDate), plus `categoryId`
+  // (required only for `'category_page'`, see featured-businesses.ts's
+  // own header comment for why it exists at all).
+  adminListFeaturedBusinesses: adminProcedure.query(async ({ ctx }) => {
+    return ctx.db
+      .select({
+        id: featuredBusinesses.id,
+        businessId: featuredBusinesses.businessId,
+        businessName: businesses.name,
+        featuredType: featuredBusinesses.featuredType,
+        categoryId: featuredBusinesses.categoryId,
+        categoryName: productCategories.name,
+        startDate: featuredBusinesses.startDate,
+        endDate: featuredBusinesses.endDate,
+        isActive: featuredBusinesses.isActive,
+        createdAt: featuredBusinesses.createdAt,
+      })
+      .from(featuredBusinesses)
+      .innerJoin(businesses, eq(businesses.id, featuredBusinesses.businessId))
+      .leftJoin(productCategories, eq(productCategories.id, featuredBusinesses.categoryId))
+      .orderBy(desc(featuredBusinesses.createdAt));
+  }),
+
+  adminCreateFeaturedBusiness: adminProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        featuredType: z.enum(FEATURED_TYPE_VALUES),
+        categoryId: z.string().uuid().optional(),
+        startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
+        endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (input.featuredType === 'category_page' && !input.categoryId) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Select a category for a Category Page feature.' });
+      }
+      if (input.featuredType !== 'category_page' && input.categoryId) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Category only applies to Category Page features.' });
+      }
+
+      const startDate = new Date(`${input.startDate}T00:00:00Z`);
+      const endDate = new Date(`${input.endDate}T23:59:59Z`);
+      if (endDate < startDate) throw new TRPCError({ code: 'BAD_REQUEST', message: 'End date must be on or after the start date.' });
+
+      const [business] = await ctx.db.select({ id: businesses.id }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+
+      if (input.categoryId) {
+        const [category] = await ctx.db.select({ id: productCategories.id }).from(productCategories).where(eq(productCategories.id, input.categoryId)).limit(1);
+        if (!category) throw new TRPCError({ code: 'NOT_FOUND', message: 'Category not found' });
+      }
+
+      // Task 1's own "limit 5-10 featured per type" -- capped at the
+      // generous end of that range. Scoped per category for
+      // `'category_page'` rows (one shared cap across the whole
+      // taxonomy would make it far too restrictive for real use) and
+      // per-type otherwise. Counts active rows only -- a paused/
+      // expired slot doesn't block a fresh one from taking its place.
+      const capConditions = [eq(featuredBusinesses.featuredType, input.featuredType), eq(featuredBusinesses.isActive, true)];
+      if (input.categoryId) capConditions.push(eq(featuredBusinesses.categoryId, input.categoryId));
+      const [{ total }] = await ctx.db.select({ total: count() }).from(featuredBusinesses).where(and(...capConditions));
+      if (total >= MAX_FEATURED_PER_TYPE) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: `Already at the limit of ${MAX_FEATURED_PER_TYPE} active features for this ${input.categoryId ? 'category' : 'placement'}.`,
+        });
+      }
+
+      const [created] = await ctx.db
+        .insert(featuredBusinesses)
+        .values({ businessId: input.businessId, featuredType: input.featuredType, categoryId: input.categoryId ?? null, startDate, endDate })
+        .returning();
+      return created;
+    }),
+
+  // A single boolean flip (pause/resume), same "toggle, don't rebuild
+  // the whole row" shape as `admin.setAddressVerification` elsewhere in
+  // this router -- the admin UI's own "Active"/"Paused" switch per row,
+  // not a general edit-dates form (out of this phase's own scope).
+  adminToggleFeaturedBusiness: adminProcedure
+    .input(z.object({ id: z.string().uuid(), isActive: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const [updated] = await ctx.db.update(featuredBusinesses).set({ isActive: input.isActive }).where(eq(featuredBusinesses.id, input.id)).returning();
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Feature not found' });
+      return updated;
+    }),
+
+  adminDeleteFeaturedBusiness: adminProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [deleted] = await ctx.db.delete(featuredBusinesses).where(eq(featuredBusinesses.id, input.id)).returning({ id: featuredBusinesses.id });
+      if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Feature not found' });
+      return { id: deleted.id };
     }),
 });

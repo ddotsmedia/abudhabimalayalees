@@ -8078,3 +8078,137 @@ instruction and may need revisiting.
        verification window — noticed only because they briefly competed
        for CPU with this project's own build, never inspected or acted
        on, per the standing "never touch other VPS projects" rule.
+
+163. **Business Directory Phase 12.1 — featured/promoted listings
+     (new `featured_businesses` table + `featured_type` enum,
+     `admin.adminListFeaturedBusinesses`/`adminCreateFeaturedBusiness`/
+     `adminToggleFeaturedBusiness`/`adminDeleteFeaturedBusiness`, public
+     `featuredRouter`, `/admin/featured-businesses`, `FeaturedSuppliersCarousel`,
+     `FeaturedInCategoryBanner`, `search.advancedSearch` ranking boost).**
+     - **Genuinely distinct from the pre-existing `businesses.isFeatured`
+       boolean** (a permanent, simple admin toggle this app has used
+       since early on for ranking/badge purposes) — this is a real
+       time-bound campaign system: which placement it runs in, for how
+       long, and whether it's currently paused. `isFeatured` was left
+       completely untouched.
+     - **`categoryId` is an unbriefed-but-necessary addition.** Task 1's
+       own literal column list has no way to record *which* category a
+       `'category_page'` feature belongs to, but task 3's "each category
+       page shows 'Featured in [Category]'" and task 4's "first in
+       results for category if featured on category page" both require
+       exactly that. References `product_categories` (the same taxonomy
+       `/categories/[slug]` and `search.advancedSearch` already use),
+       nullable — only ever set for `'category_page'` rows, enforced at
+       the application layer in `adminCreateFeaturedBusiness` (rejects
+       a `'category_page'` row with no category, and rejects a category
+       on any other type), not a DB constraint, same posture this
+       schema already uses for other conditional fields.
+     - **Task 1's "limit 5-10 featured per type" capped at 10** (the
+       generous end of that range), counted against active rows only
+       (a paused/expired slot doesn't block a fresh one), and scoped
+       *per category* for `'category_page'` rows rather than one shared
+       cap across the whole 170-row taxonomy — a single cap across
+       every category would make the feature nearly useless in
+       practice for a directory with that many categories.
+     - **Task 4's ranking boost applies only to the default "relevance"
+       sort**, not "Newest"/"Highest rated"/"Nearest to me" — a visitor
+       who explicitly picked one of those is asking for exactly that
+       ordering, and silently overriding their own explicit choice with
+       a paid-placement boost would be a worse experience than honoring
+       it. Implemented as a `CASE WHEN <business id in the active-
+       featured set> THEN 0 ELSE 1 END` prepended ahead of the existing
+       isFeatured/verification-tier/alphabetical ordering — composed by
+       embedding a real `inArray()` condition inside a `sql` CASE
+       template (the correctly-parameterized way to do this; a raw
+       `sql\`... in ${array}\`` template would hit the exact same
+       "doesn't produce a real Postgres array via this app's postgres-js
+       driver" trap this project has already documented twice before,
+       BLOCKERS.md #125 and #159).
+     - **"Currently active" is a real 3-part check** everywhere this
+       system is read (`isActive` AND `startDate <= now <= endDate`),
+       not just the boolean — an admin pausing a campaign mid-flight,
+       or a campaign whose date range hasn't started or has already
+       ended, must both stop it from showing. Verified live directly:
+       pausing (`isActive: false`) a homepage feature immediately
+       removed it from `getFeaturedForHomepage` while leaving the
+       still-active second one in place.
+     - **A real, severe operational incident was found and fixed during
+       this phase's own verification, unrelated to the code itself.**
+       While waiting on a slow build, `/business-directory` started
+       hanging indefinitely and PM2 logs showed `ioredis ETIMEDOUT`.
+       Investigation found `adm_postgres`/`adm_redis` had no running
+       containers at all — the only reason anything had been
+       "connecting" was two long-orphaned `docker-proxy` processes
+       (from 2 days earlier) still holding ports 5438/6390 open with no
+       real container behind them, silently accepting TCP connections
+       that then hung forever instead of failing fast. A first
+       diagnostic check (`docker exec adm_postgres psql ... \dt`)
+       misleadingly reported zero tables, which was **wrong** — it was
+       querying through a bad internal connection path inside the
+       container, not the real database; this triggered a false
+       "production data may be lost" alarm that was raised to and
+       decided on by the user before being caught and corrected.
+       Killing the two dangling proxy processes and running `docker
+       compose up -d` (this project's own compose file, reattaching to
+       its own existing named volumes) brought both containers back
+       online successfully; a direct `psql` check via the exact same
+       `127.0.0.1:5438` path the app itself uses (not `docker exec`)
+       confirmed all 3 real businesses, 21 real users, 10 real members,
+       and all 63 recorded migrations were fully intact the entire
+       time — nothing was lost, and the `pnpm db:migrate` run made
+       during the (mistaken) recovery attempt was a genuine no-op.
+       Lesson for future sessions: **verify database state through the
+       app's own real connection path (`psql -h 127.0.0.1 -p <port>` or
+       a live `createCaller` query), never `docker exec ... psql`**,
+       which can give a misleading empty-looking result even when the
+       real data is intact — this is now the second time this project's
+       own history has specifically flagged "`docker ps`/container
+       status is not sufficient, always verify with a raw connect test
+       to the real published port" (see the 2026-07-13 security audit
+       notes), and this incident sharpens that lesson further: even a
+       raw TCP connect test isn't enough on its own if there's an
+       orphaned proxy in the way — the check has to go all the way
+       through to a real query response.
+     - **Verified live** via a `createCaller` script (23/23 checks,
+       cleaned up completely — 4 synthetic businesses across every
+       feature-type/ranking scenario, all deleted and re-confirmed at 0
+       remaining afterward): both `directory_homepage` slots created and
+       returned by `getFeaturedForHomepage`; a `category_page` slot
+       without a `categoryId` correctly rejected, one with a valid
+       category correctly created and returned by
+       `getFeaturedForCategory`; pausing a slot correctly removed it
+       from public reads while leaving a sibling slot active; a
+       category-featured business with a real competing (non-featured)
+       business in the same category both matched
+       `search.advancedSearch`'s own category filter, with the featured
+       one confirmed literally first in the result list; `sortBy:
+       'newest'` confirmed *not* forcing the featured business first
+       (both present, order not manipulated); `adminListFeaturedBusinesses`
+       correctly resolved business/category names; delete correctly
+       removed a row.
+       Real HTTP, after the infra recovery above: `/business-directory`,
+       `/categories/steel-pipes`, and `/admin/featured-businesses`
+       (correctly `307`-redirecting when signed out) all returned
+       healthy responses; real featured test data was inserted directly
+       and both the "Featured Suppliers" carousel and "Featured in
+       Steel Pipes" banner were confirmed rendering the real business
+       name, the exact "Featured" ribbon markup, and the correct
+       heading text in the live server-rendered payload; a direct GET
+       against the real running `/api/trpc/search.advancedSearch`
+       endpoint confirmed the featured business surfacing correctly.
+       Test data deleted and real production counts (3 businesses, 21
+       users, 10 members) reconfirmed unchanged afterward.
+       `pnpm tsc --noEmit`/`pnpm lint` both clean across the whole
+       codebase; VPS `pnpm db:generate`/`db:migrate` applied the new
+       `featured_businesses` table and `featured_type` enum cleanly (a
+       single additive migration, no data loss, no changes to any
+       existing column/table/enum); `rm -rf .next` → `pnpm build` clean;
+       `pm2 restart adm-web` back online, stable.
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       are still sitting untracked at the repo root — left alone again,
+       same as every prior phase. Also unrelated: `ayurconnect-api`
+       (another project on this shared VPS) was observed
+       crash-looping heavily (1200+ restarts) during this phase's own
+       session — noticed only in passing via `pm2 status`, never
+       inspected or touched, per the standing "never touch other VPS
+       projects" rule.

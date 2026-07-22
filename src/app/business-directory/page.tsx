@@ -6,6 +6,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessDirectoryBrowser } from '@/components/business-directory/business-directory-browser';
 import { CategoryTreeBrowser } from '@/components/business-directory/category-tree-browser';
+import { FeaturedSuppliersCarousel } from '@/components/business-directory/featured-suppliers-carousel';
 
 export const metadata: Metadata = {
   title: 'Business Directory | Abu Dhabi Malayalees',
@@ -36,6 +37,10 @@ export default function BusinessDirectoryPage() {
             Advanced search
           </Link>
         </div>
+        {/* Business Directory Phase 12.1 task 3 -- "Featured Suppliers"
+            top carousel, placed above the category tree so it's the
+            very first content a visitor sees on this page. */}
+        <FeaturedSuppliersCarousel />
         {/* Business Directory Phase 10.2 task 3 -- expandable product
             category tree, a directory-wide navigation entry point into
             task 4's own /categories/[slug] pages. Placed above the

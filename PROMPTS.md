@@ -6832,3 +6832,83 @@ crash-loop).
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
   still sitting untracked at the repo root — left alone again, same as
   every prior phase.
+
+## Business Directory Phase 12.1 — Featured/promoted listings (2026-07-22)
+
+Time-bound, admin-curated "featured campaign" slots — directory
+homepage carousel, per-category banners, and a search-ranking boost.
+See BLOCKERS.md #163 for the full reconciliation write-up, especially
+the `categoryId` addition, the per-category cap scoping, and a real
+infra incident found and fixed mid-verification (not caused by this
+phase's own changes — full write-up there).
+
+- One additive migration: a new `featured_type` enum (directory_homepage/
+  category_page/search_results) and `featured_businesses` table
+  (`businessId`, `featuredType`, `categoryId` — nullable, only used for
+  `category_page` — `startDate`/`endDate`/`isActive`/`createdAt`).
+  Genuinely distinct from the pre-existing `businesses.isFeatured`
+  boolean, left untouched.
+- Admin CRUD in `admin.ts`: `adminListFeaturedBusinesses` (resolves
+  business/category names in one query), `adminCreateFeaturedBusiness`
+  (validates category presence per type, caps at 10 active per type/
+  category), `adminToggleFeaturedBusiness` (pause/resume), `adminDeleteFeaturedBusiness`.
+- New public `featuredRouter`: `getFeaturedForHomepage`/
+  `getFeaturedForCategory` — both filter to genuinely "currently
+  active" (isActive AND today within [startDate, endDate]), not just
+  the boolean.
+- `search.advancedSearch` (Business Directory Phase 10.3) ranks an
+  active `category_page`-featured business first when its own category
+  filter is applied — but only for the default "relevance" sort, never
+  overriding an explicit "Newest"/"Highest rated"/"Nearest to me"
+  choice. Composed via `inArray()` embedded inside a `sql` CASE
+  expression (the correctly-parameterized way — a raw array-interpolated
+  template would hit the same trap this project already documented
+  twice, BLOCKERS.md #125/#159).
+- New `/admin/featured-businesses` (business search-and-pick form +
+  current-slots list with pause/delete), linked from the admin
+  sidebar. New `FeaturedSuppliersCarousel` (top of `/business-directory`)
+  and `FeaturedInCategoryBanner` (top of `/categories/[slug]`), both
+  real Server Components. `BusinessCard` gained an optional
+  `featuredRibbon` prop (a gold corner ribbon), set only by these two
+  new surfaces — every other card usage across the app is unaffected.
+
+**Verified live** via a `createCaller` script (23/23 checks, cleaned up
+completely — 4 synthetic businesses, deleted and re-confirmed at 0
+afterward): both homepage slots created/returned correctly; a
+category slot without a category rejected, one with a valid category
+accepted and returned; pausing correctly removed a slot from public
+reads while a sibling stayed active; the category-featured business
+confirmed literally first in `search.advancedSearch` results ahead of
+a real competing non-featured business in the same category;
+`sortBy: 'newest'` confirmed not force-ranking it; delete confirmed.
+Real HTTP (after a mid-session infra recovery, see BLOCKERS.md #163):
+`/business-directory`, `/categories/steel-pipes`, and
+`/admin/featured-businesses` all returned healthy responses; real
+test data confirmed rendering the "Featured Suppliers" carousel and
+"Featured in Steel Pipes" banner with the real business name and
+ribbon markup in the live server-rendered HTML; a direct GET against
+the real `/api/trpc/search.advancedSearch` endpoint confirmed the
+featured business surfacing. Test data cleaned up; real production
+data (3 businesses, 21 users, 10 members) reconfirmed unchanged.
+`pnpm tsc --noEmit`/`pnpm lint` both clean; VPS `pnpm db:generate`/
+`pnpm db:migrate` applied the new table/enum cleanly (no data loss, no
+changes to any existing column/table/enum); `rm -rf .next` -> `pnpm
+build` clean; `pm2 restart adm-web` back online, stable.
+
+**Mid-session infra incident (not caused by this phase's code):**
+`adm_postgres`/`adm_redis` containers were found down (only orphaned
+`docker-proxy` processes remained, silently hanging every connection
+instead of failing). Fixed by killing the dangling proxies and running
+`docker compose up -d`, which reattached to the project's own existing
+data volumes — verified via a direct `psql -h 127.0.0.1 -p 5438` check
+(the app's own real connection path) that all real data and all 63
+migrations were fully intact throughout. A first diagnostic via
+`docker exec adm_postgres psql` had misleadingly reported an empty
+database, which was wrong and got corrected before any destructive
+action was taken. See BLOCKERS.md #163 for the full timeline and the
+lesson for future sessions (never trust `docker exec ... psql` for
+this kind of check — go through the app's own real connection path).
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` are
+  still sitting untracked at the repo root — left alone again, same as
+  every prior phase.

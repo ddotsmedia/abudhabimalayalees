@@ -337,3 +337,12 @@ export const INQUIRY_SOURCE_VALUES = ['business_page', 'product_page', 'search']
 export const inquirySourceEnum = pgEnum('inquiry_source', INQUIRY_SOURCE_VALUES);
 export type InquirySource = (typeof INQUIRY_SOURCE_VALUES)[number];
 
+// Business Directory Phase 12.1 -- task 1's own literal 3-value list.
+// Kept here in enums.ts, not colocated in featured-businesses.ts, same
+// reasoning as `INQUIRY_SOURCE_VALUES` right above it: the admin
+// create form's type selector needs this list independent of the
+// `featured_businesses` table's own row type.
+export const FEATURED_TYPE_VALUES = ['directory_homepage', 'category_page', 'search_results'] as const;
+export const featuredTypeEnum = pgEnum('featured_type', FEATURED_TYPE_VALUES);
+export type FeaturedType = (typeof FEATURED_TYPE_VALUES)[number];
+

@@ -93,11 +93,25 @@ type BusinessCardData = PartialCredentialsSummaryData & {
 // (Next.js `Link` renders a real `<a>`, and nesting one inside another
 // is invalid HTML) — restructured to a plain `Card` with the profile
 // link wrapping the main content and the count badge as a sibling link.
-export function BusinessCard({ business }: { business: BusinessCardData }) {
+//
+// Business Directory Phase 12.1 task 5 -- `featuredRibbon` is a caller-
+// supplied flag, not derived from `business.isFeatured` (the existing,
+// unrelated permanent admin toggle -- see featured-businesses.ts's own
+// header comment on the two being genuinely distinct concepts). Only
+// the new "Featured Suppliers" carousel and "Featured in [Category]"
+// banner pass `featuredRibbon`, since every card they render is, by
+// construction, a currently-active `featured_businesses` campaign --
+// no per-card lookup needed anywhere else this component is used.
+export function BusinessCard({ business, featuredRibbon }: { business: BusinessCardData; featuredRibbon?: boolean }) {
   const Icon = CATEGORY_ICONS[business.category] ?? Store;
 
   return (
-    <Card className="overflow-hidden rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
+    <Card className="relative overflow-hidden rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
+      {featuredRibbon && (
+        <span className="absolute top-0 left-0 z-10 rounded-br-lg bg-gold px-2 py-0.5 text-[10px] font-semibold tracking-wide text-foreground uppercase">
+          Featured
+        </span>
+      )}
       <Link href={`/business-directory/${business.id}`}>
         <CardContent className="flex flex-col items-center gap-3 py-6 text-center">
           <div className="relative">
