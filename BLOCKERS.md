@@ -8809,3 +8809,211 @@ instruction and may need revisiting.
        resolved).
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        still sitting untracked at the repo root, left alone again.
+
+168. **SEO Phase 1.3 — Twitter cards & canonical tags**, extending the same
+     `src/lib/metadata.ts` SEO Phase 1.1/1.2 already built rather than a
+     third parallel system.
+     - **twitter:card task — the rule landed on**: `summary_large_image`
+       when the page's already-resolved `OgImage` (the exact same object
+       `og:image` uses — never a second `sharp` read) is a REAL content
+       photo (business cover/logo, member photo, classified listing photo,
+       news featured image); `summary` whenever that's `null`, even though
+       `og:image`/`twitter:image` still render the shared generated
+       1200x630 fallback in that case — the fallback existing is not the
+       same as the page having real content to feature large. `twitter:
+       title`/`description` reused verbatim from the same og:title/
+       description values (same "don't hand-tune a third copy" call Phase
+       1.2 made for OG vs the SEO 1.1 base tags).
+     - **twitter:creator/twitter:site — deliberately never set.** Checked
+       `src/lib/social-links.ts` (a per-member/per-business social-link
+       feature from Registration Phase 6.4, not a site identity account)
+       and the footer/every env file — no site-wide Twitter/X handle is
+       configured anywhere in this app, no `TWITTER_HANDLE`-style constant
+       or env var exists. The brief's own suggested example handle
+       (`@yellowpagesuae`) doesn't even match this site's real brand
+       (Abu Dhabi Malayalees) — a copy-paste artifact from a different
+       project's prompt template, the same "brief precedent doesn't
+       actually exist here" pattern already logged for Registration Phase
+       6.4/7.2. Both fields are genuinely optional per the Twitter Card
+       spec (a card renders fine without them), so they're omitted rather
+       than fabricated. Verified live: neither tag appears anywhere.
+     - **Which pages got canonical/twitter, and how**: the same 7 detail/
+       list pages Phase 1.1/1.2 already wired (all needed zero additional
+       code changes beyond `metadata.ts` itself, since they already funnel
+       through `getPageMetadata`), plus `/directory` and `/business-
+       directory` — task 2/3's own literal examples.
+       - `/directory/page.tsx` had its own pre-existing static `metadata`
+         const with the OLD pipe-format title (`'Members Directory |
+         Abu Dhabi Malayalees'`, never migrated in Phase 1.1/1.2, out of
+         those tasks' scope). Migrated it onto a new `memberList`
+         pageType in `metadata.ts` (mirrors the existing `classifiedsList`
+         /`jobsList` pattern) rather than just bolting a canonical onto
+         the old literal object — the brief left this as a judgment call,
+         and going through the centralized builder was the only way to
+         also get real twitter tags there (task 2 of "what to build"
+         explicitly says twitter goes on all 9 pages, not just canonical).
+         Title format changes from the old pipe separator to this file's
+         dash convention as a result — same inconsistency already logged
+         at #166, now resolved for this one additional page.
+       - `/business-directory/page.tsx` turned out to have **NO metadata
+         export at all** before this phase — not even an old pipe-format
+         one like `/directory` had. This was NOT known going in (the
+         brief's own recon assumed it looked like `/directory`); discovered
+         mid-implementation by actually reading the file. Fixed via a new
+         `businessList` pageType, same pattern as `memberList` above — a
+         real gap this phase's own required canonical work surfaced and
+         fixed, not scope creep for its own sake.
+       - Checked `directory-browser.tsx`, `business-directory-browser.tsx`,
+         and `jobs-browser.tsx` directly: all three keep their `page` state
+         as a plain `useState(1)` with **no URL sync at all** (no
+         `searchParams.get('page')`, no `router.replace` carrying `page`).
+         `business-directory-browser.tsx` DOES real-URL-sync `emirate`/
+         `city` (via `router.replace`) but never `page` — and per this
+         task's own general rule, a filtered view of the same shared list
+         still canonicalizes to the clean base path unless it's already a
+         real distinct route (`/industries/[slug]` — Business Directory
+         Phase 10.4 — is, and self-canonicalizes on its own untouched
+         page). So: plain self-referential canonicals for `/directory`,
+         `/business-directory`, and `/jobs`, no pagination-stripping logic
+         invented for a query param that never actually occurs on any of
+         them. `/classifieds` is the one confirmed real case (`?page=N`
+         genuinely syncs to the URL in `classifieds-browser.tsx`), handled
+         per task 4's explicit instruction below.
+     - **`/classifieds/page.tsx` converted from `export const metadata` to
+       `export async function generateMetadata({ searchParams })`**, per
+       task 4's own literal instruction. Worth being honest about: the
+       canonical `getPageMetadata({ pageType: 'classifiedsList' })` returns
+       is a fixed literal (`/classifieds`) that never actually varies with
+       any query string — a STATIC export would have produced the
+       identical, already-correct output for `?page=2` too, since nothing
+       about the canonical computation reads the request URL either way.
+       The conversion was done anyway because it's what the brief
+       explicitly mandates ("you must convert this one file"), and the
+       awaited `searchParams` is deliberately not threaded into the
+       canonical value — documented in the file itself rather than
+       silently done. Every real filter/sort/pagination param that list's
+       own `ClassifiedsBrowser` reads (`page`, `q`, `category`, `area`,
+       `condition`, `priceMin`, `priceMax`, `rating`, `verified`, `view` —
+       not just `page`) is stripped identically, since none of them
+       designates a distinct indexable resource.
+     - **A real Next.js metadata-inheritance bug found and fixed along the
+       way — the most significant finding of this phase.** While
+       verifying a real 404 (`/jobs/<nonexistent-id>`), the rendered page
+       showed the HOMEPAGE's title/twitter/canonical, not the `notFound`
+       pageType branch's own "Job not found" content, even though that
+       branch's code was correct and returning the right object. Root
+       cause, confirmed directly in
+       `node_modules/next/dist/lib/metadata/resolve-metadata.js`: when a
+       page component calls the real `notFound()` (every detail page here
+       does, e.g. `if (!job) notFound();`), Next discards that leaf
+       segment's own `generateMetadata` result entirely and instead
+       resolves metadata via its "error convention" — walking up for the
+       nearest `not-found.tsx` segment's own `metadata` export. This app
+       had **no `not-found.tsx` anywhere**, at any segment, so every real
+       404 fell through the whole layout chain to the root layout's
+       homepage metadata. This means `getPageMetadata`'s own `notFound`
+       pageType branch (added Phase 1.1, extended 1.2/1.3) has been
+       effectively **dead code** for every one of these pages' actual
+       404s since Phase 1.1 — the early-return metadata IS computed
+       correctly inside `generateMetadata`, but Next never uses it once
+       the page component's own later `notFound()` call fires, which it
+       always does. Neither Phase 1.1 nor 1.2 verified an actual 404
+       render (only checked the metadata function's return value / the
+       happy-path pages), so this went undetected for two prior phases.
+       **Fixed** by adding a real `src/app/not-found.tsx` (this app's
+       first) with its own `metadata` export (reusing the same
+       `getPageMetadata({ pageType: 'notFound', entityLabel: 'Page' })`
+       plus `robots: { index: false, follow: false }`) and a minimal
+       real UI (heading, message, link home — this app had no custom 404
+       UI at all before either, just Next's bare default). Re-verified
+       live after the fix: correct "Page not found" title/twitter, no
+       canonical.
+     - **A second, smaller related fix inside `metadata.ts` itself**: the
+       `notFound` branch originally OMITTED `alternates` entirely
+       (reasoning: "a 404 isn't a real resource, don't fabricate a
+       canonical"). Also confirmed live via curl to be wrong on its own
+       terms — Next's metadata merge iterates only the keys a segment's
+       returned object actually has (`for (const key_ in metadata)` in
+       `resolve-metadata.js`); an OMITTED key is not "cleared," it's left
+       inherited from the closest parent untouched. Fixed by returning
+       `alternates: null` EXPLICITLY instead — `resolveAlternates` treats
+       a falsy `alternates` as "no alternates at all," which actually
+       clears the inherited value. `PageMetadataResult.alternates`'s type
+       was loosened from `NonNullable<Metadata['alternates']>` to plain
+       `Metadata['alternates']` so `null` is a valid value callers can
+       pass. (This fix and the `not-found.tsx` fix above are
+       independently necessary — the real production bug needed both:
+       without `not-found.tsx`, Next never even reaches the `alternates:
+       null` value in the first place; without `alternates: null`, a
+       future custom-metadata not-found page could still leak a stale
+       inherited canonical if it ever omitted the field.)
+     - **Root-URL canonical — confirmed correct, not a bug.** The
+       homepage's canonical renders as `https://abudhabimalayalees.com`
+       (no trailing slash), even though this file's own `toAbsoluteUrl('/')`
+       helper produces the version with one. Checked
+       `node_modules/next/dist/lib/metadata/resolvers/resolve-url.js`
+       directly: Next's own `resolveAbsoluteUrlWithPathname` deliberately
+       uses `result.origin` (no trailing slash) instead of `result.href`
+       specifically when `pathname === '/'` and there's no query string —
+       documented, intentional root-URL canonical normalization, not a
+       double-slash bug or anything this phase introduced.
+     - **Verified live via real `curl`** against production throughout
+       (synthetic/temporary-toggle technique, same convention as SEO
+       1.1/1.2/Business Directory 13.2 — real production still has 0
+       published businesses — reconfirmed, still true — and 0 real
+       jobs/posts, so synthetic rows were inserted, curled, then fully
+       deleted; real draft businesses were temporarily published then
+       reverted to `draft`; the 2 real active classifieds listings had
+       `photoUrls` temporarily set then reverted to `null`; all confirmed
+       back to their exact original state afterward via a final counts
+       check):
+       - Homepage, `/business-directory`, `/directory`, `/classifieds`,
+         `/jobs` — all self-referential canonicals, `twitter:card=summary`
+         (no real content photo on any of these list pages).
+       - `/classifieds?page=2` → canonical `/classifieds` (not
+         `/classifieds?page=2`) — the task's own named pagination case,
+         confirmed. `/classifieds?category=electronics` also confirmed
+         → canonical `/classifieds`.
+       - `summary_large_image` confirmed on: a real member with a real
+         photo (`/directory/[id]`), a real business temporarily published
+         with a real `coverImageUrl` (`/business-directory/[id]`), a real
+         classified listing with `photoUrls` temporarily set
+         (`/classifieds/[id]`), and a synthetic news post with
+         `featuredImage` set (`/news/[slug]`).
+       - `summary` confirmed on: a real member with no photo, a real
+         business temporarily published with no cover/logo, a real
+         classified listing with no photo, a synthetic news post with no
+         featured image, a synthetic job (jobs have no image field at
+         all), and every list page.
+       - Every detail page's canonical confirmed pointing at its OWN
+         id/slug URL, never the corresponding list page (the specific
+         "wrong target" check this phase's brief calls out) — checked on
+         all 5 detail pageTypes.
+       - `/admin` (redirects to `/login` when unauthenticated, as
+         designed) inherits the homepage's canonical/twitter via the same
+         Next metadata-inheritance behavior described above, since
+         `admin/layout.tsx`'s own metadata sets neither field. Left
+         deliberately unfixed: `admin/layout.tsx` already sets
+         `robots: { index: false, follow: false }` (Phase 1.1), so no
+         crawler will index it regardless of what its canonical says —
+         unlike the 404 case, there's no real "wrong target" consequence
+         here worth adding per-subpage canonicals to 15 internal admin
+         routes for. Documented rather than silently left inconsistent.
+     - `pnpm tsc --noEmit`/`pnpm lint` both clean across all 3 commits;
+       `rm -rf .next` → `pnpm build` clean each time (`.next/BUILD_ID`
+       explicitly checked to exist after every build, per the standing
+       caution from #167's own PM2-crash incident); `pm2 restart adm-web`
+       back online and stable each time (`pm2 status` — restart count
+       incrementing by exactly 1 per restart, no crash loop, `curl` HTTP
+       200 confirmed on the homepage after the final restart).
+     - **Facebook Sharing Debugger / twittercards.io validator /
+       Google Search Console submission deliberately not attempted** —
+       same disclosed posture as the identical entries at #165/#166/#167:
+       a real external tool this sandbox has no meaningful way to drive,
+       doubly so for a site whose businesses/jobs/news are still 0
+       published outside this verification's own temporary toggles. The
+       emitted tags themselves were verified correct and live; a human
+       should run the validator against the real production URLs once
+       real content is published.
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       still sitting untracked at the repo root, again.

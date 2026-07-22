@@ -7319,3 +7319,90 @@ BLOCKERS.md #167 for the full disclosure.
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` still
   sitting untracked at the repo root, left alone again.
 
+## SEO Phase 1.3 — Twitter cards & canonical tags (2026-07-23)
+
+Extended the same `src/lib/metadata.ts` from SEO Phase 1.1/1.2 with real
+`twitter` (card/title/description/image, reusing the exact already-resolved
+`OgImage` og:image uses — never a second `sharp` read) and
+`alternates.canonical` (real absolute URL per page). `twitter:card` is
+`summary_large_image` only when the page has a genuine resolved content
+photo (business cover/logo, member photo, classified listing photo, news
+featured image); `summary` otherwise, even when the shared generated
+1200x630 fallback still renders as the actual image. `twitter:creator`/
+`twitter:site` are never set — no real site-wide Twitter/X handle exists
+anywhere in this app (checked `social-links.ts`, the footer, every env
+file); the brief's own suggested `@yellowpagesuae` handle doesn't even
+match this site's brand, a copy-paste artifact from elsewhere, same
+"brief precedent doesn't exist here" pattern as Registration Phase 6.4/
+7.2. See BLOCKERS.md #168.
+
+Wired into the same 7 pages Phase 1.1/1.2 already touched (zero extra code
+needed — they already flow through `getPageMetadata`), plus `/directory`
+and `/business-directory`:
+- `/directory/page.tsx` — migrated its pre-existing pipe-format static
+  `metadata` onto a new `memberList` pageType (title format changes to
+  this file's dash convention, see BLOCKERS.md).
+- `/business-directory/page.tsx` — had **no metadata export at all**
+  before this (discovered mid-implementation, not assumed going in);
+  fixed via a new `businessList` pageType.
+- `src/app/classifieds/page.tsx` converted from `export const metadata`
+  to `export async function generateMetadata({ searchParams })` per
+  task 4's own instruction, to make `/classifieds?page=2` canonicalize
+  to the clean `/classifieds` base — confirmed live. Checked
+  `directory-browser.tsx`/`business-directory-browser.tsx`/
+  `jobs-browser.tsx` directly: none of them URL-syncs `page` at all (only
+  `classifieds-browser.tsx` really does), so those three list pages keep
+  plain self-referential canonicals, no invented pagination-stripping
+  logic for a param that never occurs there.
+
+**A real Next.js metadata-inheritance bug found and fixed** — the most
+significant finding of this phase. Verifying an actual 404
+(`/jobs/<nonexistent-id>`) showed the HOMEPAGE's title/twitter/canonical
+instead of the `notFound` pageType branch's own content. Root cause,
+confirmed in `node_modules/next/dist/lib/metadata/resolve-metadata.js`:
+when a page component calls `notFound()` (every detail page here does),
+Next discards that leaf's own `generateMetadata` result and resolves
+metadata via the nearest `not-found.tsx`'s own `metadata` — which this app
+had none of, anywhere, so every real 404 fell back to the root layout's
+homepage metadata. This means the `notFound` pageType branch (added Phase
+1.1, extended 1.2/1.3) has been **dead code** for every actual 404 since
+Phase 1.1 — neither prior phase verified a real 404 render, only the
+metadata function's return value. Fixed with a new `src/app/not-found.tsx`
+(this app's first, with real UI + `robots: noindex,nofollow`) plus a
+related `metadata.ts` fix: the `notFound` branch's `alternates` was
+changed from omitted to explicit `alternates: null` (omitting a key
+inherits the parent's value instead of clearing it — also confirmed live
+before the fix). Re-verified: correct "Page not found" title/twitter, no
+canonical, after the fix.
+
+Also confirmed (not a bug): the homepage canonical renders as
+`https://abudhabimalayalees.com` with no trailing slash — Next's own
+`resolveAbsoluteUrlWithPathname` deliberately drops it for the root path,
+checked directly in `resolve-url.js`.
+
+**Verified live via real `curl`** against production (synthetic/
+temporary-toggle technique, same convention as prior phases — real
+production still has 0 published businesses, 0 real jobs/posts,
+reconfirmed): homepage/`/business-directory`/`/directory`/`/classifieds`/
+`/jobs` list pages (self-referential canonicals, `summary` card);
+`/classifieds?page=2` → canonical `/classifieds` (the task's own named
+case); `summary_large_image` confirmed on a real member with a real
+photo, a real business temporarily published with a real cover image, a
+real classified listing with a temporarily-set photo, and a synthetic
+news post with a featured image; `summary` confirmed on the no-image
+counterpart of each; every detail page's canonical confirmed pointing at
+its own id/slug URL, never the list page. All temporary DB changes
+reverted and reconfirmed via a final counts check. `pnpm tsc --noEmit`/
+`pnpm lint` clean across all 3 commits; `rm -rf .next` → `pnpm build`
+clean each time (`BUILD_ID` explicitly checked); `pm2 restart adm-web`
+back online and stable each time.
+
+twittercards.io validator / Facebook Sharing Debugger / Google Search
+Console submission deliberately not attempted — same disclosed posture as
+prior phases (BLOCKERS.md #165/#166/#167): a real external tool this
+sandbox has no meaningful way to drive. A human should run the validator
+against the real production URLs once real content is published.
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` still
+  sitting untracked at the repo root, again.
+
