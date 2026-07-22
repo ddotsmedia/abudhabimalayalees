@@ -24,6 +24,22 @@ import { getSiteUrl, getSitemapBusinesses, getSitemapCategories, getSitemapIndus
 // `/business-directory/[businessId]/products/[productId]` — no top-
 // level `/products/[id]` page exists (only `/products/compare`, from
 // Business Directory Phase 13.1). See BLOCKERS.md #165.
+//
+// `revalidate = 3600` — unbriefed but necessary: this file has no
+// `headers()`/`cookies()` call (unlike every other page in this app,
+// which is why they're all dynamic-by-default per-request renders —
+// see this app's own real build output, where `/sitemap.xml` was the
+// only sitemap-family route Next marked `○` static instead of `ƒ`
+// dynamic). Left un-annotated, Next statically renders this file once
+// at build time and serves that same snapshot forever — a real
+// business publishing or a product going active/inactive between
+// deploys would never show up in `/sitemap.xml` until the next
+// `pnpm build`. An hourly ISR revalidation keeps it acceptably fresh
+// for a sitemap (crawlers re-fetch periodically anyway, not on every
+// publish) without going fully dynamic/per-request. See BLOCKERS.md
+// #166.
+export const revalidate = 3600;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
   const [businessList, categoryList, industryList, productList] = await Promise.all([
