@@ -7215,3 +7215,107 @@ real HTTP 200s throughout).
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
   still sitting untracked at the repo root, left alone again.
 
+## SEO Phase 1.2 — Open Graph tags (2026-07-22)
+
+Extends SEO Phase 1.1's `src/lib/metadata.ts` with real Open Graph data
+(`og:title`/`og:description`/`og:url`/`og:image`(+width/height)/`og:type`)
+rather than a second parallel metadata system. Full reconciliation notes
+in BLOCKERS.md #167.
+
+- `src/lib/metadata.ts` — `getPageMetadata` now also returns `openGraph`
+  (a real, already-Next-typed `Metadata['openGraph']` shape). `og:title`/
+  `og:description` reuse the same truncated strings as the meta tags
+  (documented simplification over a separately-tuned longer OG variant);
+  `og:url` is `${NEXT_PUBLIC_APP_URL ?? 'https://abudhabimalayalees.com'}
+  ${path}` (same fallback convention as `fraud-detection.ts`/`sitemap.ts`);
+  `og:image` is the real content image (business `coverImageUrl ??
+  logoUrl`, member `photo`, classified `photoUrls[0]`, news
+  `posts.featuredImage`) at its own real `sharp`-read dimensions when one
+  exists, else the one shared generated 1200x630 fallback
+  (`src/app/opengraph-image.tsx`, `next/og`'s `ImageResponse`, real brand
+  tokens from `globals.css`). New exported helpers: `resolveContentImage`
+  (async — reads real dimensions off local disk for `/uploads/...` or
+  over HTTP for an absolute URL, never throws) and `getOgTypeOverride`
+  (see below).
+- **og:type**: Next's typed `openGraph.type` union has no
+  `'business'`/`'product'` value, and casting to it would throw a real
+  runtime error when the page rendered (not just a type error) — see
+  BLOCKERS.md #167 for the full technical finding, including why the
+  `other` catch-all doesn't work either (`name=`, not `property=`). Real
+  typed values are used where Next's union actually has a match
+  (`'profile'` for `/directory/[id]`, `'website'` for homepage/list
+  pages/jobs/news); `business-directory/[id]` (`business.business`) and
+  `classifieds/[id]` (`product`) instead render one literal
+  `<meta property="og:type">` tag directly in their own JSX via a new
+  `src/components/seo/og-type-meta.tsx` (React 19's native support for
+  hoisting a `<meta>` rendered anywhere in a Server Component's tree into
+  the real document `<head>`) — and deliberately never set
+  `openGraph.type` on those same two pages, so exactly one `og:type` tag
+  is ever emitted. Verified live on both.
+- `src/app/opengraph-image.tsx` — the one shared generated Open Graph
+  fallback image (`ImageResponse`, real 1200x630, verified live via curl
+  + independent PNG-header inspection), used wherever no real content
+  image exists.
+- Wired into the same 7 surfaces SEO Phase 1.1 touched:
+  `src/app/directory/[id]/page.tsx` (member `photo`, `type: 'profile'`),
+  `src/app/business-directory/[id]/page.tsx` (cover→logo fallback,
+  `og:type` override), `src/app/classifieds/page.tsx` +
+  `src/app/classifieds/[id]/page.tsx` (first listing photo, `og:type`
+  override), `src/app/jobs/page.tsx` + `src/app/jobs/[id]/page.tsx`
+  (generated fallback, no image column exists on jobs at all),
+  `src/app/news/[slug]/page.tsx` (`posts.featuredImage` — a real column
+  this phase's own initial recon had incorrectly assumed didn't exist,
+  corrected mid-implementation, see BLOCKERS.md #167), `src/app/
+  layout.tsx` (homepage — required a `metadataBase` fix, see below).
+- **A real Next.js bug found and fixed**: the homepage's `og:image`
+  initially resolved to `http://localhost:3120/opengraph-image?<hash>`
+  in production. Root cause: Next's `opengraph-image.tsx` file
+  convention takes priority over a route's own `openGraph.images` at the
+  exact same segment (root layout + root `opengraph-image.tsx` both live
+  at `src/app/`) — every other page sets its own images one segment
+  deeper, where it correctly wins. The real fix was Next's own documented
+  remedy: `metadataBase: new URL(getSiteUrl())` set once on the root
+  layout's metadata, which also cascades harmlessly to every other route.
+  Reverified live after the fix.
+- **`src/app/industries/[slug]/page.tsx`'s pre-existing `openGraph`
+  usage** (Business Directory Phase 10.4, outside this task's own
+  7-page scope) deliberately left untouched — reconfirmed live, no
+  regression.
+
+**Verified live** via real `curl`, checking for exactly one `og:type` tag
+and real-vs-generated image dimensions throughout: homepage (generated
+fallback + `metadataBase` fix), `/classifieds` + `/jobs` list pages
+(generated fallback), `/classifieds/[id]` on 2 real active listings (one
+temporarily given real `photoUrls` to prove the photo tier, then
+reverted — both `og:type="product"`), `/business-directory/[id]` on 3
+REAL draft businesses temporarily published then reverted to `draft`
+(cover tier — a genuine 2x2px leftover test fixture, sharp correctly
+read its real tiny dimensions, independently reconfirmed via `file`;
+logo tier — `logoUrl` temporarily set then reverted; no-image
+generated-fallback tier — all three `og:type="business.business"`),
+`/directory/[id]` on a real member with a real photo (real 1133x1280,
+not forced to 1200x630) and one without (generated fallback, both
+`type="profile"`), `/jobs/[id]` + `/news/[slug]` (0 real rows existed —
+one synthetic job + two synthetic posts, one with `featuredImage` one
+without, inserted via a throwaway `db` script, curled, then fully
+deleted, real 0/0 counts reconfirmed), and `/opengraph-image` itself
+(`curl -I` confirmed `Content-Type: image/png`, real PNG bytes
+independently checked at 1200x630). `pnpm tsc --noEmit`/`pnpm lint` both
+clean; no migration needed; `rm -rf .next` → `pnpm build` clean with
+`/opengraph-image` in the route manifest; `pm2 restart adm-web` back
+online and stable.
+
+Facebook Sharing Debugger / Google Search Console submission deliberately
+not attempted — same disclosed posture as Phase 13.2/SEO 1.1 (BLOCKERS.md
+#165/#166): a real external tool this sandbox has no meaningful way to
+drive. A human should run the Debugger against the real production URLs
+once real content is published.
+
+A real PM2 daemon crash mid-session (unrelated to this phase's own code)
+briefly took every VPS project offline; `pm2 resurrect` + a clean
+`rm -rf .next && pnpm build` + `pm2 save` restored everything. See
+BLOCKERS.md #167 for the full disclosure.
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` still
+  sitting untracked at the repo root, left alone again.
+

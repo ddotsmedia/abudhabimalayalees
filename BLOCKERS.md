@@ -8637,3 +8637,175 @@ instruction and may need revisiting.
        showed no crash-loop).
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        still sitting untracked at the repo root, left alone again.
+
+167. **SEO Phase 1.2 — Open Graph tags (social sharing optimization),
+     extending SEO Phase 1.1's `src/lib/metadata.ts` rather than a second
+     parallel metadata system.**
+     - **og:type reconciliation — the phase's central technical
+       finding.** Next 16.2.10's typed `openGraph.type` union (checked
+       directly in `node_modules/next/dist/lib/metadata/types/opengraph-
+       types.d.ts`) has no `'business'`/`'business.business'`/`'product'`
+       value. Worse than a compile-time inconvenience: reading Next's own
+       renderer (`node_modules/next/dist/lib/metadata/metadata.js`) shows
+       its `og.type` switch has an exhaustive `default` branch that
+       **throws** `Invalid OpenGraph type: ${type}` at request time — an
+       `as OpenGraphType` cast would compile but 500 the page the moment
+       it rendered, so a cast was never viable here. The `other` catch-
+       all (this project's usual escape hatch for "brief's API doesn't
+       match reality") was checked too and also rejected: `metadata.js`
+       renders every `other` entry as `<meta name="...">`, never
+       `property="..."`, so it can't produce real Open Graph markup
+       (confirmed the task's own verification instruction — grep the
+       rendered `<meta property="og:...">` tags — would never match an
+       `other`-sourced tag). **Resolution**: React 19 (confirmed real —
+       this app's `react-dom` 19.2.4 supports hoisting a `<meta>`
+       rendered anywhere in a Server Component's tree into the real
+       document `<head>`, documented React 19 behavior, not a Next
+       trick) lets `business-directory/[id]` and `classifieds/[id]`
+       render one literal `<meta property="og:type" content="...">` tag
+       directly in their own JSX (via a new `getOgTypeOverride` helper
+       and a small `<OgTypeMeta>` component — see below), while
+       deliberately never setting `openGraph.type` on those same two
+       pages, so exactly one `og:type` tag is emitted, never two.
+       Verified live: both pages show exactly one `og:type` meta tag
+       each. `/directory/[id]` (member profiles) needed no workaround at
+       all — Next's real union already includes `'profile'`, used
+       normally. The one substitution: Facebook's real OG namespace
+       spells the business type `business.business` (per
+       developers.facebook.com/docs/opengraph's own Business vertical),
+       not the brief's bare `business`.
+     - **A second, smaller TypeScript gap found while implementing the
+       above**: `@types/react`'s own `MetaHTMLAttributes` (checked in
+       `node_modules/@types/react/index.d.ts`) only declares `charSet`/
+       `content`/`httpEquiv`/`media`/`name` — no `property`, even though
+       Next's own og:site_name/og:determiner/etc. tags all use exactly
+       that attribute from plain untyped JS. Rather than a broad `any`
+       on the whole `<meta>` element, `src/components/seo/og-type-
+       meta.tsx` narrowly widens one typed prop object via an
+       intersection cast (`{ property, content } as
+       JSX.IntrinsicElements['meta'] & { property: string }`) — a single
+       documented, targeted assertion, not an undocumented `any`.
+     - **Image resolution — "generated image size 1200x630px" reconciled
+       as**: real content images (business `coverImageUrl ?? logoUrl`,
+       member `photo`, classified `photoUrls[0]`, news
+       `posts.featuredImage`) are used at their OWN real dimensions,
+       read via `sharp(...).metadata()` (already a dependency) —
+       resolved once per detail page in an exported `resolveContentImage`
+       helper (reads `/uploads/...` straight off local disk per
+       `STORAGE_DRIVER=local`'s own file layout, or fetches over HTTP for
+       an absolute R2/hotlink URL), never forced to 1200x630. 1200x630 is
+       only the size of the one shared **generated** fallback image
+       (`src/app/opengraph-image.tsx`, `next/og`'s `ImageResponse`, real
+       brand tokens from `globals.css` — gold #D4AF37/background
+       #FAF8F4/foreground #1E1E1E/gold-text #7A5D1A), used when no real
+       image exists at all (jobs — genuinely no image column on that
+       table, checked; homepage; list pages; a business/member/
+       classified/post with nothing set).
+     - **Correction to this phase's own initial recon**: news posts DO
+       have a real, already-populated `posts.featuredImage` column
+       (`src/server/db/schema/posts.ts`) — the brief's assumption that
+       "no cover/photo exists for jobs or news at all" was right for jobs
+       (double-checked, no image column exists there) but wrong for
+       posts. Discovered mid-implementation and wired in rather than
+       silently leaving real, already-existing editor-set data unused —
+       `/news/[slug]` now prefers `featuredImage`, falling back to the
+       generated image only when unset. Verified live both ways on two
+       synthetic posts (one with, one without).
+     - **A real Next.js behavior bug hit and fixed along the way**:
+       the homepage's `og:image` initially resolved to
+       `http://localhost:3120/opengraph-image?<hash>` in production —
+       discovered via live curl, not assumed. Root cause: Next's
+       `opengraph-image.tsx` file convention takes priority over a
+       route's own config-based `openGraph.images` when both live at the
+       exact same segment (the root layout and the root
+       `opengraph-image.tsx` both live at `src/app/` — documented Next
+       precedence, "file-based metadata takes higher priority than
+       config-based metadata"). Every other page in this app sets its
+       own `openGraph.images` one segment deeper, where it correctly
+       overrides the root default (confirmed live for `/classifieds`
+       before investigating the homepage's own bug) — so the fix was
+       never "make my explicit array win," it was Next's own documented
+       remedy: set `metadataBase` once on the root layout's metadata
+       (`new URL(getSiteUrl())`), which fixed the localhost fallback and,
+       per `metadataBase`'s whole purpose, cascades harmlessly to every
+       other route too (they already emit fully-qualified URLs
+       themselves). Re-verified live after the fix: correct production
+       domain.
+     - **OG title/description reused verbatim from the SEO 1.1 meta
+       title/description** rather than a separately-tuned, more generous
+       OG copy — the simpler of two defensible options the brief itself
+       left open, documented here rather than silently picked.
+     - **`src/app/industries/[slug]/page.tsx`'s pre-existing `openGraph:
+       { title, description, type: 'website' }`** (Business Directory
+       Phase 10.4, outside this task's own explicit 7-page list)
+       deliberately left untouched — re-curled live at
+       `/industries/building-materials` after this phase's changes to
+       confirm no regression (still renders its original 3 tags, no
+       `og:image`/`og:url`, unchanged from before this phase).
+     - **Verified live via real `curl`**, with exactly-one-og:type-tag
+       and real-vs-generated-image-dimension checks throughout:
+       - Homepage `/` — generated fallback, `metadataBase` fix confirmed.
+       - `/classifieds` and `/jobs` list pages — generated fallback,
+         `type: 'website'`.
+       - `/classifieds/ae9ef9d2-...` (real active listing, photoUrls
+         temporarily set to a real already-uploaded file to prove the
+         photo tier, then reverted to `null`) and
+         `/classifieds/0601a96c-...` (real listing, `photoUrls` already
+         `null` — generated-fallback tier) — both `og:type="product"`,
+         exactly one tag each.
+       - `/business-directory/[id]` on 3 REAL draft businesses
+         (temporarily published, then reverted to `draft` afterward —
+         same technique as Phase 13.2/SEO 1.1's own "publish then
+         restore" convention, no synthetic rows needed this time): a
+         business with a real `coverImageUrl` (a genuine 2x2px leftover
+         test fixture from an earlier compliance-testing phase — sharp
+         correctly read its real 2x2 dimensions rather than assuming
+         1200x630, independently reconfirmed via `file` on the raw JPEG
+         itself), a business with `logoUrl` temporarily set to a real
+         already-uploaded file (cover→logo fallback proven, then
+         `logoUrl` reverted to `null`), and a business with neither
+         (generated-fallback tier). All three: exactly one
+         `og:type="business.business"` tag.
+       - `/directory/[id]` on a real member with a real photo (real
+         1133x1280 dimensions, NOT forced to 1200x630) and a real member
+         with no photo (generated fallback) — both `og:type="profile"`.
+       - `/jobs/[id]` and `/news/[slug]` — 0 real rows existed (same
+         finding as SEO 1.1); one synthetic job and two synthetic posts
+         (one with `featuredImage`, one without) inserted directly via
+         `db` (throwaway scripts, same convention as `verify-seo-1-1.ts`/
+         `verify-sitemap.ts`, never committed, deleted after use), curled,
+         then fully deleted — real production counts (0 jobs, 0 posts)
+         reconfirmed unchanged afterward.
+       - `/opengraph-image` itself — `curl -I` confirmed
+         `Content-Type: image/png`; the actual PNG bytes independently
+         checked (not just trusting the `ImageResponse` config) — real
+         1200x630.
+     - **Facebook Sharing Debugger / Google Search Console submission
+       deliberately not attempted** — same disclosed posture as Phase
+       13.2/SEO 1.1's own identical entries (#165, #166): a real external
+       tool this sandbox has no meaningful way to drive, doubly so for a
+       site whose businesses/jobs/news are still 0 published outside
+       this verification's own temporary toggles. The emitted tags
+       themselves were verified correct and live; a human should run the
+       Debugger against the real production URLs once real content is
+       published.
+     - **A real PM2 daemon crash mid-session** (unrelated to this
+       phase's own code — coincided with an SSH connection reset) lost
+       the process registry for every app on the VPS, not just this one;
+       `pm2 resurrect` from the last saved dump brought every project
+       back, followed by a clean `rm -rf .next && pnpm build` (the first
+       post-crash build attempt had left a truncated `.next` with no
+       `BUILD_ID`, caught by checking for it explicitly rather than
+       trusting a "Compiled successfully" line alone) and `pm2 save` to
+       refresh the dump. Disclosed since it briefly took `adm-web` (and
+       every other VPS project) offline during this session — no code
+       change of this phase's own caused it.
+     - `pnpm tsc --noEmit`/`pnpm lint` both clean; no migration needed
+       (every image field read here already existed); `rm -rf .next` →
+       `pnpm build` clean with `/opengraph-image` appearing in the route
+       manifest as `○` static; `pm2 restart adm-web` back online and
+       stable (`pm2 status` — same PID, restart count unchanged, no
+       crash loop — after the unrelated daemon incident above was
+       resolved).
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       still sitting untracked at the repo root, left alone again.
