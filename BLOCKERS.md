@@ -9334,3 +9334,124 @@ instruction and may need revisiting.
        businesses back to 0, total businesses back to 3, total
        `business_reviews` rows back to 0 — all pre-existing rows
        untouched. Business page re-curled post-cleanup: real 404.
+
+173. **SEO Phase 3.1 — brief cites "Phase 6.2" for the prior sitemap
+     work; no sitemap-related work exists anywhere at Phase 6.2 in this
+     project's real history.** Checked directly — the actual prior work
+     is Business Directory Phase 13.2 (`src/lib/sitemap.ts`,
+     `src/app/sitemap.ts`, `src/app/sitemap_index.xml/route.ts`,
+     `src/app/sitemaps/{businesses,categories,industries,products}.xml/
+     route.ts`). Same "brief cites a phase number that doesn't match
+     reality" pattern this project has hit before (e.g. Business
+     Directory Phase 13.1's own "Phase 6.4" mismatch). Logged, not
+     blocked on — built directly against the real Phase 13.2
+     infrastructure instead.
+
+174. **SEO Phase 3.1 — reconciling this task's own new priority/
+     changefreq numbers against Phase 13.2's existing guessed values.**
+     Homepage `1.0` and news `0.6`/classifieds `0.7`/`daily` are net-new
+     (Phase 13.2 never had homepage, classifieds, or news entries at
+     all — the site's own root URL wasn't even in its own sitemap).
+     Business priority bumped `0.7` → `0.8` per this task's own explicit
+     number, applied consistently to *both* places a business entry's
+     priority is emitted: the combined `/sitemap.xml` (`src/app/
+     sitemap.ts`) AND the per-type child sitemap (`src/app/sitemaps/
+     businesses.xml/route.ts`) — the second one was originally missed
+     (this task's own brief only named the combined file explicitly) and
+     was caught by this phase's own `curl` verification showing `0.7`
+     still coming back from `/sitemaps/businesses.xml` after the
+     combined sitemap already showed `0.8`; fixed immediately, re-built,
+     re-verified. Categories/industries/products left exactly as Phase
+     13.2 set them (`monthly`/`0.5`, `monthly`/`0.5`, `weekly`/`0.6`) —
+     this task doesn't name them, so no new numbers were invented for
+     fields it doesn't mention.
+     - **Changefreq not specified by the brief** for homepage and news —
+       picked defensible defaults, documented in `src/app/sitemap.ts`'s
+       own header comment: homepage `daily` (it surfaces live content
+       sections, e.g. classifieds/news teasers, even though the
+       homepage's own markup rarely changes structurally), news `weekly`
+       (an individual article's own content doesn't change after
+       publishing, but new articles appear periodically — a slower
+       cadence than classifieds' constant listing churn, which is
+       exactly why classifieds got `daily` per this task's own stated
+       reasoning: "new listings").
+     - **Gating for the two new content types** — read `classifieds.ts`'s
+       own `list` procedure and `news.ts`'s own `list`/`getBySlug`
+       procedures directly rather than assuming: classifieds' real
+       public gate is `status: 'active'` AND not-yet-expired
+       (`expiresAt >= now()`) AND `needsReview: false` (all three, not
+       just `status`); posts' real public gate is `status: 'published'`
+       (not `publishedAt` being set — a post's `publishedAt` is stamped
+       once at first publish and never un-set, so `status` is the only
+       reliable live gate, same reasoning `updatedAt` rather than
+       `publishedAt` was chosen for `lastmod`).
+
+175. **SEO Phase 3.1 task 5 — ISR-vs-nightly-cron reconciliation for
+     "auto-update."** The combined `/sitemap.xml` already carries
+     `revalidate = 3600` (hourly ISR) from Business Directory Phase
+     13.2 — this already satisfies task 5's "sitemap should auto-update
+     when new content is added" ask more thoroughly than a nightly
+     BullMQ cron regenerating a static file would (hourly is a tighter
+     cadence than nightly), and the 4 (now 6) hand-rolled per-type child
+     route handlers under `src/app/sitemaps/*.xml/` are real per-request
+     `GET` handlers with no caching at all — confirmed by this phase's
+     own `curl` sequence: inserting a synthetic business/post appeared
+     in `/sitemaps/businesses.xml`/`/sitemaps/news.xml` on the very next
+     request, no build or restart needed. No redundant BullMQ cron job
+     was built to "regenerate" something Next's own ISR + real
+     per-request route handlers already keep fresher than a nightly job
+     ever could. Per the task's own explicit "your call, don't feel
+     obligated" on the optional warm/ping cron — not built; a log-only
+     job that pings a URL this app already serves fresh on every request
+     adds operational surface (another BullMQ recurring job, another
+     thing that can silently fail) without closing any real freshness
+     gap, so it was skipped rather than added for its own sake.
+
+176. **SEO Phase 3.1 task 4 — 50k-URL-per-sitemap cap, real observed
+     counts.** Checked directly via a throwaway `tsx` script (deleted
+     after use, never committed) rather than assumed: 0 published
+     businesses, 170 product categories, 5 industries, 0 active
+     products (parent-business-published gate), 2 active/not-expired/
+     not-needing-review classifieds, 0 published posts — real total
+     178 URLs across the entire combined `/sitemap.xml` (including the
+     1 new homepage entry), nowhere close to Google's 50,000-URL-per-
+     sitemap limit even after this phase added 2 entirely new content
+     types. No pagination/splitting logic was built for a scale that
+     doesn't exist and isn't close — a defensive comment documenting
+     this exact reasoning (plus these real counts) was added to
+     `src/app/sitemap.ts`'s own header rather than silently skipping
+     the task. If any single entity type ever approached 50k, the
+     natural place to split would be that type's own per-type child
+     sitemap under `src/app/sitemaps/*.xml/` (already split by entity
+     type since Phase 13.2), not the combined file. Same "don't
+     over-engineer for a scale that doesn't exist" posture as Business
+     Directory Phase 13.1's own scale reconciliation.
+
+177. **SEO Phase 3.1 — verification method.** Real `curl` against the
+     live domain throughout, no synthetic-data toggling of real rows.
+     Production's 2 real active classifieds (confirmed pre-existing,
+     `status: 'active'`) were used directly, read-only, to verify the
+     classifieds sitemap end to end — no synthetic classified needed for
+     the "real entries appear" half of verification. For the halves with
+     zero real rows (published businesses, published posts) and for the
+     two exclusion checks (draft post, expired/needsReview classified),
+     inserted synthetic rows via a throwaway `tsx` script (never
+     committed, deleted from the VPS both before every `pnpm build` —
+     `next build`'s own type-checker otherwise fails on a loose top-
+     level script — and again after verification) covering: 1 synthetic
+     published business (proves the `0.7` → `0.8` bump on real business
+     entries, since prod currently has 0 real published businesses), 1
+     synthetic published post + 1 synthetic draft post (proves the news
+     code path and draft exclusion, since prod currently has 0 real
+     posts of any status), 1 synthetic expired classified + 1 synthetic
+     `needsReview: true` classified (proves both non-public states are
+     excluded, alongside the 2 real active ones staying visible
+     throughout). All synthetic rows (plus their synthetic `user` rows)
+     deleted afterward; fresh `curl`s of the same 3 hand-rolled per-type
+     endpoints reconfirmed every synthetic entry gone and every real row
+     untouched, and the synthetic business/post URLs both re-curled to
+     confirm real 404s. `google Search Console submission` deliberately
+     not attempted — same disclosed posture as every prior SEO phase
+     (BLOCKERS.md #165-#172): a real external tool this sandbox has no
+     meaningful way to drive. A human should submit the real sitemap
+     once real content is published.

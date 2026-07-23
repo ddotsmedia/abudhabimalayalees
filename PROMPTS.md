@@ -7644,3 +7644,104 @@ published.
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` still
   sitting untracked at the repo root, again.
 
+
+## SEO Phase 3.1 — Enhanced XML sitemaps (2026-07-23)
+
+Brief cites "Phase 6.2" for the prior sitemap work — no sitemap-related
+work exists anywhere at Phase 6.2 in this project's real history; the
+actual prior work is Business Directory Phase 13.2 (`src/lib/
+sitemap.ts`, `src/app/sitemap.ts`, `src/app/sitemap_index.xml/
+route.ts`, `src/app/sitemaps/{businesses,categories,industries,
+products}.xml/route.ts`). Same "brief cites a phase number that doesn't
+match reality" pattern this project has hit before (e.g. Business
+Directory Phase 13.1's own "Phase 6.4" mismatch). Logged, not blocked
+on — see BLOCKERS.md #173.
+
+**Closed a real gap Phase 13.2 left**: the combined `/sitemap.xml` had
+no homepage entry and no classifieds/news entries at all. Added:
+- `src/lib/sitemap.ts`: `getSitemapClassifieds()` (real gate — same as
+  `classifieds.ts`'s own `list` procedure: `status: 'active'` AND
+  not-yet-expired AND `needsReview: false`, confirmed by reading that
+  procedure directly) and `getSitemapNews()` (real gate — same as
+  `news.ts`'s own `list`/`getBySlug`: `status: 'published'`).
+- `src/app/sitemap.ts`: homepage entry (`priority: 1.0`, `changeFrequency:
+  'daily'`, bare `siteUrl`, no DB query), classifieds entries (`priority:
+  0.7`, `changeFrequency: 'daily'` — this task's own explicit numbers),
+  news entries (`priority: 0.6`, `changeFrequency: 'weekly'` —
+  undocumented by the brief, chosen because articles don't change after
+  publishing but new ones appear periodically). Business entries'
+  priority bumped `0.7` → `0.8` per this task's own explicit new number.
+  Categories/industries/products untouched — this task doesn't name
+  them, so Phase 13.2's existing values stand.
+- New `src/app/sitemaps/classifieds.xml/route.ts` and `src/app/
+  sitemaps/news.xml/route.ts`, mirroring the 4 existing per-type child
+  route handlers exactly. `src/app/sitemap_index.xml/route.ts` now lists
+  6 children instead of 4.
+- **Caught via this phase's own `curl` verification, not review**:
+  `src/app/sitemaps/businesses.xml/route.ts` still hardcoded `0.7` after
+  the combined sitemap was bumped to `0.8` — this task's own brief only
+  named the combined file explicitly. Fixed for consistency (both
+  describe the same real URLs), rebuilt, re-verified. See BLOCKERS.md
+  #174.
+
+**Task 5 (auto-update) reconciliation**: the combined `/sitemap.xml`
+already carries `revalidate = 3600` (hourly ISR, from Phase 13.2) — this
+already satisfies "auto-update on new content" more thoroughly than a
+nightly BullMQ cron would. The per-type child route handlers are real
+per-request `GET` handlers with no caching at all (confirmed: a
+synthetic insert appeared in `/sitemaps/businesses.xml` on the very next
+request, no build/restart needed). No redundant cron job built to
+"regenerate" something ISR + real per-request handlers already keep
+fresher than nightly ever could. See BLOCKERS.md #175.
+
+**Task 4 (50k-URL cap) — real observed counts** (checked directly via a
+throwaway, never-committed `tsx` script): 0 published businesses, 170
+product categories, 5 industries, 0 active products, 2 active
+classifieds, 0 published posts — real total 178 URLs across the whole
+combined sitemap including the new homepage entry, nowhere close to
+Google's 50,000-URL-per-sitemap limit. No pagination/splitting logic
+built for a scale that doesn't exist; documented in `src/app/
+sitemap.ts`'s own header comment instead, with the per-type child
+sitemaps named as the natural future split point if any one type ever
+approached that count. See BLOCKERS.md #176.
+
+**Verification — real `curl` throughout, no toggling of real rows.**
+Production's 2 real active classifieds were used directly, read-only.
+For the zero-real-row cases (published businesses, published posts) and
+the two exclusion checks (draft post, expired/needsReview classified),
+inserted synthetic rows via a throwaway `tsx` script (never committed,
+deleted from the VPS before every `pnpm build` since `next build`'s own
+type-checker fails on a loose top-level script, and again after
+verification):
+- `curl /sitemaps/businesses.xml` (synthetic published business
+  present) → `priority: 0.7` first (bug), fixed to `0.8`, re-curled →
+  `0.8` confirmed.
+- `curl /sitemaps/news.xml` → exactly 1 entry (the synthetic published
+  post), the synthetic draft post correctly absent.
+- `curl /sitemaps/classifieds.xml` → still exactly the 2 real active
+  entries; the synthetic expired classified and the synthetic
+  `needsReview: true` classified both correctly absent.
+- `curl /sitemap.xml` (combined) → homepage entry present with
+  `priority: 1`, business entry at `0.8`, classifieds at `0.7`/`daily`,
+  news at `0.6`/`weekly`, all matching the per-type sitemaps.
+- `curl /sitemap_index.xml` → all 6 child `<sitemap>` URLs listed,
+  each individually resolving.
+- Cleanup: deleted all synthetic rows (business, 2 posts, 2
+  classifieds, 2 synthetic users); re-curled all 3 hand-rolled per-type
+  endpoints — confirmed every synthetic entry gone, every real row
+  untouched; re-curled the synthetic business/post URLs directly —
+  both real 404s.
+
+`pnpm tsc --noEmit`/`eslint` clean; `rm -rf .next` → `pnpm build` clean
+on the VPS (both new route handlers appear in the build manifest);
+`pm2 restart adm-web` back online and stable (`pm2 status` showed
+`online`, restart count incremented by exactly 2 across the two
+deploys this phase needed — no crash loop).
+
+Google Search Console submission deliberately not attempted — same
+disclosed posture as every prior SEO phase (BLOCKERS.md #165-#172): a
+real external tool this sandbox has no meaningful way to drive. A human
+should submit the real sitemap once real content is published.
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` still
+  sitting untracked at the repo root, again.
