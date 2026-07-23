@@ -7406,3 +7406,84 @@ against the real production URLs once real content is published.
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` still
   sitting untracked at the repo root, again.
 
+## SEO Phase 2.1 — LocalBusiness schema (2026-07-23)
+
+New `src/lib/schema.ts` — `buildLocalBusinessSchema` (real inferred tRPC
+output types from `businesses.getById`/`getCredentialsSummary`, not a
+loose hand-typed interface) plus `toJsonLdScriptProps`, a shared
+JSON-LD-to-`<script>` escaping helper extracted from the one prior
+JSON-LD precedent in this app (`src/app/industries/[slug]/page.tsx`'s
+Business Directory Phase 10.4 CollectionPage) so the `<` → `<`
+escaping logic isn't duplicated. Wired into
+`business-directory/[id]/page.tsx`, rendered right after `<SiteHeader />`
+— same placement convention as that precedent.
+
+Field mapping, every key traced back to a real column/value:
+- `name`/`description` (richer `companyDescription` preferred, same
+  fallback SEO Phase 1.1 established) / `image` (the exact same resolved
+  `cover ?? logo` `OgImage` SEO Phase 1.2 built for `og:image`, recomputed
+  here since Server Component render and `generateMetadata` are separate
+  invocations) / `telephone`/`email` (gated by the same
+  `contactInfoVisible` check `getById`'s own `toDetail` already applies —
+  null for an anonymous page load, never bypassed) / `sameAs` (the
+  business's own external `website`, since `url` is this profile's own
+  internal page).
+- **`address` — real `PostalAddress`, not the task's own literal
+  `StructuredValue`** (a real but different, more generic schema.org
+  type — corrected as a straightforward brief typo). Built from
+  `address` → `streetAddress`, `area` → `addressLocality`, `emirate` →
+  `addressRegion`, `addressCountry` hardcoded `'AE'`, plus
+  `postOfficeBoxNumber` from the separate real `postalAddress` column.
+  `postalCode` omitted entirely — no such column exists, and UAE
+  addresses generally don't use them; never fabricated.
+- `areaServed`: the task's own literal `"UAE"` plain string.
+- `aggregateRating`: only when `credentialsSummary.reviewCount > 0`
+  (schema.org/Google's own "don't emit a zero-review aggregateRating"
+  guidance).
+- `priceRange`: a new `businesses.getPriceRange` procedure — a real
+  min/max aggregate over the business's own active `products.unitPrice`
+  (not `getProducts`'s paginated page-1 teaser); `null` when there are no
+  active products or they span more than one currency (never a
+  mislabeled/fabricated range), else `"AED X - AED Y"`.
+- `openingHoursSpecification`: **deliberately omitted.** `businessHours`
+  is unstructured free text with no guaranteed format — a regex parse
+  risking a wrong structured claim is worse than no claim at all. See
+  BLOCKERS.md #169.
+
+**Verification — synthetic data only, no real row touched.** Reconfirmed
+0 real published businesses exist in production (via the app's own real
+DB connection, `npx tsx --env-file=.env` importing `./src/server/db/
+index.ts` directly — not `docker exec ... psql`). Per this phase's own
+explicit instruction not to toggle any real business's `status` this
+time, built ONE fully synthetic published business (name
+`Al <Test> "Quotes" Trading`, the task's own `<`/`"` escaping stress
+test), 2 synthetic reviewer users + 2 approved reviews, and 2 synthetic
+active products — all inserted directly via the app's own Drizzle
+connection, same "create-then-delete a row you fully own" pattern SEO
+Phase 1.1/1.2's own synthetic verification already used. Curled the live
+page before (0 reviews/products: confirmed `aggregateRating` and
+`priceRange` keys both absent) and after (2 reviews/2 products: confirmed
+both present, `ratingValue: 4.5`, `ratingCount: 2`, `priceRange: "AED 40 -
+AED 250"`) — each response parsed with a real `JSON.parse`. Confirmed the
+`<`/`"` name renders correctly escaped in the raw `<script>` tag
+(`<Test>`, no premature tag closure) and round-trips back to the
+literal `<`/`"` characters after parsing. Deleted every synthetic row
+afterward (reviews, products, business, both users) and reconfirmed via a
+fresh `SELECT` that 0 remained. See BLOCKERS.md #169 for full detail,
+including the 2 unrelated pre-existing "…Test…"-named businesses found
+(not created by this run, left untouched).
+
+`pnpm tsc --noEmit`/`eslint` clean; `rm -rf .next` → `pnpm build` clean on
+the VPS (local build hit an unrelated Windows scratchpad-path-length
+Turbopack panic, not a code issue); `pm2 restart adm-web` back online and
+stable (restart count +1, no crash loop, homepage `curl` HTTP 200).
+
+Google Rich Results Test deliberately not attempted — same disclosed
+posture as every prior SEO phase's external-tool asks (BLOCKERS.md
+#165/#166/#167/#168): a real external tool this sandbox has no meaningful
+way to drive. A human should run it against a real production URL once
+real content is published.
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` still
+  sitting untracked at the repo root, again.
+

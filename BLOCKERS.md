@@ -9017,3 +9017,112 @@ instruction and may need revisiting.
        real content is published.
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        still sitting untracked at the repo root, again.
+
+169. **SEO Phase 2.1 — LocalBusiness schema.** New `src/lib/schema.ts`
+     (`buildLocalBusinessSchema` + a `toJsonLdScriptProps` helper
+     extracted from the one prior JSON-LD precedent, `src/app/industries/
+     [slug]/page.tsx`'s Business Directory Phase 10.4 CollectionPage, so
+     the `<` → `<` script-tag-escaping logic isn't duplicated a
+     second time), wired into `business-directory/[id]/page.tsx` right
+     after `<SiteHeader />`, same placement convention as that precedent.
+     - **`PostalAddress`, not the task's own literal `StructuredValue`.**
+       The task wording asked for "address (StructuredValue with
+       streetAddress, addressLocality, postalCode)" — `StructuredValue`
+       is a real schema.org type, but a different, more generic one; the
+       correct type for a postal address is `PostalAddress`. Treated as a
+       straightforward brief typo, not preserved literally. Built from
+       real free-text columns: `address` → `streetAddress` (unstructured
+       prose, but the closest real content — same "don't split what was
+       never split" posture `businesses.ts`'s own comment already uses
+       for not forcing `area` into the members `uaeArea` enum),
+       `area` → `addressLocality`, `emirate` → `addressRegion`,
+       `addressCountry` hardcoded `'AE'` (this app is UAE-only,
+       confirmed throughout its history). `postOfficeBoxNumber` populated
+       from the separate real `postalAddress` (PO-Box) column when set,
+       for extra fidelity (optional, per the task's own "your call").
+       `postalCode` **omitted entirely** — no such column exists anywhere
+       on `businesses`, and UAE physical addresses generally don't use
+       postal codes; inventing one would be exactly the fabricated data
+       this project's standing instruction forbids.
+     - **`aggregateRating` gated on `credentialsSummary.reviewCount > 0`**,
+       per schema.org/Google's own guidance that a zero-review
+       `aggregateRating` is invalid — the key is omitted below that
+       threshold, never emitted with a `0`.
+     - **`openingHoursSpecification` — deliberately NOT attempted.**
+       `businessHours` (Registration Phase 4.3) is unstructured free
+       text with no guaranteed day/time format — schema.org's
+       `OpeningHoursSpecification` requires structured `dayOfWeek`/
+       `opens`/`closes` values, and a regex parse of arbitrary prose
+       risks silently mis-parsing real hours into a wrong structured
+       claim, which is worse than omitting the field outright (a wrong
+       "closed" claim could cost a real business real customers). No
+       structured hours data exists anywhere in this schema; only free
+       text. Omitted entirely rather than built with a fragile parser.
+     - **`priceRange` — new `businesses.getPriceRange` procedure**, a
+       real min/max aggregate over the business's own *active* products'
+       `unitPrice` (not `getProducts`'s page-1 teaser, which is paginated
+       and would silently under-report the true min/max past one page).
+       Returns `null` (never a fabricated range) when there are no active
+       products, or when they span more than one distinct `currency` —
+       picking one of several real currencies to label a combined range
+       would misrepresent the other currency's prices, so this
+       deliberately declines to guess rather than mislabel. Formatted as
+       a plain `"AED X - AED Y"` string (or a single `"AED X"` when
+       min === max), per the task's own literal example format.
+     - **`telephone`/`email` — same `contactInfoVisible` gating `toDetail`
+       already applies to `getById`'s own response.** An anonymous page
+       load's JSON-LD has no `telephone`/`email` (same as the visible
+       Contact card on that same page load) — never bypassed just to
+       make the schema "look more complete" than the page itself.
+       Verified directly: the live synthetic-business curl below shows
+       neither key, confirming this gating actually holds through the
+       schema path, not just the visible UI.
+     - **`sameAs`**: the business's own external `website` column, since
+       `url` here is this profile's own `abudhabimalayalees.com` page
+       (matching the industries page's own existing convention of a
+       nested `LocalBusiness.url` pointing at the internal directory
+       page) — `sameAs` is schema.org's field for "other authoritative
+       pages about this same entity," which a business's own external
+       site genuinely is.
+     - **Verification: 0 real published businesses in production**
+       (reconfirmed via the app's own real DB connection —
+       `npx tsx --env-file=.env` importing `./src/server/db/index.ts`
+       directly, not `docker exec ... psql`, per the standing
+       docker-exec-psql-can-misreport caution — before assuming this,
+       same as every prior SEO phase). Per this phase's own explicit
+       standing instruction NOT to toggle any real business's `status`
+       or mutate any other real row this time (SEO Phase 1.3's own
+       verification directly toggling real rows was flagged as an
+       unauthorized production mutation): built ONE fully synthetic
+       published business (name `Al <Test> "Quotes" Trading` — the
+       task's own suggested `<`/`"` escaping stress-test), 2 synthetic
+       reviewer `user` rows + 2 approved `business_reviews` rows, and 2
+       synthetic active `products` rows, all inserted directly via the
+       app's own Drizzle `db` connection (same "createCaller/direct-db
+       script you fully own and clean up" pattern SEO Phase 1.1/1.2's own
+       synthetic job/news-post verification already established) —
+       never an existing real row. Curled the live page in 2 states
+       (zero reviews/no products, then with both), parsed each response
+       with a real `JSON.parse`, then deleted the reviews, products, the
+       business, and both synthetic users — reconfirmed via a fresh
+       `SELECT` that 0 rows matching this run's own IDs/emails remained
+       afterward (2 unrelated pre-existing "…Test…"-named businesses from
+       earlier phases were found and deliberately left untouched — not
+       created by this run, not this task's concern).
+     - `pnpm tsc --noEmit`/`eslint` both clean (local build itself hit an
+       unrelated Windows-path-length Turbopack panic from this session's
+       own deeply-nested scratchpad directory, not a code issue — the
+       real build ran on the VPS instead); `rm -rf .next` → `pnpm build`
+       clean on the VPS (`.next/BUILD_ID` present); `pm2 restart adm-web`
+       back online and stable (restart count incremented by exactly 1,
+       no crash loop, homepage `curl` HTTP 200 after restart).
+     - **Google Rich Results Test deliberately not attempted** — same
+       disclosed posture as every prior SEO phase's external-tool asks
+       (#165/#166/#167/#168): a real external tool this sandbox has no
+       meaningful way to drive. The JSON-LD's own structure was verified
+       directly against schema.org's real `LocalBusiness`/`PostalAddress`/
+       `AggregateRating` types; a human should run the Rich Results Test
+       against a real production URL once real content is published.
+     - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
+       still sitting untracked at the repo root, again; the 2 pre-existing
+       "…Test…"-named businesses found during verification (see above).
