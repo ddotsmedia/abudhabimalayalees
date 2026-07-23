@@ -21,6 +21,21 @@ import { MessageSellerButton } from '@/components/classifieds/message-seller-but
 import { getPageMetadata, getOgTypeOverride, resolveContentImage } from '@/lib/metadata';
 import { OgTypeMeta } from '@/components/seo/og-type-meta';
 import { buildProductSchema, toJsonLdScriptProps } from '@/lib/schema';
+import { UAE_AREA_COORDINATES } from '@/lib/uae-area-coordinates';
+
+// SEO Phase 4.3 — task 4's new map embed. Mirrors `contact-card.tsx`'s
+// exact key-free `google.com/maps?q=...&output=embed` URL pattern
+// (Registration Phase 11.2's business map embed), fed by the listing's
+// `uaeArea` -> `UAE_AREA_COORDINATES` RAW centroid — deliberately NOT
+// `getListingCoordinates`'s jittered variant (see `buildProductSchema`'s
+// own comment in src/lib/schema.ts for the full reasoning). This page
+// has no per-listing lat/lng column to be more precise than area-level
+// with, and that's an honest privacy positive for a seller who never
+// gave an exact address in the first place.
+function classifiedMapEmbedSrc(uaeArea: keyof typeof UAE_AREA_COORDINATES): string {
+  const { lat, lng } = UAE_AREA_COORDINATES[uaeArea];
+  return `https://www.google.com/maps?q=${lat},${lng}&output=embed`;
+}
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata.
 // Same NOT_FOUND catch as the page body below — `getById` also 404s a
@@ -156,6 +171,22 @@ export default async function ClassifiedDetailPage({
             )}
 
             <p className="whitespace-pre-line text-sm text-foreground/90">{item.description}</p>
+
+            {/* SEO Phase 4.3 task 4 — area-level map embed, placed right
+                after the description and before the contact section,
+                near the area text above (this page's own single-column
+                layout has no sidebar slot the way the business
+                directory's ContactCard has, so this is the next most
+                sensible position for it). */}
+            <div className="overflow-hidden rounded-lg border border-border">
+              <iframe
+                src={classifiedMapEmbedSrc(item.uaeArea)}
+                title={`Map showing the approximate area (${item.uaeArea}) for this listing`}
+                className="h-48 w-full border-0"
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+              />
+            </div>
 
             <div className="border-t border-border pt-4">
               {item.contactInfoVisible ? (

@@ -1,6 +1,11 @@
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@/server/trpc/root';
 import { getSiteUrl, type OgImage } from '@/lib/metadata';
+// SEO Phase 4.3 — reusing the one real, existing coordinate source for
+// classifieds rather than duplicating it (see `buildProductSchema`'s own
+// `geo` comment below for why this is the *raw*, un-jittered centroid,
+// not `getListingCoordinates`'s list-view jitter).
+import { UAE_AREA_COORDINATES } from '@/lib/uae-area-coordinates';
 
 // SEO Phase 2.1 — real inferred tRPC output types (per this phase's own
 // instruction to use the actual procedures' inferred output rather than
@@ -179,6 +184,25 @@ export function buildLocalBusinessSchema(
     schema.priceRange = formatPriceRange(priceRange);
   }
 
+  // SEO Phase 4.3 — `geo`/`GeoCoordinates`, only when this business has
+  // real, non-null `latitude`/`longitude` (Registration Phase 7.2's
+  // Google Places Autocomplete+Details flow, populated when an owner
+  // picks a real address suggestion — see this project's own
+  // `contact-card.tsx`, which already builds its key-free map embed off
+  // these same two columns). Omitted entirely otherwise — same
+  // "omit, don't fabricate" discipline every other optional field on
+  // this schema already follows; there is no fallback centroid/estimate
+  // for a business the way classifieds' `uaeArea` gives one below, since
+  // a business's real free-text `area`/`emirate` columns aren't a closed
+  // enum with a known coordinate table.
+  if (business.latitude != null && business.longitude != null) {
+    schema.geo = {
+      '@type': 'GeoCoordinates',
+      latitude: business.latitude,
+      longitude: business.longitude,
+    };
+  }
+
   // SEO Phase 2.3 — `review` array, only attached when non-empty (see
   // this function's own header comment). `reviewBody` is only included
   // when `reviewText` is a real, non-empty string — `reviewText` is
@@ -265,6 +289,26 @@ export function buildLocalBusinessSchema(
 //    `Product.image` accepts a single URL or an array — an array is the
 //    more complete, still 100%-real-data option) rather than only the
 //    first. Omitted entirely for a listing with no photos.
+//
+// 5. SEO Phase 4.3 — `geo`/`GeoCoordinates`, always present (unlike
+//    `buildLocalBusinessSchema`'s conditional version above):
+//    `classifieds.uaeArea` is a required, non-nullable enum column
+//    (Classifieds Phase 8.1's own schema comment), so every listing has
+//    a real area value, and `UAE_AREA_COORDINATES` (src/lib/
+//    uae-area-coordinates.ts) has a real centroid for every one of its
+//    values — there is no listing for which this key would need to be
+//    omitted. Deliberately the RAW table value, NOT
+//    `getListingCoordinates`'s per-listing jittered variant (used only
+//    by `/classifieds?view=map`'s own visual pin-separation, so
+//    overlapping listings in the same area don't render as one
+//    indistinguishable dot) — that jitter is a fabricated, id-seeded
+//    visual offset with no real-world meaning, and structured data fed
+//    to Google/crawlers should represent genuine location signal, not
+//    an artificially displaced point invented purely for map-pin
+//    legibility. This is therefore honestly AREA-level precision, not
+//    address-level — there is no per-listing address/coordinate
+//    anywhere on this table to be more precise than that. See
+//    BLOCKERS.md.
 export function buildProductSchema(item: ClassifiedDetail, rating: ClassifiedListingRating): Record<string, unknown> {
   const siteUrl = getSiteUrl();
   const url = `${siteUrl}/classifieds/${item.id}`;
@@ -300,6 +344,15 @@ export function buildProductSchema(item: ClassifiedDetail, rating: ClassifiedLis
       ratingCount: rating.count,
     };
   }
+
+  // SEO Phase 4.3 — always present, raw area centroid (see this
+  // function's own header comment, point 5).
+  const areaCenter = UAE_AREA_COORDINATES[item.uaeArea];
+  schema.geo = {
+    '@type': 'GeoCoordinates',
+    latitude: areaCenter.lat,
+    longitude: areaCenter.lng,
+  };
 
   return schema;
 }
