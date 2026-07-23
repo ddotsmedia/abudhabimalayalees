@@ -21,6 +21,7 @@ import {
   caseStudies,
   featuredBusinesses,
   productCategories,
+  webVitalsLog,
 } from '@/server/db/schema';
 import {
   COMPLIANCE_CHECK_TYPE_VALUES,
@@ -560,6 +561,46 @@ export const adminRouter = createTRPCRouter({
       pages,
       total: pages.length,
       flaggedCount: pages.filter((p) => p.hasAnyIssue).length,
+    };
+  }),
+
+  // SEO Phase 6.1 task 5 — "/admin/seo-audit shows Core Web Vitals."
+  // Real, stateless aggregation over `web_vitals_log` (see that table's
+  // own schema comment) — same "recomputed fresh, nothing pre-rolled-up"
+  // posture as `getNapAudit`. `p75` (the 75th percentile, computed with
+  // Postgres's own `percentile_cont` rather than approximated in JS) is
+  // Google's own real Core Web Vitals methodology, not an average — a
+  // metric "passes" at the 75th percentile, not on its mean. Scoped to
+  // the last 7 days so a stale metric from months ago doesn't drag down
+  // a page that's since been fixed. Grouped by metric `name` only (not
+  // also by `path`) — this app's real traffic volume (confirmed low in
+  // every prior phase's own verification) is too sparse to support a
+  // meaningful per-path breakdown without every bucket reading "1
+  // sample," which would be false precision, not real signal.
+  getWebVitalsSummary: adminProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db
+      .select({
+        name: webVitalsLog.name,
+        count: sql<number>`count(*)`,
+        p75: sql<number>`percentile_cont(0.75) within group (order by ${webVitalsLog.value})`,
+        avg: sql<number>`avg(${webVitalsLog.value})`,
+        goodCount: sql<number>`count(*) filter (where ${webVitalsLog.rating} = 'good')`,
+        poorCount: sql<number>`count(*) filter (where ${webVitalsLog.rating} = 'poor')`,
+      })
+      .from(webVitalsLog)
+      .where(sql`${webVitalsLog.createdAt} >= now() - interval '7 days'`)
+      .groupBy(webVitalsLog.name);
+
+    return {
+      metrics: rows.map((r) => ({
+        name: r.name,
+        count: Number(r.count),
+        p75: Number(r.p75),
+        avg: Number(r.avg),
+        goodCount: Number(r.goodCount),
+        poorCount: Number(r.poorCount),
+      })),
+      windowDays: 7,
     };
   }),
 

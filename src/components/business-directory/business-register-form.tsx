@@ -2,8 +2,8 @@
 
 import { useRef, useState, type DragEvent, type FormEvent } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { Award, CheckCircle2, ChevronDown, ChevronUp, Loader2, Percent, Plus, Trash2, UploadCloud } from 'lucide-react';
-import HCaptcha from '@hcaptcha/react-hcaptcha';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -30,6 +30,10 @@ const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 // Registration Phase 8.4 task 3 — same "inert until the user provisions
 // a real hCaptcha site" posture as register-form.tsx.
 const HCAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY;
+
+// SEO Phase 6.1 task 4 — same static-import-into-a-conditionally-shown-
+// widget fix as register-form.tsx's own identical `HCaptcha` import.
+const HCaptcha = dynamic(() => import('@hcaptcha/react-hcaptcha'), { ssr: false });
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {

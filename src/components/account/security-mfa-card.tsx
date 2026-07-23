@@ -1,12 +1,19 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { QRCodeCanvas } from 'qrcode.react';
+import dynamic from 'next/dynamic';
 import { authClient } from '@/lib/auth-client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+
+// SEO Phase 6.1 task 4 — same "only actually shown during one step of a
+// gated flow" reasoning as profile-qr-button.tsx's identical change; this
+// card is mounted on /account/security for every visitor, but the QR
+// canvas itself only renders during the `setup-verify` step of opting
+// into MFA.
+const QRCodeCanvas = dynamic(() => import('qrcode.react').then((m) => m.QRCodeCanvas), { ssr: false });
 
 type Step = 'status' | 'enable-password' | 'setup-verify' | 'disable-password' | 'regenerate-password' | 'show-new-codes';
 

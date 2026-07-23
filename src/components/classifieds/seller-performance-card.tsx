@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Star, ChevronDown } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
+import { Skeleton } from '@/components/ui/skeleton';
 
 // Classifieds Phase 8.2 — "breakdown tooltip" (task 4) is implemented as
 // a click-to-reveal disclosure rather than a hover tooltip: this app has
@@ -15,7 +16,14 @@ export function SellerPerformanceCard({ sellerId, hideProfileLink }: { sellerId:
   const { data, isLoading } = trpc.classifieds.getSellerPerformance.useQuery({ sellerId });
   const [open, setOpen] = useState(false);
 
-  if (isLoading || !data) return null;
+  // SEO Phase 6.1 task 3 -- was a single `isLoading || !data` early
+  // return, so this card (and everything below it, e.g. ClassifiedRating)
+  // shifted down the instant the query resolved. Reserve space during the
+  // real loading window; `!data` post-load (no track record row exists at
+  // all) is a genuine "nothing to show" case, not a loading flicker, so
+  // that one still collapses to null.
+  if (isLoading) return <Skeleton className="h-14 rounded-lg" />;
+  if (!data) return null;
 
   const hasTrackRecord = data.totalRatings > 0 || data.totalSales > 0;
 

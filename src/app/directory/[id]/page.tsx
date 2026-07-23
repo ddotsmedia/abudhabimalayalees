@@ -117,7 +117,20 @@ export default async function MemberDetailPage({
             <div className="relative">
               <div className="relative flex size-24 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
                 {member.photo ? (
-                  <Image src={member.photo} alt={member.photoAltText || member.name} fill sizes="96px" className="object-cover" />
+                  // SEO Phase 6.1 task 2 -- when there's no cover photo,
+                  // this is the real LCP candidate on this page (the
+                  // gradient-only cover-banner fallback has no <Image> at
+                  // all). `priority` only when there's no cover photo --
+                  // marking two images priority on the same page would
+                  // just compete for the same preload budget.
+                  <Image
+                    src={member.photo}
+                    alt={member.photoAltText || member.name}
+                    fill
+                    sizes="96px"
+                    priority={!member.coverImageUrl}
+                    className="object-cover"
+                  />
                 ) : (
                   <UserRound className="size-10" strokeWidth={1.5} />
                 )}

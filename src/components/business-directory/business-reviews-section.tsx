@@ -7,6 +7,7 @@ import { trpc } from '@/lib/trpc/client';
 import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { Skeleton } from '@/components/ui/skeleton';
 import { StarRow } from '@/components/classifieds/classified-rating';
 
 // Business Directory Phase 1.2 task 3 — owner-only, only on a review
@@ -103,7 +104,13 @@ export function BusinessReviewsSection({ businessId, businessOwnerId }: { busine
 
       <div className="mt-4 flex flex-col gap-4">
         {isLoading ? (
-          <p className="text-sm text-text-secondary">Loading reviews...</p>
+          // SEO Phase 6.1 task 3 -- was plain text ("Loading reviews...")
+          // with no reserved height, so real review cards mounting after
+          // load shifted every section below (Owner reply form, etc.).
+          <>
+            <Skeleton className="h-20 rounded-lg" />
+            <Skeleton className="h-20 rounded-lg" />
+          </>
         ) : !reviews || reviews.length === 0 ? (
           <p className="text-sm text-text-secondary">No reviews yet.</p>
         ) : (

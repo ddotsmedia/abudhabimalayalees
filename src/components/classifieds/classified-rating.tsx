@@ -7,6 +7,7 @@ import { trpc } from '@/lib/trpc/client';
 import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { Skeleton } from '@/components/ui/skeleton';
 
 // Exported for reuse by the seller reviews list (Classifieds Phase
 // 8.2, /classifieds/seller/[id]) — same star-rendering logic, not
@@ -99,7 +100,11 @@ export function ClassifiedRating({ listingId, isOwner }: { listingId: string; is
   const { data: session } = authClient.useSession();
   const { data: ratingData, isLoading } = trpc.classifieds.getListingRating.useQuery({ listingId });
 
-  if (isLoading) return null;
+  // SEO Phase 6.1 task 3 -- was `return null` during load, then real
+  // content appeared and pushed the page footer down; this component
+  // always renders something once loaded (no "nothing to show" case),
+  // so reserving space here has no downside.
+  if (isLoading) return <Skeleton className="h-24 rounded-lg" />;
 
   return (
     <div className="flex flex-col gap-4 border-t border-border pt-4">

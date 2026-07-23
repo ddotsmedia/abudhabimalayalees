@@ -1,8 +1,34 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ExternalLink } from 'lucide-react';
 import { createTRPCContext } from '@/server/trpc/trpc';
 import { createCaller } from '@/server/trpc/root';
+import { getSiteUrl } from '@/lib/metadata';
+
+// SEO Phase 6.1 task 5 — thresholds are Google's own real Core Web
+// Vitals "good" boundaries (the 75th-percentile value must be AT or
+// BELOW these to pass). Google retired FID in favor of INP as of March
+// 2024 — both are listed here since Next's own `useReportWebVitals` can
+// still emit either depending on the client's cached `web-vitals`
+// version (see web-vitals-reporter.tsx's own comment) — disclosed
+// directly in this page's copy rather than silently pretending FID is
+// still the current standard.
+const VITALS_THRESHOLDS: Record<string, { good: number; unit: string; label: string }> = {
+  LCP: { good: 2500, unit: 'ms', label: 'Largest Contentful Paint' },
+  CLS: { good: 0.1, unit: '', label: 'Cumulative Layout Shift' },
+  INP: { good: 200, unit: 'ms', label: 'Interaction to Next Paint (replaces FID)' },
+  FID: { good: 100, unit: 'ms', label: 'First Input Delay (deprecated by Google, superseded by INP)' },
+  FCP: { good: 1800, unit: 'ms', label: 'First Contentful Paint' },
+  TTFB: { good: 800, unit: 'ms', label: 'Time to First Byte' },
+};
+
+function formatVitalValue(name: string, value: number): string {
+  return name === 'CLS' ? value.toFixed(3) : `${Math.round(value)}ms`;
+}
+
+function pageSpeedUrl(path: string): string {
+  return `https://pagespeed.web.dev/analysis?url=${encodeURIComponent(`${getSiteUrl()}${path}`)}&form_factor=mobile`;
+}
 
 export const metadata: Metadata = { title: 'SEO Audit — NAP Consistency | Abu Dhabi Malayalees' };
 
@@ -30,10 +56,11 @@ export const metadata: Metadata = { title: 'SEO Audit — NAP Consistency | Abu 
 export default async function AdminSeoAuditPage() {
   const ctx = await createTRPCContext({ headers: await headers() });
   const caller = createCaller(ctx);
-  const [audit, headingAudit, imageAltAudit] = await Promise.all([
+  const [audit, headingAudit, imageAltAudit, vitals] = await Promise.all([
     caller.admin.getNapAudit(),
     caller.admin.getHeadingAudit(),
     caller.admin.getImageAltAudit(),
+    caller.admin.getWebVitalsSummary(),
   ]);
 
   return (
@@ -205,6 +232,99 @@ export default async function AdminSeoAuditPage() {
           </table>
         </div>
       )}
+
+      <h2 className="mt-12 font-heading text-lg font-semibold text-foreground">Core Web Vitals</h2>
+      <p className="mt-1 max-w-2xl text-sm text-text-secondary">
+        Real visitor measurements from the last {vitals.windowDays} days, collected via `next/web-vitals` and
+        aggregated at the 75th percentile — the same methodology Google&apos;s own Core Web Vitals report uses (a
+        page &quot;passes&quot; when its p75 is at or below the good threshold, not its average). Low real traffic
+        means some rows may have very few samples — treat a metric with a small sample count as a preview, not a
+        confident verdict.
+      </p>
+
+      {vitals.metrics.length === 0 ? (
+        <div className="mt-6 flex flex-col items-center gap-3 rounded-lg border border-border py-16 text-center">
+          <AlertTriangle className="size-10 text-text-secondary" strokeWidth={1.5} />
+          <p className="text-text-secondary">No Core Web Vitals recorded yet — data appears once real visitors load pages.</p>
+        </div>
+      ) : (
+        <div className="mt-6 overflow-x-auto rounded-lg border border-border">
+          <table className="w-full min-w-[640px] border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 text-left text-text-secondary">
+                <th className="px-4 py-3 font-medium">Metric</th>
+                <th className="px-4 py-3 font-medium">p75 (target)</th>
+                <th className="px-4 py-3 font-medium">Avg</th>
+                <th className="px-4 py-3 font-medium">Samples</th>
+                <th className="px-4 py-3 font-medium">Good / Poor</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {vitals.metrics.map((m) => {
+                const threshold = VITALS_THRESHOLDS[m.name];
+                const passing = threshold ? m.p75 <= threshold.good : null;
+                return (
+                  <tr key={m.name} className="border-b border-border last:border-b-0">
+                    <td className="px-4 py-3 align-top font-medium text-foreground">
+                      {m.name}
+                      {threshold && <span className="ml-1.5 text-xs font-normal text-text-secondary">{threshold.label}</span>}
+                    </td>
+                    <td className="px-4 py-3 align-top text-foreground">
+                      {formatVitalValue(m.name, m.p75)}
+                      {threshold && (
+                        <span className="ml-1 text-xs text-text-secondary">
+                          (target &le; {formatVitalValue(m.name, threshold.good)})
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 align-top text-foreground">{formatVitalValue(m.name, m.avg)}</td>
+                    <td className="px-4 py-3 align-top text-foreground">{m.count}</td>
+                    <td className="px-4 py-3 align-top text-foreground">
+                      {m.goodCount} / {m.poorCount}
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      {passing === null ? (
+                        <span className="text-text-secondary">—</span>
+                      ) : passing ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
+                          <CheckCircle2 className="size-3.5" /> Good
+                        </span>
+                      ) : (
+                        <IssueBadge label="Needs improvement" />
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="mt-6 flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-4">
+        <p className="text-sm font-medium text-foreground">Run a live Google PageSpeed Insights audit</p>
+        <div className="flex flex-wrap gap-3">
+          {[
+            { label: 'Homepage', path: '/' },
+            { label: 'Member Directory', path: '/directory' },
+            { label: 'Business Directory', path: '/business-directory' },
+            { label: 'Classifieds', path: '/classifieds' },
+            { label: 'Jobs Board', path: '/jobs' },
+          ].map(({ label, path }) => (
+            <a
+              key={path}
+              href={pageSpeedUrl(path)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-sm font-medium text-gold-text hover:underline"
+            >
+              {label}
+              <ExternalLink className="size-3.5" />
+            </a>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

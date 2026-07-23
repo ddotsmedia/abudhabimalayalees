@@ -1,9 +1,16 @@
 'use client';
 
 import { useRef } from 'react';
-import { QRCodeCanvas } from 'qrcode.react';
+import dynamic from 'next/dynamic';
 import { Download, QrCode } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+
+// SEO Phase 6.1 task 4 — code-splits qrcode.react out of /classifieds/
+// [id]'s main chunk (same reasoning as profile-qr-button.tsx's identical
+// change), even though this one renders unconditionally rather than
+// behind a click-to-open gate — deferring it out of the critical initial
+// parse still helps first-load JS/FID.
+const QRCodeCanvas = dynamic(() => import('qrcode.react').then((m) => m.QRCodeCanvas), { ssr: false });
 
 // Best-effort only — contactPhone is free text ("Contact phone / WhatsApp",
 // see post-classified-form.tsx), not validated against a WhatsApp-capable

@@ -39,6 +39,7 @@ export * from './products';
 export * from './quote-requests';
 export * from './quotes';
 export * from './search-query-log';
+export * from './web-vitals-log';
 export * from './industries';
 export * from './inquiries';
 export * from './featured-businesses';

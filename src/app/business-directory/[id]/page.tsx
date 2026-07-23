@@ -204,7 +204,17 @@ export default async function BusinessDetailPage({
             <div className="relative">
               <div className="relative flex size-24 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
                 {business.logoUrl ? (
-                  <Image src={business.logoUrl} alt={business.logoAltText || `${business.name} - Logo`} fill sizes="96px" className="object-cover" />
+                  // SEO Phase 6.1 task 2 -- same "no cover photo means
+                  // this logo is the real LCP candidate" reasoning as
+                  // /directory/[id]'s profile photo.
+                  <Image
+                    src={business.logoUrl}
+                    alt={business.logoAltText || `${business.name} - Logo`}
+                    fill
+                    sizes="96px"
+                    priority={!business.coverImageUrl}
+                    className="object-cover"
+                  />
                 ) : (
                   <Store className="size-10" strokeWidth={1.5} />
                 )}

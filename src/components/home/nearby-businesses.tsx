@@ -11,22 +11,32 @@ import { emirateToSlug } from '@/lib/emirate-slug';
 
 // Business Directory Phase 10.1 task 5 -- homepage "Businesses in
 // [Current City]" section, auto-populated from browser geolocation
-// "if available." Client-side only, optional permission, and gated
-// end-to-end so it never blocks page render and never shows a
-// blocking permission-prompt-shaped placeholder -- the section is
-// simply absent (renders null) at every stage until a real coordinate
-// resolves all the way through to a real emirate with real
-// businesses in it. This mirrors geo.ts's own established
-// "configured: false, not an error" graceful-degrade contract for a
-// missing GOOGLE_PLACES_API_KEY (see reverseGeocode there) -- an
+// "if available." Client-side only, optional permission -- an
 // unconfigured key, a denied/unavailable permission, a coordinate
 // Google can't place in a UAE emirate, or an emirate with zero
 // published businesses are all treated the same way: nothing renders,
-// no error, no fallback skeleton shown for a section that may never
-// appear at all. This client-side geolocation path could not be
-// exercised by any automated check in this project's own environment
-// (no real browser GPS) -- see BLOCKERS.md #156 for exactly what was
-// and wasn't verified.
+// no error. This mirrors geo.ts's own established "configured: false,
+// not an error" graceful-degrade contract for a missing
+// GOOGLE_PLACES_API_KEY (see reverseGeocode there).
+//
+// SEO Phase 6.1 task 3 -- the original design (rendering null at every
+// stage until a real emirate resolved, see BLOCKERS.md #156) inserted
+// this whole section ABOVE already-rendered content
+// (`PopularCategories`/`FeaturedListings`) with zero reserved space the
+// instant geolocation resolved -- a real, high-severity CLS risk if a
+// visitor started reading before the (up to 8s-bounded, per
+// `getCurrentPosition`'s own `timeout` below) resolution finished. Now
+// reserves a skeleton-shaped placeholder for that bounded "still
+// resolving" window instead of nothing -- bounded, not indefinite,
+// which is what the original design was actually trying to avoid (an
+// unbounded dead-space wait for an ignored permission prompt). Once
+// resolution finishes, this either swaps to real content (same
+// footprint) or collapses to null (a genuine, but now single, early,
+// bounded shift, not an arbitrary mid-read one) -- see BLOCKERS.md
+// #201. This client-side geolocation path could not be exercised by
+// any automated check in this project's own environment (no real
+// browser GPS) -- see BLOCKERS.md #156 for exactly what was and wasn't
+// verified.
 export function NearbyBusinesses() {
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   // Only the async failure path (denied/errored) is real state -- "is
@@ -58,21 +68,26 @@ export function NearbyBusinesses() {
 
   const nearby = trpc.businesses.searchByLocation.useQuery({ emirate: emirate! }, { enabled: !!emirate });
 
-  const nothingToShow =
-    unavailable ||
-    (reverseGeocode.isFetched && (!reverseGeocode.data?.configured || !emirate)) ||
-    (nearby.isFetched && (!nearby.data || nearby.data.items.length === 0));
+  if (unavailable) return null;
 
-  if (nothingToShow || !emirate) return null;
+  const emirateUnusable = reverseGeocode.isFetched && (!reverseGeocode.data?.configured || !emirate);
+  if (emirateUnusable) return null;
+
+  const noBusinessesFound = !!emirate && nearby.isFetched && (!nearby.data || nearby.data.items.length === 0);
+  if (noBusinessesFound) return null;
+
+  // Bounded by getCurrentPosition's own 8000ms timeout above (plus the
+  // two tRPC round trips) -- never an indefinite wait.
+  const isResolving = !coords || (!!coords && !reverseGeocode.isFetched) || (!!emirate && !nearby.isFetched);
 
   return (
     <section className="bg-muted/30 px-4 py-14 sm:px-6">
       <div className="mx-auto max-w-6xl">
         <h2 className="mb-6 flex items-center gap-2 font-heading text-2xl font-semibold text-foreground sm:text-3xl">
           <MapPin className="size-5 text-gold" />
-          Businesses in {city ?? emirate}
+          {isResolving ? 'Nearby Businesses' : `Businesses in ${city ?? emirate}`}
         </h2>
-        {!nearby.data ? (
+        {isResolving || !nearby.data ? (
           <CardCarousel>
             {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} className="h-52 w-40 shrink-0 rounded-lg" />
@@ -85,11 +100,13 @@ export function NearbyBusinesses() {
             ))}
           </CardCarousel>
         )}
-        <div className="mt-4 text-right">
-          <Link href={`/business-directory?emirate=${emirateToSlug(emirate)}`} className="text-sm font-medium text-gold hover:underline">
-            View all in {emirate} &rarr;
-          </Link>
-        </div>
+        {!isResolving && emirate && (
+          <div className="mt-4 text-right">
+            <Link href={`/business-directory?emirate=${emirateToSlug(emirate)}`} className="text-sm font-medium text-gold hover:underline">
+              View all in {emirate} &rarr;
+            </Link>
+          </div>
+        )}
       </div>
     </section>
   );

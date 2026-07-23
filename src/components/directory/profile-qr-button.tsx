@@ -1,11 +1,20 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { QRCodeCanvas } from 'qrcode.react';
+import dynamic from 'next/dynamic';
 import { Download, Loader2, MessageCircle, QrCode } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+
+// SEO Phase 6.1 task 4 — this button is mounted on every /directory/[id]
+// and /business-directory/[id] page load, but the QR canvas itself only
+// ever renders once the modal opens (most visitors never click it, per
+// this file's own existing `enabled: open` comment below) — a static
+// top-level `import { QRCodeCanvas } from 'qrcode.react'` still shipped
+// it in this component's chunk regardless. `ssr: false` since a canvas
+// QR code has no meaningful server-rendered output anyway.
+const QRCodeCanvas = dynamic(() => import('qrcode.react').then((m) => m.QRCodeCanvas), { ssr: false });
 
 type QrTarget = { memberId: string } | { businessId: string };
 

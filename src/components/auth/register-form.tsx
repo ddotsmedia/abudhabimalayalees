@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import HCaptcha from '@hcaptcha/react-hcaptcha';
 import { authClient } from '@/lib/auth-client';
 import { AuthCard } from '@/components/auth/auth-card';
 import { SocialAuthButtons } from '@/components/auth/social-auth-buttons';
@@ -27,6 +27,15 @@ type RegisterValues = z.infer<typeof registerSchema>;
 // never renders and isn't required to submit — same "inert until
 // configured" posture as Phase 7.2's Google Places integration.
 const HCAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY;
+
+// SEO Phase 6.1 task 4 — was a static top-level import, so
+// `@hcaptcha/react-hcaptcha`'s JS shipped in this form's own chunk even
+// in this app's real current environment where the site key is unset
+// and the widget never renders at all. `ssr: false` since hCaptcha's
+// widget is a client-only iframe/script with no server-rendered output
+// anyway (same reasoning Optimization Phase 5's own `ClassifiedsMap`/
+// `SellerAnalyticsSection` dynamic imports used).
+const HCaptcha = dynamic(() => import('@hcaptcha/react-hcaptcha'), { ssr: false });
 
 export function RegisterForm() {
   const router = useRouter();
