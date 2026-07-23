@@ -1,6 +1,6 @@
-import { eq, and } from 'drizzle-orm';
+import { eq, and, gte } from 'drizzle-orm';
 import { db } from '@/server/db';
-import { businesses, products, productCategories, industries } from '@/server/db/schema';
+import { businesses, products, productCategories, industries, classifieds, posts } from '@/server/db/schema';
 
 // Business Directory Phase 13.2 — shared data-fetching for every
 // sitemap surface (the combined `/sitemap.xml`, the hand-rolled
@@ -26,6 +26,8 @@ export type SitemapBusinessEntry = { id: string; updatedAt: Date };
 export type SitemapCategoryEntry = { slug: string };
 export type SitemapIndustryEntry = { slug: string };
 export type SitemapProductEntry = { businessId: string; productId: string; updatedAt: Date };
+export type SitemapClassifiedEntry = { id: string; updatedAt: Date };
+export type SitemapNewsEntry = { slug: string; updatedAt: Date };
 
 // Every published business — same `status: 'published'` gate every
 // other public business query in this app already uses (`businesses.
@@ -73,6 +75,38 @@ export async function getSitemapProducts(): Promise<SitemapProductEntry[]> {
     .from(products)
     .innerJoin(businesses, eq(products.businessId, businesses.id))
     .where(and(eq(products.isActive, true), eq(businesses.status, 'published')));
+  return rows;
+}
+
+// SEO Phase 3.1 — every publicly-viewable classified: same real gate
+// `classifieds.ts` router's own `list` procedure already enforces
+// (`status: 'active'` AND not-yet-expired AND `needsReview: false` —
+// confirmed by reading that procedure directly, not assumed), so a
+// sitemap entry is never emitted for a listing that `/classifieds`
+// itself wouldn't surface. Real URL: `/classifieds/[id]`. `updatedAt`
+// is a real column on `classifieds`, used for `lastmod` — same
+// convention as businesses/products.
+export async function getSitemapClassifieds(): Promise<SitemapClassifiedEntry[]> {
+  const notExpired = gte(classifieds.expiresAt, new Date());
+  const rows = await db
+    .select({ id: classifieds.id, updatedAt: classifieds.updatedAt })
+    .from(classifieds)
+    .where(and(eq(classifieds.status, 'active'), notExpired, eq(classifieds.needsReview, false)));
+  return rows;
+}
+
+// SEO Phase 3.1 — every publicly-viewable news post: same real gate
+// `news.ts` router's own `list`/`getBySlug` procedures already enforce
+// (`status: 'published'` — confirmed by reading both procedures
+// directly). Real URL: `/news/[slug]`. `updatedAt` used for `lastmod`
+// (same convention as businesses/products), not `publishedAt` —
+// `updatedAt` reflects the true last real modification (an edit after
+// publish bumps `updatedAt` but not `publishedAt`).
+export async function getSitemapNews(): Promise<SitemapNewsEntry[]> {
+  const rows = await db
+    .select({ slug: posts.slug, updatedAt: posts.updatedAt })
+    .from(posts)
+    .where(eq(posts.status, 'published'));
   return rows;
 }
 
