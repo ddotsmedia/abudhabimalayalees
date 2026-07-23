@@ -80,5 +80,22 @@
       "licenseProcessFailed": "Could not process that file.",
       "licenseSaveFailed": "Could not save license details."
     }
+  },
+  "businessDirectory": {
+    "underReview": "Under Review",
+    "bulkOrderPricing": "Bulk order pricing",
+    "browseCategoryBusinesses": "Browse {category} businesses",
+    "about": "About {name}",
+    "mission": "Mission",
+    "vision": "Vision",
+    "ourValues": "Our Values",
+    "ourStory": "Our Story",
+    "businessDirectoryLink": "Business Directory"
+  },
+  "classifieds": {
+    "similarListings": "Similar Listings"
+  },
+  "categories": {
+    "businessDirectoryLink": "Business Directory"
   }
 }

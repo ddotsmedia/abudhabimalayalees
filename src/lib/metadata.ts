@@ -166,6 +166,30 @@ function toAbsoluteUrl(url: string): string {
   return `${getSiteUrl()}${url.startsWith('/') ? url : `/${url}`}`;
 }
 
+// SEO Phase 7.1 — hreflang alternates for the `?lang=` query-param
+// scheme (see BLOCKERS.md for why this app uses that instead of
+// `/en//ar//ml/` path prefixes — no locale-prefixed routing exists
+// anywhere in this codebase, a deliberate Registration Phase 8.1
+// decision this feature doesn't reverse). English is both this app's
+// `DEFAULT_LOCALE` and the bare, no-param URL, so `x-default` and `en`
+// deliberately point at the exact same target — standard practice when
+// the site's default version IS also a real, self-contained language
+// version, not a separate generic fallback. `ar`/`ml` point at the same
+// path with `?lang=ar`/`?lang=ml` appended — each is genuinely
+// self-referential once rendered (task 4): the alternates SET returned
+// here is identical regardless of which of the 3 variants is currently
+// being viewed, per Google's own hreflang spec (every page in a
+// language cluster lists the same full set, including itself).
+export function buildHreflangAlternates(path: string): Record<string, string> {
+  const base = toAbsoluteUrl(path);
+  return {
+    'x-default': base,
+    en: base,
+    ar: `${base}?lang=ar`,
+    ml: `${base}?lang=ml`,
+  };
+}
+
 // --- SEO Phase 1.2 — real image resolution ----------------------------
 //
 // Task 2's "generated image size 1200x630px" is reconciled as: when a
@@ -597,7 +621,8 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // Detail page — canonicalizes to its OWN real id URL, never the
         // `/business-directory` list page (the exact "wrong target"
         // mistake the task warns against).
-        alternates: { canonical: toAbsoluteUrl(input.path) },
+        // SEO Phase 7.1 task 3 — hreflang alternates (en/ar/ml/x-default).
+        alternates: { canonical: toAbsoluteUrl(input.path), languages: buildHreflangAlternates(input.path) },
       };
     }
 
@@ -655,7 +680,8 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         twitter: buildTwitter({ title, description, image: input.image }),
         // Detail page — canonicalizes to its own /classifieds/[id] URL,
         // never the /classifieds list page.
-        alternates: { canonical: toAbsoluteUrl(input.path) },
+        // SEO Phase 7.1 task 3 — hreflang alternates (en/ar/ml/x-default).
+        alternates: { canonical: toAbsoluteUrl(input.path), languages: buildHreflangAlternates(input.path) },
       };
     }
 

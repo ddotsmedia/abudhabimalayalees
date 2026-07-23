@@ -3,24 +3,11 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authClient } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc/client';
-import { DICTIONARIES, DEFAULT_LOCALE, RTL_LOCALES, LOCALE_COOKIE, isLocale, type Locale } from '@/lib/i18n/dictionaries';
+import { RTL_LOCALES, LOCALE_COOKIE, isLocale, type Locale } from '@/lib/i18n/dictionaries';
+import { translate } from '@/lib/i18n/translate';
 
 const LOCALE_STORAGE_KEY = 'adm_locale';
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
-
-type Dictionary = (typeof DICTIONARIES)[Locale];
-
-function resolve(dict: Dictionary, key: string): string | undefined {
-  return key.split('.').reduce<unknown>((acc, part) => {
-    if (acc && typeof acc === 'object' && part in acc) return (acc as Record<string, unknown>)[part];
-    return undefined;
-  }, dict) as string | undefined;
-}
-
-function applyVars(template: string, vars?: Record<string, string | number>): string {
-  if (!vars) return template;
-  return template.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match));
-}
 
 type LocaleContextValue = {
   locale: Locale;
@@ -76,13 +63,7 @@ export function LocaleProvider({ initialLocale, children }: { initialLocale: Loc
     [session, updatePreference]
   );
 
-  const t = useCallback(
-    (key: string, vars?: Record<string, string | number>) => {
-      const raw = resolve(DICTIONARIES[locale], key) ?? resolve(DICTIONARIES[DEFAULT_LOCALE], key) ?? key;
-      return applyVars(raw, vars);
-    },
-    [locale]
-  );
+  const t = useCallback((key: string, vars?: Record<string, string | number>) => translate(locale, key, vars), [locale]);
 
   return <LocaleContext.Provider value={{ locale, dir, setLocale, t }}>{children}</LocaleContext.Provider>;
 }

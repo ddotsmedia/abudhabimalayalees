@@ -80,5 +80,22 @@
       "licenseProcessFailed": "تعذرت معالجة هذا الملف.",
       "licenseSaveFailed": "تعذر حفظ تفاصيل الرخصة."
     }
+  },
+  "businessDirectory": {
+    "underReview": "قيد المراجعة",
+    "bulkOrderPricing": "أسعار الطلبات بالجملة",
+    "browseCategoryBusinesses": "تصفح شركات {category}",
+    "about": "عن {name}",
+    "mission": "المهمة",
+    "vision": "الرؤية",
+    "ourValues": "قيمنا",
+    "ourStory": "قصتنا",
+    "businessDirectoryLink": "دليل الأعمال"
+  },
+  "classifieds": {
+    "similarListings": "إعلانات مشابهة"
+  },
+  "categories": {
+    "businessDirectoryLink": "دليل الأعمال"
   }
 }

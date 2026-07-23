@@ -6,6 +6,9 @@ import { SiteFooter } from '@/components/site-footer';
 import { getServerCaller } from '@/lib/trpc/server';
 import { CategoryProductsGrid } from '@/components/business-directory/category-products-grid';
 import { FeaturedInCategoryBanner } from '@/components/business-directory/featured-in-category-banner';
+import { getServerLocale } from '@/lib/i18n/server';
+import { translate } from '@/lib/i18n/translate';
+import { buildHreflangAlternates, getSiteUrl } from '@/lib/metadata';
 
 // Business Directory Phase 10.2 task 4 — "/categories/[slug] shows all
 // products in that category + subcategories," a genuinely new route
@@ -25,11 +28,26 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return {
     title: `${page.category.name} | Abu Dhabi Malayalees`,
     description: page.category.description ?? `Browse ${page.category.name} products from Malayalee-owned businesses.`,
+    // SEO Phase 7.1 — this page never went through the centralized
+    // `getPageMetadata` (it predates that helper's pageType union), so
+    // hreflang is added directly here rather than migrating this page's
+    // whole metadata shape as a side effect of one unrelated feature.
+    alternates: { canonical: `${getSiteUrl()}/categories/${slug}`, languages: buildHreflangAlternates(`/categories/${slug}`) },
   };
 }
 
-export default async function CategoryPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function CategoryPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ lang?: string }>;
+}) {
   const { slug } = await params;
+  // SEO Phase 7.1 -- see business-directory/[id]/page.tsx's own comment
+  // on the `?lang=` hreflang alternate-URL scheme.
+  const { lang } = await searchParams;
+  const locale = await getServerLocale(lang);
   const caller = await getServerCaller();
   const page = await caller.categories.getCategoryPage({ slug });
   if (!page) notFound();
@@ -47,7 +65,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
               app already follow). */}
           <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-sm text-text-secondary">
             <Link href="/business-directory" className="hover:text-gold hover:underline">
-              Business Directory
+              {translate(locale, 'categories.businessDirectoryLink')}
             </Link>
             {breadcrumb.map((ancestor) => (
               <span key={ancestor.id} className="flex items-center gap-1">

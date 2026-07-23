@@ -1,4 +1,6 @@
 import { ProseMarkdown } from '@/components/ui/prose-markdown';
+import { translate } from '@/lib/i18n/translate';
+import type { Locale } from '@/lib/i18n/dictionaries';
 
 type AboutData = {
   companyDescription: string | null;
@@ -29,7 +31,20 @@ type AboutData = {
 // existing `ProseMarkdown` component (Registration/Business Directory
 // precedent, already used by case studies and /news), applied to every
 // field here -- no new rich-text library needed.
-export function BusinessAboutSection({ business, businessName }: { business: AboutData; businessName: string }) {
+// SEO Phase 7.1 -- `locale` is optional (defaults to English) so every
+// other caller of this component (none currently pass one) keeps working
+// unchanged; `business-directory/[id]/page.tsx` passes its own
+// `?lang=`-resolved locale so this section's headings genuinely respond
+// to the hreflang alternate URLs, not just the site-wide cookie.
+export function BusinessAboutSection({
+  business,
+  businessName,
+  locale = 'en',
+}: {
+  business: AboutData;
+  businessName: string;
+  locale?: Locale;
+}) {
   const hasContent =
     !!business.companyDescription || !!business.companyMission || !!business.companyVision || business.companyValues.length > 0 || !!business.aboutHistory;
   if (!hasContent) return null;
@@ -41,7 +56,9 @@ export function BusinessAboutSection({ business, businessName }: { business: Abo
           this stays a real <h2> instead of a <summary> with heading-styled text
           that screen readers/heading-outline tools never actually saw as one. */}
       <summary className="cursor-pointer select-none px-6 py-4">
-        <h2 className="inline font-heading text-lg font-semibold text-foreground">About {businessName}</h2>
+        <h2 className="inline font-heading text-lg font-semibold text-foreground">
+          {translate(locale, 'businessDirectory.about', { name: businessName })}
+        </h2>
       </summary>
       <div className="flex flex-col gap-5 border-t border-border px-6 py-5">
         {business.companyDescription && <ProseMarkdown content={business.companyDescription} />}
@@ -50,13 +67,13 @@ export function BusinessAboutSection({ business, businessName }: { business: Abo
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {business.companyMission && (
               <div>
-                <h3 className="mb-1 font-heading text-sm font-semibold text-gold">Mission</h3>
+                <h3 className="mb-1 font-heading text-sm font-semibold text-gold">{translate(locale, 'businessDirectory.mission')}</h3>
                 <ProseMarkdown content={business.companyMission} />
               </div>
             )}
             {business.companyVision && (
               <div>
-                <h3 className="mb-1 font-heading text-sm font-semibold text-gold">Vision</h3>
+                <h3 className="mb-1 font-heading text-sm font-semibold text-gold">{translate(locale, 'businessDirectory.vision')}</h3>
                 <ProseMarkdown content={business.companyVision} />
               </div>
             )}
@@ -65,7 +82,7 @@ export function BusinessAboutSection({ business, businessName }: { business: Abo
 
         {business.companyValues.length > 0 && (
           <div>
-            <h3 className="mb-2 font-heading text-sm font-semibold text-foreground">Our Values</h3>
+            <h3 className="mb-2 font-heading text-sm font-semibold text-foreground">{translate(locale, 'businessDirectory.ourValues')}</h3>
             <div className="flex flex-wrap gap-1.5">
               {business.companyValues.map((value) => (
                 <span key={value} className="inline-flex items-center rounded-full bg-gold/10 px-2.5 py-1 text-xs font-medium text-gold">
@@ -78,7 +95,7 @@ export function BusinessAboutSection({ business, businessName }: { business: Abo
 
         {business.aboutHistory && (
           <div>
-            <h3 className="mb-1 font-heading text-sm font-semibold text-foreground">Our Story</h3>
+            <h3 className="mb-1 font-heading text-sm font-semibold text-foreground">{translate(locale, 'businessDirectory.ourStory')}</h3>
             <ProseMarkdown content={business.aboutHistory} />
           </div>
         )}

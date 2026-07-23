@@ -18,6 +18,7 @@ import { ClassifiedRating } from '@/components/classifieds/classified-rating';
 import { RelatedListings } from '@/components/classifieds/related-listings';
 import { SellerPerformanceCard } from '@/components/classifieds/seller-performance-card';
 import { MessageSellerButton } from '@/components/classifieds/message-seller-button';
+import { getServerLocale } from '@/lib/i18n/server';
 import { getPageMetadata, getOgTypeOverride, resolveContentImage } from '@/lib/metadata';
 import { OgTypeMeta } from '@/components/seo/og-type-meta';
 import { buildProductSchema, toJsonLdScriptProps } from '@/lib/schema';
@@ -77,10 +78,16 @@ const CLASSIFIED_OG_TYPE = getOgTypeOverride('classifiedDetail');
 
 export default async function ClassifiedDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ lang?: string }>;
 }) {
   const { id } = await params;
+  // SEO Phase 7.1 -- see business-directory/[id]/page.tsx's own comment
+  // on the `?lang=` hreflang alternate-URL scheme.
+  const { lang } = await searchParams;
+  const locale = await getServerLocale(lang);
   const caller = await getServerCaller();
 
   const item = await caller.classifieds.getById({ id }).catch((err) => {
@@ -235,7 +242,7 @@ export default async function ClassifiedDetailPage({
           </div>
 
           <aside>
-            <RelatedListings listingId={item.id} />
+            <RelatedListings listingId={item.id} locale={locale} />
           </aside>
           </div>
         </div>

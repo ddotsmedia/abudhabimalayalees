@@ -80,5 +80,22 @@
       "licenseProcessFailed": "ആ ഫയൽ പ്രോസസ് ചെയ്യാൻ കഴിഞ്ഞില്ല.",
       "licenseSaveFailed": "ലൈസൻസ് വിവരങ്ങൾ സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല."
     }
+  },
+  "businessDirectory": {
+    "underReview": "അവലോകനത്തിലാണ്",
+    "bulkOrderPricing": "മൊത്ത ഓർഡർ വില",
+    "browseCategoryBusinesses": "{category} ബിസിനസുകൾ ബ്രൗസ് ചെയ്യുക",
+    "about": "{name} നെക്കുറിച്ച്",
+    "mission": "ദൗത്യം",
+    "vision": "കാഴ്ചപ്പാട്",
+    "ourValues": "ഞങ്ങളുടെ മൂല്യങ്ങൾ",
+    "ourStory": "ഞങ്ങളുടെ കഥ",
+    "businessDirectoryLink": "ബിസിനസ് ഡയറക്ടറി"
+  },
+  "classifieds": {
+    "similarListings": "സമാന ലിസ്റ്റിംഗുകൾ"
+  },
+  "categories": {
+    "businessDirectoryLink": "ബിസിനസ് ഡയറക്ടറി"
   }
 }

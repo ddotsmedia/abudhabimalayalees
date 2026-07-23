@@ -28,6 +28,8 @@ import { BusinessAboutSection } from '@/components/business-directory/business-a
 import { ContactCard } from '@/components/business-directory/contact-card';
 import { InquiryButton } from '@/components/business-directory/inquiry-button';
 import { BusinessComparisonPicker } from '@/components/business-directory/business-comparison-picker';
+import { getServerLocale } from '@/lib/i18n/server';
+import { translate } from '@/lib/i18n/translate';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata.
 // `getById` already gates to `status: 'published'` (see businesses.ts),
@@ -80,10 +82,19 @@ const BUSINESS_OG_TYPE = getOgTypeOverride('business');
 
 export default async function BusinessDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ lang?: string }>;
 }) {
   const { id } = await params;
+  // SEO Phase 7.1 -- `?lang=` is this app's hreflang alternate-URL scheme
+  // (query param, not a `/ar/...` path prefix -- see BLOCKERS.md for why).
+  // Only affects this page's own directly-translated strings below +
+  // BusinessAboutSection's headings, not the global site chrome (header/
+  // nav/footer), which stays governed by the `locale` cookie as always.
+  const { lang } = await searchParams;
+  const locale = await getServerLocale(lang);
   const caller = await getServerCaller();
 
   const business = await caller.businesses.getById({ id }).catch((err) => {
@@ -238,7 +249,9 @@ export default async function BusinessDetailPage({
                 className="mt-1 flex items-center justify-center gap-1.5 text-text-secondary hover:text-gold hover:underline"
               >
                 <Tag className="size-4" />
-                Browse {CATEGORY_LABELS[business.category] ?? business.category} businesses
+                {translate(locale, 'businessDirectory.browseCategoryBusinesses', {
+                  category: CATEGORY_LABELS[business.category] ?? business.category,
+                })}
               </Link>
               {/* Registration Phase 4.2 task 3 — "Verified Business" already
                   comes through as a normal badge above once approved (the
@@ -248,7 +261,9 @@ export default async function BusinessDetailPage({
                   separately rather than added to VerificationBadges. */}
               {business.verificationStatus === 'pending' && (
                 <div className="mt-2">
-                  <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600">Under Review</span>
+                  <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600">
+                    {translate(locale, 'businessDirectory.underReview')}
+                  </span>
                 </div>
               )}
               {badges.length > 0 && (
@@ -315,7 +330,7 @@ export default async function BusinessDetailPage({
               content further down the page. `getById`'s own full-row
               select already carries these fields (see businesses.ts's
               own `getAbout` comment), so no extra fetch here. */}
-          <BusinessAboutSection business={business} businessName={business.name} />
+          <BusinessAboutSection business={business} businessName={business.name} locale={locale} />
 
           {caseStudies.length > 0 && (
             <Link
@@ -387,7 +402,9 @@ export default async function BusinessDetailPage({
               actually enabled bulk ordering. */}
           {bulkOrderInfo.bulkOrderCapable && bulkOrderInfo.tiers.length > 0 && (
             <div className="mt-4 flex flex-col gap-2">
-              <h2 className="font-heading text-sm font-semibold text-foreground">Bulk order pricing</h2>
+              <h2 className="font-heading text-sm font-semibold text-foreground">
+                {translate(locale, 'businessDirectory.bulkOrderPricing')}
+              </h2>
               <BulkOrderTierTable tiers={bulkOrderInfo.tiers} minQuantity={bulkOrderInfo.bulkOrderMinQuantity} />
             </div>
           )}
