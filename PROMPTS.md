@@ -7576,3 +7576,71 @@ URLs once real content is published.
   sitting untracked at the repo root, again; the 3 pre-existing
   draft/unpublished businesses found during verification.
 
+## SEO Phase 2.3 — Review/AggregateRating schema (2026-07-23)
+
+Extended the *existing* `aggregateRating` block inside
+`buildLocalBusinessSchema` (`src/lib/schema.ts`, no second parallel
+block) with `bestRating: 5`/`worstRating: 1` — real constants backed by
+`business_reviews`'s own DB `CHECK (rating >= 1 AND rating <= 5)`
+constraint. Added a new `topReviews` parameter that maps up to 3 reviews
+onto a `review: Review[]` array attached directly to the same
+`LocalBusiness` object (schema.org's own documented, standard
+`LocalBusiness.review` property — confirmed before building, not a
+second freestanding `<script>` the way SEO Phase 2.2's Service `ItemList`
+is). Each `Review` is `{ author: Person, reviewRating: Rating (with the
+same bestRating/worstRating bounds), reviewBody?, datePublished }` —
+`reviewBody` only present when `reviewText` is a real non-empty string
+(nullable column; a star-only rating with no text is a real, valid
+state, and the `Review` entry itself is still always included with its
+real rating/author/date either way).
+
+**Reused the existing `businesses.getReviews` procedure verbatim** —
+confirmed directly it already filters `moderationStatus: 'approved'`
+only and already orders `desc(createdAt)`, so no new query/join/filter
+logic was written. `business-directory/[id]/page.tsx` didn't previously
+call this server-side (confirmed by reading `BusinessReviewsSection`:
+the visible Reviews section fetches its own copy client-side via
+`trpc.businesses.getReviews.useQuery`); added one new
+`await caller.businesses.getReviews(...)` call alongside the page's
+existing server-side fetches, sliced to the first 3 for the schema only.
+`aggregateRating.ratingCount` still comes from the independent, unsliced
+`credentialsSummary.reviewCount` — the top-3 display slice can never
+leak into the true total, by construction (two separate values, never
+coupled). See BLOCKERS.md #172 for the full reconciliation.
+
+**Verification — synthetic business + 5 synthetic reviewers (unique
+`(businessId, reviewerId)` constraint requires distinct reviewer rows),
+real `curl` + `JSON.parse`.** Production reconfirmed at 0 published
+businesses / 3 total / 0 `business_reviews` rows before this run (same
+as every prior SEO phase's own finding). Inserted 4 `approved` reviews
+with descending `createdAt` (ratings 5/4/3/5, 2nd with `reviewText:
+null`) plus 1 `pending` review (rating 1). Curled the live synthetic
+page: `aggregateRating.ratingValue: 4.25`, `ratingCount: 4` (true total,
+not capped at 3), `bestRating: 5`/`worstRating: 1` present; `review`
+array had exactly the 3 most recent approved reviews (the 4th approved
+review correctly excluded from the array while still counted in
+`ratingCount`; the pending review absent from both array and count);
+the null-`reviewText` entry correctly had no `reviewBody` key at all
+(not an empty string), every other field present and correct. Deleted
+just the review rows (business intact) and re-curled: confirmed
+`aggregateRating`/`review` both correctly omitted for the zero-review
+state (SEO Phase 2.1's original behavior still holds). Deleted the
+business and all 5 synthetic users afterward; fresh `SELECT`s confirmed
+published businesses back to 0, total businesses back to 3, total
+`business_reviews` rows back to 0 — a post-cleanup `curl` of the
+synthetic business's own URL returned a real 404.
+
+`pnpm tsc --noEmit`/`eslint` clean; `rm -rf .next` → `pnpm build` clean
+on the VPS; `pm2 restart adm-web` back online and stable (`pm2 status`
+showed `online`, restart count unchanged from the pre-existing baseline
+— no new crash loop — homepage `curl` HTTP 200).
+
+Google Rich Results Test deliberately not attempted — same disclosed
+posture as every prior SEO phase (BLOCKERS.md #165-#171): a real
+external tool this sandbox has no meaningful way to drive. A human
+should run it against real production URLs once real content is
+published.
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` still
+  sitting untracked at the repo root, again.
+

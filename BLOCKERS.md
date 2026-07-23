@@ -9262,3 +9262,75 @@ instruction and may need revisiting.
        pre-existing draft/unpublished rows from earlier phases, not
        touched by this run — the one synthetic *published* row this run
        added and removed is not among them).
+
+172. **SEO Phase 2.3 — Review/AggregateRating schema: extended the
+     existing block, one new server-side fetch, `review` attaches to
+     the same `LocalBusiness` object.** No real ambiguity requiring a
+     judgment call outside what the task brief itself already specified
+     — this entry documents the reconciliation/verification work done,
+     same posture as prior phases' "confirmed, not re-derived" entries.
+     - **`bestRating`/`worstRating`** added to the *existing*
+       `aggregateRating` block inside `buildLocalBusinessSchema`
+       (src/lib/schema.ts) rather than a second parallel block — real
+       constants backed by `business_reviews`'s own DB
+       `CHECK (rating >= 1 AND rating <= 5)` constraint (confirmed
+       directly in src/server/db/schema/business-reviews.ts before
+       writing this), not fabricated.
+     - **`review` array** reuses the existing `businesses.getReviews`
+       procedure verbatim (no new query/join/filter logic written) —
+       confirmed directly that it already filters
+       `moderationStatus: 'approved'` and already orders
+       `desc(createdAt)` before assuming so. `business-directory/[id]/
+       page.tsx` did not previously call this procedure server-side (the
+       visible Reviews section fetches its own copy client-side via
+       `BusinessReviewsSection`/`trpc.businesses.getReviews.useQuery` —
+       confirmed by reading that component directly); added one new
+       `await caller.businesses.getReviews(...)` call alongside the
+       page's existing `credentialsSummary`/`servicesTeaser`/etc.
+       server-side fetches, sliced to the first 3 (most recent) purely
+       for the schema. `credentialsSummary.reviewCount` (already
+       computed independently, unsliced) remains the source for
+       `aggregateRating.ratingCount` — the two numbers are deliberately
+       never coupled, so the top-3 slice can never leak into the true
+       total.
+     - **Placement**: `review` is attached directly onto the same
+       `LocalBusiness` JSON-LD object `buildLocalBusinessSchema` already
+       returns (confirmed schema.org's own documentation supports
+       `LocalBusiness.review: Review[]` as a real, standard property
+       before building this — not a second freestanding `<script>`),
+       not a separate script the way SEO Phase 2.2's `ItemList` of
+       `Service`s is.
+     - **`reviewBody` omission**: `business_reviews.reviewText` is
+       nullable (real, valid state — a star-only rating with no written
+       text). `reviewBody` is only included when `reviewText` is a
+       real non-empty string; the `Review` entry itself is still always
+       included (with its real rating/author/date) even when there's no
+       text, since the rating is real data regardless.
+     - **Verification — synthetic business + 5 synthetic reviewers, real
+       `curl` + `JSON.parse`** (production reconfirmed at 0 published
+       businesses, 3 total, 0 `business_reviews` rows before this run —
+       same finding as every prior SEO phase). Inserted one synthetic
+       published business and 5 reviews across 5 synthetic reviewer
+       users (unique `(businessId, reviewerId)` constraint requires
+       distinct reviewers): 4 `approved` with descending `createdAt`
+       (ratings 5/4/3/5, the 2nd with `reviewText: null` to test the
+       omission path) plus 1 `pending` (rating 1) to test exclusion.
+       Curled the live synthetic page: `aggregateRating.ratingValue:
+       4.25` (correct avg of the 4 approved ratings, pending's `1`
+       correctly excluded), `ratingCount: 4` (the true total, NOT capped
+       at 3), `bestRating: 5`/`worstRating: 1` present; `review` array
+       had exactly 3 entries — the 3 most recent approved reviews, the
+       4th approved review correctly excluded from the array (while
+       still counted in `ratingCount`), the pending review absent
+       entirely from both; the 2nd entry (`reviewText: null`) correctly
+       had no `reviewBody` key at all (not an empty string), all other
+       fields (`author.name`, `reviewRating.ratingValue`,
+       `datePublished`) present and correct. Then deleted just the
+       review rows (kept the business) and re-curled: confirmed both
+       `aggregateRating` and `review` correctly omitted entirely for the
+       zero-review state (SEO Phase 2.1's original zero-review behavior
+       still holds). Deleted the business and all 5 synthetic reviewer
+       users afterward and reconfirmed via fresh `SELECT`s: published
+       businesses back to 0, total businesses back to 3, total
+       `business_reviews` rows back to 0 — all pre-existing rows
+       untouched. Business page re-curled post-cleanup: real 404.
