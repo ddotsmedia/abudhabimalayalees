@@ -8575,3 +8575,121 @@ results, confirming no heading/alt regressions from this phase's edits
 #200 for the deploy's own timing note.
 
 Commits: `5b3d64f` (code).
+
+## SEO Phase 6.1 — Core Web Vitals optimization (2026-07-24)
+
+**Task 1 (measure).** `WebVitalsReporter`/`POST /api/web-vitals`
+(Optimization Phase 5) already existed but only `console.log`'d each
+metric — nothing an admin page (task 5) could query historically. Added
+`web_vitals_log` (additive migration `0065_bouncy_namor.sql`, no FK, same
+anonymous/unpruned-log precedent as `search_query_log`) and now
+persists every beacon there, alongside the `path` the metric was
+measured on (not previously sent). Also added optional GA4 `gtag.js`
+forwarding — task 1's own literal "e.g., Google Analytics" — gated
+behind a new `NEXT_PUBLIC_GA_MEASUREMENT_ID`, same "inert until the user
+provisions a real key" posture as `NEXT_PUBLIC_MAPBOX_TOKEN`/
+`NEXT_PUBLIC_HCAPTCHA_SITE_KEY`: no GA property exists for this app yet,
+so the gtag script never loads and there's zero third-party request
+until it's set.
+
+**Task 2 (LCP)** — a dedicated research pass (see BLOCKERS.md #201)
+found `next/image`'s `priority` already covers the 3 known hero-image
+LCP candidates (cover banner, site logo, classifieds gallery — all
+Optimization Phase 2/Classifieds Phase 7). The real gap: `cover-banner.
+tsx` renders a plain gradient `<div>` (no `<Image>` at all) when a
+member/business has no cover photo — in that case the profile photo/
+logo `<Image>` on `/directory/[id]`/`/business-directory/[id]` becomes
+the real largest image, but neither had `priority`. Fixed both,
+conditionally (`priority={!member.coverImageUrl}`/`!business.
+coverImageUrl}`) — deliberately not marking both images priority
+unconditionally, since two competing `priority` images on one page just
+split the same preload budget. Verified live: a real member with no
+cover photo now gets a genuine `<link rel="preload" as="image">` for
+their profile photo in the served HTML (confirmed via `curl` + grep).
+
+**Task 3 (CLS)** — same research pass swept `/directory/[id]`,
+`/business-directory/[id]`, `/classifieds/[id]`, `/jobs/[id]`, and the
+homepage for content that mounts after initial paint with no reserved
+space. Highest-severity finding: `NearbyBusinesses` (Business Directory
+Phase 10.1) inserted a full section **above** already-rendered homepage
+content (`PopularCategories`/`FeaturedListings`) the instant a 3-step
+async chain (browser geolocation → reverse-geocode → business search)
+resolved, with the original design deliberately showing nothing at all
+until then. Fixed by reserving a skeleton for that window instead —
+bounded by `getCurrentPosition`'s own 8000ms timeout (never indefinite,
+preserving the original design's real concern about an unbounded dead
+wait for an ignored permission prompt), swapping to real content or
+collapsing to `null` once resolution genuinely finishes. Three smaller
+gaps also fixed: `BusinessReviewsSection` (plain "Loading reviews..."
+text, no reserved height), `SellerPerformanceCard` and `ClassifiedRating`
+(both `return null` during loading, then real content pushed everything
+below down) — all three now show a sized `<Skeleton>` instead, matching
+this codebase's own established loading-state convention everywhere
+else. Confirmed the "`fill` inside an explicitly sized wrapper" pattern
+already holds with no exceptions across every `<Image>` on these five
+pages and their child components — no CLS risk there to begin with.
+
+**Task 4 (FID / dynamic imports) — reconciled, not re-done.** The
+brief's "already Phase 5.5" doesn't match this project's own numbering;
+the real prior work is **Optimization Phase 5** (2026-07-20), which
+added `next/dynamic(..., {ssr:false})` to `ClassifiedsMap`/
+`SellerAnalyticsSection`/`PriceHeatmap`. Confirmed via `git diff` that
+zero dependencies were added to `package.json` since that phase, so
+there was no new post-Phase-5 heavy library to fix under the task's own
+"added since" framing — but the same research pass found two
+**pre-existing, still-unaddressed** static-import gaps of the identical
+shape Phase 5 fixed: `@hcaptcha/react-hcaptcha` (statically imported at
+the top of both `/register` and `/business-register` forms, bundled
+unconditionally even though it's gated behind an unset site key in this
+environment and never renders) and `qrcode.react`'s `QRCodeCanvas`
+(statically imported in 3 files — `profile-qr-button.tsx`, `security-
+mfa-card.tsx`, both genuinely click/step-gated; `listing-qr-code.tsx`,
+rendered unconditionally but still worth splitting out of the main
+chunk). All 5 now `next/dynamic(..., {ssr:false})`. See BLOCKERS.md #201
+for the full research findings, including which library/page
+combinations were checked and ruled out.
+
+**Task 5 (admin dashboard).** New `admin.getWebVitalsSummary` — real,
+stateless p75 aggregation (Postgres `percentile_cont`, Google's own
+actual Core Web Vitals methodology, not an average) over the last 7
+days, grouped by metric name only (not also by path — this app's real
+traffic is too sparse for a meaningful per-path breakdown, confirmed in
+every prior phase's own verification, so that would be false precision
+dressed up as signal). Wired into `/admin/seo-audit` as a fourth
+section: p75 vs. Google's real thresholds (LCP ≤2500ms, CLS ≤0.1, INP
+≤200ms, FID ≤100ms — both INP and FID are shown, with FID's own copy
+disclosing Google retired it in favor of INP as of March 2024, since
+Next's `useReportWebVitals` can still emit either depending on the
+client's cached `web-vitals` version), sample count, good/poor split,
+and pass/fail status. Below that, real PageSpeed Insights links (`https:
+//pagespeed.web.dev/analysis?url=...&form_factor=mobile`) for the 5 main
+templates (homepage, directory, business directory, classifieds, jobs)
+— no API/key needed, this is just the public web tool's own URL scheme.
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean. Re-ran SEO
+Phase 5.1/5.2's own `auditAllPages()`/`auditAllPagesForImageAlt()` —
+identical 77/12 and 77/0 results, no heading/alt regressions. `pnpm
+db:generate` produced one additive migration (new table only). VPS
+`pnpm db:migrate` clean, `rm -rf .next` → `pnpm build` clean, `pm2
+restart adm-web` back online. A real synthetic `POST /api/web-vitals`
+against the live VPS confirmed both the `pm2 logs` line AND a genuine
+persisted `web_vitals_log` row (read back directly from the DB, then
+deleted as synthetic test data). `curl` confirmed: `/admin/seo-audit`
+still 307s to `/login` unauthenticated; `/register`, `/business-
+register` (redirects to login, expected), and `/classifieds/[id]` all
+still render `200` after the dynamic-import changes (no runtime break);
+a real member profile with no cover photo now has a genuine `<link
+rel="preload" as="image">` for their photo in the served HTML. `pm2
+logs` showed only the same pre-existing `ECONNREFUSED :6390` Redis
+error (BLOCKERS.md #199, still not fixed — needs the user's sign-off),
+nothing new. **One honest, standing gap, not new to this phase**: no
+headless browser/Lighthouse binary exists in this sandbox (same
+limitation disclosed in SEO Phase 8.2/8.3 of the Registration track), so
+no actual PageSpeed Insights/Lighthouse score could be produced this
+session — the admin dashboard shows this app's own real p75 measurements
+instead, and the task's own "Lighthouse score 90+" verification step
+needs the user (or a future session with real Lighthouse access) to run
+it against the live domain directly, e.g. via the PageSpeed Insights
+links now on `/admin/seo-audit` itself.
+
+Commits: `c295ebe` (code).

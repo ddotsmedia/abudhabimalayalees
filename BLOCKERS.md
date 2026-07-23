@@ -10016,3 +10016,65 @@ instruction and may need revisiting.
        — also confirmed absent from `src/lib/schema.ts` entirely) or
        visible breadcrumb nav on the detail pages knows the accurate
        current state rather than trusting the brief's own claim.
+
+201. **SEO Phase 6.1 — task 4's "(already Phase 5.5)" doesn't match any
+     phase in this project's numbering; the real prior work is
+     Optimization Phase 5 (2026-07-20).** Confirmed via `git diff
+     <phase-5-commit>..HEAD -- package.json` (empty) and `git log -- 
+     package.json` that zero dependencies have been added since that
+     phase — so there was no new post-Phase-5 heavy library requiring a
+     fresh `next/dynamic` wrapper under the task's own "minimize
+     JavaScript... already Phase 5.5" framing. A dedicated research pass
+     (full report in this session's own transcript, summarized here)
+     instead found two **pre-existing** static-import gaps of the exact
+     same shape Optimization Phase 5 already fixed for `ClassifiedsMap`/
+     `SellerAnalyticsSection`/`PriceHeatmap`, just never caught at the
+     time: `@hcaptcha/react-hcaptcha` (top-level `import` in both
+     `register-form.tsx` and `business-register-form.tsx`, bundled
+     unconditionally even though `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` is unset
+     in this environment and the widget never renders — same "gated at
+     render time, not at import time" bug class) and `qrcode.react`'s
+     `QRCodeCanvas` (3 sites: `profile-qr-button.tsx`/`security-mfa-
+     card.tsx`, both genuinely click/step-gated behind a dialog or wizard
+     step; `listing-qr-code.tsx`, rendered unconditionally on every
+     `/classifieds/[id]` view but still worth code-splitting out of the
+     main chunk). All 5 converted to `dynamic(() => import(...), {ssr:
+     false})`, same pattern, same file already established. Also
+     confirmed (not a gap): `tesseract.js` is server-only (never reaches
+     the client bundle, per its own existing `serverExternalPackages`
+     entry), `sharp` is server-only, and `react-icons`' only usage
+     (`social-icons.tsx`) is a plain tree-shaken named import with no
+     conditional-render gate to split around.
+     - **CLS finding, acted on**: `NearbyBusinesses` (Business Directory
+       Phase 10.1) was, by its own original design comment, rendering
+       `null` at every stage until a 3-step async chain (browser
+       geolocation → reverse-geocode → business search) resolved, then
+       inserting a full section ABOVE already-rendered homepage content
+       with zero reserved space — the single highest-severity CLS risk
+       found anywhere in this sweep, since it could happen an arbitrary
+       number of seconds into a visitor's reading session, not just at
+       initial paint. Fixed by reserving a skeleton for that window,
+       bounded by the same 8000ms `getCurrentPosition` timeout the
+       component already sets (so the fix doesn't reintroduce the
+       original design's own real concern: an indefinite dead-space wait
+       for a permission prompt the visitor might never answer).
+     - **LCP finding, acted on**: `cover-banner.tsx` renders a plain
+       gradient `<div>` with no `<Image>` at all when there's no cover
+       photo — meaning the member/business profile photo/logo becomes
+       the real largest image in that case, but neither had `priority`
+       (checked container sizing, `size-24`/96px, at `directory/[id]:118`
+       and `business-directory/[id]:205`). Fixed conditionally
+       (`priority={!coverImageUrl}`) rather than unconditionally, since
+       marking both the cover AND the fallback image `priority`
+       simultaneously would just split the same preload budget across
+       two candidates instead of prioritizing whichever one is actually
+       present.
+     - **One standing, unresolved gap, not new to this phase**: no
+       headless browser/Lighthouse binary exists in this sandbox (same
+       limitation as Registration Phase 8.2/8.3), so this session could
+       not produce an actual Lighthouse/PageSpeed score to confirm the
+       task's own "90+" verification target — the new admin dashboard
+       surfaces this app's own real p75 field data instead, and the new
+       PageSpeed Insights links on `/admin/seo-audit` are there
+       specifically so the user (or a future session with real browser
+       access) can run that check directly against the live domain.
