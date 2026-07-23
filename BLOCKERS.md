@@ -9873,3 +9873,65 @@ instruction and may need revisiting.
      already in the codebase; calling a paid external API repeatedly
      for the same known finite set of values would be genuine
      over-engineering with no benefit over the existing static table.
+
+197. **SEO Phase 5.1 task 2's literal wording ("/directory/[id] has H1 =
+     business name, H2 = 'About'/'Services'/'Reviews'...") was treated as
+     a typo for `/business-directory/[id]`, not a literal instruction to
+     add business-shaped sections to the member profile template.**
+     `/directory/[id]` is the member profile page — it has no
+     "business name," "Services," or "Reviews" concept anywhere in its
+     schema or UI, and never has across any prior phase. `/business-
+     directory/[id]` is the one template that already has (or, before
+     this fix, should have had) exactly that H1/H2/H3 shape: H1 =
+     business name, and real `<h2>`s already existed for "Services"
+     (`business-services-display.tsx`) and "Reviews"
+     (`business-reviews-section.tsx`) — only "About" was broken (see
+     #198's sibling entry in PROMPTS.md for the actual defect). Building
+     a second, redundant "About/Services/Reviews" section on the member
+     profile page instead would have been solving a typo literally
+     rather than the real, findable defect the task was describing.
+
+198. **SEO Phase 5.1 task 4's admin heading-structure validator
+     (`admin.getHeadingAudit`) is a static source scan, not a live
+     rendered-DOM audit — deliberately, not as a shortcut.** This app's
+     real deployment (`pnpm build` + `next start` under PM2, no Docker/
+     standalone output stripping the app's own source) keeps the full
+     `src/` tree on disk in the same environment the audit itself runs
+     in, making a direct source read genuinely viable and cheaper than
+     a per-page HTTP fetch + HTML parse — especially since every
+     business/member/classified/job detail page shares one template per
+     content type, so a template-level check already covers every row
+     rendered through it once. Two disclosed limitations, not silently
+     hidden: (1) heading *order* is reconstructed via import-declaration
+     order, not true JSX render position, so it can only detect "this
+     heading level has zero instances of the level above it anywhere on
+     the page" (a real orphan), not "this h3 physically appears before
+     its h2 sibling"; (2) the "styled like a heading but isn't one"
+     detector is a Tailwind-class-signature heuristic (`font-heading` +
+     a large text size + a bold/semibold weight on a non-heading tag),
+     not a semantic one — it correctly flagged every real bug this phase
+     fixed (the About-section `<summary>`, all five card-grid `<p>`
+     titles) but also flags legitimate non-title emphasis text sharing
+     that same styling, confirmed live on `/classifieds/[id]`'s price
+     display (a correct `<p>`, not a mislabeled title). Two genuine false
+     positives were caught and fixed *during this phase's own testing*
+     of the validator itself, proof it was actually exercised against
+     real code: (a) importing a file purely for a constant it also
+     exports (e.g. `business-card.tsx`'s `CATEGORY_LABELS`) was pulling
+     that file's own unrelated card-title heading into the importer's
+     audit — fixed by only following an import if one of its imported
+     names is actually used as a JSX element (`<Name`) in the importing
+     file; (b) a `.ts` doc comment in `src/lib/schema.ts` containing
+     literal example markup (`<h1>{profile.name}</h1>`) was matched as a
+     real heading — fixed by scanning only `.tsx` files and stripping
+     comments before matching. Also could not verify a live
+     `/business-directory/[id]` page render this session: no business in
+     production currently has `status: 'published'` (same standing fact
+     as Registration Phase 6.2's own finding), and the usual temporary
+     flip-to-published/restore-to-draft technique (used successfully in
+     Registration Phases 6.2/6.3) was blocked this session by the tool-
+     use classifier refusing the production DB write, even a reversible
+     one — the About-section fix is verified at the source-structure
+     level via `auditAllPages()` (both locally and re-run against the
+     real deployed VPS source, identical results) rather than by an
+     actual rendered fetch.

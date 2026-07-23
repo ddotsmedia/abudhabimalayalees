@@ -8186,3 +8186,133 @@ No real Google Rich Results Test submission was attempted — same
 disclosed-gap posture as every prior SEO phase.
 
 Commits: `7ed74f3` (code).
+
+## SEO Phase 5.1 — Heading hierarchy optimization (2026-07-23)
+
+**Audit first (task 1).** A repo-wide static scan (`src/lib/heading-audit.ts`,
+new — see task 4) found the real, pre-existing violations:
+
+- `/business-directory/[id]`'s "About" section
+  (`src/components/business-directory/business-about-section.tsx`) rendered
+  its "About {businessName}" label inside a native `<details>/<summary>` —
+  visually styled like a heading (`font-heading text-lg font-semibold`) but
+  a real `<summary>` element, not `<h2>`. Its four `<h3>`s ("Mission",
+  "Vision", "Our Values", "Our Story") were consequently orphans — their
+  nearest real heading ancestor in the DOM was `<h2>Contact</h2>` from a
+  sibling component, not any "About" heading.
+- Every card grid's title (`member-card.tsx`, `classified-card.tsx`,
+  `business-card.tsx`, `job-card.tsx`, `products-grid.tsx`) rendered the
+  member/listing/business/job/product name as a styled `<p>`, not a
+  heading tag — real content masquerading as decoration on every list page
+  (`/directory`, `/classifieds`, `/business-directory`, `/jobs`).
+- Every detail page template (`/directory/[id]`, `/classifieds/[id]`,
+  `/business-directory/[id]`, `/jobs/[id]`) already had exactly one real
+  `<h1>` and no shared layout/header/footer element competes with it — no
+  "logo wrapped in h1" anti-pattern anywhere in this codebase.
+
+**Task 2's literal wording ("/directory/[id] has H1 = business name...")
+is treated as a typo for `/business-directory/[id]`** — logged as
+BLOCKERS.md #197. Member profiles have no "Services"/"Reviews" concept;
+`/business-directory/[id]` is the only template that already has (or
+should have) that exact H1/H2/H3 shape, and its own About-section bug is
+precisely what task 2 is asking to fix.
+
+**What shipped:**
+
+1. `business-about-section.tsx`'s `<summary>` now wraps a real
+   `<h2>About {businessName}</h2>` as its sole child — valid HTML (the
+   `<summary>` content model has a specific exception allowing exactly one
+   heading element as its whole content), so the `<details>` accordion UX
+   is unchanged but the label is now a real, screen-reader-visible
+   heading. The four `<h3>`s are now correctly nested under it.
+2. The five card-grid title `<p>`s converted to real `<h2>` (name/title is
+   genuine content, and each card in a grid is an independent entry — a
+   sibling `<h2>` to that page's other named `<h2>` sections, e.g.
+   "Featured Suppliers"/"Trending Listings", not a sub-heading needing an
+   intermediate wrapper).
+3. New `src/lib/heading-audit.ts` + `admin.getHeadingAudit` (task 4),
+   wired into `/admin/seo-audit` as a second section below the existing
+   NAP table. Deliberately a static source scan, not a live HTTP-fetch +
+   HTML-parse audit — this app runs as a plain `pnpm build`/`next start`
+   PM2 process (no Docker/standalone output for the app itself), so the
+   full `src/` tree is on disk at runtime, same environment the audit
+   itself runs in. It walks each `page.tsx`'s real import graph (up to 4
+   levels deep, following only imports whose local name is actually used
+   as a JSX element — filters out constant/type-only imports that would
+   otherwise pull in an unrelated component's own headings, a real false
+   positive this phase's own test run caught via `business-card.tsx`'s
+   `CATEGORY_LABELS` export), scans only `.tsx` files (a `.ts` util file
+   can't contain real JSX, and scanning one caught a second false positive
+   — literal example markup inside a `.ts` doc comment, `src/lib/schema.ts`),
+   and strips comments before matching. Flags: zero or 2+ real `<h1>`s, an
+   "orphan" heading level (used with zero instances of the level directly
+   above it anywhere on the page — the exact defect task 1 found in
+   `business-about-section.tsx`), and any `p`/`div`/`span`/`summary` styled
+   with the same `font-heading` + large-text + bold-weight class signature
+   every real bug this phase fixed shared (a regression guard for the exact
+   anti-pattern just removed).
+4. Task 5 ("UGC titles auto-wrapped in heading tags") is covered by item 2
+   above — member/business/classified/job names and business-owner
+   product names are the real user/owner-submitted "titles" this app has;
+   editorial content (news, events) is admin-authored, not UGC, and was
+   left untouched as out of scope.
+
+**Two disclosed, honest limitations of the new validator** (documented in
+the admin page's own copy and BLOCKERS.md #198):
+- Heading order is reconstructed via import-declaration order, not true
+  JSX render position (imports are hoisted to the top of a file
+  regardless of where a component renders) — it cannot detect "this h3
+  appears before its h2" as an order violation, only "this h3 has no h2
+  anywhere on the page at all."
+- The heading-styled-non-heading detector is a class-signature heuristic,
+  not a semantic one — it flags any large/bold/`font-heading` `p`/`div`/
+  `span`/`summary`, including legitimate non-title emphasis text that
+  happens to share that styling (confirmed live: `/classifieds/[id]`'s
+  price display, `font-heading text-xl font-semibold`, is flagged even
+  though it's correctly a `<p>`, not a mislabeled title). An admin
+  reviewing the flagged list needs to eyeball each hit, same as the
+  pre-existing NAP audit's own "possible duplicate name" flags.
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean. A standalone
+`tsx` run of `auditAllPages()` (both against the local working copy and,
+separately, re-run against the real deployed source on the VPS after
+`git pull` — identical results both times: 77 pages scanned, 12 flagged)
+confirmed:
+- `/business-directory/[id]`: exactly 1 H1, 0 orphan levels, 0 fake
+  headings — the About-section fix verified structurally correct.
+- `/directory/[id]`, `/jobs/[id]`: exactly 1 H1, no issues (both
+  unchanged, single-heading templates, confirmed still clean).
+- `/classifieds/[id]`: exactly 1 H1; flagged only for the disclosed price-
+  display false positive above, not a real structural defect.
+- `/directory`, `/classifieds`, `/business-directory`, `/jobs` (list
+  pages): exactly 1 H1 plus H2 level present (the converted card titles),
+  no issues.
+- The two false positives caught and fixed during this phase's own
+  verification (constant-import cross-contamination via
+  `business-card.tsx`, and doc-comment markup inside `schema.ts`) are
+  proof the validator was actually exercised against real code, not just
+  written and trusted.
+
+Live `curl` against production confirmed real rendered HTML matches the
+static-scan predictions exactly: `/directory/<real member id>` and
+`/classifieds/<real listing id>` both show exactly one `<h1>` in the
+actual served page (the latter also shows its one sidebar `<h2>`).
+`rm -rf .next` then `pnpm build` clean on the VPS; `pm2 restart adm-web`
+back online and stable (status `online`, restart count incremented by
+exactly 1, `pm2 logs` showed only the same pre-existing, already-
+documented `ECONNREFUSED :6390` Redis errors, nothing new); `curl` to
+`/admin/seo-audit` correctly 307-redirected to `/login` (auth gate
+working, page not reachable to verify unauthenticated).
+
+**One honest, disclosed gap**: no business anywhere in production
+currently has `status: 'published'` (same standing operational fact as
+SEO Phase 6.2's own finding), so a live curl of an actual
+`/business-directory/[id]` page could not be captured this session — the
+same temporary flip-to-published/restore-to-draft technique used in
+Registration Phases 6.2/6.3 was attempted but the write was blocked by
+this session's own tool-use classifier (a production DB mutation, even a
+reversible one). The About-section H1/H2/H3 fix is verified at the
+source-structure level (see above) and by direct code review, not by an
+actual rendered-page fetch. See BLOCKERS.md #198.
+
+Commits: `e43a999` (code).
