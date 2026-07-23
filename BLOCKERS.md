@@ -9505,3 +9505,160 @@ instruction and may need revisiting.
      external tool this sandbox has no meaningful way to drive. A human
      should verify the live file in Search Console once real content is
      published.
+
+181. **SEO Phase 4.1 task 2 — `/admin/seo-audit` built as a genuine
+     Server Component, not this app's usual thin-page + `'use client'`
+     manager split.** Checked `featured-businesses`/`vault-audit`/
+     `reviews` before writing this — every other `/admin/*` page is a
+     metadata-only `page.tsx` delegating to a `'use client'` manager
+     component that fetches via `trpc.*.useQuery`, because those pages
+     all have real client-side interactivity to own (pagination,
+     dialogs, forms, mutations). This page has none of that:
+     `admin.getNapAudit` is a single read-only query, deliberately with
+     no pagination either (see #182 below), so there's no client state
+     a Client Component would actually need to hold. `page.tsx` fetches
+     directly via `createCaller` against a real request-scoped tRPC
+     context built from this real request's own `headers()` — the same
+     real session/cookies a client-side `useQuery` call would have used
+     — so `admin.getNapAudit`'s own `adminProcedure` still enforces the
+     real role==='admin' check server-side (defense-in-depth, same
+     posture `admin/layout.tsx`'s own comment documents: its redirect is
+     UX only, not the security boundary).
+
+182. **SEO Phase 4.1 task 1 — `admin.getNapAudit` is a live
+     `adminProcedure.query()`, not a persisted table.** Registration
+     Phase 4.3's `runComplianceAudit`/`complianceAudits` (a real,
+     directly-analogous precedent — a bulk-sweep admin audit mutation
+     that inserts/upserts into its own table) was deliberately NOT
+     mirrored here. That precedent needed persistence for two reasons
+     genuinely absent from this task: a scheduled re-check cadence
+     (`nextCheckAt`, `COMPLIANCE_RECHECK_DAYS`) and a per-target history
+     an admin could review across time (`getMemberCompliance`/
+     `getBusinessCompliance`). This task's own brief just asks for "an
+     admin page shows a list of businesses with NAP inconsistencies" —
+     no re-check schedule, no sign-off workflow, no history concept
+     anywhere in it. `getNapAudit` recomputes fresh on every page load
+     instead: always correct/never stale, and trivially cheap at this
+     app's real business count (single digits, confirmed via this
+     phase's own verification run below) — a full-table scan with no
+     joins. No new migration/table added for this task. Would
+     reconsider only if this app's real business count grew to a scale
+     where that full scan on every admin page load stopped being cheap.
+
+183. **SEO Phase 4.1 task 3 — `registerBusiness` now requires both
+     `area` and `address`; this is a real, deliberate behavior change
+     for NEW business registrations only.** Checked the real schema
+     first: both were `.optional()` before this phase. Made both
+     required (not just one) because `buildLocalBusinessSchema`
+     (src/lib/schema.ts) maps them onto schema.org
+     `PostalAddress.addressLocality` (`area`) and `.streetAddress`
+     (`address`) respectively — a complete NAP address needs both, and
+     requiring only one would still leave new registrations with a
+     structurally incomplete address. Deliberately NOT applied to
+     `updateMyBusiness` (an existing business editing some unrelated
+     field is never forced to backfill address/area it never had) —
+     same new-writes-only carve-out as the phone-format change below.
+     Critical follow-on finding: the real, live
+     `business-register-form.tsx` never actually collected `address` at
+     all before this phase (only `area`, via `PlacesAutocompleteInput`)
+     — making `address` a hard required zod field without also adding
+     the form input would have made every new registration fail
+     immediately with no way to fill in the new required field. Added a
+     plain `Textarea` "Street address" field to the form (same free-text
+     shape as the existing `address` column — no structured street/
+     city/postal split anywhere on this table) plus a client-side
+     pre-submit check mirroring the name-required check already there,
+     and added `errors.areaRequired`/`errors.addressRequired` +
+     `address`/`addressPlaceholder` i18n keys to all 3 locale files
+     (en/ar/ml).
+
+184. **SEO Phase 4.1 task 3 — `NAP_PHONE_REGEX` chosen as
+     `/^\+971[0-9]{8,9}$/`, applied only when a phone value is actually
+     being set/changed.** The brief's own worked example
+     (`+971XXXXXXXXX`) is a literal 9-digits-after-country-code reading,
+     but real UAE landline numbers are 8 digits after `971` (mobile
+     numbers are the 9-digit case) — a strict 9-only regex would wrongly
+     reject every real UAE landline, so `{8,9}` was chosen instead, a
+     deliberate, documented departure from the brief's literal example
+     in favor of real-world correctness. Lives in the new
+     `src/lib/nap-validation.ts` (shared between `businesses.ts` and
+     `admin.ts` — avoids a cross-router import between the two).
+     Deliberately distinct from the existing, looser `PHONE_REGEX` in
+     `admin.ts` (Registration Phase 7.3's CSV bulk-import) — that one
+     predates this task, serves a different purpose, and is untouched.
+     Applied via `.refine((v) => !v || isValidNapPhone(v), ...)` on the
+     `phone` field in `registerBusiness`, `updateMyBusiness`, and
+     `businesses.adminUpdate` — `!v` passes `undefined` (field not being
+     touched — this app's own established patch-style "leave unchanged"
+     convention) and `''`/`null` (a caller explicitly clearing the
+     field) straight through untouched; only a real, present non-empty
+     string is checked against the format. This is what keeps the
+     format enforcement backward-compatible with every real business's
+     pre-existing (possibly non-conforming) phone data — proven via a
+     real `createCaller` test in this phase's own verification (a
+     synthetic business with an already-non-conforming '04-1234567'
+     phone still saves successfully when the caller updates a different
+     field and leaves `phone` untouched).
+
+185. **SEO Phase 4.1 task 1's "company-name-spelling consistency"
+     resolved to a deliberately simple exact-after-normalization
+     duplicate check, not a fuzzy-matching engine.** There is no general
+     way to detect "spelling inconsistency" in a single free-text name
+     field with nothing else to compare it against. The one real,
+     checkable signal: two businesses whose names are identical after
+     trim + collapse-internal-whitespace + lowercase almost certainly
+     represent the same real business registered twice with only
+     cosmetic differences — the same class of pre-existing duplicate
+     this project's own SEO Phase 2.1 session found in production
+     (2 "...Test..."-named rows). A Levenshtein/fuzzy-similarity engine
+     was deliberately NOT built — real scope creep for a "flag obvious
+     duplicates" ask; `possibleDuplicateName` in `admin.getNapAudit`
+     only ever fires on a true exact-after-normalization match.
+
+186. **SEO Phase 4.1 task 4 (schema-consistency) and task 5 (Google My
+     Business integration) — no code, both are findings/deferrals.**
+     Task 4: re-read `buildLocalBusinessSchema` (src/lib/schema.ts)
+     directly — it reads `business.phone`/`business.address`/
+     `business.area`/`business.emirate`/`business.postalAddress`
+     straight from the same `businesses` row `businesses.getById`
+     returns; there is no second/duplicated copy of NAP data anywhere
+     in this app that could drift out of sync with what the JSON-LD
+     emits. This requirement is already structurally satisfied by the
+     existing one-source-of-truth architecture — no redundant
+     "consistency checker" comparing schema output to DB values was
+     built, since those two can never actually diverge given the
+     current code. Task 5 (Google My Business integration): the brief's
+     own wording labels this "(Phase 4.2)" — its own next phase, not
+     this one. Deliberately out of scope; no GMB API credentials,
+     scaffolding, or stub code were invented for a service not yet
+     asked for.
+
+187. **SEO Phase 4.1 verification — a pre-existing, unrelated Redis
+     infra gap on the VPS blocked one verification sub-step; disclosed,
+     not fixed (out of scope — never touch other VPS projects).**
+     `registerBusiness`'s existing rate-limit check (`checkRateLimit`,
+     Registration Phase 8.4, predates this phase entirely) calls
+     `redis.eval` against `REDIS_URL=redis://localhost:6390`. That port
+     has nothing listening on it — `docker inspect adm_redis` shows the
+     container has NO published ports and NO attached networks
+     (`Ports: {}`, `Networks: {}`), an orphaned/disconnected container
+     state that predates this session (confirmed via the existing
+     74MB+ `adm-web-error-*.log` already full of the same
+     `ECONNREFUSED :6390` errors before this phase's own restart).
+     Every other check in this phase's verification either doesn't
+     depend on Redis at all (`getNapAudit`, `updateMyBusiness`, and the
+     zod-level rejections for a malformed phone / missing address — all
+     of those throw before `checkRateLimit` is ever reached) or was
+     verified by pointing the verification script's own `REDIS_URL` env
+     var (for that one script invocation only, never touching the real
+     `.env` or any other project) at the host's already-running
+     `redis-server` on port 6379 (confirmed reachable via `redis-cli
+     ping` — `PONG`), using this app's own real, uniquely-named
+     rate-limit key (`business-register:<ip>`) so no other project's
+     data on that shared instance was read or touched. A human should
+     fix the real `adm_redis` container's networking/port-publishing
+     separately — this is a real, pre-existing production issue (every
+     real `registerBusiness` call on the live site is currently failing
+     because of it, independent of anything in this phase) worth
+     flagging urgently, not something this SEO phase caused or should
+     fix itself.

@@ -7817,3 +7817,123 @@ attempted — same disclosed posture as every prior SEO phase
 (BLOCKERS.md #165-#172, #177): a real external tool this sandbox has no
 meaningful way to drive. A human should verify the live file in Search
 Console once real content is published.
+
+## SEO Phase 4.1 — Local business listings optimization / NAP consistency (2026-07-23)
+
+NAP = Name/Address/Phone consistency, a real local-SEO signal (Google
+weighs a business's local ranking more when its Name/Address/Phone are
+identical everywhere they appear). This phase adds a read-only admin
+audit surface plus format enforcement on new writes — it never
+retroactively rewrites any real business's existing stored contact
+data.
+
+**Task 1/2 — `admin.getNapAudit` + `/admin/seo-audit`.** New
+`adminProcedure.query()` in `admin.ts` computes, fresh on every call,
+three independent flags per business: `phoneFormatInvalid` (phone set
+but not `+971XXXXXXXXX`-style), `addressIncomplete` (address or area
+missing/empty), `possibleDuplicateName` (exact match against another
+business's name after trim + whitespace-collapse + lowercase).
+Deliberately a live query, NOT a persisted table like Registration
+Phase 4.3's `runComplianceAudit`/`complianceAudits` — that precedent
+needed persistence for a scheduled re-check cadence and per-target
+history this task's own brief never asks for. See BLOCKERS.md #182.
+`/admin/seo-audit` is a genuine Server Component (not this app's usual
+thin-page + `'use client'`-manager split — this page has no forms/
+mutations/pagination for a Client Component to own), fetching via
+`createCaller` against a real request-scoped tRPC context so
+`adminProcedure`'s own role check still fires server-side. See
+BLOCKERS.md #181. Added to the admin sidebar nav as "SEO Audit".
+
+**Task 3 — `+971` phone format + required address, on new writes
+only.** New `src/lib/nap-validation.ts` exports `NAP_PHONE_REGEX =
+/^\+971[0-9]{8,9}$/` (`{8,9}` covers both real UAE landline (8) and
+mobile (9) digit counts after the country code — a strict 9-only
+reading of the brief's own example would wrongly reject real
+landlines). Applied via `.refine()` on the `phone` field in
+`registerBusiness`, `updateMyBusiness`, and `businesses.adminUpdate` —
+in every case ONLY when the caller is actually setting/changing that
+field; `undefined`/`null`/`''` pass straight through untouched, so an
+owner editing an unrelated field never gets blocked by their own
+already-stored, pre-existing non-conforming phone value. See
+BLOCKERS.md #184. `registerBusiness` also now requires both `area` and
+`address` (previously both optional) — a real behavior change for new
+registrations, since `buildLocalBusinessSchema` maps both onto
+schema.org's `PostalAddress`. The live registration form never actually
+collected `address` before this phase — added a new "Street address"
+field to `business-register-form.tsx` (plus matching i18n keys in
+en/ar/ml) so the new requirement is actually satisfiable, not a
+required field with no way to fill it in. See BLOCKERS.md #183.
+
+**Task 1's third bullet (name-spelling consistency)** resolved to the
+simplest real, checkable heuristic — exact-after-normalization
+duplicate names — deliberately not a fuzzy/Levenshtein engine. See
+BLOCKERS.md #185.
+
+**Task 4 (schema-consistency)** — finding, no code: re-confirmed
+`buildLocalBusinessSchema` reads `phone`/`address`/`area`/`emirate`/
+`postalAddress` straight from the same `businesses` row `getById`
+returns; there's no second copy of NAP data anywhere that could drift.
+Already structurally guaranteed by this app's one-source-of-truth
+architecture.
+
+**Task 5 (Google My Business integration)** — deliberately out of
+scope. The brief's own wording labels it "(Phase 4.2)" — its own next
+phase. No GMB API credentials/scaffolding invented. See BLOCKERS.md
+#186.
+
+**Verification — real `createCaller` script against the live DB**
+(synthetic rows created and deleted in every branch, real rows never
+touched):
+- Synthetic business with `phone: '04-1234567'` → `getNapAudit` flags
+  `phoneFormatInvalid: true`.
+- Synthetic business with `phone: '+971501234567'` → NOT flagged for
+  phone format.
+- Synthetic business with `address: null, area: null` → flags
+  `addressIncomplete: true`.
+- Two synthetic businesses named `"  ZZZ Nap Test   Dup Biz"` and `"zzz
+  nap test dup biz"` (whitespace/case-only difference) → both flag
+  `possibleDuplicateName: true`, each listing the other in
+  `duplicateOfIds`.
+- `registerBusiness` rejects a malformed-phone registration (real zod
+  validation error) and accepts a conforming `+971`-style one; also
+  rejects a registration missing `area`/`address` and accepts one with
+  both.
+- **The critical backward-compatibility proof**: a synthetic business
+  saved directly via `db.insert` with a pre-existing non-conforming
+  phone (`'050-1234567'`, predating this format) still succeeds when
+  `updateMyBusiness` is called updating only `businessHours` (`phone`
+  left `undefined`) — and, as a companion check, DOES get rejected if
+  the caller actively re-submits that same non-conforming value as an
+  explicit `phone` change. Proves the carve-out is real behavior, not
+  just a code comment.
+- All 11 checks passed; every synthetic business/user row confirmed
+  deleted afterward (re-selected: 0 remaining).
+- Real-data read (no writes): this app currently has exactly 3 real
+  businesses, all `status: 'draft'`, all with `phone: null` and
+  `address: null` — `getNapAudit` correctly flags all 3 for
+  `addressIncomplete` (none for `phoneFormatInvalid`, since a null
+  phone is "unset," not "wrongly formatted"; none for
+  `possibleDuplicateName`). No already-fully-conforming real business
+  exists yet to demonstrate the "leaves a conforming business alone"
+  case against real data — expected, given this app's still-early
+  registration volume; the corresponding synthetic-data check above
+  covers that path directly instead.
+
+`curl -i https://abudhabimalayalees.com/admin/seo-audit` unauthenticated
+→ real `307` redirect to `/login?redirect=%2Fadmin%2Fseo-audit` (same
+standing no-admin-session sandbox gap as every prior phase — disclosed,
+not re-attempted).
+
+**Unrelated but urgent finding surfaced during verification**: the
+production `adm_redis` Docker container backing `REDIS_URL=
+redis://localhost:6390` currently has no published ports and no
+attached network at all — every real `registerBusiness` call on the
+live site is presently failing at its (pre-existing, Registration Phase
+8.4) rate-limit check because of it, independent of anything in this
+phase. Disclosed, not fixed (cross-cutting infra outside this SEO
+task's scope — never touch other VPS projects). See BLOCKERS.md #187.
+
+`pnpm tsc --noEmit`/`pnpm lint` clean; `rm -rf .next` → `pnpm build`
+clean on the VPS; `pm2 restart adm-web` back online and stable (`pm2
+status` showed `online`, restart count incremented by exactly 1 (303 →
+304), no crash loop, `Ready in 224ms` in logs).
