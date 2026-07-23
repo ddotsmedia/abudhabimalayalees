@@ -9126,3 +9126,139 @@ instruction and may need revisiting.
      - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh`
        still sitting untracked at the repo root, again; the 2 pre-existing
        "…Test…"-named businesses found during verification (see above).
+
+170. **SEO Phase 2.2 — Product schema (classifieds), two brief-vs-real-
+     schema reconciliations.** Extended `src/lib/schema.ts` with
+     `buildProductSchema`, wired into `classifieds/[id]/page.tsx` right
+     after `<SiteHeader />`, same convention as SEO Phase 2.1/10.4.
+     - **`seller` is `Person`, never `LocalBusiness`.** The task's own
+       wording ("seller (LocalBusiness ref)") doesn't match this app's
+       real data model: `classifieds.posterId` references the Better
+       Auth `user` table, not `businesses` — there is no `businessId`
+       anywhere on this table, and classifieds sellers are individual
+       community members. `seller.name` reuses the exact real
+       `members.name` value the seller profile page
+       (`/classifieds/seller/[id]`) already renders publicly and
+       unconditionally in its own `<h1>` — added to `getById`'s existing
+       `members` join (one new column, `posterName`) rather than a
+       second query or a fabricated value. Falls back to the literal
+       `'Seller'` string only when that join is null (matching
+       `getSellerProfile`'s own identical fallback) — confirmed live on
+       both of production's only 2 real classifieds rows (both posted
+       by a user with no `members` row — see below).
+     - **`aggregateRating` IS included, contradicting the task brief's
+       own assumption.** The brief guessed `classified_ratings` might be
+       a seller-wide performance system with no per-listing concept and
+       said to omit `aggregateRating` if so. Checked the real table
+       directly (`src/server/db/schema/classified-ratings.ts`): it has
+       a real `listingId` column (FK to `classifieds.id`, unique per
+       `(listingId, reviewerId)`), and `getListingRating` queries it
+       filtered by that exact `listingId` — a genuine per-listing rating
+       system, already rendered publicly and unconditionally on this
+       same page today (`<ClassifiedRating>`, star average + review
+       count, no sign-in gate on viewing it). Omitting `aggregateRating`
+       despite that real, already-public data would itself be
+       under-using real data for no reason, so it's included whenever
+       `rating.count > 0`, sourced from `getListingRating` (a second,
+       cheap server-side call on the same page) — never from the
+       separate, unrelated `sellerPerformance` table (that one
+       aggregates sale-completion/repeat-buyer signals, not star
+       ratings). `ratingCount` (not `reviewCount`) is used, matching
+       `buildLocalBusinessSchema`'s own choice, since some rating rows
+       have no `reviewText` (star-only).
+     - **`offers`/price/image**: `offers` (with hardcoded real
+       `priceCurrency: 'AED'` — no currency column exists, every listing
+       in this app's history has been AED) only when `classifieds.price`
+       is non-null; `price: null` (negotiable/contact-for-price) is a
+       real, valid listing state, confirmed live on production's own 2
+       real rows (see below) — not a bug, and `offers` is simply omitted
+       for it. `offers.availability` maps the real `status` column
+       (`sold` → SoldOut, else InStock) — a direct mapping, not a guess.
+       `image` is the full real `photoUrls` array (all real photos, not
+       just the first — schema.org's `Product.image` accepts either),
+       omitted when the array is empty.
+     - **Verification — real production data + synthetic data, both real
+       `curl` + `JSON.parse`.** Production currently has exactly 2 real
+       classifieds rows total (both leftover "Perf verify L1/L2" listings
+       from an earlier Optimization Phase's own verification, `price:
+       null`, no `members` row for their poster) — curled both live:
+       confirmed `offers` and `aggregateRating` both correctly absent,
+       `seller.name` correctly falls back to `'Seller'`. Since production
+       has zero listings with a real price, built ONE fully synthetic
+       classified (price 850, 2 real `photoUrls`, posted by a synthetic
+       user + a synthetic `members` row with a real display name "Priya
+       Nair (SEO 2.2 Test)") plus one synthetic `classified_ratings` row
+       from a second synthetic reviewer user — inserted directly via the
+       app's own Drizzle `db` connection, same create-verify-delete
+       pattern as SEO Phase 2.1's own synthetic-business verification.
+       Curled the live synthetic listing: confirmed `offers.price: 850`,
+       `offers.priceCurrency: "AED"`, `offers.availability` InStock,
+       `image` array with both real URLs, `seller.name` the real member
+       name (not a fallback), `aggregateRating.ratingValue: 5`,
+       `aggregateRating.ratingCount: 1`. Deleted every synthetic row
+       (rating, listing, business/service — see #171, member, both
+       users) afterward and reconfirmed via fresh `SELECT`s that 0
+       remained and the real classifieds count is still exactly 2.
+
+171. **SEO Phase 2.2 — Service schema (business directory), route
+     reconciliation + placement, and the no-real-price-range finding.**
+     - **Route mismatch.** The task's own wording pointed at
+       `/business-directory/[id]/services` (plural, list) — no such route
+       exists anywhere in this app. The real routes are the main
+       `/business-directory/[id]/page.tsx` (already renders an inline
+       `<BusinessServicesDisplay businessId=... />` teaser, client-side)
+       and `/business-directory/[id]/service/[serviceId]/page.tsx`
+       (singular, one page per service — Business Directory Phase 2.2's
+       own detail page). `buildServiceSchema` is wired into **both**:
+       definitively onto the per-service detail page (the standard "one
+       schema on the page describing that one entity" convention, same
+       as `/classifieds/[id]`'s own Product schema), and additionally as
+       a second, separate `ItemList` `<script>` on the main business page
+       — a server-side `businesses.getServices({ page: 1 })` fetch
+       alongside the existing `priceRange`/`credentialsSummary` fetches,
+       *not* merged into the existing `LocalBusiness` schema's own
+       `<script>` (this page's primary entity is the `LocalBusiness`
+       itself, not a collection — unlike the industries page's own
+       `CollectionPage`, which genuinely is one), and *not* wrapped in a
+       `CollectionPage` type for the same reason. Omitted entirely (no
+       second `<script>`) when a business has zero active services,
+       rather than emitting an empty `itemListElement`.
+     - **`provider` is a minimal `LocalBusiness` reference** (`name` +
+       `url` pointing back at that business's own full-schema page), not
+       a full nested re-embed of `buildLocalBusinessSchema`'s own richer
+       output (address/aggregateRating/priceRange/etc.) — checked
+       schema.org's own documented examples for `Service.provider`,
+       which use exactly this minimal-reference pattern; a business's
+       one real `LocalBusiness` schema already lives on its own page, so
+       duplicating all of it inside every one of that business's
+       services would be redundant, not more correct.
+     - **No real price-range/multiple-offers mechanism exists at the
+       single-service (or single-classified-listing) level** — both
+       `services.price` and `classifieds.price` are single nullable
+       values, never a range column. `service.currency` (real per-row
+       column, defaults 'AED' but genuinely a real column here, unlike
+       classifieds' hardcoded constant) is used for `priceCurrency`.
+       `priceRange` (SEO Phase 2.1) remains the one real range concept
+       in this schema, and it's a whole-business aggregate over active
+       B2B `products`, not something that applies to an individual
+       service or classifieds listing — no `priceRange`/multiple-`Offer`s
+       mechanism was fabricated here to satisfy that unmet case.
+     - **Verification — synthetic business + service, real `curl` +
+       `JSON.parse`** (production still has 0 published businesses,
+       reconfirmed directly via the app's own DB connection before
+       assuming this, same as every prior SEO phase's own finding).
+       Built one synthetic published business + one synthetic active
+       service (price `199.50`, currency `AED`) via the app's own
+       Drizzle connection. Curled all 3 real pages live: the business's
+       main page showed both the existing `LocalBusiness` schema *and*
+       the new `ItemList` (one `ListItem` wrapping a full `Service`
+       object, `provider.name`/`provider.url` correctly pointing at the
+       real business); the per-service detail page showed the same
+       `Service` schema standalone, `offers.price: "199.50"`,
+       `offers.priceCurrency: "AED"`. Deleted the service, business, and
+       every other synthetic row from this same run afterward (see
+       #170) and reconfirmed via a fresh `SELECT` that published
+       businesses is still 0 and total businesses is back to 3 (all 3
+       pre-existing draft/unpublished rows from earlier phases, not
+       touched by this run — the one synthetic *published* row this run
+       added and removed is not among them).

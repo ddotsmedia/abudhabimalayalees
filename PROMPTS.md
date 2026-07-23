@@ -7487,3 +7487,92 @@ real content is published.
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` still
   sitting untracked at the repo root, again.
 
+## SEO Phase 2.2 — Product/Service schema (2026-07-23)
+
+Extended `src/lib/schema.ts` with `buildProductSchema` (classifieds) and
+`buildServiceSchema` (business directory services) — same file as SEO
+Phase 2.1, no parallel schema module created. Wired into
+`classifieds/[id]/page.tsx`, `business-directory/[id]/service/
+[serviceId]/page.tsx`, and (as an additional `ItemList`) `business-
+directory/[id]/page.tsx`, all right after `<SiteHeader />`.
+
+**Two of the task brief's own assumptions turned out factually wrong for
+this app's real data model — reconciled against the real schema, not
+followed literally:**
+
+1. **Classifieds `seller` is `Person`, never `LocalBusiness`.**
+   `classifieds.posterId` references the Better Auth `user` table, not
+   `businesses` — sellers are individual community members. `seller.name`
+   reuses the real `members.name` the seller profile page
+   (`/classifieds/seller/[id]`) already renders publicly in its own
+   `<h1>`, added as one new column (`posterName`) to `getById`'s existing
+   `members` join.
+2. **Classifieds `aggregateRating` IS included**, contradicting the
+   brief's own guess that `classified_ratings` was a seller-wide, not
+   per-listing, system. Checked the real table directly: it has a real
+   `listingId` FK, unique per `(listingId, reviewerId)`, and
+   `getListingRating` (already rendered publicly on this same page via
+   `<ClassifiedRating>`) queries it filtered by that exact listing. Used
+   whenever `count > 0`; the separate `sellerPerformance` table (sale
+   completion/repeat-buyers, not star ratings) is never touched.
+
+Other real, not-fabricated field choices: `offers` (hardcoded real
+`priceCurrency: 'AED'`, `availability` mapped from the real `status`
+column) only when `price` is non-null — `null` price (negotiable) is a
+real, valid state, confirmed live on production's own 2 real classifieds
+rows, and simply omits `offers`. `image` is the full real `photoUrls`
+array. Services' `provider` is a minimal `{name, url}` `LocalBusiness`
+reference (schema.org's own documented pattern for `Service.provider`),
+not a full re-embed of `buildLocalBusinessSchema`'s richer output —
+that full schema already lives on the business's own page.
+`service.currency` is a real per-row column (defaults `'AED'` but not
+hardcoded, unlike classifieds). No `priceRange`/multiple-`Offer`s
+mechanism was fabricated anywhere — neither `classifieds.price` nor
+`services.price` is ever a range; `priceRange` (SEO Phase 2.1, a
+whole-business aggregate over active `products`) is the one real range
+concept in this schema and doesn't apply at the single-listing/
+single-service level. See BLOCKERS.md #170/#171 for full detail,
+including the real-route reconciliation (no `/business-directory/[id]/
+services` list route exists — the Service schema is wired into both the
+real per-service detail page and, as a second `ItemList` script, the
+main business page alongside its existing services teaser).
+
+**Verification — real production data + synthetic data, both real
+`curl` + `JSON.parse`.** Production has exactly 2 real classifieds rows
+(both `price: null` leftovers from an earlier Optimization Phase's own
+verification) — curled both live, confirmed `offers`/`aggregateRating`
+both correctly absent and `seller.name` correctly falls back to
+`'Seller'` (no `members` row for their poster). Since production has no
+listing with a real price, built one fully synthetic classified (price
+850, 2 real photo URLs, a synthetic seller with a real `members.name`,
+plus one synthetic rating) and one synthetic published business + priced
+service — all inserted directly via the app's own Drizzle connection,
+same create-verify-delete pattern SEO Phase 2.1 established. Curled the
+live synthetic pages: the classified listing showed `offers.price: 850`,
+`offers.priceCurrency: "AED"`, the real seller name (not the fallback),
+and `aggregateRating.ratingValue: 5`/`ratingCount: 1`; the business's
+main page showed both its existing `LocalBusiness` schema and the new
+`ItemList` (one `Service`, `provider` correctly pointing at the real
+business); the per-service detail page showed the same `Service` schema
+standalone with `offers.price: "199.50"`. Deleted every synthetic row
+(rating, listing, service, business, both users, the member row)
+afterward and reconfirmed via fresh `SELECT`s: real classifieds count
+still exactly 2, published businesses still 0, total businesses back to
+3 (all pre-existing, untouched by this run).
+
+`pnpm tsc --noEmit`/`eslint` clean; `rm -rf .next` → `pnpm build` clean on
+the VPS (local build again hit the same unrelated Windows scratchpad-
+path-length Turbopack panic SEO Phase 2.1 hit, not a code issue); `pm2
+restart adm-web` back online and stable (restart count +1, no crash loop,
+homepage `curl` HTTP 200).
+
+Google Rich Results Test deliberately not attempted — same disclosed
+posture as every prior SEO phase's external-tool asks (BLOCKERS.md
+#165/#166/#167/#168/#169): a real external tool this sandbox has no
+meaningful way to drive. A human should run it against real production
+URLs once real content is published.
+
+- **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` still
+  sitting untracked at the repo root, again; the 3 pre-existing
+  draft/unpublished businesses found during verification.
+
