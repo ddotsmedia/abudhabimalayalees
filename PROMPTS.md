@@ -8776,3 +8776,102 @@ step still needs the user (or a future session with real device/browser
 access).
 
 Commits: `0c220be` (code).
+
+## SEO Phase 7.1 — Hreflang tags (2026-07-24)
+
+**Task 2's literal URL scheme doesn't exist in this app, and this phase
+deliberately did not build it.** The brief assumes `/en/business-
+directory/[id]`, `/ar/...`, `/ml/...` path-prefixed routes — this app has
+no locale-prefixed routing anywhere. Registration Phase 8.1 explicitly
+chose a custom cookie-based i18n system over `next-intl`/a `[locale]`
+segment specifically because restructuring every existing route under
+`app/[locale]/...` would be "a disproportionate change for one feature"
+— reversing that decision now, just to add hreflang tags, would be a
+multi-week routing rewrite (auth redirects, sitemaps, canonical URLs,
+middleware all touch route structure), wildly out of proportion for a
+single SEO phase. Hreflang tags don't actually require path-prefixed
+URLs — Google's own hreflang spec explicitly supports query-parameter-
+distinguished alternate URLs — so this phase implements the *real*
+feature (working hreflang, recognizable by Search Console) via
+`?lang=ar`/`?lang=ml` query params instead, without touching routing.
+Logged as a deliberate architecture reconciliation, not a shortcut, in
+BLOCKERS.md #204.
+
+**A second, more fundamental reconciliation: task 3 ("all business
+profiles, classifieds, categories have hreflang links to translations")
+presupposes translations of this content exist. They didn't.**
+Registration Phase 8.1's own dictionary covers exactly 84 keys across
+`common`/`directory`(list heading)/`completeProfile`/`businessRegister`
+— pure UI-chrome strings on 3 pages. There are no `name_ar`/`title_ml`-
+style columns anywhere in this schema; business names, classified
+titles, and category names are single plain-text columns, genuinely
+single-language user/admin-submitted content. Adding hreflang tags
+claiming "here's the Arabic version" of a page whose actual content is
+byte-identical to the English version would be a real SEO anti-pattern
+(at best ignored, at worst flagged as a hreflang/duplicate-content
+issue in Search Console — the opposite of this phase's own goal).
+
+**What actually shipped, reconciling both gaps honestly:**
+
+1. New `src/lib/i18n/translate.ts` — the `resolve`/`applyVars`/lookup
+   logic extracted from `LocaleProvider`'s own inline `t` function
+   (client-side, cookie-driven) into a plain, shared function any
+   Server Component can call directly with an explicit locale — no
+   React context needed server-side.
+2. `getServerLocale()` (`src/lib/i18n/server.ts`) now accepts an
+   optional `queryOverride` param — a page's own `?lang=` search param,
+   read once per request, never persisted as a cookie (unlike
+   `LocaleProvider`'s real `setLocale`, a deliberate user action). This
+   is what makes each `?lang=` URL genuinely, independently render in
+   that language when a crawler fetches it fresh, with no cookies.
+3. Real (if modest) new Arabic/Malayalam translations added for the one
+   set of strings that's actually directly server-render-controllable
+   without touching every nested client component: `business-directory/
+   [id]` page.tsx's own inline text (Under Review, Bulk order pricing,
+   the "Browse [Category] businesses" link from SEO Phase 5.3) plus
+   `business-about-section.tsx`'s headings (About/Mission/Vision/Our
+   Values/Our Story — a plain server-renderable component, not
+   client-fetched, so it can receive the resolved locale as a prop
+   directly); `classifieds/[id]`'s `related-listings.tsx` "Similar
+   Listings" heading (already a Server Component since SEO Phase 5.3);
+   `categories/[slug]`'s breadcrumb "Business Directory" link text.
+   **Disclosed, not hidden**: the *nested client components* on these
+   same pages (`BusinessServicesDisplay`, `BusinessReviewsSection`,
+   `CertificationsGrid`, `CredentialsCardGrid`, `ContactCard`) fetch
+   their own data client-side and read locale from the cookie-based
+   `LocaleProvider`, not this page's `?lang=` param — a crawler fetching
+   `/business-directory/[id]?lang=ar` cookie-less sees a genuinely
+   Arabic H1-adjacent shell and About section, but those specific
+   sub-sections stay in English. This is a real, honest partial-
+   coverage limitation (matches Registration Phase 8.1's own precedent
+   of scoping translation work page-by-page rather than claiming full
+   site coverage), not silently glossed over. See BLOCKERS.md #205.
+4. New `buildHreflangAlternates(path)` (`src/lib/metadata.ts`) — returns
+   `{'x-default': base, en: base, ar: base+'?lang=ar', ml: base+'?lang=
+   ml'}`. `x-default` and `en` deliberately point at the exact same bare
+   URL (English is both this app's real default locale and a genuine
+   language version, not a separate generic fallback — standard
+   practice per Google's own guidance for this exact situation). Wired
+   into `getPageMetadata`'s `business` and `classifiedDetail` branches
+   (both already centralized); `categories/[slug]` never went through
+   that centralized helper (it predates the `pageType` union), so its
+   `generateMetadata` sets `alternates.languages` directly rather than
+   migrating its whole metadata shape as a side effect of one unrelated
+   feature. The returned alternates set is identical regardless of
+   which `?lang=` variant is currently being viewed — correct per
+   Google's own spec (every page in a language cluster lists the same
+   full set, itself included, i.e. genuinely self-referential per
+   task 4).
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean. No migration —
+pure i18n/metadata work, no schema change. A standalone script confirmed
+`translate()` correctly interpolates variables in all 3 locales, falls
+back to the raw key for a genuinely missing one, and `buildHreflang
+Alternates('/business-directory/abc-123')` produces the exact expected
+4-entry object (x-default/en identical, ar/ml with the query param
+appended). Re-ran SEO Phase 5.1/5.2/6.2's own heading/image-alt/touch-
+target audits — identical 77/12, 77/0, 77/52 results, no regressions
+from the JSX changes across 4 page/component files. `rm -rf .next` →
+`pnpm build` clean on the VPS, `pm2 restart adm-web` back online.
+
+Commits: `9e79124` (code).

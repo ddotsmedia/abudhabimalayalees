@@ -10138,3 +10138,73 @@ instruction and may need revisiting.
        sandbox has no way to verify without a live browser. Flagged here
        explicitly as remaining, real, disclosed gaps rather than silently
        left for the audit tool alone to (re)discover.
+
+204. **SEO Phase 7.1 — did NOT build `/en/`/`/ar/`/`/ml/` path-prefixed
+     routes despite the brief's task 2 explicitly assuming them; used
+     `?lang=ar`/`?lang=ml` query-parameter alternate URLs instead, a
+     deliberate architecture decision, not a workaround.** This app has
+     no locale-prefixed routing anywhere — Registration Phase 8.1 chose
+     a custom cookie-based `LocaleProvider` specifically because
+     restructuring every route under `app/[locale]/...` (the
+     `next-intl`-style approach the brief's URL scheme presupposes)
+     would be "a disproportionate change for one feature." That
+     reasoning applies with equal or greater force here: reversing it
+     now would mean rewriting auth redirects, sitemaps, canonical-URL
+     logic, and middleware around a new route dimension, for a single
+     "add hreflang tags" phase. Google's own hreflang documentation
+     explicitly supports query-parameter-distinguished alternate URLs
+     as a valid pattern (not a lesser/unofficial one) — this delivers
+     genuinely correct, Search-Console-recognizable hreflang without
+     the routing rewrite. `x-default` and `en` both resolve to the bare,
+     no-param URL (English is this app's real `DEFAULT_LOCALE`, so the
+     "default" and "English" versions are structurally the same page,
+     not two separate things needing two separate targets) — this is
+     the standard, documented pattern for a site whose default language
+     is also a first-class language version, not an invented shortcut.
+
+205. **SEO Phase 7.1 — task 3's "all business profiles, classifieds,
+     categories have hreflang links to translations" presupposes
+     translations of that content exist; they mostly didn't, and this
+     phase did NOT fabricate hreflang for untranslated content.**
+     Checked `src/lib/i18n/locales/en.json` before writing any code:
+     the real dictionary (Registration Phase 8.1) covers 84 keys across
+     `common`/`directory`(list heading only)/`completeProfile`/
+     `businessRegister` — UI chrome on 3 pages, nothing resembling
+     business/classified/category CONTENT. Every relevant DB column
+     (`businesses.name`, `classifieds.title`, category names, etc.) is
+     plain single-language text — there is no schema-level concept of a
+     translated variant anywhere in this app. Shipping hreflang tags
+     claiming an Arabic version of a page whose actual rendered content
+     is byte-identical to English would be a real, documented SEO
+     anti-pattern (Google either ignores it or flags it as a hreflang/
+     duplicate-content issue in Search Console — directly undermining
+     this phase's own stated goal, "Google Search Console shows
+     hreflang structure recognized"). The honest, proportionate
+     resolution: added new, real Arabic/Malayalam translations for the
+     genuine subset of these 3 page types' content that's directly
+     server-render-controllable without touching every nested client
+     component — `business-directory/[id]`'s own inline page.tsx text
+     plus `business-about-section.tsx` (a plain server-renderable
+     component receiving props, not a client-fetched one, confirmed by
+     checking for a `'use client'` directive before assuming), `related-
+     listings.tsx`'s heading on `classifieds/[id]` (already a Server
+     Component since SEO Phase 5.3), and `categories/[slug]`'s
+     breadcrumb link text. **Explicitly NOT translated, and disclosed
+     as a real limitation rather than silently left out**: `contact-
+     card.tsx`, `business-services-display.tsx`, `business-reviews-
+     section.tsx`, `certifications-grid.tsx`, `credentials-badges.tsx` —
+     all confirmed `'use client'`, all fetch their own data via
+     `trpc.*.useQuery`, and all read locale from `LocaleProvider`'s
+     cookie-based context, which has no awareness of a specific page's
+     own `?lang=` query param. A crawler fetching `/business-directory/
+     [id]?lang=ar` with no cookies gets a genuinely Arabic H1-adjacent
+     shell and About section, but those specific nested sections render
+     in English regardless. Threading the resolved `?lang=` locale
+     through every one of those client components (replacing their own
+     internal `useTranslations()` cookie-read with a passed-down prop)
+     would be the complete fix, but is real, separate, multi-file work
+     — logged here as the natural next phase rather than attempted
+     as a rushed addition to this one. This mirrors Registration Phase
+     8.1's own established precedent of scoping translation coverage
+     honestly page-by-page instead of claiming blanket coverage that
+     isn't real.
