@@ -30,11 +30,13 @@ export const metadata: Metadata = { title: 'SEO Audit — NAP Consistency | Abu 
 export default async function AdminSeoAuditPage() {
   const ctx = await createTRPCContext({ headers: await headers() });
   const caller = createCaller(ctx);
-  const audit = await caller.admin.getNapAudit();
+  const [audit, headingAudit] = await Promise.all([caller.admin.getNapAudit(), caller.admin.getHeadingAudit()]);
 
   return (
     <div className="px-4 py-8 sm:px-6 sm:py-10">
-      <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">SEO Audit — NAP Consistency</h1>
+      <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">SEO Audit</h1>
+
+      <h2 className="mt-8 font-heading text-lg font-semibold text-foreground">NAP Consistency</h2>
       <p className="mt-1 max-w-2xl text-sm text-text-secondary">
         {audit.total} business{audit.total === 1 ? '' : 'es'} checked — {audit.flaggedCount} flagged for review.
         Name/Address/Phone (NAP) consistency across the web is a real local-SEO ranking signal. This is a
@@ -81,6 +83,62 @@ export default async function AdminSeoAuditPage() {
                         {item.phoneFormatInvalid && <IssueBadge label="Phone format" />}
                         {item.addressIncomplete && <IssueBadge label="Address incomplete" />}
                         {item.possibleDuplicateName && <IssueBadge label="Possible duplicate name" />}
+                      </div>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
+                        <CheckCircle2 className="size-3.5" /> Consistent
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <h2 className="mt-12 font-heading text-lg font-semibold text-foreground">Heading Structure</h2>
+      <p className="mt-1 max-w-2xl text-sm text-text-secondary">
+        {headingAudit.total} page{headingAudit.total === 1 ? '' : 's'} scanned — {headingAudit.flaggedCount} flagged.
+        A static scan of each page&apos;s own source plus every component it imports (up to 4 import levels deep) —
+        not a rendered-DOM check. Flags a missing or duplicate H1, an orphan heading level (e.g. an H3 with no H2
+        anywhere on the page), or an element visually styled like a heading (bold, large, <code>font-heading</code>)
+        that isn&apos;t a real heading tag.
+      </p>
+
+      {headingAudit.pages.length === 0 ? (
+        <div className="mt-16 flex flex-col items-center gap-3 text-center">
+          <CheckCircle2 className="size-10 text-success" strokeWidth={1.5} />
+          <p className="text-text-secondary">No pages found.</p>
+        </div>
+      ) : (
+        <div className="mt-6 overflow-x-auto rounded-lg border border-border">
+          <table className="w-full min-w-[760px] border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 text-left text-text-secondary">
+                <th className="px-4 py-3 font-medium">Route</th>
+                <th className="px-4 py-3 font-medium">H1 count</th>
+                <th className="px-4 py-3 font-medium">Heading levels used</th>
+                <th className="px-4 py-3 font-medium">Issues</th>
+              </tr>
+            </thead>
+            <tbody>
+              {headingAudit.pages.map((page) => (
+                <tr key={page.route} className="border-b border-border last:border-b-0">
+                  <td className="px-4 py-3 align-top font-medium text-foreground">{page.route || '/'}</td>
+                  <td className={`px-4 py-3 align-top ${page.h1Count === 1 ? 'text-foreground' : 'text-error'}`}>{page.h1Count}</td>
+                  <td className="px-4 py-3 align-top text-foreground">
+                    {[...new Set(page.headings.map((h) => h.level))].sort().map((level) => `H${level}`).join(', ') || '—'}
+                  </td>
+                  <td className="px-4 py-3 align-top">
+                    {page.hasAnyIssue ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {page.missingH1 && <IssueBadge label="Missing H1" />}
+                        {page.multipleH1 && <IssueBadge label={`Multiple H1s (${page.h1Count})`} />}
+                        {page.orphanLevels.map((level) => (
+                          <IssueBadge key={level} label={`Orphan H${level} (no H${level - 1})`} />
+                        ))}
+                        {page.fakeHeadings.length > 0 && <IssueBadge label={`${page.fakeHeadings.length} fake heading style`} />}
                       </div>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-xs font-medium text-success">

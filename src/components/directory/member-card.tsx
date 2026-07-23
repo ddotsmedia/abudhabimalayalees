@@ -36,7 +36,11 @@ export function MemberCard({ member }: { member: MemberCardData }) {
           </div>
           <div>
             <div className="flex flex-wrap items-center justify-center gap-1.5">
-              <p className="font-heading text-base font-semibold text-foreground">{member.name}</p>
+              {/* SEO Phase 5.1 -- member name is real content, not decoration; a
+                  card grid is a set of independent entries, so each name is its
+                  own <h2> sibling to /directory's other h2 sections (Recommended,
+                  Trending), not a <p>. */}
+              <h2 className="font-heading text-base font-semibold text-foreground">{member.name}</h2>
               {member.careerLevel && (
                 <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-foreground">
                   {CAREER_LEVEL_LABELS[member.careerLevel as CareerLevel]}

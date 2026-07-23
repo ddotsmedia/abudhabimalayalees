@@ -36,8 +36,12 @@ export function BusinessAboutSection({ business, businessName }: { business: Abo
 
   return (
     <details open className="mt-4 rounded-lg border border-border bg-card shadow-sm">
-      <summary className="cursor-pointer select-none px-6 py-4 font-heading text-lg font-semibold text-foreground">
-        About {businessName}
+      {/* SEO Phase 5.1 -- <summary>'s content model allows exactly one heading
+          element as its sole child (HTML spec exception for this element), so
+          this stays a real <h2> instead of a <summary> with heading-styled text
+          that screen readers/heading-outline tools never actually saw as one. */}
+      <summary className="cursor-pointer select-none px-6 py-4">
+        <h2 className="inline font-heading text-lg font-semibold text-foreground">About {businessName}</h2>
       </summary>
       <div className="flex flex-col gap-5 border-t border-border px-6 py-5">
         {business.companyDescription && <ProseMarkdown content={business.companyDescription} />}

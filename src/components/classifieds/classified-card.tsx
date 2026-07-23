@@ -106,7 +106,10 @@ export function ClassifiedCard({ item }: { item: ClassifiedCardData }) {
               </span>
             )}
           </div>
-          <p className="truncate font-heading text-base font-semibold text-foreground">{item.title}</p>
+          {/* SEO Phase 5.1 -- listing title is real content, not decoration;
+              same "card grid = sibling h2 entries" treatment as member/business
+              cards. */}
+          <h2 className="truncate font-heading text-base font-semibold text-foreground">{item.title}</h2>
           {item.posterIsVerified && (
             <span className="flex w-fit items-center gap-1 text-xs font-medium text-gold">
               <BadgeCheck className="size-3.5" />

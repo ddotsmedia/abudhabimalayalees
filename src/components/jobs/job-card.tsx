@@ -68,7 +68,10 @@ export function JobCard({ job }: { job: JobCardData }) {
               <Briefcase className="size-5" strokeWidth={1.75} />
             </span>
             <div className="min-w-0">
-              <p className="truncate font-heading text-base font-semibold text-foreground">{job.title}</p>
+              {/* SEO Phase 5.1 -- job title is real content, not decoration;
+                  same "card grid = sibling h2 entries" treatment as the other
+                  three card types. */}
+              <h2 className="truncate font-heading text-base font-semibold text-foreground">{job.title}</h2>
               <p className="truncate text-sm text-text-secondary">{job.company}</p>
             </div>
           </div>

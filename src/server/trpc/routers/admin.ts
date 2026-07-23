@@ -34,6 +34,7 @@ import { setBusinessBadge } from '@/lib/badges';
 import { recomputeVerificationLevel } from '@/lib/verification-level';
 import { sendEmail } from '@/lib/email';
 import { NAP_PHONE_REGEX } from '@/lib/nap-validation';
+import { auditAllPages } from '@/lib/heading-audit';
 
 const ADMIN_PAGE_SIZE = 30;
 // Registration Phase 4.3 — task 1's own `next_check_at` field implies a
@@ -522,6 +523,26 @@ export const adminRouter = createTRPCRouter({
       items,
       total: items.length,
       flaggedCount: items.filter((i) => i.hasAnyIssue).length,
+    };
+  }),
+
+  // SEO Phase 5.1 task 4 — "flag pages with missing H1, multiple H1s,
+  // improper nesting." Same live/stateless posture as `getNapAudit` above
+  // (recomputed fresh on every load, nothing persisted), but the "data"
+  // being audited is page/component *source*, not a DB table — see
+  // `src/lib/heading-audit.ts`'s own header comment for why a static
+  // source scan is the right fit here (this app's real deployment keeps
+  // `src/` on disk, unlike a stripped container image) and for the two
+  // disclosed gaps vs. a true rendered-DOM audit (heading order is
+  // import-order, not JSX-render-order; "improper nesting" is checked as
+  // "orphan levels" — a level used with zero instances of the level
+  // directly above it anywhere on the page — not full order validation).
+  getHeadingAudit: adminProcedure.query(() => {
+    const pages = auditAllPages();
+    return {
+      pages,
+      total: pages.length,
+      flaggedCount: pages.filter((p) => p.hasAnyIssue).length,
     };
   }),
 

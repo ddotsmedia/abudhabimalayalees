@@ -77,7 +77,10 @@ export function ProductCard({
         )}
       </div>
       <div className="flex flex-1 flex-col gap-1 p-4">
-        <p className="font-heading text-base font-semibold text-foreground">{product.name}</p>
+        {/* SEO Phase 5.1 -- product name is business-owner-submitted content,
+            same "card grid = sibling h2 entries" treatment as the four other
+            card types (a real page h1 already sits above this grid). */}
+        <h2 className="font-heading text-base font-semibold text-foreground">{product.name}</h2>
         {!businessId && <p className="text-xs text-text-secondary">{product.businessName}</p>}
         {product.category && <p className="text-xs text-text-secondary">{product.category}</p>}
         {product.description && <p className="mt-1 line-clamp-2 text-sm text-text-secondary">{product.description}</p>}
