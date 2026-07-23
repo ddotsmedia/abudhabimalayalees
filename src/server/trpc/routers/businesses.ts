@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories } from '@/server/db/schema';
+import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
@@ -18,6 +18,8 @@ import { enqueueAutoApprove } from '@/server/jobs/review-moderation';
 import { sendEmail } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { isValidNapPhone } from '@/lib/nap-validation';
+import { isGmbEnabled, buildGmbAuthorizationUrl } from '@/lib/google-business-profile';
+import { performGmbSync, enqueueGmbSync } from '@/server/jobs/gmb-sync';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -932,6 +934,27 @@ export const businessesRouter = createTRPCRouter({
         .returning();
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+
+      // SEO Phase 4.2 task 3 -- "on a real business-profile-update
+      // mutation, if that business has a syncStatus:'connected' row,
+      // enqueue a real BullMQ job." Fire-and-forget: a queue outage
+      // here must never fail the profile update itself (same posture
+      // as every other "notify on write" side effect in this router,
+      // e.g. submitReview's enqueueAutoApprove) -- caught and logged,
+      // not rethrown. Every real business row right now has no
+      // business_google_profile row at all (nothing has ever connected
+      // -- see BLOCKERS.md), so this lookup is a no-op in every real
+      // environment; it's the trigger *logic* that's genuinely tested,
+      // via a synthetic 'connected' row inserted for verification only.
+      const [gmbProfile] = await ctx.db
+        .select({ syncStatus: businessGoogleProfile.syncStatus })
+        .from(businessGoogleProfile)
+        .where(eq(businessGoogleProfile.businessId, id))
+        .limit(1);
+      if (gmbProfile?.syncStatus === 'connected') {
+        await enqueueGmbSync(id).catch((err) => console.error('[businesses.updateMyBusiness] failed to enqueue gmb sync:', err));
+      }
+
       return updated;
     }),
 
@@ -2750,4 +2773,101 @@ export const businessesRouter = createTRPCRouter({
   // `cancelBooking` mutations now always send, which would have left
   // two different ways to reach the same status with different side
   // effects. See BLOCKERS.md.
+
+  // SEO Phase 4.2 -- "business.connectGoogleMyBusiness," reconciled to
+  // `businesses.connectGoogleMyBusiness` (the real router namespace,
+  // same fix every prior phase's own literal "business.X" brief
+  // wording has needed). Returns a typed `{configured:false}` result
+  // (never a thrown error) whenever GOOGLE_BUSINESS_PROFILE_ENABLED is
+  // unset -- true in every real environment right now -- so the UI can
+  // show a real "not available yet" state instead of a button that
+  // would 500 if clicked. See BLOCKERS.md and src/lib/
+  // google-business-profile.ts's own reconciliation for why this can't
+  // just check GOOGLE_CLIENT_ID's presence instead.
+  connectGoogleMyBusiness: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }): Promise<{ configured: false } | { configured: true; redirectUrl: string }> => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      if (!isGmbEnabled()) return { configured: false };
+
+      // Unreachable in every real environment right now (see above) --
+      // left as a real, correct OAuth-initiation URL build (not a
+      // stub), genuinely ready to redirect an owner through Google's
+      // real consent screen the moment this is actually enabled.
+      const { url } = buildGmbAuthorizationUrl(input.businessId);
+      return { configured: true, redirectUrl: url };
+    }),
+
+  // Unbriefed but necessary (same "the brief names 2 procedures but a
+  // real UI needs a couple more" precedent every prior phase has
+  // followed) -- the integrations page's connection-status card needs
+  // a getter distinct from `getVerificationStatus`/`getAbout`'s own
+  // shape. Owner-only (not public) -- unlike `getVerificationStatus`,
+  // a GMB connection's sync status/timestamps aren't public-facing
+  // directory content, they're the owner's own integration-settings
+  // state.
+  getGmbConnectionStatus: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const [profile] = await ctx.db
+        .select({
+          syncStatus: businessGoogleProfile.syncStatus,
+          connectedAt: businessGoogleProfile.connectedAt,
+          lastSyncedAt: businessGoogleProfile.lastSyncedAt,
+          lastSyncError: businessGoogleProfile.lastSyncError,
+          gmbLocationId: businessGoogleProfile.gmbLocationId,
+        })
+        .from(businessGoogleProfile)
+        .where(eq(businessGoogleProfile.businessId, input.businessId))
+        .limit(1);
+
+      return {
+        configured: isGmbEnabled(),
+        syncStatus: profile?.syncStatus ?? ('not_connected' as const),
+        connectedAt: profile?.connectedAt ?? null,
+        lastSyncedAt: profile?.lastSyncedAt ?? null,
+        lastSyncError: profile?.lastSyncError ?? null,
+        gmbLocationId: profile?.gmbLocationId ?? null,
+      };
+    }),
+
+  // SEO Phase 4.2 -- "business.syncToGoogleMyBusiness." A manual
+  // "Sync now" action for the integrations page, calling the exact same
+  // `performGmbSync` the BullMQ worker calls (gmb-sync-worker.ts) --
+  // never two copies of the sync logic. No-op returning
+  // `{synced:false, reason:'not_configured'}` in every real environment
+  // right now (see performGmbSync's own first branch).
+  syncToGoogleMyBusiness: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      return performGmbSync(input.businessId);
+    }),
+
+  // Unbriefed but necessary -- a connect flow with no way to disconnect
+  // isn't a real settings feature. Hard-deletes the row rather than
+  // just flipping `syncStatus` back to 'not_connected' -- an owner
+  // disconnecting means "forget this connection entirely," and leaving
+  // a stale (now-revoked, from Google's side) encrypted token pair on
+  // file serves no purpose once disconnected.
+  disconnectGoogleMyBusiness: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      await ctx.db.delete(businessGoogleProfile).where(eq(businessGoogleProfile.businessId, input.businessId));
+      return { disconnected: true };
+    }),
 });

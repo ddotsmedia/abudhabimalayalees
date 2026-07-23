@@ -346,3 +346,22 @@ export const FEATURED_TYPE_VALUES = ['directory_homepage', 'category_page', 'sea
 export const featuredTypeEnum = pgEnum('featured_type', FEATURED_TYPE_VALUES);
 export type FeaturedType = (typeof FEATURED_TYPE_VALUES)[number];
 
+// SEO Phase 4.2 -- Google Business Profile connection status, per
+// business_google_profile row. See that table's own comment
+// (business-google-profile.ts) and BLOCKERS.md for the full "no real
+// Google Business Profile API access yet" reconciliation this feature
+// is built under.
+//   - not_connected: no OAuth handshake ever completed for this
+//     business (the default/only real state in every environment right
+//     now, since GOOGLE_BUSINESS_PROFILE_ENABLED is unset everywhere).
+//   - connected: a real OAuth token pair is on file and the last sync
+//     attempt (if any) succeeded.
+//   - sync_failed: was connected, but the most recent
+//     syncToGoogleMyBusiness attempt errored (token expired/revoked,
+//     Google API error, etc.) -- distinct from not_connected because
+//     the tokens/gmbLocationId are still on file and a retry can
+//     succeed without redoing the OAuth handshake.
+export const GMB_SYNC_STATUS_VALUES = ['not_connected', 'connected', 'sync_failed'] as const;
+export const gmbSyncStatusEnum = pgEnum('gmb_sync_status', GMB_SYNC_STATUS_VALUES);
+export type GmbSyncStatus = (typeof GMB_SYNC_STATUS_VALUES)[number];
+

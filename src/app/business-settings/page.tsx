@@ -51,6 +51,9 @@ export default async function BusinessSettingsPage() {
             <Link href="/business-settings/inquiries" className="mt-1 block text-sm text-gold hover:underline">
               View inquiries &rarr;
             </Link>
+            <Link href="/business-settings/integrations" className="mt-1 block text-sm text-gold hover:underline">
+              Integrations (Google Business Profile) &rarr;
+            </Link>
           </div>
           <BusinessSocialLinksManager />
 

@@ -7,6 +7,10 @@
 // Business Directory Phase 1.3 — third worker, the nightly review-badge
 // recompute (a BullMQ repeatable job, not another delayed one-off).
 // Business Directory Phase 2.3 — fourth worker, 24h/1h booking reminders.
+// SEO Phase 4.2 — fifth/sixth workers: gmb-sync (update-triggered,
+// no-op in every real environment right now since GOOGLE_BUSINESS_PROFILE_ENABLED
+// is unset) and gmb-readback (an "optional" daily scaffold, same real
+// reasoning — see src/lib/google-business-profile.ts and BLOCKERS.md).
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { startEmailCampaignWorker } = await import('@/server/jobs/email-campaigns-worker');
@@ -17,5 +21,9 @@ export async function register() {
     startReviewBadgesWorker();
     const { startBookingRemindersWorker } = await import('@/server/jobs/booking-reminders-worker');
     startBookingRemindersWorker();
+    const { startGmbSyncWorker } = await import('@/server/jobs/gmb-sync-worker');
+    startGmbSyncWorker();
+    const { startGmbReadbackWorker } = await import('@/server/jobs/gmb-readback-worker');
+    startGmbReadbackWorker();
   }
 }

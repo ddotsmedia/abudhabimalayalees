@@ -61,3 +61,28 @@ export const reviewBadgesQueue = new Queue(REVIEW_BADGES_QUEUE, { connection: pa
 export const BOOKING_REMINDERS_QUEUE = 'booking-reminders';
 
 export const bookingRemindersQueue = new Queue(BOOKING_REMINDERS_QUEUE, { connection: parseConnectionOptions() });
+
+// SEO Phase 4.2 task 3 — "on business-profile-update, enqueue a real
+// sync job." Own queue (not `review-badges`'s or any other existing
+// one) since this is its own domain/failure surface, same "one queue
+// per real feature" convention every queue above already follows. The
+// job itself (see gmb-sync-worker.ts) short-circuits to a no-op given
+// this app's real `not_connected`/GOOGLE_BUSINESS_PROFILE_ENABLED=false
+// state in every environment right now (see src/lib/
+// google-business-profile.ts's own reconciliation) — but the
+// enqueue/trigger logic in updateMyBusiness is real and independently
+// testable without Google ever being reachable.
+export const GMB_SYNC_QUEUE = 'gmb-sync';
+
+export const gmbSyncQueue = new Queue(GMB_SYNC_QUEUE, { connection: parseConnectionOptions() });
+
+// SEO Phase 4.2 task 4 ("optional") — the daily GMB reviews/Q&A
+// read-back scaffold's own queue, same "own queue per domain" reasoning
+// as GMB_SYNC_QUEUE right above (a recurring read-back job is a
+// different concern/failure surface from an update-triggered sync
+// push, even though both are GMB-related). Kept minimal/scaffold-only
+// per this task's own explicit "optional" framing — see
+// gmb-read-back-worker.ts.
+export const GMB_READBACK_QUEUE = 'gmb-readback';
+
+export const gmbReadbackQueue = new Queue(GMB_READBACK_QUEUE, { connection: parseConnectionOptions() });
