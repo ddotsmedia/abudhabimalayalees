@@ -153,7 +153,11 @@ function buildKeywords(...parts: Array<string | null | undefined | false>): stri
 // files already has its own, rather than a shared cross-cutting util),
 // not a new shared module, so this follows the same repo convention
 // rather than introducing a different one.
-function getSiteUrl(): string {
+// SEO Phase 2.1 — exported (was module-private) so schema.ts's
+// LocalBusiness `url` field can build the same real absolute site URL
+// this file already uses for canonical/og:url, rather than
+// re-deriving the same env-var-with-fallback logic a second time.
+export function getSiteUrl(): string {
   return process.env.NEXT_PUBLIC_APP_URL ?? 'https://abudhabimalayalees.com';
 }
 

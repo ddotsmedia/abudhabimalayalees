@@ -10,6 +10,7 @@ import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { getServerCaller } from '@/lib/trpc/server';
 import { getPageMetadata, getOgTypeOverride, resolveContentImage } from '@/lib/metadata';
 import { OgTypeMeta } from '@/components/seo/og-type-meta';
+import { buildLocalBusinessSchema, toJsonLdScriptProps } from '@/lib/schema';
 import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
 import { BusinessVideoPlayer } from '@/components/business-directory/business-video-player';
@@ -113,6 +114,21 @@ export default async function BusinessDetailPage({
   // no reason for a client round trip on initial load).
   const bulkOrderInfo = await caller.businesses.getBulkOrderInfo({ businessId: business.id });
 
+  // SEO Phase 2.1 -- task 2/3's own LocalBusiness schema. `image` reuses
+  // the exact same `resolveContentImage(cover ?? logo)` resolution this
+  // page's own `generateMetadata` above already runs for `og:image` --
+  // recomputed here (Server Component render vs. metadata generation are
+  // separate function invocations in Next's App Router, so there is no
+  // single shared value to pass between them) rather than re-derived
+  // with different logic. `priceRange` is the fresh min/max aggregate
+  // query added alongside `getCredentialsSummary` (see that procedure's
+  // own comment in businesses.ts) -- `null` for a business with no
+  // active products or with active products spanning more than one
+  // currency, never a fabricated range.
+  const schemaImage = await resolveContentImage(business.coverImageUrl ?? business.logoUrl);
+  const priceRange = await caller.businesses.getPriceRange({ businessId: business.id });
+  const jsonLd = buildLocalBusinessSchema(business, credentialsSummary, schemaImage, priceRange ?? undefined);
+
   return (
     <>
       {/* SEO Phase 1.2 — real og:type override, see BUSINESS_OG_TYPE's
@@ -120,6 +136,9 @@ export default async function BusinessDetailPage({
           regardless of where in the tree it renders. */}
       {BUSINESS_OG_TYPE && <OgTypeMeta content={BUSINESS_OG_TYPE} />}
       <SiteHeader />
+      {/* SEO Phase 2.1 -- same placement convention as the industries
+          page's own CollectionPage schema: right after <SiteHeader />. */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
           <div className="flex items-center justify-between">

@@ -1700,6 +1700,37 @@ export const businessesRouter = createTRPCRouter({
       };
     }),
 
+  // SEO Phase 2.1 -- `priceRange` (task 3, optional, "if pricing
+  // available") reconciled to a real min/max aggregate over this
+  // business's own *active* products, same active-only filter
+  // `getProducts`/`getCredentialsSummary`'s own `productRow` already use
+  // -- a fresh, dedicated query rather than reusing `getProducts`'s
+  // page-1 teaser (which is paginated and would silently under-report
+  // the true min/max once a business has more than one page of
+  // products). Returns `null` (never a fabricated single-currency
+  // range) when there are no active products, or when the active
+  // products span more than one distinct `currency` -- picking one of
+  // several real currencies to label a combined range would misrepresent
+  // the other currency's prices, so this deliberately declines to guess
+  // rather than silently mislabeling. See BLOCKERS.md #169.
+  getPriceRange: publicProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select({
+          min: sql<string | null>`min(${products.unitPrice})`,
+          max: sql<string | null>`max(${products.unitPrice})`,
+          distinctCurrencies: sql<number>`count(distinct ${products.currency})`,
+          currency: sql<string | null>`max(${products.currency})`,
+        })
+        .from(products)
+        .where(and(eq(products.businessId, input.businessId), eq(products.isActive, true)));
+
+      if (!row || row.min == null || row.max == null || Number(row.distinctCurrencies) !== 1) return null;
+
+      return { min: Number(row.min), max: Number(row.max), currency: row.currency ?? 'AED' };
+    }),
+
   // Business Directory Phase 9.3 -- task 2's own literal
   // "business.setBulkOrderInfo (owner sets capability + thresholds)"
   // reconciled to the real `businesses` namespace, same "business.X to
