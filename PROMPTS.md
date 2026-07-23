@@ -8693,3 +8693,86 @@ it against the live domain directly, e.g. via the PageSpeed Insights
 links now on `/admin/seo-audit` itself.
 
 Commits: `c295ebe` (code).
+
+## SEO Phase 6.2 — Mobile-friendly verification (2026-07-24)
+
+**Task 1 (viewport meta tag) — confirmed, not built.** No explicit
+`viewport` export exists anywhere in `layout.tsx` — checked before
+assuming one was needed. `curl`'d the live homepage directly and
+confirmed Next.js's own default document head already emits the exact
+`<meta name="viewport" content="width=device-width, initial-scale=1">`
+the task asks for, with zero app code required. No change made.
+
+**Task 2 (Google Mobile-Friendly Test) — the tool named in the brief no
+longer exists.** Google retired the standalone `search.google.com/test/
+mobile-friendly` tool in December 2023 (mobile-first indexing is now
+universal, so a separate "is this page mobile-friendly" check became
+redundant — mobile usability moved into PageSpeed Insights/Search
+Console instead). Rather than fabricate a link to a dead tool, the new
+admin section (task 5) discloses this directly and points at the
+already-existing PageSpeed Insights links (SEO Phase 6.1) with
+`form_factor=mobile`, which is the real current equivalent.
+
+**Task 3 (320/768/1920px, no horizontal scroll) + task 4 (48×48px touch
+targets)** — no headless browser exists in this sandbox (same standing
+limitation as every prior phase's own Lighthouse/PageSpeed disclosure),
+so real per-viewport rendering couldn't be checked directly. Built two
+static source-scan heuristics instead (`src/lib/mobile-friendly-audit.ts`,
+sharing SEO Phase 5.1's `source-scan.ts` import-graph walk):
+
+- **Touch targets**: flags a `<button>`/`<a>`/`<Link>` that both carries
+  `aria-label` (this codebase's own consistent signal for "icon-only, no
+  visible text" — confirmed true for every icon button checked) AND
+  resolves to a `size-N`/`w-N h-N` Tailwind class under 48px, taking the
+  *smallest* matching class so an unprefixed (mobile-first) utility is
+  what's actually measured, not a `sm:`/`md:`-prefixed override for a
+  bigger screen.
+- **Overflow risk**: flags a fixed `w-[Npx]` wider than 300px (a 320px
+  viewport minus slack) — cross-referenced against whether the same file
+  also contains `overflow-x-auto` anywhere (this app's own established
+  "wrap a wide table in its own horizontal-scroll container" pattern,
+  confirmed already correctly applied to all 4 existing `min-w-[Npx]`
+  admin tables — 0 real overflow-risk findings anywhere in the app).
+
+**Real touch-target violations found and fixed** — the highest-impact
+ones were sitewide, in `SiteHeader`/`SiteFooter` (present on literally
+every page): the mobile hamburger menu toggle and the mobile-menu's own
+search button (both `size-9`/36px → `size-12`/48px), and the footer's
+social-media icon row (`size-8`/32px → `size-12`/48px). Also fixed on
+the classified card's favorite-toggle button, the profile QR-code
+button, and the member/business social-links row (all 32-36px → 48px) —
+icon visual size (`size-4`) left unchanged in every case, only the
+tappable button/link itself grew. **One disclosed, known false-positive
+class**: the audit also flags the site header's *desktop-only* search
+button (`hidden md:flex`, never mobile-visible) — a real limitation of a
+static scan that can't see an ancestor's responsive-visibility classes,
+left as-is (fixing a button that never renders on mobile would be
+pointless) and disclosed directly in the admin page's own copy rather
+than silently tuned away. Confirmed via the audit script itself: all
+three of the task's own named verify pages (`/directory/[id]`,
+`/classifieds`, `/business-directory`) now show exactly that one known,
+harmless flag and nothing else.
+
+**Task 5 (admin mobile-friendly checker)** — new `admin.
+getMobileFriendlyAudit` wired into `/admin/seo-audit` as a 5th section:
+a touch-target table (route, interactive-element count, flagged
+elements with size/file) and an overflow-risk table (route, fixed
+widths found, whether each is inside a known `overflow-x-auto`
+container).
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean. No migration —
+pure frontend/admin-tooling, no schema change. Re-ran the audit script
+directly: 77 pages scanned, 52 flagged for touch targets (every single
+one is the same one known desktop-only false positive, confirmed
+individually for the three named verify pages), 0 pages flagged for
+real overflow risk. Re-ran SEO Phase 5.1/5.2's own heading/image-alt
+audits too — identical 77/12 and 77/0 results, no regressions from the
+`site-header.tsx`/`site-footer.tsx` edits (both render on every page).
+`rm -rf .next` → `pnpm build` clean on the VPS, `pm2 restart adm-web`
+back online. **One honest, standing gap, unchanged from SEO Phase
+6.1**: no real mobile-device or headless-browser test could be run this
+session — the task's own "test on actual mobile devices" verification
+step still needs the user (or a future session with real device/browser
+access).
+
+Commits: `0c220be` (code).

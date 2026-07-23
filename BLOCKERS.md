@@ -10078,3 +10078,63 @@ instruction and may need revisiting.
        PageSpeed Insights links on `/admin/seo-audit` are there
        specifically so the user (or a future session with real browser
        access) can run that check directly against the live domain.
+
+202. **SEO Phase 6.2 task 2 — did NOT link to `search.google.com/test/
+     mobile-friendly` despite the brief naming it, because that tool no
+     longer exists.** Google retired its standalone Mobile-Friendly Test
+     tool in December 2023 (confirmed from general knowledge, not
+     something checkable from inside this codebase) — mobile-first
+     indexing is now universal across Search, so a separate "is this
+     page mobile-friendly, yes/no" check became redundant with what
+     PageSpeed Insights/Search Console's Mobile Usability report already
+     cover. Rather than fabricate a link to a dead URL (which would look
+     like it worked in code review but 404 or redirect unpredictably for
+     a real admin clicking it), the new Mobile-Friendliness section on
+     `/admin/seo-audit` discloses this directly in its own copy and
+     reuses the already-existing PageSpeed Insights links (SEO Phase
+     6.1, `form_factor=mobile`) as the real current equivalent.
+
+203. **SEO Phase 6.2 tasks 3/4 — both implemented as static source-scan
+     heuristics, not real per-viewport/real-device checks, for the same
+     standing reason as every prior SEO phase's own Lighthouse/PageSpeed
+     disclosure: no headless browser exists in this sandbox.** Two
+     genuine, disclosed limitations of the touch-target heuristic
+     (`src/lib/mobile-friendly-audit.ts`):
+     - It can only see a `<button>`/`<a>`/`<Link>` tag's OWN className,
+       not any ancestor's responsive-visibility classes (`hidden md:
+       flex`, etc.) — confirmed via a real false positive it caught
+       against itself: the site header's desktop-only search button
+       (wrapped in `hidden md:flex`, never mobile-visible) gets flagged
+       even though fixing it would be pointless. Left as-is, disclosed
+       in the admin page copy, rather than trying to special-case
+       ancestor-class detection via regex (a full JSX-tree parse would
+       be needed to do this correctly, disproportionate for a "flag
+       issues" audit tool).
+     - It only flags elements carrying `aria-label` (this codebase's own
+       consistent "icon-only button" signal) — a text+icon button with
+       an explicit small size class but no `aria-label` wouldn't be
+       caught, though no real instance of that combination was found
+       during this phase's own verification pass.
+     - The overflow-risk heuristic's `hasOverflowContainer` check is
+       file-scoped, not element-scoped — it can't confirm the SPECIFIC
+       flagged `w-[Npx]` element is actually the one sitting inside the
+       file's `overflow-x-auto` container, only that the string exists
+       somewhere in the same file. Acceptable at this app's real scale
+       (checked: exactly 4 hits total, all 4 genuinely inside their own
+       `overflow-x-auto` wrapper, all 4 on the admin-only `/admin/seo-
+       audit` page itself), but a real limitation an admin should know
+       about before trusting a `true` at face value on a more complex
+       future page.
+     - Real touch-target fixes this phase were prioritized by actual
+       reach: `SiteHeader`/`SiteFooter` (every single page) first, then
+       the specific components reachable from the three named verify
+       pages (`ClassifiedCard`'s favorite button, `ProfileQrButton`,
+       `SocialLinksDisplay`). Two smaller, tighter-space violations found
+       by the same audit (`classifieds-map.tsx`'s popup close button,
+       `saved-searches-sidebar.tsx`'s alert-toggle button, both `size-6`/
+       24px) were deliberately NOT resized — both sit in visually
+       cramped contexts (a small map-pin popup card, a narrow sidebar
+       row) where a blind CSS size bump risks a real visual overlap this
+       sandbox has no way to verify without a live browser. Flagged here
+       explicitly as remaining, real, disclosed gaps rather than silently
+       left for the audit tool alone to (re)discover.
