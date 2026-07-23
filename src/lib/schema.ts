@@ -10,6 +10,11 @@ import { getSiteUrl, type OgImage } from '@/lib/metadata';
 type RouterOutputs = inferRouterOutputs<AppRouter>;
 export type BusinessDetail = RouterOutputs['businesses']['getById'];
 export type BusinessCredentialsSummary = RouterOutputs['businesses']['getCredentialsSummary'];
+// SEO Phase 2.3 — real inferred output of the existing `getReviews`
+// procedure (see businesses.ts), reused as-is rather than a second
+// hand-typed review shape. `getReviews` already returns array rows, so
+// this alias is the element type of that array.
+export type BusinessReview = RouterOutputs['businesses']['getReviews'][number];
 // SEO Phase 2.2 — same real-inferred-output posture as the two aliases
 // above. `getById`'s own return now includes the real `posterName`
 // (SEO Phase 2.2's own addition to that procedure, see classifieds.ts)
@@ -91,7 +96,21 @@ function formatPriceRange(range: PriceRange): string {
 // - aggregateRating: included only when `credentialsSummary.reviewCount
 //   > 0` — schema.org/Google's own guidance is that an `aggregateRating`
 //   with a zero review count is invalid, so the key is omitted entirely
-//   (not emitted with a 0) below that threshold.
+//   (not emitted with a 0) below that threshold. SEO Phase 2.3 adds the
+//   real, constant `bestRating: 5`/`worstRating: 1` bounds — this app's
+//   own `business_reviews.rating` column has a real DB
+//   `CHECK (rating >= 1 AND rating <= 5)` constraint (see
+//   src/server/db/schema), so these are real schema-backed constants,
+//   not fabricated ones.
+// - review: SEO Phase 2.3's own top-3-most-recent `Review[]` array,
+//   sourced from `businesses.getReviews` (already filtered server-side
+//   to `moderationStatus: 'approved'` only, already `desc(createdAt)` —
+//   reused as-is, not reimplemented). Deliberately independent of
+//   `aggregateRating.ratingCount` above: slicing to 3 for display never
+//   changes the true total count, which still comes from
+//   `credentialsSummary.reviewCount`. Only attached when at least one
+//   review is passed in — never an empty `review: []`, same omit-empty
+//   discipline as every other optional key on this schema.
 // - priceRange: only when a real `PriceRange` (backed by actual active
 //   `products.unitPrice` rows) is passed in; omitted otherwise.
 // - openingHoursSpecification: deliberately NOT attempted here.
@@ -105,7 +124,13 @@ export function buildLocalBusinessSchema(
   business: BusinessDetail,
   credentialsSummary: BusinessCredentialsSummary,
   image: OgImage | null,
-  priceRange?: PriceRange
+  priceRange?: PriceRange,
+  // SEO Phase 2.3 — up to 3 most-recent approved reviews (see this
+  // function's own `review` field comment above). Caller
+  // (business-directory/[id]/page.tsx) is responsible for the
+  // slice-to-3; this function never re-slices, so passing more than 3
+  // here would emit more than 3 — keep the caller's slice authoritative.
+  topReviews: BusinessReview[] = []
 ): Record<string, unknown> {
   const siteUrl = getSiteUrl();
   const url = `${siteUrl}/business-directory/${business.id}`;
@@ -143,11 +168,37 @@ export function buildLocalBusinessSchema(
       '@type': 'AggregateRating',
       ratingValue: credentialsSummary.avgRating,
       ratingCount: credentialsSummary.reviewCount,
+      // SEO Phase 2.3 — real, DB-constraint-backed constants (see this
+      // function's own header comment above), not fabricated.
+      bestRating: 5,
+      worstRating: 1,
     };
   }
 
   if (priceRange) {
     schema.priceRange = formatPriceRange(priceRange);
+  }
+
+  // SEO Phase 2.3 — `review` array, only attached when non-empty (see
+  // this function's own header comment). `reviewBody` is only included
+  // when `reviewText` is a real, non-empty string — `reviewText` is
+  // nullable on this table (a rating with no written text is a real,
+  // valid state), and schema.org's own `Review.reviewBody` is itself
+  // optional, so omitting the key entirely (never an empty string) is
+  // the spec-correct move here.
+  if (topReviews.length > 0) {
+    schema.review = topReviews.map((r) => ({
+      '@type': 'Review',
+      author: { '@type': 'Person', name: r.reviewerName },
+      reviewRating: {
+        '@type': 'Rating',
+        ratingValue: r.rating,
+        bestRating: 5,
+        worstRating: 1,
+      },
+      ...(r.reviewText ? { reviewBody: r.reviewText } : {}),
+      datePublished: new Date(r.createdAt).toISOString(),
+    }));
   }
 
   return schema;

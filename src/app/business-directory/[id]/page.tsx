@@ -127,7 +127,19 @@ export default async function BusinessDetailPage({
   // currency, never a fabricated range.
   const schemaImage = await resolveContentImage(business.coverImageUrl ?? business.logoUrl);
   const priceRange = await caller.businesses.getPriceRange({ businessId: business.id });
-  const jsonLd = buildLocalBusinessSchema(business, credentialsSummary, schemaImage, priceRange ?? undefined);
+  // SEO Phase 2.3 — task 2's own additional server-side `getReviews`
+  // call, purely for the JSON-LD `review` array below (the visible
+  // Reviews section further down the page still fetches its own copy
+  // client-side via `BusinessReviewsSection` — same "separate fetch for
+  // structured data" pattern as `servicesTeaser` above). `getReviews`
+  // already filters to `moderationStatus: 'approved'` and orders
+  // `desc(createdAt)`; sliced to the first 3 (most recent) here for
+  // display in the schema only — `credentialsSummary.reviewCount` (used
+  // inside `buildLocalBusinessSchema`'s own `aggregateRating`) is a
+  // separate, unsliced true total and is never affected by this slice.
+  const allReviews = await caller.businesses.getReviews({ businessId: business.id });
+  const topReviews = allReviews.slice(0, 3);
+  const jsonLd = buildLocalBusinessSchema(business, credentialsSummary, schemaImage, priceRange ?? undefined, topReviews);
 
   // SEO Phase 2.2 — task 3's own "your call whether to add both"
   // enhancement: an ItemList of this business's own active services,
