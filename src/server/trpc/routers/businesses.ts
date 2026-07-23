@@ -350,6 +350,7 @@ export const businessesRouter = createTRPCRouter({
             id: businesses.id,
             name: businesses.name,
             logoUrl: businesses.logoUrl,
+            logoAltText: businesses.logoAltText,
             category: businesses.category,
             area: businesses.area,
             isFeatured: businesses.isFeatured,
@@ -620,6 +621,7 @@ export const businessesRouter = createTRPCRouter({
             id: businesses.id,
             name: businesses.name,
             logoUrl: businesses.logoUrl,
+            logoAltText: businesses.logoAltText,
             category: businesses.category,
             area: businesses.area,
             isFeatured: businesses.isFeatured,
@@ -682,6 +684,7 @@ export const businessesRouter = createTRPCRouter({
             id: businesses.id,
             name: businesses.name,
             logoUrl: businesses.logoUrl,
+            logoAltText: businesses.logoAltText,
             category: businesses.category,
             area: businesses.area,
             emirate: businesses.emirate,
@@ -957,6 +960,64 @@ export const businessesRouter = createTRPCRouter({
 
       return updated;
     }),
+
+  // SEO Phase 5.2 task 3 — "/business-register requires alt text on logo
+  // upload." No self-service logo upload existed anywhere before this
+  // phase (`logoUrl` was admin-only, set via `adminUpdate` pasting a raw
+  // URL — confirmed by grep before writing this); this is the real,
+  // necessary prerequisite the task's own wording presupposes, same
+  // "build the minimal missing piece" precedent as Registration Phase 3.1.
+  // Reuses `uploadBusinessContentImage` (already shared by case studies/
+  // products/certifications) rather than `profile.ts`'s member-or-business
+  // cover-image pattern — logo has no member-side equivalent, so the
+  // member/business `target` union there would be pure unused surface
+  // area here.
+  uploadLogo: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        logoAltText: z.string().trim().min(1, 'Add alt text for your logo.').max(300),
+        file: businessImageInputSchema,
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db
+        .select({ ownerId: businesses.ownerId, logoUrl: businesses.logoUrl })
+        .from(businesses)
+        .where(eq(businesses.id, input.businessId))
+        .limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const logoUrl = await uploadBusinessContentImage(input.file, 'logos');
+      const [updated] = await ctx.db
+        .update(businesses)
+        .set({ logoUrl, logoAltText: input.logoAltText, updatedAt: new Date() })
+        .where(eq(businesses.id, input.businessId))
+        .returning();
+
+      if (business.logoUrl) await deleteStoredFile(business.logoUrl);
+      return updated;
+    }),
+
+  removeLogo: protectedProcedure.input(z.object({ businessId: z.string().uuid() })).mutation(async ({ ctx, input }) => {
+    const [business] = await ctx.db
+      .select({ ownerId: businesses.ownerId, logoUrl: businesses.logoUrl })
+      .from(businesses)
+      .where(eq(businesses.id, input.businessId))
+      .limit(1);
+    if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+    if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+    const [updated] = await ctx.db
+      .update(businesses)
+      .set({ logoUrl: null, logoAltText: null, updatedAt: new Date() })
+      .where(eq(businesses.id, input.businessId))
+      .returning();
+
+    if (business.logoUrl) await deleteStoredFile(business.logoUrl);
+    return updated;
+  }),
 
   // Business Directory Phase 11.1 task 2 -- "business.updateAbout
   // (owner, all fields)," reconciled to `businesses.updateAbout` (the

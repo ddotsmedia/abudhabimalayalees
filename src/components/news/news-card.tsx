@@ -34,7 +34,7 @@ export function NewsCard({ post }: { post: NewsCardData }) {
       <Card className="h-full overflow-hidden rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
         {post.featuredImage ? (
           // eslint-disable-next-line @next/next/no-img-element -- local-storage upload, no configured image domain to optimize against
-          <img src={post.featuredImage} alt={post.title} className="aspect-video w-full object-cover" />
+          <img src={post.featuredImage} alt={post.title} loading="lazy" className="aspect-video w-full object-cover" />
         ) : (
           <div className="flex aspect-video w-full items-center justify-center bg-gold/10 text-gold">
             <Newspaper className="size-8" strokeWidth={1.5} />

@@ -52,7 +52,7 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
             <div className="flex items-center gap-4">
               {profile.photo ? (
                 // eslint-disable-next-line @next/next/no-img-element -- local-storage upload, no configured image domain to optimize against
-                <img src={profile.photo} alt={profile.name} className="size-16 shrink-0 rounded-full object-cover" />
+                <img src={profile.photo} alt={profile.name} loading="lazy" className="size-16 shrink-0 rounded-full object-cover" />
               ) : (
                 <div className="flex size-16 shrink-0 items-center justify-center rounded-full bg-muted text-text-secondary">
                   <User className="size-7" strokeWidth={1.5} />

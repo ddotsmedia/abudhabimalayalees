@@ -73,7 +73,7 @@ function InquireButton({ serviceId, serviceName, businessId }: { serviceId: stri
   );
 }
 
-export function BusinessServicesDisplay({ businessId }: { businessId: string }) {
+export function BusinessServicesDisplay({ businessId, businessName }: { businessId: string; businessName: string }) {
   const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc' | 'popularity'>('newest');
   const { data, isLoading } = trpc.businesses.getServices.useQuery({ businessId, sortBy });
 
@@ -109,7 +109,9 @@ export function BusinessServicesDisplay({ businessId }: { businessId: string }) 
               <div className="flex items-center gap-3">
                 {svc.photos[0] && (
                   <div className="relative size-16 shrink-0 overflow-hidden rounded-lg">
-                    <Image src={svc.photos[0]} alt={svc.name} fill sizes="64px" className="object-cover" />
+                    {/* SEO Phase 5.2 task 2 -- "[Business Name] - [Service/Product
+                        Description]" alt format. */}
+                    <Image src={svc.photos[0]} alt={`${businessName} - ${svc.name}`} fill sizes="64px" className="object-cover" />
                   </div>
                 )}
                 <div className="min-w-0">

@@ -45,6 +45,8 @@ type MyBusiness = {
   name: string;
   category: string;
   status: string;
+  logoUrl: string | null;
+  logoAltText: string | null;
   businessHours: string | null;
   supplierTypes: string[];
   coverImageUrl: string | null;
@@ -168,10 +170,17 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
               {business.status === 'published' ? 'Live in the directory' : 'Pending admin review'}
             </p>
           </div>
+          <LogoUploadSection
+            businessId={business.id}
+            businessName={business.name}
+            logoUrl={business.logoUrl}
+            logoAltText={business.logoAltText}
+          />
           <CoverImageSection
             target={{ type: 'business', businessId: business.id }}
             coverImageUrl={business.coverImageUrl}
             coverImageAttribution={business.coverImageAttribution}
+            subjectName={business.name}
             onSaved={() => utils.businesses.getMyBusinesses.invalidate()}
           />
           <VerificationStatusBanner businessId={business.id} />
@@ -379,6 +388,147 @@ function BusinessHoursEditor({ businessId, businessHours }: { businessId: string
       {saved && (
         <p aria-live="polite" className="text-xs text-success">
           Saved.
+        </p>
+      )}
+    </div>
+  );
+}
+
+// SEO Phase 5.2 task 3 -- "/business-register requires alt text on logo
+// upload" (form blocks submit if empty). No self-service logo upload
+// existed before this phase (see businesses.ts's own comment on
+// `uploadLogo`); this is the missing prerequisite UI, modeled on
+// LicenseUploadSection's own drag/drop + file input shape right below,
+// minus OCR (a logo has no fields to extract).
+function LogoUploadSection({
+  businessId,
+  businessName,
+  logoUrl,
+  logoAltText,
+}: {
+  businessId: string;
+  businessName: string;
+  logoUrl: string | null;
+  logoAltText: string | null;
+}) {
+  const utils = trpc.useUtils();
+  const uploadLogo = trpc.businesses.uploadLogo.useMutation({
+    onSuccess: () => utils.businesses.getMyBusinesses.invalidate(),
+  });
+  const removeLogo = trpc.businesses.removeLogo.useMutation({
+    onSuccess: () => utils.businesses.getMyBusinesses.invalidate(),
+  });
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [altText, setAltText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const handleFile = (file: File | null) => {
+    setError(null);
+    if (!file) return;
+    if (!(ACCEPTED_TYPES as readonly string[]).includes(file.type)) {
+      setError('Logo must be JPEG or PNG.');
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setError('Logo must be 10MB or smaller.');
+      return;
+    }
+    setPendingFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+    setAltText(logoAltText ?? '');
+  };
+
+  const onSave = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!pendingFile) return;
+    // Client-side mirror of uploadLogo's own required altText.min(1) --
+    // checked before the round trip, same "form blocks submit if empty"
+    // pattern the task itself asks for.
+    if (!altText.trim()) {
+      setError('Add alt text for your logo.');
+      return;
+    }
+    try {
+      const dataBase64 = await fileToBase64(pendingFile);
+      await uploadLogo.mutateAsync({
+        businessId,
+        logoAltText: altText.trim(),
+        file: { filename: pendingFile.name, contentType: pendingFile.type as (typeof ACCEPTED_TYPES)[number], dataBase64 },
+      });
+      setPendingFile(null);
+      setPreviewUrl(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not upload logo.');
+    }
+  };
+
+  const onRemove = async () => {
+    try {
+      await removeLogo.mutateAsync({ businessId });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not remove logo.');
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm font-medium text-foreground">Logo</p>
+      <div className="flex items-center gap-3">
+        <div className="relative size-16 shrink-0 overflow-hidden rounded-lg border border-border bg-muted">
+          {previewUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- local blob preview before upload
+            <img src={previewUrl} alt="Logo preview" className="size-full object-cover" />
+          ) : logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- local-storage upload, no configured image domain to optimize against
+            <img src={logoUrl} alt={logoAltText || `${businessName} - Logo`} className="size-full object-cover" />
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={uploadLogo.isPending}>
+            <UploadCloud className="size-3.5" />
+            {logoUrl ? 'Change logo' : 'Add logo'}
+          </Button>
+          {logoUrl && !pendingFile && (
+            <Button type="button" variant="outline" size="sm" onClick={onRemove} disabled={removeLogo.isPending}>
+              {removeLogo.isPending ? 'Removing...' : 'Remove'}
+            </Button>
+          )}
+        </div>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept={ACCEPTED_TYPES.join(',')}
+          className="hidden"
+          onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
+        />
+      </div>
+
+      {pendingFile && (
+        <form onSubmit={onSave} className="flex flex-col gap-2 rounded-lg bg-muted/40 p-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`logo-alt-${businessId}`}>Alt text (required)</Label>
+            <Input
+              id={`logo-alt-${businessId}`}
+              value={altText}
+              onChange={(e) => setAltText(e.target.value)}
+              placeholder={`e.g. "${businessName} - Logo"`}
+              maxLength={300}
+              required
+            />
+          </div>
+          <Button type="submit" disabled={uploadLogo.isPending} className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
+            {uploadLogo.isPending ? 'Uploading...' : 'Save logo'}
+          </Button>
+        </form>
+      )}
+
+      {error && (
+        <p role="alert" className="text-sm text-error">
+          {error}
         </p>
       )}
     </div>

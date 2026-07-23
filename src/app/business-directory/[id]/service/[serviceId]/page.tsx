@@ -62,7 +62,13 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           <div className="mt-6 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
             {service.photos[0] ? (
               <div className="relative -mx-6 -mt-6 aspect-video w-[calc(100%+3rem)] sm:-mx-8 sm:-mt-8 sm:w-[calc(100%+4rem)]">
-                <Image src={service.photos[0]} alt={service.name} fill sizes="(max-width: 640px) 100vw, 700px" className="object-cover" />
+                <Image
+                  src={service.photos[0]}
+                  alt={`${business.name} - ${service.name}`}
+                  fill
+                  sizes="(max-width: 640px) 100vw, 700px"
+                  className="object-cover"
+                />
               </div>
             ) : (
               <div className="-mx-6 -mt-6 flex aspect-video w-[calc(100%+3rem)] items-center justify-center bg-gold/10 text-gold sm:-mx-8 sm:-mt-8 sm:w-[calc(100%+4rem)]">

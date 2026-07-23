@@ -28,6 +28,7 @@ type MapListing = {
   price: number | null;
   uaeArea: string;
   photoUrls: string[] | null;
+  photoAltTexts?: string[] | null;
   posterIsVerified: boolean | null;
   latitude: number;
   longitude: number;
@@ -63,7 +64,7 @@ function ListingPreviewCard({ item, onClose }: { item: MapListing; onClose: () =
   const price = formatPrice(item.price);
   return (
     <div className="absolute inset-x-3 bottom-3 z-10 flex gap-3 rounded-lg border border-border bg-card p-3 shadow-lg sm:right-auto sm:left-3 sm:w-80">
-      <ListingThumbnail url={item.photoUrls?.[0] ?? null} title={item.title} />
+      <ListingThumbnail url={item.photoUrls?.[0] ?? null} title={item.photoAltTexts?.[0] || item.title} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-start justify-between gap-2">
           <span className="flex w-fit items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-text-secondary">
@@ -136,7 +137,7 @@ function MapFallbackList({ items, isLoading }: { items: MapListing[] | undefined
               <div className="relative aspect-[4/3] w-full overflow-hidden rounded-md bg-muted">
                 {item.photoUrls?.[0] ? (
                   // eslint-disable-next-line @next/next/no-img-element -- local-storage upload, no configured image domain to optimize against
-                  <img src={item.photoUrls[0]} alt={item.title} loading="lazy" className="h-full w-full object-cover" />
+                  <img src={item.photoUrls[0]} alt={item.photoAltTexts?.[0] || item.title} loading="lazy" className="h-full w-full object-cover" />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center text-text-secondary">
                     <ImageOff className="size-8" strokeWidth={1.5} />

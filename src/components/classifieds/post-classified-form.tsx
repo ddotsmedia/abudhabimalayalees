@@ -81,7 +81,7 @@ function uploadVideoWithProgress(file: File, onProgress: (pct: number) => void):
   });
 }
 
-type PendingPhoto = { file: File; previewUrl: string; dataBase64: string };
+type PendingPhoto = { file: File; previewUrl: string; dataBase64: string; altText: string };
 type PendingVideo = { file: File; previewUrl: string };
 
 export function PostClassifiedForm() {
@@ -119,13 +119,20 @@ export function PostClassifiedForm() {
         continue;
       }
       const dataBase64 = await fileToBase64(file);
-      setPhotos((prev) => [...prev, { file, previewUrl: URL.createObjectURL(file), dataBase64 }]);
+      setPhotos((prev) => [...prev, { file, previewUrl: URL.createObjectURL(file), dataBase64, altText: '' }]);
     }
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const removePhoto = (index: number) => {
     setPhotos((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  // SEO Phase 5.2 task 3 -- "/classifieds/new requires alt on product
+  // photos." Client-side mirror of the server's own per-photo
+  // `altText.min(1)` requirement, checked before the round trip.
+  const setPhotoAltText = (index: number, altText: string) => {
+    setPhotos((prev) => prev.map((p, i) => (i === index ? { ...p, altText } : p)));
   };
 
   const onAddVideo = async (files: FileList | null) => {
@@ -186,6 +193,10 @@ export function PostClassifiedForm() {
       setFormError('Add a contact phone number.');
       return;
     }
+    if (photos.some((p) => p.altText.trim().length === 0)) {
+      setFormError('Add alt text describing each photo before posting.');
+      return;
+    }
 
     try {
       let videoUrl: string | undefined;
@@ -207,6 +218,7 @@ export function PostClassifiedForm() {
           filename: p.file.name,
           contentType: p.file.type as (typeof ACCEPTED_TYPES)[number],
           dataBase64: p.dataBase64,
+          altText: p.altText.trim(),
         })),
         videoUrl,
       });
@@ -292,18 +304,40 @@ export function PostClassifiedForm() {
       <div className="flex flex-col gap-2">
         <Label htmlFor="photos">Photos (up to {MAX_PHOTOS}, JPEG/PNG/GIF/WebP, 2MB each)</Label>
         {photos.length > 0 && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-2">
             {photos.map((p, i) => (
-              <div key={p.previewUrl} className="relative size-20 overflow-hidden rounded-lg border border-border">
-                {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview before upload */}
-                <img src={p.previewUrl} alt="" className="h-full w-full object-cover" />
+              <div key={p.previewUrl} className="flex items-center gap-2">
+                <div className="relative size-16 shrink-0 overflow-hidden rounded-lg border border-border">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview before upload */}
+                  <img
+                    src={p.previewUrl}
+                    alt={title.trim() ? `${title.trim()} - photo ${i + 1} preview` : `Photo ${i + 1} preview`}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                {/* SEO Phase 5.2 task 3 -- required per photo, enforced
+                    both here (submit blocked, see onSubmit) and
+                    server-side (classifieds.create's own altText.min(1)). */}
+                <div className="flex flex-1 flex-col gap-1">
+                  <Label htmlFor={`photo-alt-${i}`} className="sr-only">
+                    Alt text for photo {i + 1}
+                  </Label>
+                  <Input
+                    id={`photo-alt-${i}`}
+                    value={p.altText}
+                    onChange={(e) => setPhotoAltText(i, e.target.value)}
+                    placeholder={`Describe photo ${i + 1} (required, e.g. "Red leather sofa, front view")`}
+                    maxLength={300}
+                    required
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={() => removePhoto(i)}
-                  className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-background/80 text-foreground"
-                  aria-label="Remove photo"
+                  className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-foreground hover:bg-muted/70"
+                  aria-label={`Remove photo ${i + 1}`}
                 >
-                  <X className="size-3" />
+                  <X className="size-3.5" />
                 </button>
               </div>
             ))}

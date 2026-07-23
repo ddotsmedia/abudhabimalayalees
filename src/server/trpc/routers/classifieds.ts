@@ -260,6 +260,7 @@ export const classifiedsRouter = createTRPCRouter({
                 uaeArea: classifieds.uaeArea,
                 condition: classifieds.condition,
                 photoUrls: classifieds.photoUrls,
+                photoAltTexts: classifieds.photoAltTexts,
                 createdAt: classifieds.createdAt,
                 posterIsVerified: members.isVerified,
                 // Classifieds Phase 8.2 — mini score badge. Left-joined
@@ -346,6 +347,7 @@ export const classifiedsRouter = createTRPCRouter({
           price: classifieds.price,
           uaeArea: classifieds.uaeArea,
           photoUrls: classifieds.photoUrls,
+          photoAltTexts: classifieds.photoAltTexts,
           posterIsVerified: members.isVerified,
         })
         .from(classifieds)
@@ -527,6 +529,7 @@ export const classifiedsRouter = createTRPCRouter({
                 uaeArea: classifieds.uaeArea,
                 condition: classifieds.condition,
                 photoUrls: classifieds.photoUrls,
+                photoAltTexts: classifieds.photoAltTexts,
                 createdAt: classifieds.createdAt,
                 viewCount: classifieds.viewCount,
                 posterIsVerified: members.isVerified,
@@ -620,6 +623,7 @@ export const classifiedsRouter = createTRPCRouter({
             uaeArea: classifieds.uaeArea,
             condition: classifieds.condition,
             photoUrls: classifieds.photoUrls,
+            photoAltTexts: classifieds.photoAltTexts,
             status: classifieds.status,
             createdAt: classifieds.createdAt,
             posterIsVerified: members.isVerified,
@@ -668,6 +672,7 @@ export const classifiedsRouter = createTRPCRouter({
           uaeArea: classifieds.uaeArea,
           condition: classifieds.condition,
           photoUrls: classifieds.photoUrls,
+          photoAltTexts: classifieds.photoAltTexts,
           createdAt: classifieds.createdAt,
           posterIsVerified: members.isVerified,
           isFavorited: sql<boolean>`${favorites.id} is not null`,
@@ -834,6 +839,7 @@ export const classifiedsRouter = createTRPCRouter({
           uaeArea: classifieds.uaeArea,
           condition: classifieds.condition,
           photoUrls: classifieds.photoUrls,
+          photoAltTexts: classifieds.photoAltTexts,
           createdAt: classifieds.createdAt,
         })
         .from(classifieds)
@@ -859,6 +865,13 @@ export const classifiedsRouter = createTRPCRouter({
               filename: z.string().trim().min(1).max(255),
               contentType: z.enum(['image/jpeg', 'image/png', 'image/gif', 'image/webp']),
               dataBase64: z.string().min(1),
+              // SEO Phase 5.2 task 3 -- required, not optional, unlike
+              // members' photoAltText (which is conditionally required
+              // only when a NEW photo is sent — see members.ts). Every
+              // photo in this array is, by definition, a new upload
+              // happening in this same call, so there's no "unchanged
+              // existing photo" case to carve out.
+              altText: z.string().trim().min(1, 'Add alt text describing this photo.').max(300),
             })
           )
           .max(MAX_PHOTOS)
@@ -885,6 +898,9 @@ export const classifiedsRouter = createTRPCRouter({
       }
 
       const photoUrls: string[] = [];
+      // SEO Phase 5.2 -- index-aligned with photoUrls; see classifieds.ts
+      // schema's own comment on why this is a parallel array, not a table.
+      const photoAltTexts: string[] = [];
       // Classifieds Phase 9.3 — a SHA-256 of each photo's raw bytes,
       // computed here (the only point this mutation ever holds the
       // original buffer) to back the duplicate_photos fraud check.
@@ -904,6 +920,7 @@ export const classifiedsRouter = createTRPCRouter({
         const ext = MIME_TO_EXT[photo.contentType];
         const key = `classifieds/${randomUUID()}.${ext}`;
         photoUrls.push(await uploadBuffer(buffer, key, photo.contentType));
+        photoAltTexts.push(photo.altText);
       }
 
       const now = new Date();
@@ -918,6 +935,7 @@ export const classifiedsRouter = createTRPCRouter({
           description: input.description,
           uaeArea: input.uaeArea,
           photoUrls: photoUrls.length > 0 ? photoUrls : null,
+          photoAltTexts: photoAltTexts.length > 0 ? photoAltTexts : null,
           videoUrl: input.videoUrl ?? null,
           contactPhone: input.contactPhone,
           status: 'active',
@@ -1273,6 +1291,7 @@ export const classifiedsRouter = createTRPCRouter({
         uaeArea: classifieds.uaeArea,
         condition: classifieds.condition,
         photoUrls: classifieds.photoUrls,
+        photoAltTexts: classifieds.photoAltTexts,
         viewCount: classifieds.viewCount,
         status: classifieds.status,
       })
@@ -1592,6 +1611,7 @@ export const classifiedsRouter = createTRPCRouter({
           uaeArea: classifieds.uaeArea,
           condition: classifieds.condition,
           photoUrls: classifieds.photoUrls,
+          photoAltTexts: classifieds.photoAltTexts,
           contactPhone: classifieds.contactPhone,
           createdAt: classifieds.createdAt,
         })

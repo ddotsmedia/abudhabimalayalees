@@ -35,6 +35,7 @@ import { recomputeVerificationLevel } from '@/lib/verification-level';
 import { sendEmail } from '@/lib/email';
 import { NAP_PHONE_REGEX } from '@/lib/nap-validation';
 import { auditAllPages } from '@/lib/heading-audit';
+import { auditAllPagesForImageAlt } from '@/lib/image-alt-audit';
 
 const ADMIN_PAGE_SIZE = 30;
 // Registration Phase 4.3 — task 1's own `next_check_at` field implies a
@@ -539,6 +540,22 @@ export const adminRouter = createTRPCRouter({
   // directly above it anywhere on the page — not full order validation).
   getHeadingAudit: adminProcedure.query(() => {
     const pages = auditAllPages();
+    return {
+      pages,
+      total: pages.length,
+      flaggedCount: pages.filter((p) => p.hasAnyIssue).length,
+    };
+  }),
+
+  // SEO Phase 5.2 task 4 — "/admin/seo-audit scans for missing/empty alt
+  // attributes, flags images without alt." Same static source-scan
+  // posture and shared import-graph walk as `getHeadingAudit` right above
+  // (see `src/lib/image-alt-audit.ts`'s own header comment for the exact
+  // "missing" vs. "empty" distinction and its one disclosed limitation —
+  // it can't statically evaluate what a JSX expression alt actually
+  // renders to, only whether one is present).
+  getImageAltAudit: adminProcedure.query(() => {
+    const pages = auditAllPagesForImageAlt();
     return {
       pages,
       total: pages.length,

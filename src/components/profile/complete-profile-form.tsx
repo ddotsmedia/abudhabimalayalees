@@ -33,6 +33,7 @@ const SUBMIT_THRESHOLD = 50;
 
 type OwnProfile = {
   id: string;
+  name: string;
   photo: string | null;
   photoAltText: string | null;
   uaeArea: string | null;
@@ -328,6 +329,7 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
             target={{ type: 'member' }}
             coverImageUrl={profile.coverImageUrl}
             coverImageAttribution={profile.coverImageAttribution}
+            subjectName={profile.name}
             onSaved={() => utils.members.getOwnProfile.invalidate()}
           />
         ) : (

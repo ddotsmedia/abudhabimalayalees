@@ -25,11 +25,16 @@ export function CoverImageSection({
   target,
   coverImageUrl,
   coverImageAttribution,
+  subjectName,
   onSaved,
 }: {
   target: CoverTarget;
   coverImageUrl: string | null;
   coverImageAttribution: string | null;
+  // SEO Phase 5.2 -- the member/business display name, so a cover photo's
+  // alt text falls back to something descriptive ("Ali's cover photo") when
+  // no attribution caption was typed, instead of the generic "Cover photo."
+  subjectName: string;
   onSaved: () => void;
 }) {
   const uploadCover = trpc.profile.uploadCoverImage.useMutation({ onSuccess: onSaved });
@@ -85,7 +90,7 @@ export function CoverImageSection({
       <div className="relative h-28 w-full overflow-hidden rounded-lg sm:h-36">
         {coverImageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- local-storage upload, no configured image domain to optimize against
-          <img src={coverImageUrl} alt={coverImageAttribution || 'Cover photo'} className="size-full object-cover" />
+          <img src={coverImageUrl} alt={coverImageAttribution || `${subjectName}'s cover photo`} className="size-full object-cover" />
         ) : (
           <div className="size-full bg-gradient-to-br from-gold to-gold-secondary" />
         )}

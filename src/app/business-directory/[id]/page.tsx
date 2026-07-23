@@ -204,7 +204,7 @@ export default async function BusinessDetailPage({
             <div className="relative">
               <div className="relative flex size-24 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
                 {business.logoUrl ? (
-                  <Image src={business.logoUrl} alt={business.name} fill sizes="96px" className="object-cover" />
+                  <Image src={business.logoUrl} alt={business.logoAltText || `${business.name} - Logo`} fill sizes="96px" className="object-cover" />
                 ) : (
                   <Store className="size-10" strokeWidth={1.5} />
                 )}
@@ -374,7 +374,7 @@ export default async function BusinessDetailPage({
             </div>
           )}
 
-          <BusinessServicesDisplay businessId={business.id} />
+          <BusinessServicesDisplay businessId={business.id} businessName={business.name} />
 
           <BusinessReviewsSection businessId={business.id} businessOwnerId={business.ownerId} />
         </div>

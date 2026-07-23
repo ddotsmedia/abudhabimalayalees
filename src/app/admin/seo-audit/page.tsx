@@ -30,7 +30,11 @@ export const metadata: Metadata = { title: 'SEO Audit — NAP Consistency | Abu 
 export default async function AdminSeoAuditPage() {
   const ctx = await createTRPCContext({ headers: await headers() });
   const caller = createCaller(ctx);
-  const [audit, headingAudit] = await Promise.all([caller.admin.getNapAudit(), caller.admin.getHeadingAudit()]);
+  const [audit, headingAudit, imageAltAudit] = await Promise.all([
+    caller.admin.getNapAudit(),
+    caller.admin.getHeadingAudit(),
+    caller.admin.getImageAltAudit(),
+  ]);
 
   return (
     <div className="px-4 py-8 sm:px-6 sm:py-10">
@@ -139,6 +143,55 @@ export default async function AdminSeoAuditPage() {
                           <IssueBadge key={level} label={`Orphan H${level} (no H${level - 1})`} />
                         ))}
                         {page.fakeHeadings.length > 0 && <IssueBadge label={`${page.fakeHeadings.length} fake heading style`} />}
+                      </div>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
+                        <CheckCircle2 className="size-3.5" /> Consistent
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <h2 className="mt-12 font-heading text-lg font-semibold text-foreground">Image Alt Text</h2>
+      <p className="mt-1 max-w-2xl text-sm text-text-secondary">
+        {imageAltAudit.total} page{imageAltAudit.total === 1 ? '' : 's'} scanned — {imageAltAudit.flaggedCount} flagged.
+        Same static source scan as Heading Structure above. Flags a raw <code>&lt;img&gt;</code> with no{' '}
+        <code>alt</code> attribute at all, or any image (<code>&lt;img&gt;</code> or <code>&lt;Image&gt;</code>)
+        whose <code>alt</code> is an empty string. Can&apos;t verify that a present, non-empty{' '}
+        <code>alt</code> is actually descriptive — that&apos;s reviewed at the code level, not by this tool.
+      </p>
+
+      {imageAltAudit.pages.length === 0 ? (
+        <div className="mt-16 flex flex-col items-center gap-3 text-center">
+          <CheckCircle2 className="size-10 text-success" strokeWidth={1.5} />
+          <p className="text-text-secondary">No pages found.</p>
+        </div>
+      ) : (
+        <div className="mt-6 overflow-x-auto rounded-lg border border-border">
+          <table className="w-full min-w-[760px] border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 text-left text-text-secondary">
+                <th className="px-4 py-3 font-medium">Route</th>
+                <th className="px-4 py-3 font-medium">Images found</th>
+                <th className="px-4 py-3 font-medium">Issues</th>
+              </tr>
+            </thead>
+            <tbody>
+              {imageAltAudit.pages.map((page) => (
+                <tr key={page.route} className="border-b border-border last:border-b-0">
+                  <td className="px-4 py-3 align-top font-medium text-foreground">{page.route || '/'}</td>
+                  <td className="px-4 py-3 align-top text-foreground">{page.imageCount}</td>
+                  <td className="px-4 py-3 align-top">
+                    {page.hasAnyIssue ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {page.issues.map((issue, i) => (
+                          <IssueBadge key={i} label={`<${issue.tag}> ${issue.issue} alt`} />
+                        ))}
                       </div>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-xs font-medium text-success">

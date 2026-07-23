@@ -36,6 +36,13 @@ export const classifieds = pgTable(
     uaeArea: uaeAreaEnum('uae_area').notNull(),
     condition: classifiedConditionEnum('condition').notNull().default('used'),
     photoUrls: text('photo_urls').array(),
+    // SEO Phase 5.2 -- index-aligned with photoUrls (photoAltTexts[i] is
+    // photoUrls[i]'s alt text), not a child table -- additive, and every
+    // other per-photo-array need in this codebase (photoUrls itself) is
+    // already a bare Postgres array on this same row, not a table. Nullable
+    // since every listing posted before this phase has no alt text at all;
+    // `create` requires one per photo going forward (see classifieds.ts).
+    photoAltTexts: text('photo_alt_texts').array(),
     // Classifieds Phase 7 — raw MP4/WebM upload, served as-is (no transcode,
     // no thumbnail). Nullable: most listings still won't have a video. See
     // BLOCKERS.md for why this is uploaded out-of-band via a dedicated route

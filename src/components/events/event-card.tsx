@@ -46,7 +46,7 @@ export function EventCard({ event }: { event: EventCardData }) {
       <Card className="h-full overflow-hidden rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
         {event.featuredImage ? (
           // eslint-disable-next-line @next/next/no-img-element -- local/hotlinked source, no configured image domain to optimize against
-          <img src={event.featuredImage} alt={event.title} className="aspect-video w-full object-cover" />
+          <img src={event.featuredImage} alt={event.title} loading="lazy" className="aspect-video w-full object-cover" />
         ) : (
           <div className="flex aspect-video w-full items-center justify-center bg-gold/10 text-gold">
             <CalendarDays className="size-8" strokeWidth={1.5} />

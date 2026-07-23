@@ -17,6 +17,7 @@ type ClassifiedCardData = {
   uaeArea: string;
   condition?: string | null;
   photoUrls: string[] | null;
+  photoAltTexts?: string[] | null;
   posterIsVerified?: boolean | null;
   isFavorited?: boolean | null;
   // Classifieds Phase 8.2 — absent/null means this seller has no
@@ -82,7 +83,7 @@ export function ClassifiedCard({ item }: { item: ClassifiedCardData }) {
             // which no list card ever needs).
             <Image
               src={thumbnail}
-              alt={item.title}
+              alt={item.photoAltTexts?.[0] || item.title}
               fill
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
               className="object-cover"

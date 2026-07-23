@@ -26,6 +26,7 @@ export function MemberCoverSection() {
         target={{ type: 'member' }}
         coverImageUrl={profile?.coverImageUrl ?? null}
         coverImageAttribution={profile?.coverImageAttribution ?? null}
+        subjectName={profile?.name ?? 'Member'}
         onSaved={() => utils.members.getOwnProfile.invalidate()}
       />
     </div>

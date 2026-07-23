@@ -68,8 +68,16 @@ export function ProductCard({
         </label>
       )}
       <div className="relative aspect-square bg-gold/10">
+        {/* SEO Phase 5.2 task 2 -- "[Business Name] - [Service/Product
+            Description]" alt format. */}
         {product.productPhotos[0] ? (
-          <Image src={product.productPhotos[0]} alt={product.name} fill sizes="(min-width: 1024px) 300px, 45vw" className="object-cover" />
+          <Image
+            src={product.productPhotos[0]}
+            alt={`${product.businessName} - ${product.name}`}
+            fill
+            sizes="(min-width: 1024px) 300px, 45vw"
+            className="object-cover"
+          />
         ) : (
           <div className="flex size-full items-center justify-center text-gold">
             <Package className="size-10" strokeWidth={1.5} />

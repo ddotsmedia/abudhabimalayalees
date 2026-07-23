@@ -20,7 +20,15 @@ const MIN_PHOTOS_FOR_ROTATION = 3;
 // tuned by feel, not derived from anything.
 const PX_PER_FRAME = 40;
 
-export function ClassifiedGallery({ photoUrls, title }: { photoUrls: string[]; title: string }) {
+export function ClassifiedGallery({
+  photoUrls,
+  photoAltTexts,
+  title,
+}: {
+  photoUrls: string[];
+  photoAltTexts?: (string | null)[] | null;
+  title: string;
+}) {
   const [selected, setSelected] = useState(0);
   const dragState = useRef<{ startX: number; startSelected: number } | null>(null);
 
@@ -74,7 +82,7 @@ export function ClassifiedGallery({ photoUrls, title }: { photoUrls: string[]; t
             takes the left ~fr column, not the full viewport width. */}
         <Image
           src={photoUrls[selected]}
-          alt={title}
+          alt={photoAltTexts?.[selected] || title}
           fill
           draggable={false}
           priority={selected === 0}
@@ -95,11 +103,16 @@ export function ClassifiedGallery({ photoUrls, title }: { photoUrls: string[]; t
               key={url}
               type="button"
               onClick={() => setSelected(i)}
+              aria-label={photoAltTexts?.[i] || `${title} — photo ${i + 1}`}
               className={`relative size-16 shrink-0 overflow-hidden rounded-lg ring-2 transition-colors ${
                 i === selected ? 'ring-gold' : 'ring-transparent'
               }`}
             >
-              <Image src={url} alt="" fill sizes="64px" className="object-cover" />
+              {/* SEO Phase 5.2 -- was alt="" (an unlabeled thumbnail button);
+                  the button's own aria-label above now carries the
+                  announcement, and the image itself gets the same
+                  descriptive text rather than staying empty. */}
+              <Image src={url} alt={photoAltTexts?.[i] || `${title} — photo ${i + 1}`} fill sizes="64px" className="object-cover" />
             </button>
           ))}
         </div>

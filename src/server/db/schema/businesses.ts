@@ -46,6 +46,11 @@ export const businesses = pgTable(
   category: businessCategoryEnum('category').notNull().default('other'),
   description: text('description'),
   logoUrl: text('logo_url'),
+  // SEO Phase 5.2 -- required alt text whenever a NEW logo is uploaded via
+  // the owner-facing businesses.uploadLogo mutation (same conditional-
+  // required pattern as members.photoAltText); nullable here since every
+  // admin-set logoUrl before this phase has no alt text at all.
+  logoAltText: text('logo_alt_text'),
   phone: varchar('phone', { length: 40 }),
   // Business Directory Phase 11.2 -- task 1's own "phone (primary +
   // alternate), email (primary + alternate)... WeChat (optional),

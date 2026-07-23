@@ -80,6 +80,7 @@ type BusinessCardData = PartialCredentialsSummaryData & {
   id: string;
   name: string;
   logoUrl: string | null;
+  logoAltText?: string | null;
   category: string;
   area: string | null;
   isFeatured: boolean;
@@ -116,8 +117,10 @@ export function BusinessCard({ business, featuredRibbon }: { business: BusinessC
         <CardContent className="flex flex-col items-center gap-3 py-6 text-center">
           <div className="relative">
             <div className="relative flex size-16 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
+              {/* SEO Phase 5.2 task 2 -- "[Business Name] - [Service/Product
+                  Description]" alt format. */}
               {business.logoUrl ? (
-                <Image src={business.logoUrl} alt={business.name} fill sizes="64px" className="object-cover" />
+                <Image src={business.logoUrl} alt={business.logoAltText || `${business.name} - Logo`} fill sizes="64px" className="object-cover" />
               ) : (
                 <Icon className="size-7" strokeWidth={1.75} />
               )}
