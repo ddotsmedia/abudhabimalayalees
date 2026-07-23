@@ -9455,3 +9455,53 @@ instruction and may need revisiting.
      (BLOCKERS.md #165-#172): a real external tool this sandbox has no
      meaningful way to drive. A human should submit the real sitemap
      once real content is published.
+
+178. **SEO Phase 3.2 — task 1's literal "Create /public/robots.txt"
+     ask doesn't match this app.** `/robots.txt` already exists, built
+     in Business Directory Phase 13.2 via Next's native
+     `src/app/robots.ts` (`MetadataRoute.Robots` convention, auto-
+     served at `/robots.txt`). A literal static `public/robots.txt`
+     file would conflict with/be silently shadowed by that already-
+     existing dynamic route — Next explicitly warns against having
+     both a static `public/robots.txt` and an `app/robots.ts` in the
+     same app. Confirmed no `public/robots.txt` currently exists
+     (`find public -maxdepth 1 -iname "robots*"` empty), so there was
+     nothing to remove — the correct move was simply to keep extending
+     the existing `src/app/robots.ts`, same "brief's literal file-
+     creation ask doesn't match this app's real Next.js-native
+     approach" reconciliation this project makes constantly (e.g.
+     Business Directory Phase 13.2's own sitemap.xml, SEO Phase 3.1's
+     sitemap task). No static file created.
+
+179. **SEO Phase 3.2 — task 1's "Allow: /api/public/* if any public
+     endpoints" conditional resolves to "no."** Checked every route
+     under `src/app/api` (`find src/app/api -type f`): `auth/[...all]`,
+     `businesses/upload-video`, `classifieds/upload-video`,
+     `trpc/[trpc]`, `unsubscribe`, `web-vitals` — an auth handler, two
+     file-upload handlers, the tRPC batch handler, an unsubscribe
+     action link, and a web-vitals reporting sink. None of these are
+     indexable content pages a search engine should ever crawl; all are
+     functional/mutation endpoints or infrastructure. The existing
+     blanket `Disallow: /api` in the `*` rule is correct as-is — no
+     `Allow: /api/public/*` carve-out was added since no such public-
+     content endpoint exists.
+
+180. **SEO Phase 3.2 — bad-bot list chosen.** Task 4 ("if needed") was
+     resolved by adding 4 explicitly-named, well-known aggressive/low-
+     value SEO-scraper bots as separate `disallow: '/'` rule entries:
+     `MJ12bot` (the brief's own example), plus `AhrefsBot`,
+     `SemrushBot`, and `DotBot` — all commonly blocked by production
+     sites to cut scrape load from backlink/SEO-metric crawlers that
+     aren't real search engines and don't contribute to this app's own
+     discoverability. Deliberately not built out into an exhaustive
+     bot-blocklist — genuinely out of scope for an "if needed" ask.
+     `crawlDelay: 1` added to the `*` rule as a natively typed
+     `MetadataRoute.Robots` field (confirmed directly in
+     `node_modules/next/dist/lib/metadata/types/metadata-interface.d.ts`
+     — no workaround needed, unlike SEO Phase 1.2's `og:type`
+     problem). Real Google Search Console robots.txt-tester submission
+     again deliberately not attempted — same disclosed-gap posture as
+     every prior SEO phase (BLOCKERS.md #165-#172, #177): a real
+     external tool this sandbox has no meaningful way to drive. A human
+     should verify the live file in Search Console once real content is
+     published.

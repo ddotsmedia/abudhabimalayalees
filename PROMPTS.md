@@ -7745,3 +7745,75 @@ should submit the real sitemap once real content is published.
 
 - **Unrelated, untouched**: `.prompts-progress`/`manage-prompts.sh` still
   sitting untracked at the repo root, again.
+
+## SEO Phase 3.2 — Robots.txt configuration (2026-07-23)
+
+Extended the existing `src/app/robots.ts` (Business Directory Phase
+13.2's native `MetadataRoute.Robots` route) rather than creating a
+literal static `public/robots.txt` — the brief's own task 1 ask doesn't
+match this app, since a static file would conflict with/be shadowed by
+the already-existing dynamic route. Confirmed no `public/robots.txt`
+exists beforehand. See BLOCKERS.md #178.
+
+**Task 1 (base rules) — already satisfied, verified not narrowed.**
+The existing `*` rule's `allow: '/'` + `disallow: ['/admin',
+'/dashboard', '/account', '/api']` already covers the full intent:
+robots.txt prefix-matching means a bare `Disallow: /admin` blocks
+`/admin` and everything under it (`/admin/*`) with no separate entry
+needed — same for `/api`. `/admin`/`/dashboard`/`/account` are this
+app's own real private/auth-gated surfaces (confirmed via
+`middleware.ts`'s route matcher and page-level auth guards); the list
+was left unchanged. Checked every route under `src/app/api` — auth
+handler, 2 upload handlers, tRPC batch handler, unsubscribe link,
+web-vitals sink — none are indexable public content, so task 1's
+"Allow: /api/public/* if any public endpoints" conditional resolves to
+"no": no such endpoint exists, no carve-out added. See BLOCKERS.md
+#179.
+
+**Task 2 (sitemap references) — already satisfied.** The existing dual
+`sitemap: [siteUrl/sitemap.xml, siteUrl/sitemap_index.xml]` list (from
+SEO Phase 3.1 and Business Directory Phase 13.2) already covers this
+task's ask; left unchanged, as did `host`.
+
+**Task 3 (crawl-delay) — added.** `crawlDelay: 1` set on the `*` rule.
+Confirmed directly in `node_modules/next/dist/lib/metadata/types/
+metadata-interface.d.ts` that `crawlDelay?: number` is a real, natively
+typed field on `MetadataRoute.Robots` — no workaround needed (unlike
+SEO Phase 1.2's `og:type` gap).
+
+**Task 4 (bad-bot blocking, "if needed") — added.** `rules` converted
+from a single object to an array: the `*` rule plus 4 separate,
+explicitly-named entries (`MJ12bot` — the brief's own example,
+`AhrefsBot`, `SemrushBot`, `DotBot`), each `{ userAgent, disallow: '/'
+}`. All 4 are well-known, commonly-blocked SEO/backlink scraper bots,
+not real search engines and not part of this app's own indexing needs.
+Deliberately not built into an exhaustive blocklist — out of scope for
+an "if needed" ask. See BLOCKERS.md #180.
+
+**Verification — real `curl https://abudhabimalayalees.com/robots.txt`
+against the live rendered output** (not just the TS types):
+- `User-agent: *` block: `Allow: /`, `Disallow: /admin`, `Disallow:
+  /dashboard`, `Disallow: /account`, `Disallow: /api`, and a real
+  `Crawl-delay: 1` line — all present.
+- 4 separate bad-bot blocks confirmed, each its own `User-agent:` line
+  immediately followed by its own `Disallow: /` — `MJ12bot`,
+  `AhrefsBot`, `SemrushBot`, `DotBot`.
+- Both `Sitemap:` lines (`/sitemap.xml`, `/sitemap_index.xml`) still
+  present; `Host:` still present.
+- Deskcheck (robots.txt prefix-matching semantics, no live crawler
+  available in this sandbox): `/admin` and everything under it
+  (`/admin/anything`) matches the `Disallow: /admin` prefix and is
+  blocked for the `*` rule; `/classifieds`, `/business-directory`,
+  `/directory` share no prefix with any `disallow` entry, so they
+  remain fully crawlable.
+
+`pnpm tsc --noEmit`/`eslint` clean; `rm -rf .next` → `pnpm build` clean
+on the VPS; `pm2 restart adm-web` back online and stable (`pm2 status`
+showed `online`, restart count incremented by exactly 1, no crash
+loop).
+
+Google Search Console robots.txt-tester submission deliberately not
+attempted — same disclosed posture as every prior SEO phase
+(BLOCKERS.md #165-#172, #177): a real external tool this sandbox has no
+meaningful way to drive. A human should verify the live file in Search
+Console once real content is published.
