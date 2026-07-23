@@ -10,7 +10,7 @@ import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { getServerCaller } from '@/lib/trpc/server';
 import { getPageMetadata, getOgTypeOverride, resolveContentImage } from '@/lib/metadata';
 import { OgTypeMeta } from '@/components/seo/og-type-meta';
-import { buildLocalBusinessSchema, toJsonLdScriptProps } from '@/lib/schema';
+import { buildLocalBusinessSchema, buildServiceSchema, toJsonLdScriptProps } from '@/lib/schema';
 import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
 import { BusinessVideoPlayer } from '@/components/business-directory/business-video-player';
@@ -129,6 +129,32 @@ export default async function BusinessDetailPage({
   const priceRange = await caller.businesses.getPriceRange({ businessId: business.id });
   const jsonLd = buildLocalBusinessSchema(business, credentialsSummary, schemaImage, priceRange ?? undefined);
 
+  // SEO Phase 2.2 — task 3's own "your call whether to add both"
+  // enhancement: an ItemList of this business's own active services,
+  // alongside the existing inline `<BusinessServicesDisplay>` teaser
+  // section below (that component fetches its own list client-side via
+  // trpc.useQuery; this is a small, separate server-side fetch for the
+  // schema only, same "public read-once data, fetched again for
+  // structured data" pattern as `priceRange`/`credentialsSummary`
+  // above). Only page 1 (`SERVICE_PAGE_SIZE`) is used — same as
+  // `productsTeaser` above, this is a teaser-scoped enhancement, not a
+  // full paginated crawl. Omitted entirely (no second <script>) when
+  // the business has zero active services, rather than emitting an
+  // empty ItemList.
+  const servicesTeaser = await caller.businesses.getServices({ businessId: business.id, page: 1 });
+  const servicesJsonLd =
+    servicesTeaser.items.length > 0
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'ItemList',
+          itemListElement: servicesTeaser.items.map((service, i) => ({
+            '@type': 'ListItem',
+            position: i + 1,
+            item: buildServiceSchema(service, business),
+          })),
+        }
+      : null;
+
   return (
     <>
       {/* SEO Phase 1.2 — real og:type override, see BUSINESS_OG_TYPE's
@@ -139,6 +165,12 @@ export default async function BusinessDetailPage({
       {/* SEO Phase 2.1 -- same placement convention as the industries
           page's own CollectionPage schema: right after <SiteHeader />. */}
       <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />
+      {/* SEO Phase 2.2 — second, separate JSON-LD block for this
+          business's own services ItemList (not merged into the
+          LocalBusiness schema above, and not wrapped in a CollectionPage
+          the way the industries page's own ItemList is — this page's
+          primary entity is the LocalBusiness itself, not a collection). */}
+      {servicesJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(servicesJsonLd)} />}
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
           <div className="flex items-center justify-between">

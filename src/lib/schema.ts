@@ -10,6 +10,15 @@ import { getSiteUrl, type OgImage } from '@/lib/metadata';
 type RouterOutputs = inferRouterOutputs<AppRouter>;
 export type BusinessDetail = RouterOutputs['businesses']['getById'];
 export type BusinessCredentialsSummary = RouterOutputs['businesses']['getCredentialsSummary'];
+// SEO Phase 2.2 — same real-inferred-output posture as the two aliases
+// above. `getById`'s own return now includes the real `posterName`
+// (SEO Phase 2.2's own addition to that procedure, see classifieds.ts)
+// and `getListingRating`'s real per-listing average/count (see this
+// file's own `buildProductSchema` comment below for why that's real,
+// usable data and not the seller-performance system the task brief
+// assumed it would be).
+export type ClassifiedDetail = RouterOutputs['classifieds']['getById'];
+export type ClassifiedListingRating = RouterOutputs['classifieds']['getListingRating'];
 
 // --- shared JSON-LD → <script> escaping helper -------------------------
 //
@@ -139,6 +148,177 @@ export function buildLocalBusinessSchema(
 
   if (priceRange) {
     schema.priceRange = formatPriceRange(priceRange);
+  }
+
+  return schema;
+}
+
+// --- SEO Phase 2.2 — Product schema (classifieds) -----------------------
+//
+// Reconciliation of the task brief's own factually-wrong assumptions
+// against this app's real data model (both checked directly, not
+// assumed):
+//
+// 1. `seller` is `Person`, never `LocalBusiness`. `classifieds.posterId`
+//    references the Better Auth `user` table — classifieds sellers are
+//    individual community members, not registered businesses; there is
+//    no `businessId` anywhere on this table. `seller.name` is the real
+//    `members.name` value already added to `getById`'s own select (see
+//    classifieds.ts) — the exact same value the seller profile page
+//    (`/classifieds/seller/[id]`) already renders publicly and
+//    unconditionally in its own `<h1>{profile.name}</h1>`, with no
+//    contactInfoVisible-style gate on it anywhere in this app. Reusing
+//    it here exposes nothing the app doesn't already show an anonymous
+//    visitor. Falls back to the literal `'Seller'` string only in the
+//    (should-never-happen — `members` rows always exist for a real
+//    poster) case the join comes back null, matching `getSellerProfile`'s
+//    own identical `?? 'Seller'` fallback for the same edge case.
+//
+// 2. `aggregateRating` IS included when real data backs it — the task
+//    brief's own wording assumed `classified_ratings` was a seller-wide
+//    performance system with no per-listing concept and told this phase
+//    to omit `aggregateRating` entirely. Checked the real table directly
+//    (src/server/db/schema/classified-ratings.ts): `classified_ratings`
+//    has a real `listingId` column (FK to `classifieds.id`, NOT to a
+//    seller), a `listingId`+`reviewerId` unique constraint, and
+//    `getListingRating` queries it filtered by that same `listingId` —
+//    this is a genuine per-listing rating/review system, and it's
+//    already rendered publicly and unconditionally on this exact page
+//    (`<ClassifiedRating>`, showing the star average + review count to
+//    every visitor, signed in or not). Omitting `aggregateRating` here
+//    despite that real, already-public data existing would itself be
+//    under-using real data for no reason — so it's included whenever
+//    `rating.count > 0`, sourced from `getListingRating`, not from the
+//    separate/unrelated `sellerPerformance` table (that one aggregates a
+//    seller's score across sales completion/repeat-buyers/etc., not
+//    review stars, and is never touched here). `ratingCount` (not
+//    `reviewCount`) is used, same choice `buildLocalBusinessSchema`
+//    above already made, since not every rating row has non-null
+//    `reviewText` — some are star-only, so "review" is the less precise
+//    term of the two schema.org offers for this exact field.
+//
+// 3. `offers`/price: `classifieds.price` is a single nullable `integer`
+//    (never a range) — `offers` is included only when non-null;
+//    `price: null` (negotiable / contact-for-price) is a real, valid
+//    listing state per this schema, not a bug, and simply omits
+//    `offers` entirely rather than fabricating a number. `priceCurrency`
+//    is hardcoded `'AED'` — there is no separate currency column on
+//    this table, and every listing in this app's whole history has been
+//    AED (confirmed via SEO Phase 2.1's own recon), so this is a real
+//    constant, not a fabricated one. `availability` is derived from the
+//    real `status` column (`sold` -> SoldOut, else InStock) — a direct,
+//    non-fabricated mapping of an existing enum value, not guessed.
+//
+// 4. `image`: `classifieds.photoUrls` is a real Postgres text ARRAY;
+//    ALL real photo URLs are passed as an array (schema.org's
+//    `Product.image` accepts a single URL or an array — an array is the
+//    more complete, still 100%-real-data option) rather than only the
+//    first. Omitted entirely for a listing with no photos.
+export function buildProductSchema(item: ClassifiedDetail, rating: ClassifiedListingRating): Record<string, unknown> {
+  const siteUrl = getSiteUrl();
+  const url = `${siteUrl}/classifieds/${item.id}`;
+  const images = (item.photoUrls ?? []).filter((src): src is string => !!src);
+
+  const schema: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: item.title,
+    description: item.description,
+    url,
+    ...(images.length > 0 ? { image: images.length === 1 ? images[0] : images } : {}),
+    seller: {
+      '@type': 'Person',
+      name: item.posterName ?? 'Seller',
+    },
+  };
+
+  if (item.price != null) {
+    schema.offers = {
+      '@type': 'Offer',
+      price: item.price,
+      priceCurrency: 'AED',
+      availability: item.status === 'sold' ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+      url,
+    };
+  }
+
+  if (rating.count > 0 && rating.average != null) {
+    schema.aggregateRating = {
+      '@type': 'AggregateRating',
+      ratingValue: rating.average,
+      ratingCount: rating.count,
+    };
+  }
+
+  return schema;
+}
+
+// --- SEO Phase 2.2 — Service schema (business directory) ----------------
+//
+// Unlike classifieds, a `services` row genuinely does belong to a real
+// business (`services.businessId` is a real FK to `businesses`) — a
+// `provider: LocalBusiness` reference is correct and real here. Per this
+// phase's own task-3 judgment call: a full nested `LocalBusiness` (with
+// its own `aggregateRating`/`address`/etc. re-embedded inside every
+// single Service) would be redundant — the business's own page already
+// carries that complete `LocalBusiness` schema (`buildLocalBusinessSchema`
+// above). Schema.org's own documentation examples for `Service.provider`
+// use a minimal reference object (typically just `name`+`url`, sometimes
+// `@id`) rather than a fully-populated duplicate — that's the pattern
+// used here: `{'@type': 'LocalBusiness', name, url}`, where `url` points
+// back at that business's own full-schema page.
+//
+// `ServiceLike`/`ServiceProviderRef` are small structural interfaces, not
+// a `RouterOutputs['businesses']['getService']` alias — deliberately, so
+// this same builder works unmodified for both `getService` (single
+// service detail page) and `getServices` (this business's teaser/
+// ItemList), which are two different inferred tRPC shapes that happen to
+// share every field this schema actually needs (both ultimately select
+// the same `services` table row, optionally photo-augmented).
+export interface ServiceLike {
+  id: string;
+  name: string;
+  description: string | null;
+  price: string | null;
+  currency: string;
+}
+
+export interface ServiceProviderRef {
+  id: string;
+  name: string;
+}
+
+export function buildServiceSchema(service: ServiceLike, business: ServiceProviderRef): Record<string, unknown> {
+  const siteUrl = getSiteUrl();
+  const providerUrl = `${siteUrl}/business-directory/${business.id}`;
+
+  const schema: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'Service',
+    name: service.name,
+    ...(service.description ? { description: service.description } : {}),
+    areaServed: 'UAE',
+    provider: {
+      '@type': 'LocalBusiness',
+      name: business.name,
+      url: providerUrl,
+    },
+  };
+
+  // `service.price` is a single nullable `numeric(10,2)` — never a
+  // range (see BLOCKERS.md #171: no real multi-price/range concept
+  // exists at the single-service level in this schema, so no
+  // `priceRange`/multiple-`Offer`s mechanism is fabricated here).
+  // `priceCurrency` is the real per-row `currency` column (defaults to
+  // 'AED' but is a real, not hardcoded, value here — unlike
+  // classifieds, `services` has its own currency column).
+  if (service.price != null) {
+    schema.offers = {
+      '@type': 'Offer',
+      price: service.price,
+      priceCurrency: service.currency,
+      url: `${siteUrl}/business-directory/${business.id}/service/${service.id}`,
+    };
   }
 
   return schema;

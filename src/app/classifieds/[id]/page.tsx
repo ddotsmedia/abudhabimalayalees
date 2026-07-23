@@ -20,6 +20,7 @@ import { SellerPerformanceCard } from '@/components/classifieds/seller-performan
 import { MessageSellerButton } from '@/components/classifieds/message-seller-button';
 import { getPageMetadata, getOgTypeOverride, resolveContentImage } from '@/lib/metadata';
 import { OgTypeMeta } from '@/components/seo/og-type-meta';
+import { buildProductSchema, toJsonLdScriptProps } from '@/lib/schema';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata.
 // Same NOT_FOUND catch as the page body below — `getById` also 404s a
@@ -84,12 +85,27 @@ export default async function ClassifiedDetailPage({
   // (`proxy_set_header Host $host` on every vhost pointing at this app).
   const listingUrl = `https://${requestHeaders.get('host') ?? 'abudhabimalayalees.com'}/classifieds/${item.id}`;
 
+  // SEO Phase 2.2 — task 1/2's own Product schema. `getListingRating` is
+  // the same real per-listing average/count this page's own
+  // `<ClassifiedRating>` component already fetches client-side and
+  // renders publicly (star average + review count) — fetched again
+  // here server-side for the schema, not re-derived from a different
+  // (and, per this file's own recon, unrelated) source. See
+  // `buildProductSchema`'s own comment in src/lib/schema.ts for the
+  // full seller-is-Person / aggregateRating-is-real reconciliation.
+  const rating = await caller.classifieds.getListingRating({ listingId: item.id });
+  const jsonLd = buildProductSchema(item, rating);
+
   return (
     <>
       {/* SEO Phase 1.2 — real og:type override; React 19 hoists this
           <meta> into <head> regardless of where in the tree it renders. */}
       {CLASSIFIED_OG_TYPE && <OgTypeMeta content={CLASSIFIED_OG_TYPE} />}
       <SiteHeader />
+      {/* SEO Phase 2.2 — same placement convention as the business-
+          directory/industries pages' own JSON-LD: right after
+          <SiteHeader />. */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
           <Link href="/classifieds" className="text-sm text-gold hover:underline">

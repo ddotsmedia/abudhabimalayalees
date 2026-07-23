@@ -368,6 +368,15 @@ export const classifiedsRouter = createTRPCRouter({
         .select({
           classified: classifieds,
           posterIsVerified: members.isVerified,
+          // SEO Phase 2.2 — same real, publicly-rendered `members.name`
+          // the seller profile page (`/classifieds/seller/[id]`) already
+          // shows unconditionally in its own <h1> (see getSellerProfile
+          // right below in this same file) — added here, to this
+          // already-existing `members` join, so `buildProductSchema`'s
+          // `seller.name` never has to fabricate or separately query for
+          // a display name. Real column, real join, no new privacy
+          // surface: this name was already public before this change.
+          posterName: members.name,
           sellerScore: sellerPerformance.score,
           sellerIsTrusted: sellerPerformance.isTrusted,
         })
@@ -399,6 +408,7 @@ export const classifiedsRouter = createTRPCRouter({
       return {
         ...toDetail(row.classified, !!ctx.session?.user),
         posterIsVerified: !!row.posterIsVerified,
+        posterName: row.posterName ?? null,
         sellerScore: row.sellerScore,
         sellerIsTrusted: !!row.sellerIsTrusted,
       };
