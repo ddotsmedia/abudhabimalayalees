@@ -11,9 +11,17 @@ import { getSiteUrl, getSitemapBusinesses, buildUrlsetXml, XML_RESPONSE_HEADERS 
 // literal `.xml` segment didn't work) wasn't needed.
 //
 // Mirrors the business half of the combined `/sitemap.xml` exactly —
-// same gating (`status: 'published'`), same `weekly`/`0.7` cadence —
-// via the shared `src/lib/sitemap.ts` helpers, not a second copy of
-// the query.
+// same gating (`status: 'published'`), same `weekly` cadence — via the
+// shared `src/lib/sitemap.ts` helpers, not a second copy of the query.
+//
+// SEO Phase 3.1 — priority bumped `0.7` → `0.8` here too, to stay
+// consistent with the same bump made to `src/app/sitemap.ts`'s own
+// business entries (this task's own explicit new number). Caught via
+// this phase's own `curl` verification: this file still read `0.7`
+// after the combined sitemap was updated, since this task's brief only
+// named the combined `/sitemap.xml` explicitly — fixed here since the
+// two are meant to describe the same real URLs identically. See
+// BLOCKERS.md.
 export async function GET() {
   const siteUrl = getSiteUrl();
   const businessList = await getSitemapBusinesses();
@@ -22,7 +30,7 @@ export async function GET() {
       loc: `${siteUrl}/business-directory/${b.id}`,
       lastmod: b.updatedAt,
       changefreq: 'weekly',
-      priority: 0.7,
+      priority: 0.8,
     }))
   );
   return new NextResponse(xml, { headers: XML_RESPONSE_HEADERS });
