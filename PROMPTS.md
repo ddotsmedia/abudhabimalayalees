@@ -8316,3 +8316,153 @@ source-structure level (see above) and by direct code review, not by an
 actual rendered-page fetch. See BLOCKERS.md #198.
 
 Commits: `e43a999` (code).
+
+## SEO Phase 5.2 — Image alt text & optimization (2026-07-23)
+
+**Audit first (task 1).** Grep across every raw `<img>` and `<Image>`
+usage in `src/` found the app was already in good shape — only two real
+`alt=""` gaps existed, both already-styled UI, not missing entirely:
+`classified-gallery.tsx`'s thumbnail-selector `<Image>` (every thumbnail
+button announced only "button" to a screen reader, no photo-specific
+label) and `post-classified-form.tsx`'s local blob-preview `<img>` in the
+photo-upload UI. Both fixed with real per-photo descriptive text. Every
+other image already had a real field-backed `alt` (name/title), just not
+always in task 2's literal "[Business Name] - [Description]" shape.
+
+**Task 2** applied that compound format everywhere a business context and
+a service/product/logo genuinely coexist: business card + detail-page
+logo (`${business.name} - Logo`), product images list + detail page
+(`${businessName} - ${product.name}`), service images (`${businessName} -
+${service.name}`). Left member/classified/job card titles as plain
+name/title — those have no second "business" axis to compound with.
+`CoverImageSection`'s alt fallback (shared by member and business cover
+photos) changed from a generic `"Cover photo"` string to
+`` `${subjectName}'s cover photo` `` (new required `subjectName` prop,
+threaded from all 3 call sites) when no attribution caption was typed.
+
+**Task 3 — "/business-register requires alt text on logo upload"
+presupposed a feature that didn't exist.** Grepping `registerBusiness`/
+`updateMyBusiness` confirmed `logoUrl` was admin-only (set via
+`adminUpdate` pasting a raw URL) — no owner-facing logo upload existed
+anywhere. Same "build the real missing prerequisite" precedent as
+Registration Phase 3.1: added `businesses.logoAltText` (additive
+migration `0064_true_master_chief.sql`) plus `businesses.uploadLogo`/
+`removeLogo` (protectedProcedure, ownership-checked, reusing the
+already-shared `uploadBusinessContentImage` helper — not a new upload
+path), enforcing `logoAltText` required (`z.string().min(1)`) whenever a
+new logo is sent — same conditional-required shape as
+`members.updateCompleteProfile`'s `photoAltText`. New `LogoUploadSection`
+on `/business-register`, modeled on the existing `LicenseUploadSection`'s
+drag/drop shape minus OCR.
+
+**"/classifieds/new requires alt on product photos"** — `classifieds.
+photoUrls` is a bare `text[]`, no per-photo metadata at all. Rather than
+restructure that column (a real, risky change to an already-populated
+column) or add a child table (correct long-term, but a much larger
+refactor touching every read path for one phase), added a new, additive,
+index-aligned `classifieds.photoAltTexts text[]` (migration, same file)
+— `photoAltTexts[i]` is `photoUrls[i]`'s alt text. `classifieds.create`'s
+`photos` input now requires `altText: z.string().min(1)` per photo
+(unconditional, unlike members' conditional check — every photo in this
+array is by definition a brand-new upload in this same call, so there's
+no "unchanged existing photo" case to carve out). Wired into every
+display surface that reads `photoUrls` (`classified-card`,
+`classified-gallery` hero + thumbnails, `classifieds-map`'s pin preview +
+list-fallback thumbnail) with an `|| item.title` fallback for
+pre-migration rows that have no alt text yet. `post-classified-form.tsx`
+gained a per-photo alt-text `<Input>` (client-blocks submit if any photo
+lacks one, mirroring the server's own check).
+
+**Task 4 — new `admin.getImageAltAudit`, wired into `/admin/seo-audit`
+as a third section.** Same static-source-scan posture as SEO Phase 5.1's
+heading audit; the actual page/import-graph walk was extracted from
+`heading-audit.ts` into a new shared `src/lib/source-scan.ts` (re-tested
+against the same 77-page/12-flagged baseline before and after the
+extraction — identical results, confirming the refactor was behavior-
+preserving) so `image-alt-audit.ts` reuses the exact already-debugged
+walk rather than re-implementing it. Flags a raw `<img>` with no `alt`
+attribute (a `<Image>` can't structurally have this — `alt` is a required
+TS prop — so this case only fires for `<img>`) or any image whose `alt`
+is an empty string literal or an empty expression (`{''}`/`{""}`/
+`{undefined}`). **One disclosed limitation**: most `alt` values in this
+app are JSX expressions (`alt={business.name}`) whose runtime string a
+static regex scan cannot evaluate — it confirms an expression is present,
+not that it resolves to something descriptive; "descriptive" is a code-
+review-time property, not something this tool checks. Verified against
+the real codebase: 77 pages, 98 images found, 0 flagged (confirming both
+real fixes above and the compound-alt work landed correctly) — re-run
+against the deployed VPS source post-`git pull` with identical results.
+
+**Task 5 — lazy loading.** Optimization Phase 2 already covers every
+`next/image` usage (lazy by default; the only 3 `priority` exceptions —
+`cover-banner`, `logo.tsx`, `classified-gallery`'s hero — are documented
+LCP candidates, correctly *not* lazy). Of the raw `<img>` tags the alt
+audit above surfaced, added `loading="lazy"` to the 3 genuinely public,
+indexed, below-the-fold ones that lacked it: `event-card.tsx`, `news-
+card.tsx`, `classifieds/seller/[id]`'s avatar. Deliberately left three
+classes of raw `<img>` un-lazy'd, with reasons: (1) `events/[id]` and
+`news/[slug]`'s own featured-image — the detail page's real LCP element,
+same reasoning as the `priority` exceptions above, adding `lazy` there
+would hurt LCP, not help it; (2) `gallery-lightbox.tsx`'s image — only
+exists in the DOM once a user opens the modal (conditionally rendered),
+so `loading="lazy"` has no observable effect either way; (3) every
+admin-tool (`admin-*-manager.tsx`) and auth-gated account-management page
+(`/profile`, `/business-register`, `/complete-profile`) raw `<img>` —
+none of these are public/indexed pages, so this task's SEO-performance
+rationale doesn't apply there.
+
+**A significant, disclosed side-finding, NOT fixed this phase (shared
+VPS infra, needs the user's sign-off per this project's own standing
+rule)**: while verifying `classifieds.create`'s new alt-text enforcement
+via a `createCaller` script, discovered the *real, likely root cause* of
+the `ECONNREFUSED :6390` Redis error every single SEO/Optimization phase
+has logged and dismissed as "pre-existing, nothing new" —
+`docker-compose.yml` declares `127.0.0.1:6390:6379` for `adm_redis`, but
+`docker inspect adm_redis --format '{{json .NetworkSettings.Ports}}'`
+on the real VPS returns `{}` — the **running container has no published
+port at all**, despite the compose file saying it should. `docker exec
+adm_redis redis-cli ping` succeeds (the container itself is healthy);
+nothing listens on host port 6390. This would explain why every
+Redis-dependent feature (rate limiting, `getOrSetCache`, BullMQ) has
+looked broken in every phase's `pm2 logs` check, phase after phase,
+without anyone connecting it back to a container port-mapping drift
+before now. Applying the fix (`docker compose up -d redis`, which
+recreates the container with the compose file's current config — the
+data itself is safe in the named `adm_redisdata` volume) is a real,
+if brief, Redis outage for the live app and was NOT done without asking
+first, consistent with this project's own established "shared VPS infra
+changes need explicit sign-off" precedent (the nginx `client_max_body_
+size` raises). Flagged here explicitly rather than left for a 10th phase
+to silently re-discover. See BLOCKERS.md #199.
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean. `pnpm db:
+generate` produced one additive migration (`0064_true_master_chief.sql`,
+2 nullable columns, no data changes) — confirmed applied clean via `pnpm
+db:migrate` on the VPS. `rm -rf .next` then `pnpm build` clean; `pm2
+restart adm-web` back online and stable (status `online`, `pm2 logs`
+showed only the same pre-existing Redis error, nothing new). A real
+`createCaller` script against a throwaway pre-existing test business
+("Verify42 Test Cafe") confirmed: `classifieds.create` with an empty
+per-photo `altText` rejected with the exact zod message ("Add alt text
+describing this photo.", path `photos.0.altText`) — this is pure input
+validation, so it fires before the resolver body (and its Redis-backed
+rate-limit check) ever runs, making it independently verifiable despite
+the Redis gap above; `businesses.uploadLogo` with an empty `logoAltText`
+rejected identically ("Add alt text for your logo."); `businesses.
+uploadLogo` with a real alt text **fully succeeded end-to-end** (no
+Redis dependency in this mutation at all) — a real file was uploaded,
+`logoUrl`/`logoAltText` both confirmed persisted via a direct DB re-select
+(not just the mutation's own return value), then `removeLogo` confirmed
+both columns restored to `null` and the file cleaned up. **One disclosed
+gap**: the full happy-path round trip for `classifieds.create` (a
+successful post with real alt text, confirming `photoAltTexts` persists
+correctly) could not be exercised live — it depends on `checkRateLimit`,
+which needs the same Redis connection the side-finding above shows is
+currently unreachable from the host; the zod-level enforcement (this
+phase's actual deliverable) is confirmed working regardless. Live `curl`
+confirmed `/admin/seo-audit`, `/business-register`, `/classifieds/new`
+all correctly 307-redirect to `/login` (auth gates intact, pages not
+directly inspectable unauthenticated — same standing admin-session gap
+as every prior phase) and `/business-directory` renders without error.
+
+Commits: `212ddf0` (code).

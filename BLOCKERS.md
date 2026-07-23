@@ -9935,3 +9935,46 @@ instruction and may need revisiting.
      level via `auditAllPages()` (both locally and re-run against the
      real deployed VPS source, identical results) rather than by an
      actual rendered fetch.
+
+199. **SEO Phase 5.2 — found the likely real root cause of the
+     `ECONNREFUSED :6390` Redis error every prior SEO/Optimization phase
+     has logged in `pm2 logs` and dismissed as "pre-existing, nothing
+     new," and deliberately did NOT fix it this phase.** While verifying
+     `classifieds.create`'s new per-photo `altText` enforcement via a
+     `createCaller` script, the same Redis connection failure surfaced —
+     but this time from a plain standalone script, not just the running
+     app, which prompted actually checking the container rather than
+     re-dismissing it. `docker-compose.yml` on the VPS declares
+     `ports: ["127.0.0.1:6390:6379"]` for the `adm_redis` service, and
+     `docker exec adm_redis redis-cli ping` returns `PONG` (the container
+     itself is healthy) — but `docker inspect adm_redis --format
+     '{{json .NetworkSettings.Ports}}'` returns `{}`, and nothing listens
+     on host port 6390 (`ss -tlnp`/`netstat` both confirm). The **running
+     container was started without the port mapping the compose file
+     currently declares** — most likely created before that `ports:` line
+     was added, or manually recreated at some point without picking up
+     the file's current config; Docker only applies port-mapping changes
+     at container creation, never at restart. This would explain why
+     every Redis-dependent feature (rate limiting via `src/lib/rate-
+     limit.ts`, `getOrSetCache`, every BullMQ queue) has been unreachable
+     from the actual PM2 `adm-web` process this whole time, independent
+     of anything any individual phase's own code changed — the identical
+     `ECONNREFUSED` has simply been re-observed and re-dismissed as
+     already-known in every `pm2 logs` check since at least SEO Phase 4.3
+     (and almost certainly further back). **Not fixed here**: the real
+     fix (`docker compose up -d redis`, which recreates the container
+     using the compose file's current config — `adm_redisdata` is a named
+     volume, so no data is at risk) causes a real, if brief, Redis outage
+     for the live production app, which is shared VPS infrastructure this
+     project's own standing rule requires explicit user sign-off for
+     before touching (same category as the nginx `client_max_body_size`
+     raises in Classifieds Phase 8.1/Business Directory Phase 6.3).
+     Flagged explicitly here, with the full diagnostic trail, specifically
+     so a future phase doesn't have to re-discover this from scratch or
+     keep silently re-dismissing the same symptom — the next session
+     touching anything Redis-dependent should ask the user for sign-off
+     to run `docker compose up -d redis`, then confirm the fix by
+     re-checking `docker inspect`'s `NetworkSettings.Ports` is non-empty
+     and that a `pm2 restart adm-web` afterward shows no further
+     `ECONNREFUSED` in `pm2 logs`, before assuming any Redis-backed
+     feature actually works end-to-end in production.
