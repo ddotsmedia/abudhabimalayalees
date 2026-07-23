@@ -9978,3 +9978,41 @@ instruction and may need revisiting.
      and that a `pm2 restart adm-web` afterward shows no further
      `ECONNREFUSED` in `pm2 logs`, before assuming any Redis-backed
      feature actually works end-to-end in production.
+
+200. **SEO Phase 5.3 — two deliberate, disclosed interpretation calls, and
+     one reconciliation.**
+     - **Task 4's "/directory/[id] shows 'See all [category]' link"
+       does NOT literally apply** — `members` has no closed "category"
+       enum anywhere in its schema (checked `members.ts` before assuming
+       one existed), unlike `businesses.category`. Rather than treat this
+       the same way SEO Phase 5.1's own "/directory/[id]" wording was
+       treated (a likely copy-paste typo for "/business-directory/[id]"
+       — see BLOCKERS.md #197), this time the closest real substitute was
+       used instead: `uaeArea`, since it's a genuine, already-filterable
+       grouping (`members.list`'s own `area` input) that just needed
+       `/directory` itself to honor a deep-linked `?area=` the way
+       `?skill=` already worked (Phase 7.4). This is a "use the closest
+       analogous real field" call, not a typo-correction call — logged
+       separately from #197's own reasoning since the two situations are
+       genuinely different (that one had zero matching concept at all on
+       member profiles; this one has a real, if different-named,
+       equivalent).
+     - **Task 5's "breadcrumbs already implemented (Phase 2.4)" doesn't
+       match any phase in this project's own numbering** — grepped both
+       `PROMPTS.md` and the actual codebase for "Phase 2.4" and
+       "breadcrumb": Registration Phase 2.4 was profile-URL customization
+       (`/[handle]`), unrelated. A real, accessible breadcrumb `<nav
+       aria-label="Breadcrumb">` genuinely does exist, but only on
+       `/categories/[slug]` (the product-category taxonomy pages) —
+       confirmed via direct read of that file. None of the four main
+       detail templates (`/directory/[id]`, `/business-directory/[id]`,
+       `/classifieds/[id]`, `/jobs/[id]`) have one. Not built out further
+       this phase — task 5's own wording ("already implemented...
+       confirms navigation structure for crawlers") frames this as a
+       confirmation step, not a build ask, and adding four new breadcrumb
+       UIs would be a materially different scope of work than "internal
+       linking strategy"'s other four tasks. Flagged here so a future
+       phase that wants real breadcrumb JSON-LD (`BreadcrumbList` schema
+       — also confirmed absent from `src/lib/schema.ts` entirely) or
+       visible breadcrumb nav on the detail pages knows the accurate
+       current state rather than trusting the brief's own claim.

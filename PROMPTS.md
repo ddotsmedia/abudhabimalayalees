@@ -8466,3 +8466,112 @@ directly inspectable unauthenticated — same standing admin-session gap
 as every prior phase) and `/business-directory` renders without error.
 
 Commits: `212ddf0` (code).
+
+## SEO Phase 5.3 — Internal linking strategy (2026-07-23)
+
+**Task 1 (linking patterns) + task 4 (related items)** turned out to be
+the same underlying work for classifieds, so covered together:
+
+- **Business profile → related category.** `/business-directory/[id]`'s
+  category badge was plain text with no link at all before this phase —
+  fixed to link to `/business-directory?category={category}` (a filter
+  that already existed and was already reachable from the homepage's own
+  `PopularCategories` cards) with descriptive anchor text ("Browse
+  [Category] businesses" — task 2's own literal example).
+- **Classifieds in the same category link to similar items** —
+  `classifieds.getRelated` already did the real work (same category +
+  same area, active/not-expired/not-flagged, limit 5) before this phase.
+  What was actually broken: `RelatedListings` was a `'use client'`
+  component whose list only populated after a post-hydration `trpc.
+  useQuery` resolved — a plain crawler fetch of the server-rendered HTML
+  saw an empty `<aside>`, none of these internal links actually present
+  in the response. Converted to a real Server Component (`getServerCaller`,
+  same posture as `FeaturedSuppliersCarousel`/`BrowseByIndustry`) so the
+  5 related-listing links are in the real server-rendered HTML now, not
+  just in the post-hydration DOM.
+- **Jobs link to company profile** — `jobs.company` is free text (no FK
+  to `businesses`; this board predates any real relationship between the
+  two). Added a best-effort exact match in `jobs.getById` (trim +
+  collapse-whitespace + lowercase, same normalization `admin.
+  getNapAudit`'s own duplicate-name heuristic already uses — deliberately
+  not fuzzy matching) against published businesses; `/jobs/[id]` now
+  links "View [Company]'s business profile" when a match exists, and
+  falls back to plain text (not a broken link) when it doesn't — most
+  jobs will have no match, since most job posters have no registered
+  business. Deliberately NOT added to `job-card.tsx` (the list-view
+  card) — that card is already one big outer `<Link>` to the job itself,
+  and nesting a second link for the company would be invalid HTML;
+  restructuring the card for a secondary link was out of proportion for
+  this feature.
+- **`/directory/[id]` "See all [category]" link** — members have no
+  closed "category" enum the way businesses do (checked `members.ts`'s
+  schema before assuming one existed). Used `uaeArea` as the closest
+  real, already-filterable grouping instead — `members.list` already
+  accepted an `area` filter, but `/directory` itself never read `?area=`
+  from the URL (only `?skill=`, from Phase 7.4). Added that missing
+  `?area=` deep-link support to `DirectoryBrowser` (identical "read once
+  via `useState`'s initializer" pattern `skill` already used) and a new
+  "See all members in [area]" link on the profile page. Logged as a
+  deliberate "closest analogous field" substitution, not a typo
+  assumption, in BLOCKERS.md #200.
+
+**Task 3 (homepage SEO hub — top categories + top businesses).** "Top
+categories" was already well covered (`PopularCategories`,
+`BrowseByIndustry`, both real server-rendered links). "Top businesses"
+had a real, disclosed gap: the homepage's only "real businesses" section
+was `NearbyBusinesses` — client-side geolocation-gated, renders nothing
+until a real browser GPS coordinate resolves, meaning it's **structurally
+invisible to any crawler** (no crawler grants a geolocation permission).
+`FeaturedSuppliersCarousel`'s `getFeaturedForHomepage` was the other
+candidate, but that's an admin-curated paid-placement-style campaign
+already shown on `/business-directory` itself (not `/`), which may have
+zero active rows at any given time. New `TopBusinesses` (`src/components/
+home/top-businesses.tsx`) reuses `businesses.list`'s own default ranking
+(`isFeatured desc, verificationLevel desc, name asc`) as a genuine Server
+Component, unconditional on geolocation or admin campaign setup — the
+one homepage section now guaranteed to give a crawler real
+`/business-directory/[id]` links whenever any business exists.
+
+**A real, separate bug found and fixed while touching the homepage**:
+`FeaturedListings`' two "static" cards ("Community Health Directory,"
+"Business Directory") had **no `href` at all** — their "View Details"
+button wasn't wrapped in a `<Link>`, wasn't clickable, went nowhere.
+Fixed with real hrefs to `/business-directory?category=medical` and
+`/business-directory` (same filter `PopularCategories`' own "Doctors"
+card already uses) — this alone is a task-1/task-3 fix (two more real
+internal links from the homepage) independent of anything else.
+
+**Task 2 (descriptive anchor text)** — grepped the whole app for
+generic link text. Real hits, all fixed: "View Details" (4 places —
+`featured-listings.tsx` ×3, `classifieds-map.tsx`'s pin-preview popup)
+replaced with content-specific text ("Browse doctors & clinics", "See
+[event title]", "Read [post title]", "View full listing"); `browse-by-
+industry.tsx`'s bare "View all" → "View all industries" (every sibling
+"View all..." link elsewhere in the app already included its own
+context — `nearby-businesses.tsx`'s "View all in {emirate}",
+`industries/[slug]`'s "View all {name} businesses" — this was the one
+outlier). No literal "click here" anywhere in the app.
+
+**Task 5 (breadcrumbs) — reconciled, not built.** The brief's "already
+implemented (Phase 2.4)" doesn't match any phase in this project's own
+numbering (Registration Phase 2.4 was profile-URL customization, not
+breadcrumbs). A real, accessible breadcrumb nav (`<nav aria-label=
+"Breadcrumb">`) does exist, but only on `/categories/[slug]` (the
+product-category taxonomy pages) — none of the four main detail
+templates (`/directory/[id]`, `/business-directory/[id]`, `/classifieds/
+[id]`, `/jobs/[id]`) have one. Confirmed as-is rather than fabricated as
+universal, and rather than built out further — task 5's own wording
+("already implemented... confirms navigation structure") frames this as
+a confirmation, not a build ask. See BLOCKERS.md #200.
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean. No migration
+(no schema change — `jobs.getById`'s new `companyBusinessId` is a
+computed join result, not a stored column). Re-ran both SEO Phase
+5.1/5.2's own `auditAllPages()`/`auditAllPagesForImageAlt()` against the
+touched files — identical 77-page/12-flagged and 77-page/0-flagged
+results, confirming no heading/alt regressions from this phase's edits
+(several `page.tsx` files were touched to add new links/headings).
+`rm -rf .next` then `pnpm build`, `pm2 restart adm-web` — see BLOCKERS.md
+#200 for the deploy's own timing note.
+
+Commits: `5b3d64f` (code).
