@@ -8080,3 +8080,109 @@ schedule registered` lines, alongside the same pre-existing
 unrelated, not newly introduced).
 
 Commits: `3d528c1` (code).
+
+## SEO Phase 4.3 — Location-based schema markup (2026-07-23)
+
+**Central finding: most of this task was already built by prior phases.**
+Recon before writing any code (per this phase's own brief) confirmed:
+
+- **Task 2 (geocode business address on creation)** is already
+  satisfied by Registration Phase 7.2's Google Places Autocomplete+
+  Details flow, which already writes `businesses.latitude`/
+  `businesses.longitude` (nullable `doublePrecision`, already existed)
+  whenever an owner picks a real address suggestion. No second,
+  redundant Geocoding API integration was added — that would duplicate
+  infrastructure that already produces the exact same two columns. This
+  flow is currently inert only because `GOOGLE_PLACES_API_KEY` is
+  deliberately unset in this environment (same disclosed posture as SEO
+  Phase 4.2's Google Business Profile gating) — a real, previously-
+  documented choice, not a gap this phase needed to close. See
+  BLOCKERS.md #194.
+- **Task 4 (map display on business detail pages)** is already fully
+  satisfied by Registration Phase 11.2's `ContactCard`
+  (`src/components/business-directory/contact-card.tsx`) — its own
+  `mapEmbedSrc()` already builds a key-free
+  `google.com/maps?q=${lat},${lng}&output=embed` iframe whenever a
+  business has real coordinates. Confirmed by reading the file
+  directly; no duplicate embed was added to
+  `/business-directory/[id]`. See BLOCKERS.md #195.
+- **Classifieds has no per-listing lat/lng column at all** — only the
+  closed `uaeArea` enum (Classifieds Phase 8.1's own schema comment).
+  The real, already-existing `UAE_AREA_COORDINATES` static lookup
+  (src/lib/uae-area-coordinates.ts) gives a real centroid for every one
+  of its values, and a live Google Geocoding API call would be
+  over-engineering for a small fixed enum with zero benefit over that
+  table. See BLOCKERS.md #196.
+
+**What was actually new (shipped this phase):**
+
+1. `src/lib/schema.ts`:
+   - `buildLocalBusinessSchema` now adds `geo: {'@type':
+     'GeoCoordinates', latitude, longitude}` whenever
+     `business.latitude`/`business.longitude` are both non-null;
+     omitted entirely otherwise (same "omit, don't fabricate"
+     discipline as every other optional field on this schema). No
+     select-list changes were needed anywhere — `getById`'s own
+     `select()` (businesses.ts) is already a full-row select, so these
+     two columns were already flowing into `BusinessDetail`.
+   - `buildProductSchema` (classifieds) now adds the same `geo` shape,
+     always present (never conditionally omitted — `uaeArea` is a
+     required, non-nullable column), sourced from the RAW
+     `UAE_AREA_COORDINATES[item.uaeArea]` centroid — imported from the
+     existing file, not duplicated. Deliberately NOT
+     `getListingCoordinates`'s jittered per-listing variant (that
+     offset exists only for `/classifieds?view=map`'s own visual pin-
+     separation and has no real-world meaning) — documented in both a
+     code comment and BLOCKERS.md #196 as honest area-level, not
+     address-level, precision.
+2. New map embed on `/classifieds/[id]/page.tsx` — a small key-free
+   Google Maps iframe (`google.com/maps?q=lat,lng&output=embed`,
+   mirroring `contact-card.tsx`'s exact pattern), placed right after
+   the description, fed by the same raw `UAE_AREA_COORDINATES[uaeArea]`
+   lookup (no jitter). This page previously had only a decorative
+   `MapPin` icon next to text — no iframe at all.
+
+**Verification — real `createCaller`+`curl`+`JSON.parse` script
+(`verify-seo-4-3.mjs`, run from `/opt/abudhabimalayalees`, deleted
+immediately after — see BLOCKERS.md #193), 2 synthetic businesses
+created and deleted, 0 real rows ever touched, plus a read-only check
+against both of production's real classifieds listings**:
+
+- Synthetic business WITH `latitude: 24.4539, longitude: 54.3773` —
+  live `/business-directory/<id>` JSON-LD correctly included
+  `geo: {"@type":"GeoCoordinates","latitude":24.4539,"longitude":54.3773}`.
+- Synthetic business WITHOUT coordinates — live JSON-LD correctly had
+  no `geo` key at all (not `null`, not omitted-but-present as
+  `undefined` — the key itself absent from the parsed object).
+- Both synthetic rows confirmed deleted via a final re-select (0
+  remaining).
+- Both real, pre-existing classifieds listings
+  (`ae9ef9d2-9a88-46cc-a3af-5d529ea5e4f2`,
+  `0601a96c-2e86-49c4-bf52-1f9f56bcf8d2`, both `uaeArea: 'Abu Dhabi
+  City'`) — live `Product.geo` was exactly
+  `{"@type":"GeoCoordinates","latitude":24.4539,"longitude":54.3773}`,
+  matching the literal `UAE_AREA_COORDINATES['Abu Dhabi City']` table
+  value exactly. The same script independently computed what
+  `getListingCoordinates` (the jittered list-view helper) would return
+  for each of those same listing ids (`24.4586...,54.3804...` and
+  `24.4544...,54.3779...`) — neither `geo` nor the new map iframe's
+  `q=` param matched either jittered value, proving the raw centroid,
+  not the jittered one, is what's actually being served.
+- The new `/classifieds/[id]` map iframe (`q=24.4539,54.3773`) matched
+  the raw centroid for both real listings, confirmed via a regex
+  extraction of the live rendered HTML.
+- `ContactCard`'s existing business map embed was read directly (not
+  re-tested) and confirmed already correct/unchanged — no code touched
+  there.
+
+`pnpm tsc --noEmit`/`pnpm lint` clean; `rm -rf .next` then `pnpm build`
+clean on the VPS; `pm2 restart adm-web` back online and stable (`pm2
+status` showed `online`, same pid held steady 46s+ post-restart,
+restart count incremented by exactly 1 (305 to 306); `pm2 logs` showed
+only the same pre-existing, already-documented `ECONNREFUSED :6390`
+Redis errors, nothing new).
+
+No real Google Rich Results Test submission was attempted — same
+disclosed-gap posture as every prior SEO phase.
+
+Commits: `7ed74f3` (code).

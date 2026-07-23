@@ -9810,3 +9810,66 @@ instruction and may need revisiting.
      `rm -rf .next && pnpm build`, never leaving it in place across a
      build. Noted here so a future phase doesn't rediscover this the
      same way.
+
+194. **SEO Phase 4.3 task 2 ("geocode business address on creation")
+     is already satisfied by Registration Phase 7.2's Google Places
+     Autocomplete+Details flow — no second, redundant Geocoding API
+     integration was added.** `businesses.latitude`/`businesses.longitude`
+     (nullable `doublePrecision`) already exist and are already written
+     whenever an owner picks a real address suggestion from that flow.
+     Calling a separate literal "Geocoding API" alongside a Places
+     integration that already produces the exact same two columns would
+     be duplicate infrastructure for zero additional benefit. That
+     Places integration is inert in this environment only because
+     `GOOGLE_PLACES_API_KEY` is deliberately left unset (same disclosed,
+     deliberate posture as SEO Phase 4.2's Google Business Profile
+     gating) — this is a real, previously-documented choice, not an
+     oversight this phase needed to fix. `getById`'s own `select()` is
+     already a full-row select (see businesses.ts), so `latitude`/
+     `longitude` were already flowing into `BusinessDetail` (and
+     therefore into `buildLocalBusinessSchema`) with zero select-list
+     changes needed.
+
+195. **SEO Phase 4.3 task 4 ("map display on business detail pages")
+     was already fully built by Registration Phase 11.2 — no duplicate
+     map embed was added to `/business-directory/[id]`.**
+     `src/components/business-directory/contact-card.tsx`'s own
+     `mapEmbedSrc()` already builds the exact key-free
+     `https://www.google.com/maps?q=${lat},${lng}&output=embed` iframe
+     URL whenever a business has real coordinates, falling back to a
+     free-text address query embed otherwise — confirmed by reading the
+     file directly. This phase only added the *classifieds* detail-page
+     map embed (`/classifieds/[id]` had none at all — only a decorative
+     `MapPin` icon next to text) and the `geo` JSON-LD field on both
+     schema types.
+
+196. **SEO Phase 4.3 — classifieds `Product.geo` deliberately uses the
+     RAW `UAE_AREA_COORDINATES` centroid, never `getListingCoordinates`'s
+     jittered variant, and this is an intentional, honesty-motivated
+     choice, not an oversight.** `classifieds` has no per-listing lat/
+     lng column at all (only the closed `uaeArea` enum — Classifieds
+     Phase 8.1's own schema comment confirms this), so
+     `UAE_AREA_COORDINATES[uaeArea]` (src/lib/uae-area-coordinates.ts)
+     is the one real, honest coordinate source available — genuinely
+     area-level precision, not address-level, and the code/schema.ts
+     comments say so explicitly. The separate `getListingCoordinates`
+     helper applies a small deterministic (id-seeded) jitter around that
+     same centroid, but that offset exists purely so overlapping
+     listings in the same area render as visually separable pins on
+     `/classifieds?view=map`'s own list view — it has no real-world
+     meaning and would be actively misleading if fed to Google/crawlers
+     as though it were a genuine per-listing location. `Product.geo`
+     and the new `/classifieds/[id]` map iframe both use the raw
+     centroid instead; a real `createCaller`+`curl` check against both
+     of production's real listings (`ae9ef9d2-9a88-46cc-a3af-5d529ea5e4f2`,
+     `0601a96c-2e86-49c4-bf52-1f9f56bcf8d2`, both `uaeArea: 'Abu Dhabi
+     City'`) confirmed `geo`/the iframe `q=` param exactly matched the
+     raw table value (`24.4539,54.3773`) and did NOT match what
+     `getListingCoordinates` would compute for the same listing ids
+     (`24.4586...,54.3804...` and `24.4544...,54.3779...` respectively).
+     No live Google Geocoding API call was added anywhere in this
+     phase — `uaeArea` is a small, fixed, closed enum with a correct,
+     real, deterministic centroid for every one of its ~8 values
+     already in the codebase; calling a paid external API repeatedly
+     for the same known finite set of values would be genuine
+     over-engineering with no benefit over the existing static table.
