@@ -75,10 +75,25 @@ export default async function JobDetailPage({
               </span>
               <div>
                 <h1 className="font-heading text-2xl font-semibold text-foreground">{job.title}</h1>
-                <p className="flex items-center gap-1.5 text-text-secondary">
-                  <Building2 className="size-4" />
-                  {job.company}
-                </p>
+                {/* SEO Phase 5.3 task 1 -- "jobs link to company profile,"
+                    when a real registered business matches this job's
+                    company name (see jobs.ts's own comment on the
+                    name-match heuristic and its "no match, no link"
+                    graceful degrade). */}
+                {job.companyBusinessId ? (
+                  <Link
+                    href={`/business-directory/${job.companyBusinessId}`}
+                    className="flex items-center gap-1.5 text-text-secondary hover:text-gold hover:underline"
+                  >
+                    <Building2 className="size-4" />
+                    View {job.company}&apos;s business profile
+                  </Link>
+                ) : (
+                  <p className="flex items-center gap-1.5 text-text-secondary">
+                    <Building2 className="size-4" />
+                    {job.company}
+                  </p>
+                )}
               </div>
             </div>
 

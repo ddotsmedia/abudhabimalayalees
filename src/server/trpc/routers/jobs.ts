@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, count, desc, eq, gte, ilike, isNull, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { jobs } from '@/server/db/schema';
+import { jobs, businesses } from '@/server/db/schema';
 import {
   JOB_TYPE_VALUES,
   JOB_REMOTE_VALUES,
@@ -101,7 +101,23 @@ export const jobsRouter = createTRPCRouter({
         .set({ views: sql`${jobs.views} + 1` })
         .where(eq(jobs.id, input.id));
 
-      return toDetail(row, !!ctx.session?.user);
+      // SEO Phase 5.3 task 1 — "jobs link to company profile." `jobs.company`
+      // is free text (no FK to `businesses` — this board predates any real
+      // business relationship, and most posted jobs have no matching
+      // registered business at all), so this is a best-effort exact match
+      // after trim + collapse-whitespace + lowercase, same normalization
+      // `admin.getNapAudit`'s own duplicate-name heuristic already uses —
+      // deliberately not a fuzzy/similarity match, same "simplest real,
+      // checkable heuristic" reasoning as that audit. No match just means
+      // no link (graceful degrade, not an error) — most jobs will have none.
+      const normalizedCompany = row.company.trim().replace(/\s+/g, ' ').toLowerCase();
+      const [matchedBusiness] = await ctx.db
+        .select({ id: businesses.id })
+        .from(businesses)
+        .where(and(eq(businesses.status, 'published'), sql`lower(regexp_replace(trim(${businesses.name}), '\\s+', ' ', 'g')) = ${normalizedCompany}`))
+        .limit(1);
+
+      return { ...toDetail(row, !!ctx.session?.user), companyBusinessId: matchedBusiness?.id ?? null };
     }),
 
   create: protectedProcedure

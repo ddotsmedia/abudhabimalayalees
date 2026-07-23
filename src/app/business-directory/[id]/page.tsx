@@ -218,10 +218,18 @@ export default async function BusinessDetailPage({
 
             <div>
               <h1 className="font-heading text-2xl font-semibold text-foreground">{business.name}</h1>
-              <p className="mt-1 flex items-center justify-center gap-1.5 text-text-secondary">
+              {/* SEO Phase 5.3 task 1 -- "business profile links to related
+                  categories," with task 2's own literal descriptive-anchor
+                  example ("Browse [Category] businesses" over generic
+                  "more"). Was plain text with no link at all before this
+                  phase. */}
+              <Link
+                href={`/business-directory?category=${business.category}`}
+                className="mt-1 flex items-center justify-center gap-1.5 text-text-secondary hover:text-gold hover:underline"
+              >
                 <Tag className="size-4" />
-                {CATEGORY_LABELS[business.category] ?? business.category}
-              </p>
+                Browse {CATEGORY_LABELS[business.category] ?? business.category} businesses
+              </Link>
               {/* Registration Phase 4.2 task 3 — "Verified Business" already
                   comes through as a normal badge above once approved (the
                   `business` badge is kept in sync by admin.verifyBusiness);

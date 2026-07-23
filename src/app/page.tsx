@@ -8,6 +8,7 @@ import { FeaturedListings } from '@/components/home/featured-listings';
 import { TrustStrip } from '@/components/home/trust-strip';
 import { NearbyBusinesses } from '@/components/home/nearby-businesses';
 import { BrowseByIndustry } from '@/components/home/browse-by-industry';
+import { TopBusinesses } from '@/components/home/top-businesses';
 
 export default function Home() {
   return (
@@ -27,6 +28,13 @@ export default function Home() {
             emirate resolves -- see nearby-businesses.tsx. */}
         <NearbyBusinesses />
         <FeaturedListings />
+        {/* SEO Phase 5.3 task 3 -- "homepage links to... top businesses,"
+            unconditional and always server-rendered (see top-businesses.tsx's
+            own comment for why this is a real addition, not a duplicate of
+            NearbyBusinesses/FeaturedSuppliersCarousel). */}
+        <Suspense fallback={null}>
+          <TopBusinesses />
+        </Suspense>
         {/* Business Directory Phase 10.4 task 4 -- "homepage link to
             'Browse by Industry'," a real Server Component so it's
             wrapped in its own Suspense boundary rather than blocking

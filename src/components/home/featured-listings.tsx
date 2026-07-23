@@ -5,16 +5,26 @@ import { Button } from '@/components/ui/button';
 import { formatEventDate } from '@/components/events/event-card';
 import { getServerCaller } from '@/lib/trpc/server';
 
+// SEO Phase 5.3 -- these two cards had no `href` at all before this phase
+// (their "View Details" button was a plain, non-navigating <Button>, not a
+// <Link>) — a real bug: two of the homepage's four "Featured Listings"
+// cards went nowhere. Both hrefs below are real, already-existing pages
+// (`/business-directory?category=medical`/`/business-directory`, same
+// filter `PopularCategories`' own "Doctors" card already links to).
 const STATIC_LISTINGS = [
   {
     icon: Stethoscope,
     title: 'Community Health Directory',
     description: 'Trusted Malayalee doctors and clinics across Abu Dhabi, organised by specialty.',
+    href: '/business-directory?category=medical',
+    linkText: 'Browse doctors & clinics',
   },
   {
     icon: Building2,
     title: 'Business Directory',
     description: 'Restaurants, services and shops run by the community — verified and rated.',
+    href: '/business-directory',
+    linkText: 'Browse the business directory',
   },
 ];
 
@@ -34,6 +44,9 @@ export async function FeaturedListings() {
   const next = upcoming.items[0];
   const post = latestNews.items[0];
 
+  // SEO Phase 5.3 task 2 -- descriptive anchor text ("Browse X" / "Read
+  // [title]"), not the generic "View Details" every card on this section
+  // used before this phase.
   const eventsCard = next
     ? {
         title: 'Upcoming Events',
@@ -41,11 +54,13 @@ export async function FeaturedListings() {
           upcoming.total > 1 ? ` (+${upcoming.total - 1} more upcoming)` : ''
         }`,
         href: `/events/${next.id}`,
+        linkText: `See ${next.title}`,
       }
     : {
         title: 'Upcoming Events',
         description: 'No upcoming events scheduled right now — check back soon.',
         href: '/events',
+        linkText: 'Browse events',
       };
 
   const newsCard = post
@@ -53,11 +68,13 @@ export async function FeaturedListings() {
         title: 'Latest News',
         description: post.excerpt || post.title,
         href: `/news/${post.slug}`,
+        linkText: `Read ${post.title}`,
       }
     : {
         title: 'Latest News',
         description: 'No news posted yet — check back soon.',
         href: '/news',
+        linkText: 'Browse news',
       };
 
   return (
@@ -67,7 +84,7 @@ export async function FeaturedListings() {
           Featured Listings
         </h2>
         <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {STATIC_LISTINGS.map(({ icon: Icon, title, description }) => (
+          {STATIC_LISTINGS.map(({ icon: Icon, title, description, href, linkText }) => (
             <Card key={title} className="rounded-lg shadow-sm ring-border">
               <CardHeader>
                 <span className="mb-2 flex size-11 items-center justify-center rounded-full bg-gold/10 text-gold">
@@ -77,8 +94,8 @@ export async function FeaturedListings() {
                 <CardDescription>{description}</CardDescription>
               </CardHeader>
               <CardContent>
-                <Button variant="link" className="h-auto p-0 text-gold">
-                  View Details &rarr;
+                <Button variant="link" render={<Link href={href} />} className="h-auto p-0 text-gold">
+                  {linkText} &rarr;
                 </Button>
               </CardContent>
             </Card>
@@ -94,7 +111,7 @@ export async function FeaturedListings() {
             </CardHeader>
             <CardContent>
               <Button variant="link" render={<Link href={eventsCard.href} />} className="h-auto p-0 text-gold">
-                View Details &rarr;
+                {eventsCard.linkText} &rarr;
               </Button>
             </CardContent>
           </Card>
@@ -109,7 +126,7 @@ export async function FeaturedListings() {
             </CardHeader>
             <CardContent>
               <Button variant="link" render={<Link href={newsCard.href} />} className="h-auto p-0 text-gold">
-                View Details &rarr;
+                {newsCard.linkText} &rarr;
               </Button>
             </CardContent>
           </Card>

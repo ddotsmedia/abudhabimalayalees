@@ -33,9 +33,15 @@ export function DirectoryBrowser() {
   const { t } = useTranslations();
   const searchParams = useSearchParams();
   const initialSkill = searchParams.get('skill');
+  // SEO Phase 5.3 task 4 -- "/directory/[id] shows 'See all members in
+  // [area]' link," which needs /directory itself to actually honor a
+  // deep-linked `?area=`. Same "read once via useState's initializer, no
+  // separate useEffect" pattern `skill` right below already established
+  // for this exact reason (Phase 7.4).
+  const initialArea = searchParams.get('area');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-  const [area, setArea] = useState<string | undefined>(undefined);
+  const [area, setArea] = useState<string | undefined>(initialArea ?? undefined);
   const [skill, setSkill] = useState<string | undefined>(initialSkill ?? undefined);
   const [page, setPage] = useState(1);
 

@@ -20,7 +20,7 @@ export async function BrowseByIndustry() {
         <div className="flex items-center justify-between">
           <h2 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Browse by Industry</h2>
           <Link href="/industries" className="flex items-center gap-1 text-sm font-medium text-gold hover:underline">
-            View all
+            View all industries
             <ArrowRight className="size-3.5" />
           </Link>
         </div>

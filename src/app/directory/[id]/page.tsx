@@ -165,6 +165,22 @@ export default async function MemberDetailPage({
               </div>
             )}
 
+            {/* SEO Phase 5.3 task 4 -- "/directory/[id] shows 'See all
+                [category]' link." Members have no closed "category" enum
+                the way businesses do; `uaeArea` is the closest real,
+                already-filterable grouping (`members.list`'s own `area`
+                input, now deep-linkable via `/directory?area=`, same
+                `?skill=` precedent Phase 7.4 established). See
+                BLOCKERS.md. */}
+            {!member.restricted && member.uaeArea && (
+              <Link
+                href={`/directory?area=${encodeURIComponent(member.uaeArea)}`}
+                className="text-sm font-medium text-gold hover:underline"
+              >
+                See all members in {member.uaeArea}
+              </Link>
+            )}
+
             {!member.restricted && member.bio && <p className="max-w-md text-sm text-foreground/90">{member.bio}</p>}
 
             {skills.length > 0 && (
