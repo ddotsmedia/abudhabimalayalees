@@ -7937,3 +7937,146 @@ task's scope — never touch other VPS projects). See BLOCKERS.md #187.
 clean on the VPS; `pm2 restart adm-web` back online and stable (`pm2
 status` showed `online`, restart count incremented by exactly 1 (303 →
 304), no crash loop, `Ready in 224ms` in logs).
+
+
+## SEO Phase 4.2 — Google Business Profile integration (2026-07-23)
+
+**The central reconciliation** (see BLOCKERS.md #188 for the full
+writeup): Google's real Business Profile API (formerly "Google My
+Business API") is NOT a self-service API — unlike Google Places
+(`GOOGLE_PLACES_API_KEY`, Registration Phase 7.2) or this app's
+existing Google **login** OAuth (Better Auth's own
+`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, a completely different
+scope/flow), Google requires an explicit manual access-request/
+approval process, reviewed by a human at Google, before any app can
+call it at all. This sandbox cannot obtain that access. So this
+feature is built the same way this project has always handled a
+"requires an external credential/access grant we don't have" situation
+(Registration Phase 7.2's Places key left unset; Registration Phase
+1.3's WhatsApp/Twilio SMS log-not-send) — genuinely correct, real
+OAuth-initiation/callback/token-exchange/sync-payload code throughout,
+gated behind a new `GOOGLE_BUSINESS_PROFILE_ENABLED` boolean (checked
+via `isGmbEnabled()`, NOT `GOOGLE_CLIENT_ID`'s mere presence — a client
+ID does not imply Business Profile API access was ever granted), unset
+in every real environment right now so every procedure degrades to a
+typed `{configured:false}`/`{synced:false, reason:'not_configured'}`
+result. Task 2's own "optional, graceful fallback if GMB not connected"
+ask is exactly this same shape.
+
+**Task 1 — `business_google_profile` table.** New, purely additive
+migration (`0063_messy_sunfire.sql`): one new enum
+(`gmb_sync_status`: `not_connected` / `connected` / `sync_failed`) and
+one new table, `businessId` (FK to `businesses`, unique — one
+connection per business), `gmbLocationId`, `accessTokenCiphertext`/
+`refreshTokenCiphertext`/`encryptionKeyId` (AES-256-GCM via the
+existing `src/lib/vault-encryption.ts`, same lib Registration Phase
+4.4's document vault uses — no new crypto written), `tokenExpiresAt`,
+`connectedAt`, `lastSyncedAt`, `syncStatus`, `lastSyncError`. Deliberately
+NOT folded into Better Auth's own user-scoped `account` table — see
+BLOCKERS.md #189.
+
+**Task 2 — tRPC procedures**, all on `businessesRouter` (same
+"business.X in the brief, `businesses.X` the real router" fix every
+prior phase has needed): `connectGoogleMyBusiness` (owner-only, returns
+`{configured:false}` or a real `{configured:true, redirectUrl}` OAuth
+URL), `syncToGoogleMyBusiness` (calls the same `performGmbSync` the
+BullMQ worker calls — one copy of the sync logic, not two),
+`getGmbConnectionStatus` (unbriefed but necessary — the integrations
+page's status card needs a getter distinct from
+`getVerificationStatus`/`getAbout`'s shape), `disconnectGoogleMyBusiness`
+(unbriefed but necessary — hard-deletes the row). The real OAuth
+callback (`src/app/api/business-settings/gmb-callback/route.ts`) is a
+standalone route (not folded into Better Auth's catch-all — this is a
+business-scoped flow Better Auth has no concept of): real session
+check, real `state` parse (businessId + CSRF nonce), real ownership
+check, real token exchange against
+`https://oauth2.googleapis.com/token`, real vault-encrypted upsert.
+Every branch past the `!isGmbEnabled()` guard is unreachable in every
+environment right now, by construction, not by bug.
+
+**Task 3 — sync trigger on `updateMyBusiness`.** After a successful
+patch, a `businessGoogleProfile` lookup checks `syncStatus:'connected'`
+for that business; if so, `enqueueGmbSync` adds a real BullMQ job to
+the new `gmb-sync` queue (own queue, own worker —
+`gmb-sync-worker.ts`, same one-off-delayed-job `Worker` shape as
+`booking-reminders-worker.ts`). Fire-and-forget, caught and logged —
+a queue outage never fails the profile update itself. The job itself
+(`performGmbSync`, `src/server/jobs/gmb-sync.ts`) resolves via its own
+`not_configured` branch in every real call right now.
+
+**Task 4 (optional) — daily read-back scaffold.** `gmb-readback.ts` +
+`gmb-readback-worker.ts` mirror Business Directory Phase 1.3's
+`review-badges-worker.ts` `upsertJobScheduler` recurring-cron shape
+(registered at 3am daily). Kept deliberately minimal — no
+reviews/Q&A ingestion pipeline was built, since there's no real API
+access to fetch anything through and no results table designed yet to
+put it in. See BLOCKERS.md #191.
+
+**Task 5 — `/business-settings/integrations`.** Same per-business-card
+Server Component + Client Component-manager split as every other
+`/business-settings/*` page (`business-gmb-integration-manager.tsx`).
+The "Connect" button is disabled with a real "not available yet"
+tooltip whenever `getGmbConnectionStatus.configured` is false — never a
+button that would 500 if clicked. Linked from the `/business-settings`
+hub.
+
+**Verification — real `createCaller` script (`verify-seo-4-2.ts`, run
+from `/opt/abudhabimalayalees`, deleted immediately after — see
+BLOCKERS.md #193 for why it can't be left in the repo during a build),
+synthetic rows created and deleted, no real business ever touched**: 24
+checks, all passed —
+- `GOOGLE_BUSINESS_PROFILE_ENABLED` confirmed genuinely unset in this
+  real environment.
+- `connectGoogleMyBusiness` returns `{configured:false}`;
+  `syncToGoogleMyBusiness` returns `{synced:false, reason:'not_configured'}`;
+  `getGmbConnectionStatus` returns `{configured:false,
+  syncStatus:'not_connected', lastSyncedAt:null}` — all real
+  `createCaller` calls, no OAuth attempted.
+- Vault-encryption round-trip: two fake tokens encrypted via the real
+  `encryptVaultString`, confirmed the ciphertext does not contain the
+  plaintext, confirmed `decryptVaultString` recovers the exact
+  original string.
+- A synthetic `business_google_profile` row inserted directly with
+  `syncStatus:'connected'` and the two fake encrypted tokens — a raw
+  DB read confirmed the stored ciphertext columns do NOT contain the
+  plaintext tokens (encrypted at rest, not just in transit), and
+  decrypting the raw stored value via the real lib recovers the
+  correct plaintext. `getGmbConnectionStatus` then correctly reports
+  `syncStatus:'connected'`, `connectedAt` set, and the right
+  `gmbLocationId`. `syncToGoogleMyBusiness` still correctly degrades to
+  `not_configured` even with a connected row present — proving
+  `GOOGLE_BUSINESS_PROFILE_ENABLED` is the real gate, not `syncStatus`
+  alone.
+- `updateMyBusiness` on the connected synthetic business enqueued a
+  real BullMQ job in the `gmb-sync` queue (confirmed via
+  `gmbSyncQueue.getJobs(...)`, using SEO Phase 4.1's own disclosed
+  Redis-networking workaround — see BLOCKERS.md #192 for exactly what
+  was and wasn't touched); the same mutation on an unconnected
+  business correctly enqueued nothing (no false triggers).
+- `disconnectGoogleMyBusiness` deleted the row; `getGmbConnectionStatus`
+  reverted to `not_connected`; confirmed via a direct re-select that
+  the row is actually gone from the DB, not just hidden.
+- Cleanup confirmed: 0 remaining synthetic business/business_google_profile/
+  user rows after the script's `finally` block.
+
+`curl -i https://abudhabimalayalees.com/business-settings/integrations`
+unauthenticated returns a real `307` redirect to
+`/login?redirect=/business-settings/integrations` (same standing
+no-admin-session sandbox gap as every prior phase, applied here to a
+member-facing page instead — disclosed, not re-attempted). The OAuth
+callback route itself, hit directly and unauthenticated, correctly
+redirects to `?gmb_error=not_configured` before ever reaching a session
+check (the `!isGmbEnabled()` guard fires first, matching this app's
+real state).
+
+`pnpm tsc --noEmit`/`pnpm lint` clean; `rm -rf .next` then `pnpm build`
+clean on the VPS (confirmed via a fresh `.next/BUILD_ID` timestamp);
+`pm2 restart adm-web` back online and stable (`pm2 status` showed
+`online`, same pid held steady for 30+s post-restart, restart count
+incremented by exactly 1 (304 to 305); `pm2 logs` confirmed both new
+`[gmb-sync] worker started` and `[gmb-readback] worker started, daily
+schedule registered` lines, alongside the same pre-existing
+`ECONNREFUSED :6390` Redis errors documented in BLOCKERS.md #187 —
+unrelated, not newly introduced).
+
+Commits: `3d528c1` (code).

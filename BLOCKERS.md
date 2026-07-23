@@ -9662,3 +9662,151 @@ instruction and may need revisiting.
      because of it, independent of anything in this phase) worth
      flagging urgently, not something this SEO phase caused or should
      fix itself.
+
+188. **SEO Phase 4.2 — the central reconciliation: Google's real
+     Business Profile API is NOT a self-service API, so this entire
+     feature is built genuinely correct but permanently inert until a
+     human obtains real API access from Google.** Unlike Google Places
+     (`GOOGLE_PLACES_API_KEY`, Registration Phase 7.2 — an API key
+     alone is sufficient) or this app's existing Google **login** OAuth
+     (Better Auth's own `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, a
+     completely different scope/flow), Google requires an explicit
+     manual access-request/approval process, reviewed by a human at
+     Google, before any app can call the real Business Profile API at
+     all — specifically to prevent abuse of third-party business
+     listings. This sandbox cannot obtain that access: it requires a
+     real business justification submitted to Google and human review
+     on Google's side, not something achievable from inside a coding
+     session. The `business.manage` OAuth scope this feature needs is
+     additionally a Google "restricted/sensitive scope" requiring its
+     own separate OAuth consent-screen verification — distinct from
+     whatever this app's *existing* Google-login consent-screen
+     configuration currently has approved. So a present
+     `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` does NOT imply this
+     feature is usable, and the new `GOOGLE_BUSINESS_PROFILE_ENABLED`
+     boolean flag (checked via `isGmbEnabled()`,
+     src/lib/google-business-profile.ts) deliberately does not
+     conflate the two. Built exactly like every prior "requires an
+     external credential/access grant we don't have" situation in this
+     project (Registration Phase 7.2's `GOOGLE_PLACES_API_KEY` left
+     unset; Registration Phase 1.3's WhatsApp/Twilio SMS configured to
+     log, not send): the full real OAuth-initiation URL construction
+     (`buildGmbAuthorizationUrl`), callback handler
+     (`src/app/api/business-settings/gmb-callback/route.ts`, real
+     session/state/ownership checks + real token exchange + real
+     vault-encrypted storage), and sync-payload-shaping code
+     (`buildGmbSyncPayload`) are all genuinely correct and ready to work
+     the moment a human both (a) gets real API access granted by
+     Google and (b) sets `GOOGLE_BUSINESS_PROFILE_ENABLED=true` — but
+     every real call in every real environment right now degrades to a
+     typed `{configured:false}` / `{synced:false, reason:'not_configured'}`
+     result rather than attempting a live call that would fail
+     confusingly against Google's own API. Task 2's own explicit ask
+     ("optional, graceful fallback if GMB not connected — no errors,
+     just skip") is exactly this same shape, so the inert-until-enabled
+     posture satisfies both the real-world constraint and the brief's
+     own design at once.
+
+189. **SEO Phase 4.2 — `business_google_profile` deliberately NOT
+     folded into Better Auth's own `account` table.** Better Auth's
+     `account` table (src/server/db/schema/auth.ts) already has
+     `accessToken`/`refreshToken`/`accessTokenExpiresAt`/
+     `refreshTokenExpiresAt`/`scope` columns, but it is **user**-scoped
+     (one row per user-per-login-provider, tied to Better Auth's own
+     internal login-session lifecycle) — a GMB connection is a
+     **business**-scoped concept (a business's real-world Google
+     Business Profile listing). A member can own multiple businesses
+     (see `businesses.ts`'s own "a member can own more than one
+     business" precedent), each needing its own separate GMB
+     connection/OAuth grant — repurposing Better Auth's internal table
+     would break the moment an owner connected a second business, and
+     would tangle this app's own domain data into a library-owned
+     table it doesn't control the migration lifecycle of. A genuinely
+     new, purely additive table was the only correct choice.
+
+190. **SEO Phase 4.2 — `regularHoursText`/`categoryText` naming in
+     `buildGmbSyncPayload` deliberately signals "unstructured/
+     best-effort," not a real GMB API field match.** Same disclosed gap
+     SEO Phase 2.1 already flagged for `openingHoursSpecification`:
+     this schema has no structured per-day open/close hours anywhere —
+     `businesses.businessHours` (Registration Phase 4.3) is a single
+     free-text blob by design. A real GMB `regularHours` field expects
+     a structured `periods` array (dayOfWeek + openTime/closeTime); this
+     payload can only ever forward the opaque free-text blob, so the
+     field is named `regularHoursText` rather than `regularHours` to
+     avoid pretending it matches GMB's real schema shape. Similarly,
+     `categoryText` forwards this app's own free-text
+     `businessCategoryEnum` label, not a real Google `categoryId` (e.g.
+     `gcid:restaurant`) — no mapping table between the two exists
+     anywhere in this codebase, and building one on spec, with no real
+     API access to validate it against, was out of scope for this
+     phase.
+
+191. **SEO Phase 4.2 task 4 (daily read-back job, "optional") kept
+     deliberately minimal/scaffold-only.** Beyond the "no real Google
+     API access" reconciliation (#188) that applies everywhere in this
+     phase, this specific job has a second, independent reason to stay
+     minimal: this schema has no `gmb_reviews`/`gmb_questions` (or
+     similar) table to persist real read-back results into, and
+     designing one on spec — before ever seeing a real GMB API review/
+     Q&A response shape — would be over-building an explicitly
+     "optional" task with invented structure a future phase (with real
+     API access in hand) would likely have to redesign anyway.
+     `recomputeGmbReadback` (src/server/jobs/gmb-readback.ts) proves the
+     real `upsertJobScheduler` recurring-cron wiring is correct (same
+     shape as Business Directory Phase 1.3's `review-badges-worker.ts`,
+     confirmed via a real `pm2 logs` read showing `[gmb-readback]
+     worker started, daily schedule registered` after deploy) and
+     counts real `connected` `business_google_profile` rows — genuinely
+     correct and ready to extend once a future phase both has real API
+     access and has designed the real results table.
+
+192. **SEO Phase 4.2 verification — reused SEO Phase 4.1's own
+     Redis-networking workaround (#187), disclosed again rather than
+     re-fixing.** The pre-existing `adm_redis` container still has no
+     published ports/network in this environment (unrelated,
+     cross-cutting infra issue, out of scope for this phase — never
+     touch other VPS projects). To prove task 3's "enqueue a real
+     BullMQ job" requirement with an actual job landing in Redis (not
+     just "the enqueue call didn't throw"), the verification script
+     (`verify-seo-4-2.ts`, run from `/opt/abudhabimalayalees` and
+     deleted immediately after — see below) was invoked with a
+     shell-level `REDIS_URL=redis://127.0.0.1:6379` override pointing
+     at the host's own already-running `redis-server` (confirmed via
+     `redis-cli -h 127.0.0.1 -p 6379 ping` → `PONG`), never editing the
+     real `.env` or touching any other project's queues/data — the
+     `gmb-sync` queue name is unique to this feature. Confirmed
+     empirically (not assumed) that a shell-exported env var takes
+     precedence over Node's own `--env-file=.env` flag before relying
+     on this: `REDIS_URL=x node --env-file=.env -e
+     "console.log(process.env.REDIS_URL)"` printed `x`. The real,
+     deployed `adm-web` process (and its own `gmb-sync-worker`/
+     `gmb-readback-worker`) still runs against the real, broken
+     `REDIS_URL=redis://localhost:6390` from `.env` — confirmed via a
+     real `pm2 logs` read showing the same pre-existing
+     `ECONNREFUSED ::1:6390` / `127.0.0.1:6390` `ioredis` errors already
+     documented in #187, alongside the new
+     `[gmb-sync] worker started` / `[gmb-readback] worker started,
+     daily schedule registered` lines confirming both new workers
+     registered successfully despite that unrelated connectivity gap
+     (BullMQ's `Worker`/`Queue` construction doesn't throw synchronously
+     on a connection failure — only actual command execution against
+     Redis does, which is exactly the same pre-existing failure mode
+     #187 already documented for `checkRateLimit`).
+
+193. **SEO Phase 4.2 — a verification script left in the repo root
+     during `next build` breaks the build.** Discovered the hard way:
+     `tsconfig.json`'s own `include: ["**/*.ts", ...]` picks up any
+     `.ts` file anywhere in the repo, including a scratch verification
+     script placed at the repo root for a `createCaller` run — its
+     top-level `await` (needed to set `process.env.REDIS_URL` before
+     `queue.ts`'s own module-level `new Queue(...)` calls read it, via
+     dynamic `import()`) failed `next build`'s own TypeScript pass with
+     "await expressions are only allowed at the top level... when this
+     file is a module." Fixed by rewriting the script with ordinary
+     static imports (no top-level await) and using a shell-level env
+     var override instead (see #192) — and, more importantly, by always
+     deleting the verification script from the VPS repo before running
+     `rm -rf .next && pnpm build`, never leaving it in place across a
+     build. Noted here so a future phase doesn't rediscover this the
+     same way.
