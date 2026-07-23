@@ -33,6 +33,7 @@ import {
 import { setBusinessBadge } from '@/lib/badges';
 import { recomputeVerificationLevel } from '@/lib/verification-level';
 import { sendEmail } from '@/lib/email';
+import { NAP_PHONE_REGEX } from '@/lib/nap-validation';
 
 const ADMIN_PAGE_SIZE = 30;
 // Registration Phase 4.3 — task 1's own `next_check_at` field implies a
@@ -429,6 +430,99 @@ export const adminRouter = createTRPCRouter({
   }),
   getBusinessCompliance: adminProcedure.input(z.object({ businessId: z.string().uuid() })).query(async ({ ctx, input }) => {
     return ctx.db.select().from(complianceAudits).where(eq(complianceAudits.businessId, input.businessId));
+  }),
+
+  // SEO Phase 4.1 tasks 1/2 — local business listings NAP (Name/Address/
+  // Phone) consistency audit for /admin/seo-audit.
+  //
+  // Deliberately a live, stateless `adminProcedure.query()` — NOT a
+  // persisted table + upsert like Registration Phase 4.3's
+  // `runComplianceAudit`/`complianceAudits` above. That precedent needed
+  // persistence for reasons genuinely absent here: a scheduled
+  // re-check cadence (`nextCheckAt`) and a growing per-target history an
+  // admin could review across time. This task's own brief just asks for
+  // "an admin page shows a list of businesses with NAP inconsistencies"
+  // — recomputed fresh on every page load is both correct (never
+  // stale) and trivially cheap at this app's real business count
+  // (single digits as of this phase — confirmed in recent SEO phases'
+  // own verification runs). Would reconsider only if this app's real
+  // business count grew to a scale where a full-table scan on every
+  // admin page load stopped being cheap — no migration/new table added
+  // for this task. See BLOCKERS.md.
+  //
+  // Three independent flags per business:
+  // - `phoneFormatInvalid`: `phone` is set but doesn't match the new
+  //   `NAP_PHONE_REGEX` (`+971XXXXXXXXX`-style) enforced going forward
+  //   on new writes (see businesses.ts's registerBusiness/
+  //   updateMyBusiness/adminUpdate). Flags PRE-EXISTING non-conforming
+  //   data for a human to review — read-only, never rewrites the value.
+  // - `addressIncomplete`: `address` or `area` is missing/empty. Both
+  //   feed `buildLocalBusinessSchema`'s `PostalAddress` (streetAddress/
+  //   addressLocality) — a business missing either has an incomplete
+  //   NAP address for local-SEO purposes even though neither column is
+  //   DB-required for a pre-existing row.
+  // - `possibleDuplicateName`: deliberately the SIMPLEST real,
+  //   checkable heuristic — an exact match after
+  //   trim + collapse-internal-whitespace + lowercase against another
+  //   real business's name. NOT a fuzzy/Levenshtein similarity engine —
+  //   that would be real scope creep for a "flag obvious duplicates"
+  //   ask. Catches the same class of pre-existing near-duplicate this
+  //   project's own SEO Phase 2.1 session found in production
+  //   ("...Test..."-named rows), i.e. the same real business registered
+  //   twice with only cosmetic (whitespace/case) differences.
+  getNapAudit: adminProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db
+      .select({
+        id: businesses.id,
+        name: businesses.name,
+        phone: businesses.phone,
+        address: businesses.address,
+        area: businesses.area,
+        emirate: businesses.emirate,
+        status: businesses.status,
+      })
+      .from(businesses);
+
+    const normalizeName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+    const idsByNormalizedName = new Map<string, string[]>();
+    for (const row of rows) {
+      const key = normalizeName(row.name);
+      const existing = idsByNormalizedName.get(key);
+      if (existing) existing.push(row.id);
+      else idsByNormalizedName.set(key, [row.id]);
+    }
+
+    const items = rows.map((row) => {
+      const phoneFormatInvalid = !!row.phone && !NAP_PHONE_REGEX.test(row.phone);
+      const addressIncomplete = !row.address?.trim() || !row.area?.trim();
+      const duplicateIds = idsByNormalizedName.get(normalizeName(row.name)) ?? [];
+      const possibleDuplicateName = duplicateIds.length > 1;
+
+      return {
+        id: row.id,
+        name: row.name,
+        phone: row.phone,
+        address: row.address,
+        area: row.area,
+        emirate: row.emirate,
+        status: row.status,
+        phoneFormatInvalid,
+        addressIncomplete,
+        possibleDuplicateName,
+        duplicateOfIds: possibleDuplicateName ? duplicateIds.filter((id) => id !== row.id) : [],
+        hasAnyIssue: phoneFormatInvalid || addressIncomplete || possibleDuplicateName,
+      };
+    });
+
+    // Flagged rows first, so an admin scanning the page sees what needs
+    // action before scrolling past every already-consistent row.
+    items.sort((a, b) => Number(b.hasAnyIssue) - Number(a.hasAnyIssue));
+
+    return {
+      items,
+      total: items.length,
+      flaggedCount: items.filter((i) => i.hasAnyIssue).length,
+    };
   }),
 
   // Registration Phase 4.4 task 3 — "shows all vault accesses across

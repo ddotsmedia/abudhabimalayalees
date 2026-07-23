@@ -59,6 +59,8 @@
     "email": "Email",
     "area": "Area",
     "areaPlaceholder": "e.g. Khalifa City",
+    "address": "Street address",
+    "addressPlaceholder": "e.g. Plot 123, Mussafah Industrial Area M-9, Abu Dhabi",
     "registerBusiness": "Register business",
     "registering": "Registering...",
     "tradeLicense": "Trade license",
@@ -69,6 +71,8 @@
     "licenseSaved": "License details saved — an admin will verify it shortly.",
     "errors": {
       "nameRequired": "Add your business name.",
+      "areaRequired": "Add your business area.",
+      "addressRequired": "Add your business street address.",
       "licenseType": "License must be a JPEG or PNG image.",
       "licenseSize": "File must be 10MB or smaller.",
       "licenseNumberRequired": "Add the license number.",

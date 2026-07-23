@@ -17,6 +17,7 @@ import { computeReviewRiskScore, pickFlaggedReason, formatModerationNotes, LOW_R
 import { enqueueAutoApprove } from '@/server/jobs/review-moderation';
 import { sendEmail } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
+import { isValidNapPhone } from '@/lib/nap-validation';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -751,12 +752,40 @@ export const businessesRouter = createTRPCRouter({
         name: z.string().trim().min(1).max(200),
         category: z.enum(BUSINESS_CATEGORY_VALUES),
         description: z.string().trim().max(4000).optional(),
-        phone: z.string().trim().max(40).optional(),
+        // SEO Phase 4.1 task 3 — NAP phone-format enforcement on this
+        // genuinely NEW write only (see src/lib/nap-validation.ts for
+        // the exact regex + reasoning). `.optional()` still passes
+        // `undefined`/`''` through untouched — the refine only fires on
+        // an actual non-empty value, so a registration with no phone at
+        // all is unaffected.
+        phone: z
+          .string()
+          .trim()
+          .max(40)
+          .optional()
+          .refine((v) => !v || isValidNapPhone(v), {
+            message: 'Enter phone as +971XXXXXXXXX — UAE country code, digits only, no dashes or spaces.',
+          }),
         whatsapp: z.string().trim().max(40).optional(),
         email: z.string().trim().email().max(120).optional(),
         website: z.string().trim().max(200).optional(),
-        area: z.string().trim().max(120).optional(),
-        address: z.string().trim().max(2000).optional(),
+        // SEO Phase 4.1 task 3 — "address required fields" for a NEW
+        // registration (deliberately NOT applied to updateMyBusiness's
+        // patch-style edit of an existing business — same
+        // don't-retroactively-touch-existing-writes carve-out as the
+        // phone format above). Both `area` (locality) and `address`
+        // (street address) are now required — `buildLocalBusinessSchema`
+        // (src/lib/schema.ts) maps them onto schema.org
+        // `PostalAddress.addressLocality`/`streetAddress` respectively,
+        // so a complete NAP address needs both, not just one. This IS a
+        // real behavior change for new registrations (previously both
+        // were optional) — see BLOCKERS.md. The real
+        // `business-register-form.tsx` UI is updated alongside this
+        // schema change to actually collect `address` (it previously
+        // only collected `area`, so requiring `address` here without
+        // that UI change would have broken every new registration).
+        area: z.string().trim().min(1, 'Area is required').max(120),
+        address: z.string().trim().min(1, 'Street address is required').max(2000),
         // Registration Phase 7.2 — set only when the owner picked a real
         // Places suggestion for `area` (see PlacesAutocompleteInput);
         // absent for a plain-typed area, same "coordinates are a bonus,
@@ -807,8 +836,8 @@ export const businessesRouter = createTRPCRouter({
           whatsapp: input.whatsapp ?? null,
           email: input.email ?? null,
           website: input.website ?? null,
-          area: input.area ?? null,
-          address: input.address ?? null,
+          area: input.area,
+          address: input.address,
           latitude: input.latitude ?? null,
           longitude: input.longitude ?? null,
           status: 'draft',
@@ -839,7 +868,23 @@ export const businessesRouter = createTRPCRouter({
         name: z.string().trim().min(1).max(200).optional(),
         category: z.enum(BUSINESS_CATEGORY_VALUES).optional(),
         description: z.string().trim().max(4000).optional(),
-        phone: z.string().trim().max(40).optional(),
+        // SEO Phase 4.1 task 3 — same NAP phone-format enforcement as
+        // registerBusiness, applied ONLY when the owner is actually
+        // setting/changing `phone` in this call (the `undefined` case,
+        // this mutation's own established "leave unchanged" convention,
+        // is completely unaffected). An owner editing some unrelated
+        // field (e.g. `website`) while their phone predates this format
+        // is never blocked — `phone` being absent from a given call
+        // never re-validates whatever is already stored. See
+        // BLOCKERS.md.
+        phone: z
+          .string()
+          .trim()
+          .max(40)
+          .optional()
+          .refine((v) => !v || isValidNapPhone(v), {
+            message: 'Enter phone as +971XXXXXXXXX — UAE country code, digits only, no dashes or spaces.',
+          }),
         // Business Directory Phase 11.2 -- owner-editable inputs for
         // the 4 new contact columns, same optional-patch shape as
         // every other field here (undefined = leave unchanged).
@@ -1451,7 +1496,23 @@ export const businessesRouter = createTRPCRouter({
         category: z.enum(BUSINESS_CATEGORY_VALUES).optional(),
         description: z.string().trim().max(4000).nullable().optional(),
         logoUrl: z.string().trim().max(2000).nullable().optional(),
-        phone: z.string().trim().max(40).nullable().optional(),
+        // SEO Phase 4.1 task 3 — same NAP phone-format enforcement as
+        // registerBusiness/updateMyBusiness, applied only when `phone`
+        // is actually present in this call. `null` (an admin explicitly
+        // clearing the field) and `undefined` (leave unchanged) both
+        // pass through untouched — only a real non-empty string is
+        // checked against the format, so an admin editing some other
+        // field on a business whose phone predates this format is never
+        // blocked. See BLOCKERS.md.
+        phone: z
+          .string()
+          .trim()
+          .max(40)
+          .nullable()
+          .optional()
+          .refine((v) => !v || isValidNapPhone(v), {
+            message: 'Enter phone as +971XXXXXXXXX — UAE country code, digits only, no dashes or spaces.',
+          }),
         whatsapp: z.string().trim().max(40).nullable().optional(),
         email: z.string().trim().email().nullable().optional(),
         website: z.string().trim().max(200).nullable().optional(),

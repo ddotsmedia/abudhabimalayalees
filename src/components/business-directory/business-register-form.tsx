@@ -93,6 +93,14 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [area, setArea] = useState('');
+  // SEO Phase 4.1 task 3 — `registerBusiness` now requires both `area`
+  // and `address` for a NEW registration (NAP address completeness —
+  // see businesses.ts's own comment on that schema change). This field
+  // did not exist on this form at all before this phase; `area` alone
+  // was collected. Added here specifically so the new server-side
+  // requirement is actually satisfiable end-to-end, not just enforced
+  // with no way to fill it in.
+  const [address, setAddress] = useState('');
   const [placeLatitude, setPlaceLatitude] = useState<number | null>(null);
   const [placeLongitude, setPlaceLongitude] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -110,6 +118,17 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
       setFormError(t('businessRegister.errors.nameRequired'));
       return;
     }
+    // SEO Phase 4.1 task 3 — client-side mirror of registerBusiness's
+    // new required area/address fields, same "check before the round
+    // trip" pattern as the name check right above.
+    if (area.trim().length < 1) {
+      setFormError(t('businessRegister.errors.areaRequired'));
+      return;
+    }
+    if (address.trim().length < 1) {
+      setFormError(t('businessRegister.errors.addressRequired'));
+      return;
+    }
     try {
       await registerBusiness.mutateAsync({
         name: name.trim(),
@@ -117,7 +136,8 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
         description: description.trim() || undefined,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
-        area: area.trim() || undefined,
+        area: area.trim(),
+        address: address.trim(),
         latitude: placeLatitude ?? undefined,
         longitude: placeLongitude ?? undefined,
         captchaToken: captchaToken ?? undefined,
@@ -127,6 +147,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
       setPhone('');
       setEmail('');
       setArea('');
+      setAddress('');
       setPlaceLatitude(null);
       setPlaceLongitude(null);
       setCaptchaToken(null);
@@ -250,6 +271,24 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
                 setPlaceLongitude(place.longitude);
               }}
               placeholder={t('businessRegister.areaPlaceholder')}
+            />
+          </div>
+
+          {/* SEO Phase 4.1 task 3 — new required field, see this file's
+              own comment on the `address` state above for why it's here
+              at all. Plain free-text street address, same as every
+              other business's existing `address` column (no structured
+              street/city/postal split anywhere on this table). */}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="bizAddress">{t('businessRegister.address')}</Label>
+            <Textarea
+              id="bizAddress"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              rows={2}
+              maxLength={2000}
+              placeholder={t('businessRegister.addressPlaceholder')}
+              required
             />
           </div>
 
