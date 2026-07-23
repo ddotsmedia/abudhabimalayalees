@@ -77,7 +77,9 @@ export function SiteFooter() {
                 key={label}
                 href={href}
                 aria-label={label}
-                className="flex size-8 items-center justify-center rounded-full border border-border text-text-secondary transition-colors hover:border-gold hover:text-gold"
+                // SEO Phase 6.2 task 4 -- was size-8 (32px), on every
+                // page's footer.
+                className="flex size-12 items-center justify-center rounded-full border border-border text-text-secondary transition-colors hover:border-gold hover:text-gold"
               >
                 <Icon className="size-4" strokeWidth={1.75} />
               </a>

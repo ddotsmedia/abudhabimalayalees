@@ -37,6 +37,7 @@ import { sendEmail } from '@/lib/email';
 import { NAP_PHONE_REGEX } from '@/lib/nap-validation';
 import { auditAllPages } from '@/lib/heading-audit';
 import { auditAllPagesForImageAlt } from '@/lib/image-alt-audit';
+import { auditAllPagesForTouchTargets, auditAllPagesForOverflowRisk } from '@/lib/mobile-friendly-audit';
 
 const ADMIN_PAGE_SIZE = 30;
 // Registration Phase 4.3 — task 1's own `next_check_at` field implies a
@@ -601,6 +602,31 @@ export const adminRouter = createTRPCRouter({
         poorCount: Number(r.poorCount),
       })),
       windowDays: 7,
+    };
+  }),
+
+  // SEO Phase 6.2 task 4/3/5 — "buttons/links min 48x48px... confirm
+  // pages work on 320px without horizontal scroll... admin: add
+  // mobile-friendly checker (flag issues)." Same static source-scan
+  // posture as `getHeadingAudit`/`getImageAltAudit` — see `src/lib/
+  // mobile-friendly-audit.ts`'s own header comments for the exact
+  // touch-target heuristic (small `size-N` class + `aria-label`, since
+  // every icon-only button in this codebase sets one) and the overflow-
+  // risk heuristic (a fixed `w-[Npx]` wider than a 320px viewport,
+  // cross-referenced against whether the same file has its own
+  // `overflow-x-auto` container), plus each one's disclosed false-
+  // positive class (a `hidden md:flex`-wrapped desktop-only button gets
+  // flagged even though it's never mobile-visible — this static scan
+  // can't see ancestor responsive-visibility classes).
+  getMobileFriendlyAudit: adminProcedure.query(() => {
+    const touchTargetPages = auditAllPagesForTouchTargets();
+    const overflowPages = auditAllPagesForOverflowRisk();
+    return {
+      touchTargetPages,
+      touchTargetTotal: touchTargetPages.length,
+      touchTargetFlaggedCount: touchTargetPages.filter((p) => p.hasAnyIssue).length,
+      overflowPages: overflowPages.filter((p) => p.issues.length > 0),
+      overflowFlaggedCount: overflowPages.filter((p) => p.hasAnyIssue).length,
     };
   }),
 

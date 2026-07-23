@@ -56,7 +56,10 @@ function FavoriteButton({ classifiedId, isFavorited }: { classifiedId: string; i
       disabled={toggleFavorite.isPending}
       aria-label={isFavorited ? 'Remove from favorites' : 'Add to favorites'}
       aria-pressed={isFavorited}
-      className="absolute top-2 right-2 flex size-8 items-center justify-center rounded-full bg-background/80 text-foreground backdrop-blur-sm transition-colors hover:bg-background"
+      // SEO Phase 6.2 task 4 -- was size-8 (32px), under the 48px minimum
+      // touch-target size; icon stays size-4, only the tappable button
+      // itself grew.
+      className="absolute top-2 right-2 flex size-12 items-center justify-center rounded-full bg-background/80 text-foreground backdrop-blur-sm transition-colors hover:bg-background"
     >
       <Heart className={`size-4 ${isFavorited ? 'fill-error text-error' : ''}`} strokeWidth={1.75} />
     </button>

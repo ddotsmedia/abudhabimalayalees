@@ -52,7 +52,9 @@ export function ProfileQrButton({ target, label }: { target: QrTarget; label: st
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Show QR code"
-        className="flex size-9 items-center justify-center rounded-full bg-card/90 text-foreground shadow-sm backdrop-blur transition-colors hover:bg-gold hover:text-foreground"
+        // SEO Phase 6.2 task 4 -- was size-9 (36px), under the 48px
+        // minimum touch-target size; icon stays size-4.
+        className="flex size-12 items-center justify-center rounded-full bg-card/90 text-foreground shadow-sm backdrop-blur transition-colors hover:bg-gold hover:text-foreground"
       >
         <QrCode className="size-4" />
       </button>

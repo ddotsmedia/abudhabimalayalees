@@ -83,7 +83,10 @@ export function SiteHeader() {
           aria-label={open ? 'Close menu' : 'Open menu'}
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="flex size-9 items-center justify-center rounded-lg text-foreground/80 hover:bg-muted md:hidden"
+          // SEO Phase 6.2 task 4 -- was size-9 (36px); this is the
+          // mobile menu toggle (md:hidden), a real always-visible-on-
+          // mobile touch target on every single page.
+          className="flex size-12 items-center justify-center rounded-lg text-foreground/80 hover:bg-muted md:hidden"
         >
           {open ? <X className="size-5" /> : <Menu className="size-5" />}
         </button>
@@ -122,7 +125,11 @@ export function SiteHeader() {
             <button
               type="button"
               aria-label="Search"
-              className="flex size-9 items-center justify-center rounded-lg text-foreground/70 hover:bg-muted"
+              // SEO Phase 6.2 task 4 -- was size-9 (36px); this copy of
+              // the search button lives inside the mobile expanded menu
+              // (the desktop one above, inside `hidden md:flex`, is
+              // never mobile-visible and was left alone).
+              className="flex size-12 items-center justify-center rounded-lg text-foreground/70 hover:bg-muted"
             >
               <Search className="size-4.5" />
             </button>

@@ -56,11 +56,12 @@ export const metadata: Metadata = { title: 'SEO Audit — NAP Consistency | Abu 
 export default async function AdminSeoAuditPage() {
   const ctx = await createTRPCContext({ headers: await headers() });
   const caller = createCaller(ctx);
-  const [audit, headingAudit, imageAltAudit, vitals] = await Promise.all([
+  const [audit, headingAudit, imageAltAudit, vitals, mobileAudit] = await Promise.all([
     caller.admin.getNapAudit(),
     caller.admin.getHeadingAudit(),
     caller.admin.getImageAltAudit(),
     caller.admin.getWebVitalsSummary(),
+    caller.admin.getMobileFriendlyAudit(),
   ]);
 
   return (
@@ -325,6 +326,90 @@ export default async function AdminSeoAuditPage() {
           ))}
         </div>
       </div>
+
+      <h2 className="mt-12 font-heading text-lg font-semibold text-foreground">Mobile-Friendliness</h2>
+      <p className="mt-1 max-w-2xl text-sm text-text-secondary">
+        Google retired its standalone Mobile-Friendly Test tool in December 2023 — mobile usability is now assessed
+        via PageSpeed Insights (the mobile-form-factor links above already cover this) and Search Console&apos;s
+        Mobile Usability report. Below is a static scan of this app&apos;s own source: {mobileAudit.touchTargetTotal}{' '}
+        page{mobileAudit.touchTargetTotal === 1 ? '' : 's'} scanned for touch-target size —{' '}
+        {mobileAudit.touchTargetFlaggedCount} flagged with at least one interactive element under the 48&times;48px
+        minimum. A flag can be a false positive for a desktop-only element hidden on mobile (this scan can&apos;t
+        see ancestor responsive-visibility classes) — reviewed individually, not auto-fixed. Separately,{' '}
+        {mobileAudit.overflowFlaggedCount} page{mobileAudit.overflowFlaggedCount === 1 ? '' : 's'} flagged for a
+        fixed width wider than a 320px viewport with no <code>overflow-x-auto</code> container found in the same
+        file.
+      </p>
+
+      {mobileAudit.touchTargetPages.filter((p) => p.hasAnyIssue).length === 0 ? (
+        <div className="mt-6 flex flex-col items-center gap-3 rounded-lg border border-border py-16 text-center">
+          <CheckCircle2 className="size-10 text-success" strokeWidth={1.5} />
+          <p className="text-text-secondary">No touch-target issues found.</p>
+        </div>
+      ) : (
+        <div className="mt-6 overflow-x-auto rounded-lg border border-border">
+          <table className="w-full min-w-[640px] border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 text-left text-text-secondary">
+                <th className="px-4 py-3 font-medium">Route</th>
+                <th className="px-4 py-3 font-medium">Interactive elements</th>
+                <th className="px-4 py-3 font-medium">Undersized touch targets</th>
+              </tr>
+            </thead>
+            <tbody>
+              {mobileAudit.touchTargetPages
+                .filter((p) => p.hasAnyIssue)
+                .map((page) => (
+                  <tr key={page.route} className="border-b border-border last:border-b-0">
+                    <td className="px-4 py-3 align-top font-medium text-foreground">{page.route || '/'}</td>
+                    <td className="px-4 py-3 align-top text-foreground">{page.interactiveCount}</td>
+                    <td className="px-4 py-3 align-top">
+                      <div className="flex flex-wrap gap-1.5">
+                        {page.issues.map((issue, i) => (
+                          <IssueBadge key={i} label={`<${issue.tag}> ${issue.sizePx}px (${issue.file.split('/').pop()})`} />
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {mobileAudit.overflowPages.length > 0 && (
+        <div className="mt-6 overflow-x-auto rounded-lg border border-border">
+          <table className="w-full min-w-[640px] border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 text-left text-text-secondary">
+                <th className="px-4 py-3 font-medium">Route</th>
+                <th className="px-4 py-3 font-medium">Fixed widths found</th>
+              </tr>
+            </thead>
+            <tbody>
+              {mobileAudit.overflowPages.map((page) => (
+                <tr key={page.route} className="border-b border-border last:border-b-0">
+                  <td className="px-4 py-3 align-top font-medium text-foreground">{page.route || '/'}</td>
+                  <td className="px-4 py-3 align-top">
+                    <div className="flex flex-wrap gap-1.5">
+                      {page.issues.map((issue, i) => (
+                        <span
+                          key={i}
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
+                            issue.hasOverflowContainer ? 'bg-success/10 text-success' : 'bg-error/10 text-error'
+                          }`}
+                        >
+                          {issue.widthPx}px{issue.hasOverflowContainer ? ' (in overflow-x-auto)' : ''}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
