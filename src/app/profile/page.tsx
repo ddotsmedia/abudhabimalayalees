@@ -11,6 +11,7 @@ import { MemberSocialLinksSection } from '@/components/profile/member-social-lin
 import { ProfileOptimizationSection } from '@/components/profile/profile-optimization-section';
 import { MemberSummarySection } from '@/components/profile/member-summary-section';
 import { ProfileStrengthSection } from '@/components/profile/profile-strength-section';
+import { VideoIntroSection } from '@/components/profile/video-intro-section';
 
 export const metadata: Metadata = { title: 'My Profile | Abu Dhabi Malayalees' };
 
@@ -28,6 +29,7 @@ export default function ProfilePage() {
           </div>
           <ProfileStrengthSection />
           <MemberCoverSection />
+          <VideoIntroSection />
           <MemberSummarySection />
           <ProfileOptimizationSection />
           <ProfileForm />

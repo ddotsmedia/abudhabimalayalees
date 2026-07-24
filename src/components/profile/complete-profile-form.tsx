@@ -17,6 +17,7 @@ import { PROFICIENCY_LABELS } from '@/lib/skill-proficiency';
 import { RecommendedSkillsSection } from '@/components/profile/recommended-skills-section';
 import { PhotoCropModal, type CroppedPhoto } from '@/components/profile/photo-crop-modal';
 import { CoverImageSection } from '@/components/profile/cover-image-section';
+import { VideoIntroUpload } from '@/components/profile/video-intro-upload';
 import { ComplianceSection } from '@/components/profile/compliance-section';
 import { CompletionProgressWidget } from '@/components/profile/completion-progress-widget';
 import { AiSummaryGenerator } from '@/components/profile/ai-summary-generator';
@@ -41,6 +42,8 @@ type OwnProfile = {
   profileHandle: string | null;
   coverImageUrl: string | null;
   coverImageAttribution: string | null;
+  videoIntroUrl: string | null;
+  videoIntroThumbnailUrl: string | null;
 };
 
 export function CompleteProfileForm() {
@@ -334,6 +337,24 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
           />
         ) : (
           <p className="text-xs text-text-secondary">Save your profile once below, then come back to add a cover photo.</p>
+        )}
+      </div>
+
+      {/* Profile Enhancement Phase 2.1 task 5's own "/complete-profile
+          has 'Add Video Intro' button" — same optional, requires-an-
+          existing-member-row placement as CoverImageSection right
+          above (auto-saves independently, never gates the main
+          submit). */}
+      <div className="flex flex-col gap-1.5">
+        <p className="text-xs text-text-secondary">This step is entirely optional — skip it any time.</p>
+        {profile?.id ? (
+          <VideoIntroUpload
+            videoUrl={profile.videoIntroUrl}
+            videoThumbnailUrl={profile.videoIntroThumbnailUrl}
+            onSaved={() => utils.members.getOwnProfile.invalidate()}
+          />
+        ) : (
+          <p className="text-xs text-text-secondary">Save your profile once below, then come back to add a video intro.</p>
         )}
       </div>
 

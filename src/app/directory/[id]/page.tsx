@@ -16,6 +16,7 @@ import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
 import { SocialLinksDisplay } from '@/components/directory/social-links-display';
 import { ProfileQrButton } from '@/components/directory/profile-qr-button';
+import { VideoIntroAutoplayPlayer } from '@/components/directory/video-intro-autoplay-player';
 import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata;
@@ -195,6 +196,10 @@ export default async function MemberDetailPage({
             )}
 
             {!member.restricted && member.bio && <p className="max-w-md text-sm text-foreground/90">{member.bio}</p>}
+
+            {!member.restricted && member.videoIntroUrl && (
+              <VideoIntroAutoplayPlayer videoUrl={member.videoIntroUrl} videoThumbnailUrl={member.videoIntroThumbnailUrl} />
+            )}
 
             {skills.length > 0 && (
               <div className="flex flex-wrap items-center justify-center gap-1.5">

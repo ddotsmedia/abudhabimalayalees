@@ -131,6 +131,13 @@ function applyVisibility(row: typeof members.$inferSelect, viewerUserId: string 
       phone: null,
       email: null,
       whatsapp: null,
+      // Profile Enhancement Phase 2.1 — a video intro is personal content
+      // same as bio; without this it would have leaked through the
+      // restricted branch's `...row` spread untouched (the only fields
+      // this branch nulls are the ones explicitly listed here).
+      videoIntroUrl: null,
+      videoIntroThumbnailUrl: null,
+      videoIntroDurationSeconds: null,
       contactInfoVisible: false as const,
       restricted: true as const,
       restrictedReason: row.profileVisibility,
@@ -991,5 +998,63 @@ export const membersRouter = createTRPCRouter({
     if (!result) return { hasProfile: false as const };
 
     return { hasProfile: true as const, ...result };
+  }),
+
+  // Profile Enhancement Phase 2.1 task 4 — persists the URL/thumbnail
+  // this app's dedicated raw-multipart route (POST /api/members/
+  // upload-video-intro) already uploaded, same two-step
+  // upload-then-persist flow Business Directory Phase 6.3's
+  // uploadVideo established (task 4's own "tRPC: member.uploadVideoIntro"
+  // covers this persist step — the video BYTES themselves go through
+  // that dedicated route, not base64 through this mutation, for the
+  // same size reasons documented on that route). Same create-on-save
+  // upsert as updateOwnProfile/addSkill (targets the userId unique
+  // constraint) since a member might reach this before ever saving the
+  // rest of their profile.
+  uploadVideoIntro: protectedProcedure
+    .input(
+      z.object({
+        videoUrl: z.string().trim().min(1).max(2000),
+        videoThumbnailUrl: z.string().trim().min(1).max(2000).optional(),
+        durationSeconds: z.number().int().min(1).max(60),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db.select({ videoIntroUrl: members.videoIntroUrl, videoIntroThumbnailUrl: members.videoIntroThumbnailUrl }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+
+      const patch = {
+        videoIntroUrl: input.videoUrl,
+        videoIntroThumbnailUrl: input.videoThumbnailUrl ?? null,
+        videoIntroDurationSeconds: input.durationSeconds,
+      };
+
+      const [result] = await ctx.db
+        .insert(members)
+        .values({ userId: ctx.userId, name: ctx.session.user.name, ...patch })
+        .onConflictDoUpdate({ target: members.userId, set: { ...patch, updatedAt: new Date() } })
+        .returning();
+
+      // Replacing an existing video — clean up the old files now that the
+      // new ones are safely persisted, same ordering as updateOwnProfile's
+      // own photo-replace cleanup.
+      if (existing?.videoIntroUrl && existing.videoIntroUrl !== input.videoUrl) await deleteStoredFile(existing.videoIntroUrl);
+      if (existing?.videoIntroThumbnailUrl && existing.videoIntroThumbnailUrl !== input.videoThumbnailUrl) await deleteStoredFile(existing.videoIntroThumbnailUrl);
+
+      return result;
+    }),
+
+  deleteVideoIntro: protectedProcedure.mutation(async ({ ctx }) => {
+    const [existing] = await ctx.db.select({ id: members.id, videoIntroUrl: members.videoIntroUrl, videoIntroThumbnailUrl: members.videoIntroThumbnailUrl }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+    await ctx.db
+      .update(members)
+      .set({ videoIntroUrl: null, videoIntroThumbnailUrl: null, videoIntroDurationSeconds: null, updatedAt: new Date() })
+      .where(eq(members.id, existing.id));
+
+    if (existing.videoIntroUrl) await deleteStoredFile(existing.videoIntroUrl);
+    if (existing.videoIntroThumbnailUrl) await deleteStoredFile(existing.videoIntroThumbnailUrl);
+
+    return { id: existing.id };
   }),
 });

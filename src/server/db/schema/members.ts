@@ -31,6 +31,17 @@ export const members = pgTable('members', {
   // BLOCKERS.md.
   education: text('education'),
   experience: text('experience'),
+  // Profile Enhancement Phase 2.1 — task 1's own literal 2 columns plus
+  // an unbriefed-but-necessary 3rd: task 4's "auto-generate thumbnail"
+  // needs somewhere real to store the poster image, same "brief
+  // presupposes a field that has to be added" pattern as every prior
+  // video-upload phase's own thumbnail column
+  // (businesses.videoThumbnailUrl). No transcoding happens on upload
+  // (see BLOCKERS.md) — the stored file is exactly what the member
+  // uploaded, MP4 or WebM as-is.
+  videoIntroUrl: text('video_intro_url'),
+  videoIntroDurationSeconds: integer('video_intro_duration_seconds'),
+  videoIntroThumbnailUrl: text('video_intro_thumbnail_url'),
   socialLinks: jsonb('social_links'),
   isPubliclyVisible: boolean('is_publicly_visible').notNull().default(true),
   showOnDirectory: boolean('show_on_directory').notNull().default(true),
