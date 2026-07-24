@@ -29,6 +29,10 @@ export type BusinessReview = RouterOutputs['businesses']['getReviews'][number];
 // assumed it would be).
 export type ClassifiedDetail = RouterOutputs['classifieds']['getById'];
 export type ClassifiedListingRating = RouterOutputs['classifieds']['getListingRating'];
+// SEO Phase 7.3 — real inferred output of `pages.getIndustryPage`,
+// non-null (the page's own caller already `notFound()`s on a null
+// result before this schema is ever built).
+type IndustryPage = NonNullable<RouterOutputs['pages']['getIndustryPage']>;
 
 // --- shared JSON-LD → <script> escaping helper -------------------------
 //
@@ -452,4 +456,113 @@ export function buildFaqSchema(items: QaItem[]): Record<string, unknown> {
       },
     })),
   };
+}
+
+// SEO Phase 7.3 task 2 — extracted from `/industries/[slug]/page.tsx`'s
+// own inline object (Business Directory Phase 10.4). That page was
+// actually the ORIGINAL source `toJsonLdScriptProps` itself was
+// extracted FROM (see this file's own header comment on that function),
+// but the extraction never came full-circle — the page kept its own
+// hand-rolled `JSON.stringify(...).replace(/</g, ...)` duplicate instead
+// of switching to the shared helper, and its business `url` was a
+// hardcoded literal domain rather than `getSiteUrl()`. Both fixed here:
+// a real "audit and consolidate" finding, not a stylistic-only change —
+// two independent implementations of the same escaping logic could
+// silently drift apart (e.g. a future security fix landing in one, not
+// the other).
+export function buildIndustryCollectionSchema(page: Pick<IndustryPage, 'industry' | 'featuredBusinesses'>): Record<string, unknown> {
+  const siteUrl = getSiteUrl();
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: `${page.industry.name} Suppliers in UAE`,
+    ...(page.industry.description ? { description: page.industry.description } : {}),
+    mainEntity: {
+      '@type': 'ItemList',
+      itemListElement: page.featuredBusinesses.map((b, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        item: {
+          '@type': 'LocalBusiness',
+          name: b.name,
+          url: `${siteUrl}/business-directory/${b.id}`,
+        },
+      })),
+    },
+  };
+}
+
+// SEO Phase 7.3 task 5 — "if JSON-LD generation fails, gracefully skip
+// (log error, don't render invalid JSON)." Every `build*Schema` function
+// above is called directly in a Server Component's render path — an
+// uncaught throw there would crash the WHOLE page over what is, from a
+// visitor's perspective, purely decorative structured data. Wraps any
+// builder call, returning `null` (which every call site's own existing
+// `{jsonLd && <script>...}` conditional already treats as "omit this
+// block entirely" — the same convention already used for a business
+// with no active services, no FAQ, etc.) instead of letting the
+// exception propagate. Logs via `console.error` so a real generation
+// bug is still visible in `pm2 logs`, not silently swallowed.
+export function safeBuildSchema<T>(build: () => T): T | null {
+  try {
+    return build();
+  } catch (err) {
+    console.error('[schema] failed to build JSON-LD, skipping:', err);
+    return null;
+  }
+}
+
+// SEO Phase 7.3 task 3 — "validate against schema.org," used by
+// `admin.getJsonLdAudit`'s own live-sample checks. Deliberately NOT a
+// full schema.org vocabulary/shape validator (that's Google's own Rich
+// Results Test's job, task 4's own real external tool — reimplementing
+// it would be redundant, and this app has no offline schema.org
+// ontology to validate against anyway) — this checks the small set of
+// structural rules that are actually this app's own responsibility to
+// get right: real `@context`/`@type`, that the object survives a JSON
+// round-trip (catches `BigInt`/circular-reference cases `JSON.stringify`
+// itself would throw on — none of this app's builders use either, but a
+// future one could), and each known `@type`'s own minimum required
+// field per its real schema.org definition (`LocalBusiness`/`Product`/
+// `Service` all require `name`; `FAQPage` requires a non-empty
+// `mainEntity` where every `Question` has both a `name` and a non-empty
+// `acceptedAnswer.text`; `CollectionPage` requires `name`).
+export function validateJsonLdSchema(schema: unknown): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  if (typeof schema !== 'object' || schema === null) {
+    return { valid: false, errors: ['Schema is not an object'] };
+  }
+  const obj = schema as Record<string, unknown>;
+
+  if (obj['@context'] !== 'https://schema.org') errors.push('Missing or incorrect "@context" (expected "https://schema.org")');
+  const type = obj['@type'];
+  if (typeof type !== 'string' || type.length === 0) errors.push('Missing or empty "@type"');
+
+  try {
+    JSON.parse(JSON.stringify(obj));
+  } catch {
+    errors.push('Schema does not survive a JSON round-trip (non-serializable value present)');
+  }
+
+  if (typeof type === 'string') {
+    if (['LocalBusiness', 'Product', 'Service', 'CollectionPage'].includes(type) && !obj.name) {
+      errors.push(`"${type}" is missing required "name"`);
+    }
+    if (type === 'FAQPage') {
+      const mainEntity = obj.mainEntity;
+      if (!Array.isArray(mainEntity) || mainEntity.length === 0) {
+        errors.push('"FAQPage" is missing a non-empty "mainEntity" array');
+      } else {
+        mainEntity.forEach((q: unknown, i: number) => {
+          const question = q as Record<string, unknown>;
+          if (!question?.name) errors.push(`mainEntity[${i}] is missing "name"`);
+          const answer = question?.acceptedAnswer as Record<string, unknown> | undefined;
+          if (!answer?.text) errors.push(`mainEntity[${i}] is missing "acceptedAnswer.text"`);
+        });
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
 }

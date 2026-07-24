@@ -6,7 +6,7 @@ import { HelpCircle } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { getServerCaller } from '@/lib/trpc/server';
-import { buildFaqSchema, toJsonLdScriptProps } from '@/lib/schema';
+import { buildFaqSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 import { AskQuestionForm } from '@/components/business-directory/ask-question-form';
 
 // SEO Phase 7.2 task 2 — the presupposed "/business-directory/[id]/qa
@@ -41,7 +41,7 @@ export default async function BusinessQaPage({ params }: { params: Promise<{ id:
   // empty mainEntity array" convention every other conditional JSON-LD
   // block in this app already follows (e.g. buildServiceSchema's own
   // omit-if-absent fields).
-  const faqSchema = qa.length > 0 ? buildFaqSchema(qa) : null;
+  const faqSchema = qa.length > 0 ? safeBuildSchema(() => buildFaqSchema(qa)) : null;
 
   return (
     <>

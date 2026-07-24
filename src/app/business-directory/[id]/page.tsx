@@ -10,7 +10,7 @@ import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { getServerCaller } from '@/lib/trpc/server';
 import { getPageMetadata, getOgTypeOverride, resolveContentImage } from '@/lib/metadata';
 import { OgTypeMeta } from '@/components/seo/og-type-meta';
-import { buildLocalBusinessSchema, buildServiceSchema, toJsonLdScriptProps } from '@/lib/schema';
+import { buildLocalBusinessSchema, buildServiceSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
 import { BusinessVideoPlayer } from '@/components/business-directory/business-video-player';
@@ -155,7 +155,10 @@ export default async function BusinessDetailPage({
   // separate, unsliced true total and is never affected by this slice.
   const allReviews = await caller.businesses.getReviews({ businessId: business.id });
   const topReviews = allReviews.slice(0, 3);
-  const jsonLd = buildLocalBusinessSchema(business, credentialsSummary, schemaImage, priceRange ?? undefined, topReviews);
+  // SEO Phase 7.3 task 5 -- wrapped so a generation bug (e.g. a
+  // malformed field on one specific business) skips the schema block
+  // rather than crashing the whole profile page.
+  const jsonLd = safeBuildSchema(() => buildLocalBusinessSchema(business, credentialsSummary, schemaImage, priceRange ?? undefined, topReviews));
 
   // SEO Phase 2.2 — task 3's own "your call whether to add both"
   // enhancement: an ItemList of this business's own active services,
@@ -170,9 +173,12 @@ export default async function BusinessDetailPage({
   // the business has zero active services, rather than emitting an
   // empty ItemList.
   const servicesTeaser = await caller.businesses.getServices({ businessId: business.id, page: 1 });
+  // SEO Phase 7.3 task 5 -- same safeBuildSchema wrap as jsonLd above;
+  // a single malformed service in this list could otherwise throw
+  // partway through the .map() and take the whole page down with it.
   const servicesJsonLd =
     servicesTeaser.items.length > 0
-      ? {
+      ? safeBuildSchema(() => ({
           '@context': 'https://schema.org',
           '@type': 'ItemList',
           itemListElement: servicesTeaser.items.map((service, i) => ({
@@ -180,7 +186,7 @@ export default async function BusinessDetailPage({
             position: i + 1,
             item: buildServiceSchema(service, business),
           })),
-        }
+        }))
       : null;
 
   return (
@@ -192,7 +198,7 @@ export default async function BusinessDetailPage({
       <SiteHeader />
       {/* SEO Phase 2.1 -- same placement convention as the industries
           page's own CollectionPage schema: right after <SiteHeader />. */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />
+      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
       {/* SEO Phase 2.2 — second, separate JSON-LD block for this
           business's own services ItemList (not merged into the
           LocalBusiness schema above, and not wrapped in a CollectionPage

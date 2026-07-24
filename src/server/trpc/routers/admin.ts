@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, count, eq, desc, inArray, or, sql } from 'drizzle-orm';
+import { and, count, eq, desc, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, adminProcedure } from '@/server/trpc/trpc';
 import { getCacheStats } from '@/lib/cache';
 import {
@@ -22,6 +22,9 @@ import {
   featuredBusinesses,
   productCategories,
   webVitalsLog,
+  services,
+  industries,
+  businessQa,
 } from '@/server/db/schema';
 import {
   COMPLIANCE_CHECK_TYPE_VALUES,
@@ -38,6 +41,18 @@ import { NAP_PHONE_REGEX } from '@/lib/nap-validation';
 import { auditAllPages } from '@/lib/heading-audit';
 import { auditAllPagesForImageAlt } from '@/lib/image-alt-audit';
 import { auditAllPagesForTouchTargets, auditAllPagesForOverflowRisk } from '@/lib/mobile-friendly-audit';
+import { auditAllPagesForJsonLd } from '@/lib/json-ld-audit';
+import {
+  buildLocalBusinessSchema,
+  buildProductSchema,
+  buildServiceSchema,
+  buildFaqSchema,
+  buildIndustryCollectionSchema,
+  safeBuildSchema,
+  validateJsonLdSchema,
+  type BusinessDetail,
+  type ClassifiedDetail,
+} from '@/lib/schema';
 
 const ADMIN_PAGE_SIZE = 30;
 // Registration Phase 4.3 — task 1's own `next_check_at` field implies a
@@ -627,6 +642,148 @@ export const adminRouter = createTRPCRouter({
       touchTargetFlaggedCount: touchTargetPages.filter((p) => p.hasAnyIssue).length,
       overflowPages: overflowPages.filter((p) => p.issues.length > 0),
       overflowFlaggedCount: overflowPages.filter((p) => p.hasAnyIssue).length,
+    };
+  }),
+
+  // SEO Phase 7.3 task 1/3 — "audit and consolidate all JSON-LD... admin
+  // tool... parse blocks, validate against schema.org." Two halves: the
+  // static per-page source scan (`auditAllPagesForJsonLd`, same posture
+  // as `getHeadingAudit`) plus this live half — one REAL sample row per
+  // schema-emitting type (deliberately minimal, directly-selected
+  // fields, not each page's full multi-query hydration; see this
+  // procedure's own comments below), run through the actual `build*
+  // Schema` functions and `validateJsonLdSchema`. When no real sample
+  // row exists yet for a type (e.g. this environment currently has zero
+  // published businesses — a standing fact disclosed since SEO Phase
+  // 6.2/7.2), that type is honestly reported as `sampleAvailable: false`
+  // rather than silently skipped or faked.
+  getJsonLdAudit: adminProcedure.query(async ({ ctx }) => {
+    const sourceAudit = auditAllPagesForJsonLd();
+
+    type LiveCheck = { type: string; page: string; sampleAvailable: boolean; valid: boolean; errors: string[] };
+    const liveChecks: LiveCheck[] = [];
+
+    // LocalBusiness — minimal real fields this builder actually reads
+    // (see buildLocalBusinessSchema's own destructuring in schema.ts),
+    // not the full `businesses.getById` join/aggregate hydration the
+    // real page performs — proportionate for a structural smoke test,
+    // not a re-implementation of that whole procedure.
+    const [sampleBusiness] = await ctx.db
+      .select({
+        id: businesses.id,
+        name: businesses.name,
+        companyDescription: businesses.companyDescription,
+        description: businesses.description,
+        address: businesses.address,
+        area: businesses.area,
+        emirate: businesses.emirate,
+        postalAddress: businesses.postalAddress,
+        phone: businesses.phone,
+        email: businesses.email,
+        website: businesses.website,
+        latitude: businesses.latitude,
+        longitude: businesses.longitude,
+      })
+      .from(businesses)
+      .limit(1);
+    if (sampleBusiness) {
+      const result = safeBuildSchema(() =>
+        buildLocalBusinessSchema(sampleBusiness as unknown as BusinessDetail, { avgRating: null, reviewCount: 0 } as never, null)
+      );
+      const validation = result ? validateJsonLdSchema(result) : { valid: false, errors: ['safeBuildSchema returned null (see pm2 logs)'] };
+      liveChecks.push({ type: 'LocalBusiness', page: '/business-directory/[id]', sampleAvailable: true, ...validation });
+    } else {
+      liveChecks.push({ type: 'LocalBusiness', page: '/business-directory/[id]', sampleAvailable: false, valid: false, errors: [] });
+    }
+
+    // Product (classifieds)
+    const [sampleClassified] = await ctx.db
+      .select({
+        id: classifieds.id,
+        title: classifieds.title,
+        description: classifieds.description,
+        photoUrls: classifieds.photoUrls,
+        price: classifieds.price,
+        status: classifieds.status,
+        uaeArea: classifieds.uaeArea,
+      })
+      .from(classifieds)
+      .limit(1);
+    if (sampleClassified) {
+      const result = safeBuildSchema(() =>
+        buildProductSchema({ ...sampleClassified, posterName: null } as unknown as ClassifiedDetail, { average: null, count: 0, myRating: null })
+      );
+      const validation = result ? validateJsonLdSchema(result) : { valid: false, errors: ['safeBuildSchema returned null (see pm2 logs)'] };
+      liveChecks.push({ type: 'Product', page: '/classifieds/[id]', sampleAvailable: true, ...validation });
+    } else {
+      liveChecks.push({ type: 'Product', page: '/classifieds/[id]', sampleAvailable: false, valid: false, errors: [] });
+    }
+
+    // Service — ServiceLike/ServiceProviderRef are plain structural
+    // interfaces (see schema.ts), so this join needs no type assertion.
+    const [sampleService] = await ctx.db
+      .select({
+        id: services.id,
+        name: services.name,
+        description: services.description,
+        price: services.price,
+        currency: services.currency,
+        businessId: businesses.id,
+        businessName: businesses.name,
+      })
+      .from(services)
+      .innerJoin(businesses, eq(businesses.id, services.businessId))
+      .limit(1);
+    if (sampleService) {
+      const result = safeBuildSchema(() => buildServiceSchema(sampleService, { id: sampleService.businessId, name: sampleService.businessName }));
+      const validation = result ? validateJsonLdSchema(result) : { valid: false, errors: ['safeBuildSchema returned null (see pm2 logs)'] };
+      liveChecks.push({ type: 'Service', page: '/business-directory/[id]/service/[serviceId]', sampleAvailable: true, ...validation });
+    } else {
+      liveChecks.push({ type: 'Service', page: '/business-directory/[id]/service/[serviceId]', sampleAvailable: false, valid: false, errors: [] });
+    }
+
+    // FAQPage — only an ANSWERED question counts as a real sample, same
+    // gate `businesses.getQA` itself enforces.
+    const sampleQa = await ctx.db
+      .select({ id: businessQa.id, question: businessQa.question, answerText: businessQa.answerText, answeredAt: businessQa.answeredAt })
+      .from(businessQa)
+      .where(isNotNull(businessQa.answerText))
+      .limit(1);
+    if (sampleQa.length > 0) {
+      const result = safeBuildSchema(() => buildFaqSchema(sampleQa));
+      const validation = result ? validateJsonLdSchema(result) : { valid: false, errors: ['safeBuildSchema returned null (see pm2 logs)'] };
+      liveChecks.push({ type: 'FAQPage', page: '/business-directory/[id]/qa', sampleAvailable: true, ...validation });
+    } else {
+      liveChecks.push({ type: 'FAQPage', page: '/business-directory/[id]/qa', sampleAvailable: false, valid: false, errors: [] });
+    }
+
+    // CollectionPage (industries) — up to 3 real featured businesses,
+    // same shape `pages.getIndustryPage` itself selects.
+    const [sampleIndustry] = await ctx.db.select({ id: industries.id, name: industries.name, description: industries.description }).from(industries).limit(1);
+    if (sampleIndustry) {
+      const featured = await ctx.db.select({ id: businesses.id, name: businesses.name }).from(businesses).limit(3);
+      // Minimal real fields, same "deliberately not the full page
+      // hydration" posture as the other live checks above — cast is
+      // safe here since `buildIndustryCollectionSchema` only reads
+      // `industry.name`/`.description` and `featuredBusinesses[].id`/
+      // `.name`, all of which are real, non-fabricated values.
+      const result = safeBuildSchema(() =>
+        buildIndustryCollectionSchema({
+          industry: sampleIndustry as unknown as Parameters<typeof buildIndustryCollectionSchema>[0]['industry'],
+          featuredBusinesses: featured as unknown as Parameters<typeof buildIndustryCollectionSchema>[0]['featuredBusinesses'],
+        })
+      );
+      const validation = result ? validateJsonLdSchema(result) : { valid: false, errors: ['safeBuildSchema returned null (see pm2 logs)'] };
+      liveChecks.push({ type: 'CollectionPage', page: '/industries/[slug]', sampleAvailable: true, ...validation });
+    } else {
+      liveChecks.push({ type: 'CollectionPage', page: '/industries/[slug]', sampleAvailable: false, valid: false, errors: [] });
+    }
+
+    return {
+      sourceAudit,
+      sourceFlaggedCount: sourceAudit.filter((p) => p.hasAnyIssue).length,
+      liveChecks,
+      liveErrorCount: liveChecks.filter((c) => c.sampleAvailable && !c.valid).length,
     };
   }),
 

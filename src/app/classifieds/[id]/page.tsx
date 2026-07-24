@@ -21,7 +21,7 @@ import { MessageSellerButton } from '@/components/classifieds/message-seller-but
 import { getServerLocale } from '@/lib/i18n/server';
 import { getPageMetadata, getOgTypeOverride, resolveContentImage } from '@/lib/metadata';
 import { OgTypeMeta } from '@/components/seo/og-type-meta';
-import { buildProductSchema, toJsonLdScriptProps } from '@/lib/schema';
+import { buildProductSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 import { UAE_AREA_COORDINATES } from '@/lib/uae-area-coordinates';
 
 // SEO Phase 4.3 — task 4's new map embed. Mirrors `contact-card.tsx`'s
@@ -116,7 +116,9 @@ export default async function ClassifiedDetailPage({
   // `buildProductSchema`'s own comment in src/lib/schema.ts for the
   // full seller-is-Person / aggregateRating-is-real reconciliation.
   const rating = await caller.classifieds.getListingRating({ listingId: item.id });
-  const jsonLd = buildProductSchema(item, rating);
+  // SEO Phase 7.3 task 5 -- wrapped so a generation bug skips the schema
+  // block instead of crashing the whole page.
+  const jsonLd = safeBuildSchema(() => buildProductSchema(item, rating));
 
   return (
     <>
@@ -127,7 +129,7 @@ export default async function ClassifiedDetailPage({
       {/* SEO Phase 2.2 — same placement convention as the business-
           directory/industries pages' own JSON-LD: right after
           <SiteHeader />. */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />
+      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
           <Link href="/classifieds" className="text-sm text-gold hover:underline">

@@ -10,6 +10,7 @@ import { BusinessCard } from '@/components/business-directory/business-card';
 import { CardCarousel } from '@/components/directory/card-carousel';
 import { ProductCard } from '@/components/business-directory/products-grid';
 import { slugify } from '@/lib/emirate-slug';
+import { buildIndustryCollectionSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 
 // Business Directory Phase 10.4 -- one dynamic route serves every
 // industry (task 2's own 5 named slugs plus any future one seeded into
@@ -46,33 +47,18 @@ export default async function IndustryPage({ params }: { params: Promise<{ slug:
 
   // Task 5's own "schema.org structured data" -- a CollectionPage
   // wrapping an ItemList of the featured businesses, the standard
-  // schema.org shape for a curated directory/listing page. `<` is
-  // escaped so a business name containing it can never prematurely
-  // close the `<script>` tag this gets embedded in.
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'CollectionPage',
-    name: `${industry.name} Suppliers in UAE`,
-    description: industry.description ?? undefined,
-    mainEntity: {
-      '@type': 'ItemList',
-      itemListElement: featuredBusinesses.map((b, i) => ({
-        '@type': 'ListItem',
-        position: i + 1,
-        item: {
-          '@type': 'LocalBusiness',
-          name: b.name,
-          url: `https://abudhabimalayalees.com/business-directory/${b.id}`,
-        },
-      })),
-    },
-  };
-  const jsonLdString = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
+  // schema.org shape for a curated directory/listing page.
+  // SEO Phase 7.3 -- now the shared `buildIndustryCollectionSchema`
+  // (see schema.ts's own comment on why this page's own hand-rolled
+  // version was a real consolidation finding), wrapped in
+  // `safeBuildSchema` so a generation bug here can never crash the
+  // whole page (task 5).
+  const jsonLd = safeBuildSchema(() => buildIndustryCollectionSchema({ industry, featuredBusinesses }));
 
   return (
     <>
       <SiteHeader />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString }} />
+      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
       <main className="flex flex-1 flex-col bg-background">
         <div className="border-b border-border bg-card px-4 py-10 text-center sm:px-6">
           <p className="text-sm text-text-secondary">

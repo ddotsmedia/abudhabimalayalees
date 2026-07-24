@@ -30,6 +30,15 @@ function pageSpeedUrl(path: string): string {
   return `https://pagespeed.web.dev/analysis?url=${encodeURIComponent(`${getSiteUrl()}${path}`)}&form_factor=mobile`;
 }
 
+// SEO Phase 7.3 task 4 — Google's own current, actively-maintained
+// structured-data tool (not retired, unlike SEO Phase 6.2's Mobile-
+// Friendly Test finding — Rich Results Test replaced the old separate
+// Structured Data Testing Tool back in 2020 and is still the real
+// current one).
+function richResultsUrl(path: string): string {
+  return `https://search.google.com/test/rich-results?url=${encodeURIComponent(`${getSiteUrl()}${path}`)}`;
+}
+
 export const metadata: Metadata = { title: 'SEO Audit — NAP Consistency | Abu Dhabi Malayalees' };
 
 // SEO Phase 4.1 task 2 — a genuine Server Component, deliberately NOT
@@ -56,12 +65,13 @@ export const metadata: Metadata = { title: 'SEO Audit — NAP Consistency | Abu 
 export default async function AdminSeoAuditPage() {
   const ctx = await createTRPCContext({ headers: await headers() });
   const caller = createCaller(ctx);
-  const [audit, headingAudit, imageAltAudit, vitals, mobileAudit] = await Promise.all([
+  const [audit, headingAudit, imageAltAudit, vitals, mobileAudit, jsonLdAudit] = await Promise.all([
     caller.admin.getNapAudit(),
     caller.admin.getHeadingAudit(),
     caller.admin.getImageAltAudit(),
     caller.admin.getWebVitalsSummary(),
     caller.admin.getMobileFriendlyAudit(),
+    caller.admin.getJsonLdAudit(),
   ]);
 
   return (
@@ -410,6 +420,112 @@ export default async function AdminSeoAuditPage() {
           </table>
         </div>
       )}
+
+      <h2 className="mt-12 font-heading text-lg font-semibold text-foreground">JSON-LD Structured Data</h2>
+      <p className="mt-1 max-w-2xl text-sm text-text-secondary">
+        {jsonLdAudit.sourceAudit.length} page{jsonLdAudit.sourceAudit.length === 1 ? '' : 's'} emit JSON-LD —{' '}
+        {jsonLdAudit.sourceFlaggedCount} flagged (not using the shared, XSS-safe escaper, or emitting more than the
+        recommended 1-2 schema blocks). Below that, a live check: one real sample per schema type run through the
+        actual builder function and validated against schema.org&apos;s own minimum required fields — not a full
+        re-implementation of Google&apos;s Rich Results Test (the links further down are for that).
+      </p>
+
+      {jsonLdAudit.sourceAudit.length === 0 ? (
+        <div className="mt-6 flex flex-col items-center gap-3 rounded-lg border border-border py-16 text-center">
+          <AlertTriangle className="size-10 text-text-secondary" strokeWidth={1.5} />
+          <p className="text-text-secondary">No pages emit JSON-LD yet.</p>
+        </div>
+      ) : (
+        <div className="mt-6 overflow-x-auto rounded-lg border border-border">
+          <table className="w-full min-w-[640px] border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 text-left text-text-secondary">
+                <th className="px-4 py-3 font-medium">Route</th>
+                <th className="px-4 py-3 font-medium">Script blocks</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {jsonLdAudit.sourceAudit.map((page) => (
+                <tr key={page.route} className="border-b border-border last:border-b-0">
+                  <td className="px-4 py-3 align-top font-medium text-foreground">{page.route || '/'}</td>
+                  <td className="px-4 py-3 align-top text-foreground">{page.scriptCount}</td>
+                  <td className="px-4 py-3 align-top">
+                    {page.hasAnyIssue ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {!page.usesSharedHelperEverywhere && <IssueBadge label="Not using shared escaper" />}
+                        {page.exceedsRecommendedCount && <IssueBadge label={`${page.scriptCount} schema blocks (recommended max 2)`} />}
+                      </div>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
+                        <CheckCircle2 className="size-3.5" /> Consistent
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="mt-6 overflow-x-auto rounded-lg border border-border">
+        <table className="w-full min-w-[640px] border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-border bg-muted/40 text-left text-text-secondary">
+              <th className="px-4 py-3 font-medium">Schema type</th>
+              <th className="px-4 py-3 font-medium">Page</th>
+              <th className="px-4 py-3 font-medium">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {jsonLdAudit.liveChecks.map((check) => (
+              <tr key={check.type} className="border-b border-border last:border-b-0">
+                <td className="px-4 py-3 align-top font-medium text-foreground">{check.type}</td>
+                <td className="px-4 py-3 align-top text-foreground">{check.page}</td>
+                <td className="px-4 py-3 align-top">
+                  {!check.sampleAvailable ? (
+                    <span className="text-text-secondary">No real sample data yet</span>
+                  ) : check.valid ? (
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
+                      <CheckCircle2 className="size-3.5" /> Valid
+                    </span>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {check.errors.map((err, i) => (
+                        <IssueBadge key={i} label={err} />
+                      ))}
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mt-6 flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-4">
+        <p className="text-sm font-medium text-foreground">Run a live Google Rich Results Test</p>
+        <div className="flex flex-wrap gap-3">
+          {[
+            { label: 'Member Directory', path: '/directory' },
+            { label: 'Business Directory', path: '/business-directory' },
+            { label: 'Classifieds', path: '/classifieds' },
+            { label: 'News', path: '/news' },
+          ].map(({ label, path }) => (
+            <a
+              key={path}
+              href={richResultsUrl(path)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-sm font-medium text-gold-text hover:underline"
+            >
+              {label}
+              <ExternalLink className="size-3.5" />
+            </a>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
