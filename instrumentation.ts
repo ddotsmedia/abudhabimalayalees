@@ -15,6 +15,10 @@
 // suggestions recompute (no-op in every real environment right now since
 // ANTHROPIC_API_KEY is unset — see src/lib/ai/profile-optimizer.ts and
 // BLOCKERS.md).
+// Profile Enhancement Phase 1.3 — eighth worker, the weekly skill-
+// recommendation email sweep (deterministic DB correlation, not
+// AI-dependent — unlike the seventh worker above, this one is fully
+// live in every environment regardless of ANTHROPIC_API_KEY).
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { startEmailCampaignWorker } = await import('@/server/jobs/email-campaigns-worker');
@@ -31,5 +35,7 @@ export async function register() {
     startGmbReadbackWorker();
     const { startProfileAiSuggestionsWorker } = await import('@/server/jobs/profile-ai-suggestions-worker');
     startProfileAiSuggestionsWorker();
+    const { startSkillRecommendationsWorker } = await import('@/server/jobs/skill-recommendations-worker');
+    startSkillRecommendationsWorker();
   }
 }

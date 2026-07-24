@@ -13,6 +13,7 @@ import { computeCompletenessScore, buildCompletenessBreakdown, MAX_ACHIEVABLE_CO
 import { computeBusinessCompletenessScore, buildBusinessCompletenessBreakdown, MAX_ACHIEVABLE_BUSINESS_COMPLETENESS } from '@/lib/business-completeness';
 import { isAiConfigured, generateProfileSuggestions, buildProfileSnapshot } from '@/lib/ai/profile-optimizer';
 import { generateProfileSummary } from '@/lib/ai/profile-summary';
+import { computeSkillRecommendations } from '@/lib/skill-recommendations';
 
 // Registration Phase 4.1 task 4's precedence: email/phone/linkedin are
 // "auto-granted on verification" — there's no dedicated event/webhook to
@@ -607,4 +608,24 @@ export const profileRouter = createTRPCRouter({
 
       return { summary };
     }),
+
+  // Profile Enhancement Phase 1.3 task 2 — same reconciliation as
+  // generateProfileSummary/getProfileOptimizationSuggestions above: the
+  // brief's "takes member_id" is dropped in favor of resolving the
+  // caller's own member row from ctx.userId, since this is a
+  // self-service recommendation list a stranger has no business
+  // triggering (or seeing) for someone else's profile. No caching table
+  // — unlike Phase 1.1's suggestions (a real per-call Claude Haiku
+  // cost), this is a cheap deterministic DB correlation query (see
+  // computeSkillRecommendations), so it's safe to recompute on every
+  // call and get a live-accurate list — the verification flow's own
+  // "adds a skill, recommendation disappears, new ones appear" only
+  // works cleanly if this isn't served from a stale cache.
+  getSkillRecommendations: protectedProcedure.query(async ({ ctx }) => {
+    const [memberRow] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!memberRow) return { hasProfile: false as const, recommendations: [] };
+
+    const recommendations = await computeSkillRecommendations(ctx.db, memberRow.id);
+    return { hasProfile: true as const, recommendations };
+  }),
 });

@@ -96,3 +96,13 @@ export const gmbReadbackQueue = new Queue(GMB_READBACK_QUEUE, { connection: pars
 export const PROFILE_AI_SUGGESTIONS_QUEUE = 'profile-ai-suggestions';
 
 export const profileAiSuggestionsQueue = new Queue(PROFILE_AI_SUGGESTIONS_QUEUE, { connection: parseConnectionOptions() });
+
+// Profile Enhancement Phase 1.3 task 5 — "weekly email... 3 new skills
+// trending in your industry." Own queue, same "distinct domain/failure
+// surface" reasoning as PROFILE_AI_SUGGESTIONS_QUEUE right above — a
+// deterministic DB query + email send shouldn't share a failure mode
+// with that queue's own live Claude Haiku calls, even though both are
+// weekly member sweeps.
+export const SKILL_RECOMMENDATIONS_QUEUE = 'skill-recommendations';
+
+export const skillRecommendationsQueue = new Queue(SKILL_RECOMMENDATIONS_QUEUE, { connection: parseConnectionOptions() });

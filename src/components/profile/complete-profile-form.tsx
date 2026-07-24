@@ -13,6 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES } from '@/server/db/schema/enums';
 import { computeCompletenessScore, buildCompletenessBreakdown, MAX_ACHIEVABLE_COMPLETENESS } from '@/lib/profile-completeness';
 import { CAREER_LEVEL_LABELS, CAREER_LEVEL_DESCRIPTIONS } from '@/lib/career-level';
+import { PROFICIENCY_LABELS } from '@/lib/skill-proficiency';
+import { RecommendedSkillsSection } from '@/components/profile/recommended-skills-section';
 import { PhotoCropModal, type CroppedPhoto } from '@/components/profile/photo-crop-modal';
 import { CoverImageSection } from '@/components/profile/cover-image-section';
 import { ComplianceSection } from '@/components/profile/compliance-section';
@@ -22,12 +24,6 @@ import { useTranslations } from '@/lib/i18n/context';
 
 const PHOTO_ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-
-const PROFICIENCY_LABELS: Record<(typeof SKILL_PROFICIENCY_VALUES)[number], string> = {
-  beginner: 'Beginner',
-  intermediate: 'Intermediate',
-  expert: 'Expert',
-};
 
 const MAX_SKILLS = 15;
 const SUBMIT_THRESHOLD = 50;
@@ -317,6 +313,8 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
       </div>
 
       <SkillsSection skills={mySkills.data ?? []} isLoading={mySkills.isLoading && !!profile?.id} />
+
+      {profile?.id && <RecommendedSkillsSection />}
 
       {/* Registration Phase 6.2 task 3's "optional step" — auto-saves
           independently (same pattern as SkillsSection/ComplianceSection

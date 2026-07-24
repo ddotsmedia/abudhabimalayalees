@@ -3,22 +3,12 @@ import { db } from '@/server/db';
 import { user, members, memberSkills, emailCampaignLogs } from '@/server/db/schema';
 import { sendEmail } from '@/lib/email';
 import { computeCompletenessScore } from '@/lib/profile-completeness';
-import { signUnsubscribeToken } from '@/lib/unsubscribe-token';
+import { appUrl, unsubscribeFooter } from '@/lib/email-footer';
 import { emailCampaignQueue } from '@/server/jobs/queue';
 
 const WELCOME_DELAY_MS = 1000;
 const REMINDER_DELAY_MS = 3 * 24 * 60 * 60 * 1000;
 const REMINDER_THRESHOLD = 50;
-
-function appUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL ?? 'https://abudhabimalayalees.com';
-}
-
-function unsubscribeFooter(userId: string): string {
-  const token = signUnsubscribeToken(userId);
-  const url = `${appUrl()}/api/unsubscribe?token=${encodeURIComponent(token)}`;
-  return `<p style="color:#888888;font-size:12px;margin-top:24px">Don't want these emails? <a href="${url}">Unsubscribe</a>.</p>`;
-}
 
 // Registration Phase 8.5 task 2 — called unconditionally from
 // src/lib/auth.ts's existing `databaseHooks.user.create.after` hook for
