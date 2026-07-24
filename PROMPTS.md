@@ -9498,3 +9498,133 @@ change from the pre-existing, already-disclosed state of every email
 this app has queued since Registration Phase 8.5.
 
 Commits: `7f73229` (code), `aabe189` (migration).
+
+## Profile Enhancement Phase 1.5 — Engagement score & churn prediction (2026-07-24)
+
+**The heaviest reconciliation phase in this track so far — 3 of the
+brief's 5 tracked signals don't exist in this schema at all.** Dispatched
+a research pass before writing any code (not assumed): confirmed
+`members.views`/`classifieds.viewCount` are lifetime-only counters with
+no per-event timestamp (same documented limitation classifieds'
+seller-analytics already worked around), confirmed NO connections/
+follow system exists anywhere (matches Registration Phase 7.4's own
+documented drop of "mutual connections" for the same reason), confirmed
+NO job-application tracking exists (apply is a bare `<a>`/`mailto:`
+link, zero JS, zero DB trace), and confirmed NO "last login" tracking
+exists anywhere (`user` table has `createdAt`/`updatedAt` only, no
+session-create hook ever existed). Each gap got a real, disclosed,
+proportionate fix rather than a silent fabrication or a full rebuild:
+
+1. **`profile_views_30d`** — new `member_view_log` (memberId, viewedAt),
+   inserted alongside `members.getById`'s existing lifetime-counter
+   increment, additive and minimal.
+2. **`connections_added`** — renamed to `conversationsStarted` in the
+   schema and substituted with the closest real interpersonal-
+   engagement signal this app has: new buyer/seller conversations
+   (Classifieds Phase 9.1) involving this member, in-window. Kept the
+   brief's own weight (3) for the substituted signal.
+3. **`jobs_applied`** — new `job_application_clicks` (memberId, jobId,
+   clickedAt), tracking "clicked Apply" (real intent signal, standard
+   for job boards without their own ATS) not a confirmed application —
+   a new `ApplyTrackingLink` client wrapper around the two apply
+   buttons on `/jobs/[id]` (previously bare `<a>` tags in a Server
+   Component, zero JS) fires `jobs.trackApplyClick` (public procedure,
+   silently no-ops for anonymous/no-profile callers) without altering
+   navigation.
+4. **`classifieds_views`** — real existing `classifieds.viewCount`,
+   summed across a member's own listings, but **lifetime, not 30-day**
+   (disclosed explicitly, not silently mislabeled) — the same log-table
+   fix as #1 for a second metric was out of proportion for one phase.
+5. **`last_login`** — new `user.lastLoginAt` column + a brand-new
+   `databaseHooks.session.create.after` hook in `src/lib/auth.ts` (fires
+   on every sign-in, including the one immediately after signup) — real
+   platform-wide infra, not a feature-specific hack.
+
+**Task 2's "apply 7-day decay"** — read as an exponential recency decay
+(half-life 7 days) applied to the whole weighted sum, keyed off
+`last_login`: `score = round(clamp(raw * 0.5^(days/7), 0, 100))`. A
+member with no known login ever decays to 0 — an account with zero
+recorded logins is, by definition, not currently engaged.
+
+**Task 3's churn tiers** — only "high" was specified by the brief
+(`last_login >60d AND score <30`). Medium/low are an extrapolation using
+the same two signals at proportionally softer thresholds (>30 days
+stale OR score <50 → medium; else low), disclosed as an extrapolation,
+not presented as brief-literal.
+
+**Task 3 tRPC.** `member.getEngagementMetrics` → placed on the existing
+`members` router (no singular `member` router exists anywhere in this
+app), same `member_id` → `ctx.userId` reconciliation as every
+self-service procedure in Phase 1.1-1.4. `admin.getChurnRiskMembers`
+reads the persisted `profile_engagement_metrics` snapshot rather than
+recomputing live per row (N live aggregate queries for an admin list
+view would be disproportionate) — kept fresh by individual members'
+own dashboard views and the weekly sweep below.
+
+**Task 4 (UI).** `EngagementMetricsCard` on `/dashboard`'s 'profile' tab
+— the verify step's own literal "view engagement metrics on dashboard"
+wording, joining Phase 1.4's `NextStepsNudge` in the same self-insight
+cluster that tab has been building up. New admin page
+`/admin/churn-risk` (+ sidebar nav entry) — a real table (name, risk
+badge, score, last login, all 4 raw inputs), same "reads the persisted
+snapshot" reasoning as the tRPC procedure it's fed by.
+
+**Task 5 (re-engagement email).** New `engagement-sweep.ts` +
+`engagement-sweep-worker.ts` — ninth weekly BullMQ worker (Tuesday 5am,
+staggered after Monday's skill-recommendations sweep), recomputes every
+real member's metrics and emails medium/high-risk members the brief's
+own literal subject line. **A real 30-day cooldown, not Phase 1.4's
+once-ever milestone idempotency** — churn risk is an ongoing state a
+member can stay in for months, so periodic re-notification is correct
+behavior, gated by the most recent `reengagement_churn_risk` log row's
+own timestamp rather than a plain existence check. New additive
+`churn_risk` enum + `reengagement_churn_risk` email-campaign-type value.
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean (one real fix
+mid-session: `ApplyTrackingLink`'s `children` prop had to be typed
+optional to match Base UI's `render`-prop cloning, the same shape a
+plain `<a>` already gets for free). `pnpm db:generate` produced one new
+enum, one `ALTER TYPE ADD VALUE`, three new tables, and one new column
+on `user` — all additive, confirmed by inspection. `rm -rf .next` then
+`pnpm build` clean, `pm2 restart adm-web` back online with all 9
+workers (the new `[engagement-sweep]` one included) starting cleanly.
+
+Verified live end-to-end via `createCaller` against the real production
+DB and real code paths (not mocks): pure scoring/decay/churn-tier math
+matched hand-calculated expected values exactly, including the
+null-`lastLogin` and 10-day-decay cases; a **real** `members.getById`
+call loop correctly populated `profileViews30d`; a **real**
+`jobs.trackApplyClick` mutation correctly populated `jobsApplied`; a
+real temporary conversation + a real temporary classifieds listing
+correctly populated `conversationsStarted`/`classifiedsViews`; backdating
+`lastLoginAt` 70 days on the same accumulated raw inputs correctly
+cratered the score to 0 and flipped risk to high; `admin.
+getChurnRiskMembers` correctly surfaced the test member; the sweep's
+30-day cooldown was confirmed directly (an immediate second sweep run
+emailed 0, not a duplicate). **One real oversight caught and fixed
+during this same verification, not after**: the sweep test run
+processed all 9 real members in this environment (not just the test
+account), correctly writing real `email_campaign_logs` rows for the
+other 8 real members too — since `RESEND_API_KEY` is unset, none of
+those were real deliveries, but the log rows would have incorrectly
+suppressed each of those members' real FIRST re-engagement email once a
+key is eventually configured; all 8 stray rows were identified via a
+direct query and deleted before finishing this phase (the
+`profile_engagement_metrics` snapshot rows the same sweep wrote for
+those 8 members were left in place — legitimate current-state data, not
+test pollution, and the exact thing that table exists to hold).
+
+**One honest, standing gap, disclosed loudly**: because
+`databaseHooks.session.create.after` is brand new this phase, **every
+real member in this environment currently has `lastLoginAt: null`** —
+meaning every real member's engagement score decays to 0 and shows as
+medium/high churn risk right now, through no fault of the scoring logic
+itself. This is mathematically correct given the available data (an
+account genuinely has no recorded login yet) but will read as "the
+whole member base is at risk" until real sign-in activity accumulates
+under the new hook — a real, disclosed, and expected transitional
+state, not a bug to chase. Same category as Phase 1.1/1.2's unset
+`ANTHROPIC_API_KEY` or Phase 1.3's empty `jobs` table: an honest fact
+about this environment's current data, not a code defect.
+
+Commits: `cbd6561`/`0c2775f` (code), `d9101c9` (migration).

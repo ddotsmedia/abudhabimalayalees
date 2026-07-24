@@ -10483,3 +10483,93 @@ instruction and may need revisiting.
        triggered live-compute query inserting an identical row on every
        read would have made the history table meaningless as an actual
        history.
+
+212. **Profile Enhancement Phase 1.5 — 3 of the brief's 5 tracked
+     signals (`connections_added`, `jobs_applied`, `last_login`) didn't
+     exist in this schema at all**, and a 4th (`profile_views_30d`)
+     couldn't be computed from existing data (lifetime-only counters,
+     no per-event log). Dispatched research subagents to confirm each
+     gap by direct code inspection before writing any implementation —
+     not assumed from memory of prior phases' own findings, though
+     `connections_added`'s absence does match Registration Phase 7.4's
+     already-documented drop of "mutual connections" for the identical
+     reason. Each gap got a real, minimal, additive fix:
+
+     - `connections_added` → renamed to `conversationsStarted` and
+       substituted with real conversation data (Classifieds Phase 9.1
+       messaging) rather than keeping the brief's misleading column
+       name for a concept that doesn't exist. This is a deliberate
+       DEVIATION from the brief's literal schema spec, not an oversight
+       — logged prominently so a future session doesn't "fix" the
+       column name back to match the brief without knowing why it was
+       changed.
+     - `jobs_applied` tracks apply-CLICKS (new `job_application_clicks`
+       table + a new `ApplyTrackingLink` client wrapper around
+       `/jobs/[id]`'s previously-bare `<a>`/`mailto:` links), not
+       confirmed applications — this app has no application-management
+       system and building one would be far outside "one feature per
+       prompt." Standard job-board convention when there's no owned
+       ATS; disclosed as intent, not completion.
+     - `last_login` required adding this app's FIRST-EVER sign-in hook
+       (`databaseHooks.session.create.after` in `src/lib/auth.ts`) —
+       every prior phase that needed login-adjacent behavior worked
+       around its absence rather than adding it (e.g. Registration
+       Phase 8.5's own `sendIncompleteProfileReminder` uses signup time,
+       not login time). This is real, general platform infra now
+       available to any future phase that needs it, not a
+       feature-specific one-off.
+     - `profile_views_30d` needed a new `member_view_log` (memberId,
+       viewedAt), inserted alongside `members.getById`'s existing
+       lifetime `views` counter increment — additive, doesn't touch or
+       replace the existing counter's own semantics.
+     - `classifieds_views` stayed a LIFETIME sum (real data, real
+       `classifieds.viewCount`, just not windowed) — a second new
+       per-view log table in the same phase as the profile-views one
+       was judged out of proportion; disclosed explicitly in both code
+       comments and PROMPTS.md rather than silently labeled "30-day"
+       when it isn't.
+
+     **Task 2's "apply 7-day decay"** was interpreted as an exponential
+     recency decay (half-life 7 days) on the whole weighted score, keyed
+     off `last_login` — not a second windowing pass on the already-
+     windowed inputs. This interpretation is what makes the churn-risk
+     check (task 3) and the score cohere: an inactive member's score
+     naturally craters over time even if their historical activity
+     counts stay fixed. Verified the exact decay math by hand
+     (`0.5^(days/7)`) against the live function's output before trusting
+     it anywhere else.
+
+     **Task 3's medium/low churn tiers are an extrapolation**, not
+     brief-literal — only "high" was specified
+     (`last_login >60d AND score <30`). Softer proportional thresholds
+     (>30 days stale OR score <50 → medium) were chosen and disclosed
+     as an extrapolation rather than presented as if the brief specified
+     them.
+
+     **A real near-miss caught during this phase's own verification,
+     not after shipping**: running the re-engagement sweep once to
+     verify its logic processed all 9 real members in this environment
+     (not just the throwaway test account), writing real
+     `email_campaign_logs` rows for the other 8 real members. Since
+     `RESEND_API_KEY` is unset, none of those were real sends — but the
+     log rows themselves would have incorrectly suppressed each of
+     those 8 real members' genuine FIRST re-engagement email once a key
+     is eventually configured (the 30-day cooldown check has no way to
+     distinguish "already notified for real" from "a verification
+     script ran the sweep function once"). Caught by checking the table
+     directly rather than assuming a single-member cleanup was
+     sufficient, and all 8 stray rows were deleted. Lesson for any
+     future phase whose weekly sweep touches every real member for
+     verification purposes: always check whether a "test run" wrote
+     real per-member state for members OTHER than the one being
+     directly tested, not just the intended target.
+
+     **Standing, loudly-disclosed transitional gap**: because the
+     sign-in hook is brand new, every real member currently has
+     `lastLoginAt: null`, which correctly decays every real member's
+     engagement score to 0 and flags the entire current member base as
+     medium/high churn risk. This is mathematically correct given
+     today's data (no session has been recorded under the new hook yet
+     for anyone) and will resolve naturally as real sign-ins accumulate
+     — not a bug, but worth knowing before treating `/admin/churn-risk`'s
+     current contents as meaningful without this context.
