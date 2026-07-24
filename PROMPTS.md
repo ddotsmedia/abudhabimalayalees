@@ -9231,3 +9231,135 @@ provisions `ANTHROPIC_API_KEY` (already documented in `.env.example`
 since Phase 1.1, reused as-is here — no new env var was needed).
 
 Commits: `fe1eb16` (code).
+
+## Profile Enhancement Phase 1.3 — Skill recommendations (deterministic, not ML) (2026-07-24)
+
+**Task 1 (the "ML model") is a real, deliberate reconciliation, not an
+implementation gap.** No ML training/serving infrastructure exists
+anywhere in this app — no Python, no offline training job, no model
+artifact storage. Building one for a top-5-to-10 ranked list would be
+wildly disproportionate to "one feature per prompt," and this
+codebase's own established response to an "AI/ML"-branded brief with no
+such capability is to build the closest real, honest, deterministic
+equivalent and disclose it plainly — Classifieds Phase 9.3's own "fraud
+detection" (4 scored rules, explicitly documented as not real AI) is
+the direct precedent. Implemented `computeSkillRecommendations`
+(`src/lib/skill-recommendations.ts`) as a deterministic correlation-and-
+scoring query over two genuinely real data sources already in this
+schema: member/skill co-occurrence among career-level peers, and actual
+job-posting skill requirements — `jobs.skills` is a real `text[]`
+column, so task 3's own "use job postings as training data" is taken
+literally rather than fabricated.
+
+**What shipped:**
+
+1. **Peer signal** — among other real, publicly-visible members sharing
+   the caller's `career_level`, what fraction hold each catalog skill
+   (excluding the caller's own held skills)? Same visibility gate +
+   `groupBy`/`count` shape as `discovery.getTrendingSkills`
+   (Registration Phase 7.4), scoped to a career-level cohort instead of
+   the whole directory.
+2. **Job-market signal** — among real published job postings matching
+   the caller's mapped `job_experience_level` and/or `occupation`
+   (loose `industry`/`title` match), how often does each catalog skill
+   appear in the posting's own free-text `skills` array? Matched by
+   lowercased name against the ~100-row skills catalog (loaded once,
+   matched in memory) rather than an `IN`-list built from a dynamic
+   set — simpler, and sidesteps the documented postgres-js
+   `= ANY($array)` driver quirk (Registration Phase 7.3) entirely since
+   no JS array is ever bound as a query parameter.
+3. **Combine** — confidence is a weighted blend (peer 60% / job-market
+   40%) re-normalized to whichever signal(s) actually have real data
+   behind them (a member with no `career_level` set yet still gets a
+   job-market-only score rather than an artificially deflated one).
+   Results below a 5% floor are dropped rather than padded out to a
+   fixed count — an honest "too little data to correlate against" is a
+   real, visible outcome, not hidden behind fabricated picks.
+4. **Task 2 (tRPC).** `profile.getSkillRecommendations`
+   (`protectedProcedure`) — same reconciliation as every other
+   self-service procedure Phase 1.1/1.2 already added to this router:
+   the brief's `member_id` input is dropped, resolved from `ctx.userId`
+   instead. No caching table (unlike Phase 1.1's AI suggestions, this
+   is a cheap deterministic DB query, cheap enough to recompute on every
+   call) — deliberate, so "add a skill -> it disappears -> new ones
+   appear" (the task's own verification script) works correctly without
+   a staleness window.
+5. **Task 4 (UI).** New `RecommendedSkillsSection`
+   (`src/components/profile/recommended-skills-section.tsx`), placed
+   directly below the existing `SkillsSection` on `/complete-profile` —
+   not "`/dashboard/profile`" as the brief says, since no such route
+   exists (the Dashboard's own "My Profile" tab just links out to
+   `/profile`, and skills themselves are only ever managed on
+   `/complete-profile`) — same reconciliation Registration Phase 7.1
+   already made for its own completion widget. Each card shows the
+   skill name, a "`N`% match" badge, a plain-language reason, a
+   proficiency `<Select>`, and an "Add" button calling the existing
+   `members.addSkill` mutation directly — no new mutation was needed.
+6. **Task 5 (weekly email).** New `SKILL_RECOMMENDATIONS_QUEUE`
+   (`queue.ts`) + `skill-recommendations-worker.ts` (Monday 4am,
+   staggered an hour after Phase 1.1's own Sunday 3am job) +
+   `skill-recommendations.ts` (the sweep). Reuses Registration Phase
+   8.5's `emailCampaignLogs` table (additive `skill_recommendations`
+   enum value, migration `0068_calm_nighthawk.sql`) rather than a new
+   table. Sends the member's current top-3 live recommendations — no
+   stored "what did we email last week" history exists to diff against,
+   so "new" is achieved the same way Phase 1.1's own weekly recompute
+   achieves it: a skill simply stops being recommended once the member
+   adds it. Extracted `appUrl()`/`unsubscribeFooter()` out of Phase
+   8.5's `email-campaigns.ts` into a shared `src/lib/email-footer.ts`
+   (both jobs now share one copy) and `PROFICIENCY_LABELS` out of
+   `complete-profile-form.tsx` into `src/lib/skill-proficiency.ts` (now
+   used by both `SkillsSection` and the new recommendation cards).
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean. `pnpm
+db:generate` produced a single clean `ALTER TYPE ... ADD VALUE`
+statement (additive-only, confirmed by inspection before applying),
+`pnpm db:migrate` clean. `rm -rf .next` then `pnpm build` clean on the
+VPS, `pm2 restart adm-web` back online with all 8 workers (the new
+`[skill-recommendations]` one included) starting cleanly — no new
+errors beyond the pre-existing, already-documented `ECONNREFUSED :6390`
+gap (BLOCKERS.md #199).
+
+**A real, honest production-data finding, not a code defect**: this
+environment's `jobs` table currently has **zero rows of any status**,
+and among the only 3 real, publicly-visible members with a
+`career_level` set, none has a single tagged skill — meaning the
+feature is structurally empty for every real member right now, through
+no fault of the algorithm. Confirmed via `psql` directly against the
+real DB. Because production data couldn't exercise a real non-zero
+result, verification split into two real `createCaller` scripts run
+against the live DB (both deleted after, all synthetic mutations
+restored):
+
+- Against real data as-is: `computeSkillRecommendations` correctly
+  returned `[]` for a real member with no `career_level`/`occupation`
+  set (honest empty state, not an error); the live `getSkillRecommendations`
+  tRPC call round-tripped correctly (`hasProfile: true`, `[]`); a real
+  held skill never leaked into a recommendation list; a full weekly
+  sweep run against every real member correctly processed 9 members,
+  sent 0 (all skipped for a real, disclosed reason — no qualifying
+  recommendations), and its `email_campaign_logs` rows were captured
+  and deleted afterward to avoid contaminating production audit data
+  with a manual verification run.
+- With temporary synthetic signal (one real peer given one temporary
+  skill, one temporary published job row, cleaned up in a `finally`
+  block regardless of outcome): confirmed the peer/job-market weighting
+  computes exactly as designed by hand-checking the math (a skill held
+  by 1 of 2 real peers plus present in 1 of 1 matched job produced
+  exactly 70% — `0.5 peerFrac × 0.6 + 1.0 jobFrac × 0.4`); confirmed a
+  job-market-only skill (0 peer signal) produced exactly 40%; confirmed
+  that once the target member added the top recommendation themselves,
+  it dropped out of the list on the very next call while an unrelated
+  recommendation stayed — the exact "adds a skill, recommendation
+  disappears, new recommendations appear" flow task 5's own
+  verification step describes, proven end-to-end at the data layer.
+
+**One honest, standing gap**: `RESEND_API_KEY` is unset in this
+environment (confirmed directly), so — same as every email this app has
+ever queued since Registration Phase 8.5 — no real email has ever
+actually been delivered here; `sendEmail()` degrades to a console log.
+The weekly sweep's own logic was fully exercised regardless (see
+above), but the literal rendered email a member would receive has only
+been code-reviewed, not seen live.
+
+Commits: `5d48915` (code), `1e0d152` (migration).

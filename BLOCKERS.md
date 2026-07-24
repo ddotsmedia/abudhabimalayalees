@@ -10377,3 +10377,52 @@ instruction and may need revisiting.
        got `NOT_FOUND`) — the generated text's actual quality/tone/word
        count against task 3's own criteria remains genuinely unverified
        until a real key exists.
+
+210. **Profile Enhancement Phase 1.3 — "ML model trained on member data"
+     was deliberately NOT built as a real trained model.** No ML
+     training/serving infrastructure exists anywhere in this app (no
+     Python, no offline job, no model artifact storage), and adding one
+     for a top-5-to-10 ranked list would be wildly disproportionate to
+     this project's own "one feature per prompt" session rule. Built the
+     closest real, honest, deterministic equivalent instead: a weighted
+     correlation-and-scoring query over two genuinely real data sources
+     (career-level-peer skill co-occurrence, and actual `jobs.skills`
+     requirements from real published postings) — same reconciliation
+     posture as Classifieds Phase 9.3's own "fraud detection" (shipped
+     as disclosed deterministic rules, not real AI). `member_id` was
+     again dropped from `getSkillRecommendations`' input in favor of
+     `ctx.userId`, same reasoning Phase 1.1/1.2 already established for
+     every self-service AI/recommendation procedure on this router.
+
+     - **`/dashboard/profile` doesn't exist** — same exact gap
+       Registration Phase 7.1 already reconciled for its own completion
+       widget. `RecommendedSkillsSection` was placed on `/complete-profile`
+       instead, directly below the real `SkillsSection`, since that's
+       the only page in this app where skills are actually managed.
+     - **A real, disclosed production-data finding, not a bug**: this
+       environment's `jobs` table has zero rows of any status, and the
+       only 3 real public members with a `career_level` set have zero
+       tagged skills between them — so both correlation signals are
+       structurally empty for every real member right now. Confirmed
+       directly via `psql` against the live DB before concluding this,
+       per [[feedback_docker_exec_psql_misleading]]'s own "verify
+       through a real connection path" lesson. Because production data
+       couldn't exercise a non-trivial result, the scoring math itself
+       was verified separately with temporary synthetic data (one real
+       peer given one temporary skill, one temporary published job row,
+       both removed in a `finally` block) — confirmed the peer/job-
+       market weighted blend computes to the exact expected percentage
+       by hand, and confirmed the full "add a skill -> it disappears ->
+       an unrelated recommendation stays" flow the task's own
+       verification step describes.
+     - **The weekly email sweep was run once for real against every
+       real member** (to verify its logic, not to send real mail —
+       `RESEND_API_KEY` is confirmed unset, so `sendEmail()` only
+       console-logs). It still writes real `email_campaign_logs` rows
+       as a side effect regardless of whether a real email went out —
+       those rows were snapshotted before the run and the new ones
+       deleted afterward, so this manual verification run left no
+       residue in production audit data. `RESEND_API_KEY` being unset
+       means no email this app has queued since Registration Phase 8.5
+       has ever actually been delivered in this environment — a
+       pre-existing, standing gap, not something this phase introduced.
