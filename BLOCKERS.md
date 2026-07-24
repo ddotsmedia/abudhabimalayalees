@@ -10426,3 +10426,60 @@ instruction and may need revisiting.
        means no email this app has queued since Registration Phase 8.5
        has ever actually been delivered in this environment — a
        pre-existing, standing gap, not something this phase introduced.
+
+211. **Profile Enhancement Phase 1.4 — built as a fully separate,
+     parallel score from the existing `profile-completeness.ts`
+     (Registration Phase 2.1/7.1), not a rebuild of it**, despite the
+     obvious conceptual overlap ("profile completeness"/"profile
+     strength" are the same idea to a user). The brief's own weights and
+     fields are genuinely different (bio not professionalSummary;
+     education/experience, which have no equivalent in the old system
+     at all), and the old score is load-bearing elsewhere (gates
+     `/complete-profile`'s submit threshold, feeds Registration Phase
+     7.4's discovery scoring) — changing its weights/fields for this
+     task would have rippled into both. Two scores now coexist by
+     design; flagged here explicitly in case a future phase is tempted
+     to "simplify" by merging them without checking what else depends
+     on the old one first.
+
+     - **"education entry"/"experience entry" were NOT built as
+       multi-entry work-history/education-history systems** (no such
+       concept — dated entries, employers, degrees — exists anywhere
+       else in this schema; LinkedIn-style CRUD for either would be a
+       far bigger feature than a single scoring-input weight warrants).
+       Added as two plain nullable `text` columns on `members` instead,
+       scored as a simple presence check — same granularity as the
+       pre-existing `bio` field.
+     - **`/dashboard/profile` still isn't a real route** — confirmed
+       again by reading `dashboard-view.tsx` directly (same finding as
+       Registration Phase 7.1 and Profile Enhancement Phase 1.3): it's
+       a static "My Profile" tab that was just a link-out card to
+       `/profile`. The full `ProfileStrengthSection` (score, pie chart,
+       next steps) went on the real `/profile` page; the dashboard tab
+       was additionally upgraded from a dead placeholder to a real
+       `NextStepsNudge` (using `profile.getNextSteps`) so that
+       procedure has a genuine second call site rather than being built
+       and never used by the UI.
+     - **Pie chart colors were chosen via the dataviz skill's actual
+       process, not eyeballed** — 6 fixed categorical slots in a fixed
+       order, validated with `validate_palette.js` for both light and
+       dark against this exact 6-slice set before writing any chart
+       code. All hard gates passed; light mode's contrast WARN (3 of 6
+       hues sub-3:1 on the light surface) is satisfied by a mandatory
+       legend + tooltip, not dismissed.
+     - **Milestone emails fire inline from a query, not a scheduled
+       job** — same "discrete per-member event, not a batch condition"
+       reasoning Registration Phase 8.5 used for its own signup-time
+       enqueue. `email_campaign_logs` (3 new additive enum values, one
+       per threshold) is the real idempotency guard, verified directly:
+       a full score walk from 20% to 100% correctly logged exactly one
+       email per threshold (50/75/90) despite `calculateStrength` being
+       called many times across the walk, and a repeat call at 100%
+       added zero duplicate rows.
+     - **Log-row dedup verified directly, not assumed**: 3 consecutive
+       `calculateStrength` calls with no underlying data change produced
+       exactly 1 `profile_strength_log` row, not 3 — confirmed via a
+       standalone script isolating just that behavior, since a page-view-
+       triggered live-compute query inserting an identical row on every
+       read would have made the history table meaningless as an actual
+       history.

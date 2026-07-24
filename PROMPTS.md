@@ -9363,3 +9363,138 @@ above), but the literal rendered email a member would receive has only
 been code-reviewed, not seen live.
 
 Commits: `5d48915` (code), `1e0d152` (migration).
+
+## Profile Enhancement Phase 1.4 — Profile strength analyzer (2026-07-24)
+
+**A deliberately separate, parallel score from `src/lib/profile-completeness.ts`
+(Registration Phase 2.1/7.1), not a rebuild of it.** The existing
+completeness score already gates `/complete-profile`'s own submit
+threshold and feeds discovery scoring (Registration Phase 7.4) — too
+risky to touch for "one feature per prompt." This brief's own weights
+(photo 20/bio 20/skills 15/education 15/experience 15/social 15) and
+fields (bio, not professionalSummary; education/experience, which don't
+exist anywhere in this schema) are genuinely different from the old
+system's (photo/careerLevel/professionalSummary/interestsAreas/skills/
+location), and task 5's milestone-email trigger is real new behavior
+the old system never had. Built as a fully independent system instead.
+
+**Task 1 (migration).** `profile_strength_log` (additive migration
+`0069_daffy_shadowcat.sql`) — a real append-only history table (unlike
+Phase 1.1's overwrite-in-place `profile_ai_suggestions`), which is what
+lets the milestone check (task 5) tell "just crossed 50%" from "has
+been at 62% for weeks" from the log itself, no separate tracking column
+needed. Also adds `members.education`/`members.experience` (plain
+nullable `text` columns, not a multi-entry work-history/education-
+history system — no such concept exists anywhere else in this schema,
+and building one would be a far bigger feature than a single scoring
+input warrants; "3+ skills"/"2+ social links" already reuse real
+multi-entry tables elsewhere, so these two are deliberately just a
+presence check at the same granularity as `bio`). 3 additive
+`email_campaign_type` enum values (`profile_strength_50/75/90` — one
+per threshold, so "has this member already been notified for 75%" is a
+plain indexed lookup rather than a payload column).
+
+**Task 2 (scoring).** `src/lib/profile-strength.ts` — `photo` (any
+value), `bio` (>50 trimmed chars), `skills` (3+, reusing `member_skills`),
+`education`/`experience` (either new field non-empty), `social` (2+ rows
+in the existing `social_links` table). All binary per-category, no
+partial credit — same granularity as the existing completeness system.
+
+**Task 3 (tRPC).** `profile.calculateStrength`/`profile.getNextSteps`,
+same `member_id` → `ctx.userId` reconciliation as every self-service
+procedure Phase 1.1-1.3 already added to this router. Both are queries
+(not mutations) despite writing a log row and potentially sending an
+email as side effects — same "side-effecting query" precedent Phase
+1.1's own `getProfileOptimizationSuggestions` already established here.
+`calculateAndLogProfileStrength` only inserts a new log row when the
+live score actually differs from the most recently logged one — a
+live-compute call on every `/profile` view would otherwise insert an
+identical row every time; verified directly (3 calls with unchanged
+data → exactly 1 row, not 3). `getNextSteps` isn't a dead second
+endpoint the UI never calls — see task 4's dashboard placement below.
+
+**Task 4 (UI).** New `ProfileStrengthSection` on `/profile` (not
+"`/dashboard/profile`" — reading `dashboard-view.tsx` confirmed that's
+just a static placeholder card linking out to `/profile`, the same
+non-route gap Registration Phase 7.1 and Profile Enhancement Phase 1.3
+already reconciled): progress bar, a real `recharts` pie chart
+(`profile-strength-pie-chart.tsx`, dynamically imported per Optimization
+Phase 5's own code-splitting precedent for this exact library), a
+"Next steps" list (top 3 by point value, each linking to a real `#photo`/
+`#bio`/`#education`/`#experience`/`#social-links` anchor — `#photo`/`#bio`
+already existed on `/profile`'s `ProfileForm`; `#education`/`#experience`
+are the two new fields added to that same form this phase; skills has no
+field on `/profile` at all, so it links to `/complete-profile#skillSearch`
+instead), and a motivational message built from the single highest-
+impact incomplete item so the "reach X%" number in the copy always
+matches what completing that ONE item would actually earn. **Also gave
+`profile.getNextSteps` a real second call site** — `dashboard-view.tsx`'s
+own 'profile' tab (literally the closest thing to "`/dashboard/profile`"
+in this app) was a static link-out card with no real content; it now
+shows the same lightweight next-steps list via a new `NextStepsNudge`
+component, closing a real, previously-flagged gap rather than leaving
+`getNextSteps` unused.
+
+**Pie chart color decision.** Used the dataviz skill's process before
+writing any chart code: 6 fixed categorical slots (blue/orange/aqua/
+yellow/magenta/green, the first 6 of the skill's validated 8-hue
+default), assigned in fixed order to the 6 breakdown categories (never
+cycled). Ran `validate_palette.js` for both light and dark against this
+chart's own 6-slice set — **all hard gates PASS in both modes**; light
+mode carries a contrast WARN on 3 of the 6 hues below 3:1 against the
+light chart surface, satisfied by shipping a visible legend + tooltip
+(the palette doc's own "relief" requirement) rather than relying on
+color alone. Incomplete (0-point) categories render in a muted gray
+(this app's own `--text-secondary`-family token) rather than an 8th
+categorical hue, so earned-vs-not reads before a viewer even checks the
+legend. Dark/light switching uses the same hydration-safe
+`useSyncExternalStore` "mounted" pattern `ThemeToggle` (Registration
+Phase 8.3) already established, not a `useEffect`+`setState` version
+this repo's eslint-hooks config rules out.
+
+**Task 5 (milestone emails).** Sent inline from `calculateStrength` the
+moment `calculateAndLogProfileStrength`'s own log-history comparison
+detects a crossing — not a scheduled sweep, since a milestone crossing
+is a discrete per-member event (same reasoning Registration Phase 8.5
+gave for enqueueing its own welcome/reminder jobs at signup time rather
+than a cron scan). `email_campaign_logs` is the real idempotency guard
+(checked before every send), so a re-triggered call — e.g. a score
+briefly dipping and re-crossing the same threshold — can't double-send.
+Extended `email-campaigns.ts` (Registration Phase 8.5) with
+`sendProfileStrengthMilestoneEmail` rather than a new dedicated
+queue/worker, since this is a single ad-hoc send, not a batch sweep —
+same category as Phase 8.5's own `enqueueSignupCampaigns`, unlike Phase
+1.1/1.3's own weekly-sweep workers which genuinely needed their own
+queue.
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean. `pnpm
+db:generate` produced 3 clean `ALTER TYPE ... ADD VALUE` statements, one
+`CREATE TABLE`, and two `ALTER TABLE ... ADD COLUMN` statements (all
+additive, confirmed by inspection before applying), `pnpm db:migrate`
+clean. `rm -rf .next` then `pnpm build` clean on the VPS, `pm2 restart
+adm-web` back online — no new errors beyond the pre-existing, already-
+documented `ECONNREFUSED :6390` gap. Verified live end-to-end via a
+`createCaller` script against a real test account (`ADM Test Photo`,
+starting state: photo set, everything else empty — snapshotted and
+fully restored afterward): walked photo-only (20) → +bio (40) →
++education (55, **crossed 50 exactly at this step**) → +experience (70)
+→ +3 skills (85, **crossed 75 exactly at this step**) → +2 social links
+(100, **crossed 90 exactly at this step**) — every intermediate score
+and every crossing fired at the exact right transition, not early, not
+late, not duplicated. Confirmed `getNextSteps` correctly returns `[]`
+once the score hits 100. Confirmed milestone-email idempotency directly:
+exactly one `email_campaign_logs` row per threshold existed after the
+full walk despite `calculateStrength` being called many times total,
+and a repeat call at 100% added zero new rows. All synthetic mutations
+(3 skills, 2 social links, bio/education/experience text, all log/email-
+log rows) removed afterward, confirmed the test account's real DB state
+matches exactly what it was before the run.
+
+**One honest, standing gap**: same as Phase 1.3's own weekly sweep —
+`RESEND_API_KEY` is unset in this environment, so every milestone email
+in the verification run above correctly attempted a send and logged it,
+but `sendEmail()` only console-logged rather than delivering — no
+change from the pre-existing, already-disclosed state of every email
+this app has queued since Registration Phase 8.5.
+
+Commits: `7f73229` (code), `aabe189` (migration).
