@@ -484,6 +484,13 @@
       "when": 1784879447709,
       "tag": "0068_calm_nighthawk",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1784885157861,
+      "tag": "0069_daffy_shadowcat",
+      "breakpoints": true
     }
   ]
 }
