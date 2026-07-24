@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck } from 'lucide-react';
+import { LayoutDashboard, Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown } from 'lucide-react';
 
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/admin', icon: LayoutDashboard },
@@ -17,6 +17,8 @@ const NAV_ITEMS = [
   { label: 'Classifieds', href: '/admin/classifieds', icon: Tag },
   { label: 'News', href: '/admin/news', icon: Newspaper },
   { label: 'Vault Audit', href: '/admin/vault-audit', icon: ShieldCheck },
+  // Profile Enhancement Phase 1.5 task 4.
+  { label: 'Churn Risk', href: '/admin/churn-risk', icon: TrendingDown },
   // SEO Phase 4.1 task 2 — NAP consistency audit.
   { label: 'SEO Audit', href: '/admin/seo-audit', icon: SearchCheck },
   { label: 'Bulk Import', href: '/admin/import', icon: Upload },

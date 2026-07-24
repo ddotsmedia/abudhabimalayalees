@@ -217,8 +217,15 @@ export const EMAIL_CAMPAIGN_TYPE_VALUES = [
   'profile_strength_50',
   'profile_strength_75',
   'profile_strength_90',
+  // Profile Enhancement Phase 1.5 task 5 — the churn-risk re-engagement
+  // nudge, additive.
+  'reengagement_churn_risk',
 ] as const;
 export const emailCampaignTypeEnum = pgEnum('email_campaign_type', EMAIL_CAMPAIGN_TYPE_VALUES);
+
+// Profile Enhancement Phase 1.5 task 1's own literal 3-value spec.
+export const CHURN_RISK_VALUES = ['low', 'medium', 'high'] as const;
+export const churnRiskEnum = pgEnum('churn_risk', CHURN_RISK_VALUES);
 
 // Classifieds Phase 9.2 — transaction history. 'cancelled' is part of
 // this migration's own literal 3-value spec even though no UI/mutation

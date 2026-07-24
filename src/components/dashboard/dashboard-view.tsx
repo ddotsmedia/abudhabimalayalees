@@ -12,6 +12,7 @@ import { MyJobsSection } from '@/components/dashboard/my-jobs-section';
 import { MyFavoritesSection } from '@/components/dashboard/my-favorites-section';
 import { CompletionProgressSection } from '@/components/dashboard/completion-progress-section';
 import { NextStepsNudge } from '@/components/dashboard/next-steps-nudge';
+import { EngagementMetricsCard } from '@/components/dashboard/engagement-metrics-card';
 import { MessagesSection } from '@/components/dashboard/messages-section';
 import { TransactionHistory } from '@/components/classifieds/transaction-history';
 
@@ -99,6 +100,7 @@ export function DashboardView() {
         {active === 'jobs' && <MyJobsSection />}
         {active === 'profile' && (
           <div className="flex flex-col gap-4">
+            <EngagementMetricsCard />
             <NextStepsNudge />
             <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card py-16 text-center">
               <User className="size-10 text-text-secondary" strokeWidth={1.5} />

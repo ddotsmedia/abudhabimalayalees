@@ -19,6 +19,8 @@
 // recommendation email sweep (deterministic DB correlation, not
 // AI-dependent — unlike the seventh worker above, this one is fully
 // live in every environment regardless of ANTHROPIC_API_KEY).
+// Profile Enhancement Phase 1.5 — ninth worker, the weekly engagement/
+// churn-risk recompute + re-engagement email sweep.
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { startEmailCampaignWorker } = await import('@/server/jobs/email-campaigns-worker');
@@ -37,5 +39,7 @@ export async function register() {
     startProfileAiSuggestionsWorker();
     const { startSkillRecommendationsWorker } = await import('@/server/jobs/skill-recommendations-worker');
     startSkillRecommendationsWorker();
+    const { startEngagementSweepWorker } = await import('@/server/jobs/engagement-sweep-worker');
+    startEngagementSweepWorker();
   }
 }

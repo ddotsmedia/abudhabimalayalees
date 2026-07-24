@@ -32,6 +32,14 @@ export const user = pgTable(
     phoneNumberVerified: boolean('phone_number_verified').notNull().default(false),
     twoFactorEnabled: boolean('two_factor_enabled').notNull().default(false),
     emailNotifications: boolean('email_notifications').notNull().default(true),
+    // Profile Enhancement Phase 1.5 — plain app-level tracking column,
+    // not a Better Auth plugin field (same category as
+    // `emailNotifications` above). Nothing populated this before this
+    // phase — no session-create hook existed anywhere in this app
+    // until now (see the new `databaseHooks.session.create.after` in
+    // src/lib/auth.ts). Null for every account that hasn't signed in
+    // since this shipped, including every pre-existing row.
+    lastLoginAt: timestamp('last_login_at'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },

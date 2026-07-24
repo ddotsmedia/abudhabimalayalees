@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { JOB_REMOTE_LABELS, JOB_TYPE_LABELS, formatSalary } from '@/components/jobs/job-card';
 import { getServerCaller } from '@/lib/trpc/server';
 import { getPageMetadata } from '@/lib/metadata';
+import { ApplyTrackingLink } from '@/components/jobs/apply-tracking-link';
 
 const EXPERIENCE_LABELS: Record<string, string> = {
   entry: 'Entry level',
@@ -139,14 +140,17 @@ export default async function JobDetailPage({
 
             <div className="border-t border-border pt-4">
               {job.applyMethod === 'external_url' && job.applyUrl ? (
-                <Button render={<a href={job.applyUrl} target="_blank" rel="noopener noreferrer" />} className="bg-gold text-foreground hover:bg-gold/85">
+                <Button
+                  render={<ApplyTrackingLink jobId={job.id} href={job.applyUrl} target="_blank" rel="noopener noreferrer" />}
+                  className="bg-gold text-foreground hover:bg-gold/85"
+                >
                   <Globe className="size-4" />
                   Apply externally
                 </Button>
               ) : job.applyMethod === 'email' ? (
                 job.contactInfoVisible ? (
                   job.applyEmail ? (
-                    <Button render={<a href={`mailto:${job.applyEmail}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+                    <Button render={<ApplyTrackingLink jobId={job.id} href={`mailto:${job.applyEmail}`} />} className="bg-gold text-foreground hover:bg-gold/85">
                       <Mail className="size-4" />
                       {job.applyEmail}
                     </Button>

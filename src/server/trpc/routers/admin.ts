@@ -25,6 +25,7 @@ import {
   services,
   industries,
   businessQa,
+  profileEngagementMetrics,
 } from '@/server/db/schema';
 import {
   COMPLIANCE_CHECK_TYPE_VALUES,
@@ -1164,4 +1165,35 @@ export const adminRouter = createTRPCRouter({
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Feature not found' });
       return { id: deleted.id };
     }),
+
+  // Profile Enhancement Phase 1.5 task 4 — reads the persisted
+  // profile_engagement_metrics snapshot (kept fresh by
+  // member.getEngagementMetrics on individual self-service views and
+  // the weekly re-engagement sweep for everyone else) rather than
+  // recomputing live for every member on every admin page load, which
+  // would mean N live DB aggregate queries per row for a list view. See
+  // BLOCKERS.md.
+  getChurnRiskMembers: adminProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db
+      .select({
+        memberId: members.id,
+        name: members.name,
+        email: user.email,
+        engagementScore: profileEngagementMetrics.engagementScore,
+        churnRisk: profileEngagementMetrics.churnRisk,
+        lastLogin: profileEngagementMetrics.lastLogin,
+        profileViews30d: profileEngagementMetrics.profileViews30d,
+        conversationsStarted: profileEngagementMetrics.conversationsStarted,
+        jobsApplied: profileEngagementMetrics.jobsApplied,
+        classifiedsViews: profileEngagementMetrics.classifiedsViews,
+        updatedAt: profileEngagementMetrics.updatedAt,
+      })
+      .from(profileEngagementMetrics)
+      .innerJoin(members, eq(members.id, profileEngagementMetrics.memberId))
+      .leftJoin(user, eq(user.id, members.userId))
+      .where(inArray(profileEngagementMetrics.churnRisk, ['medium', 'high']))
+      .orderBy(desc(sql`case ${profileEngagementMetrics.churnRisk} when 'high' then 2 when 'medium' then 1 else 0 end`), profileEngagementMetrics.engagementScore);
+
+    return rows;
+  }),
 });

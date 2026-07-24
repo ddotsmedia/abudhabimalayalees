@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, user } from '@/server/db/schema';
+import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, user, memberViewLog } from '@/server/db/schema';
 import { SLOT_MINUTES, timeToMinutes, minutesToTime, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { sendEmail } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
@@ -17,6 +17,7 @@ import { computeCompletenessScore } from '@/lib/profile-completeness';
 import { slugify } from '@/lib/slugify';
 import { isValidHandleFormat, isReservedHandle, suggestHandleBase, suggestHandleFallback } from '@/lib/handle';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+import { computeAndPersistEngagementMetrics } from '@/lib/engagement-metrics';
 
 // Registration Phase 8.4 task 1 — "profile.addPhotos (10 per day per
 // user)" doesn't literally exist anywhere in this router (checked via a
@@ -272,6 +273,14 @@ export const membersRouter = createTRPCRouter({
         .update(members)
         .set({ views: sql`${members.views} + 1` })
         .where(eq(members.id, input.id));
+
+      // Profile Enhancement Phase 1.5 — same event, also logged with a
+      // timestamp so profile_views_30d (task 1) can be a genuine
+      // windowed count, unlike the lifetime-only counter above. Same
+      // unconditional "every getById call counts" semantics as that
+      // counter (no self-view exclusion) — kept consistent rather than
+      // introducing a second, differently-defined notion of "a view."
+      await ctx.db.insert(memberViewLog).values({ memberId: input.id });
 
       return applyVisibility(row, ctx.userId);
     }),
@@ -965,4 +974,22 @@ export const membersRouter = createTRPCRouter({
 
       return created;
     }),
+
+  // Profile Enhancement Phase 1.5 task 3 — the brief names this
+  // "member.getEngagementMetrics" (singular router), but no such router
+  // exists anywhere in this app — every self-service member procedure
+  // lives on this one (`members`, plural), same place
+  // getOwnProfile/addSkill/getProfileSkills etc. already live. Added
+  // here rather than creating a second, near-duplicate router for one
+  // procedure. Same `member_id` → `ctx.userId` reconciliation as every
+  // self-service procedure in profile.ts. See BLOCKERS.md.
+  getEngagementMetrics: protectedProcedure.query(async ({ ctx }) => {
+    const [memberRow] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!memberRow) return { hasProfile: false as const };
+
+    const result = await computeAndPersistEngagementMetrics(ctx.db, memberRow.id);
+    if (!result) return { hasProfile: false as const };
+
+    return { hasProfile: true as const, ...result };
+  }),
 });

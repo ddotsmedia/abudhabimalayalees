@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, count, desc, eq, gte, ilike, isNull, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { jobs, businesses } from '@/server/db/schema';
+import { jobs, businesses, members, jobApplicationClicks } from '@/server/db/schema';
 import {
   JOB_TYPE_VALUES,
   JOB_REMOTE_VALUES,
@@ -325,5 +325,24 @@ export const jobsRouter = createTRPCRouter({
 
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
       return deleted;
+    }),
+
+  // Profile Enhancement Phase 1.5 task 1's `jobs_applied` — this app has
+  // no application-tracking system (see job-application-clicks.ts for
+  // why); this logs "clicked Apply," not a confirmed application.
+  // Public (not protectedProcedure) so an anonymous visitor's click
+  // doesn't throw a console-visible UNAUTHORIZED error from the
+  // fire-and-forget client call — it just silently no-ops, same as a
+  // signed-in caller with no `members` row yet (nothing to attribute
+  // the click to).
+  trackApplyClick: publicProcedure
+    .input(z.object({ jobId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.userId) return { tracked: false as const };
+      const [memberRow] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!memberRow) return { tracked: false as const };
+
+      await ctx.db.insert(jobApplicationClicks).values({ memberId: memberRow.id, jobId: input.jobId });
+      return { tracked: true as const };
     }),
 });

@@ -106,3 +106,11 @@ export const profileAiSuggestionsQueue = new Queue(PROFILE_AI_SUGGESTIONS_QUEUE,
 export const SKILL_RECOMMENDATIONS_QUEUE = 'skill-recommendations';
 
 export const skillRecommendationsQueue = new Queue(SKILL_RECOMMENDATIONS_QUEUE, { connection: parseConnectionOptions() });
+
+// Profile Enhancement Phase 1.5 task 5 — weekly engagement/churn-risk
+// recompute + re-engagement email sweep. Own queue, same "distinct
+// domain/failure surface" reasoning as every other weekly-sweep queue
+// above.
+export const ENGAGEMENT_SWEEP_QUEUE = 'engagement-sweep';
+
+export const engagementSweepQueue = new Queue(ENGAGEMENT_SWEEP_QUEUE, { connection: parseConnectionOptions() });

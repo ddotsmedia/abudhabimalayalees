@@ -3,6 +3,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { emailOTP, phoneNumber, twoFactor, captcha } from 'better-auth/plugins';
 import { createAuthMiddleware, APIError } from 'better-auth/api';
 import { Resend } from 'resend';
+import { eq } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { user, session, account, verification, members, twoFactor as twoFactorTable } from '@/server/db/schema';
 import { sendMessage, isWhatsAppConfigured } from '@/lib/whatsapp';
@@ -113,6 +114,20 @@ export const auth = betterAuth({
               target: members.userId,
               set: { photo: createdUser.image, updatedAt: new Date() },
             });
+        },
+      },
+    },
+    // Profile Enhancement Phase 1.5 — no hook fired on sign-in anywhere
+    // in this app before this phase (`user.create.after` above only
+    // fires on signup). Better Auth creates a real `session` row on
+    // every sign-in, and also immediately after signup itself — which
+    // correctly backdates a brand-new account's first `lastLoginAt` to
+    // "now" rather than leaving it null until a separate second
+    // sign-in. See BLOCKERS.md.
+    session: {
+      create: {
+        after: async (createdSession) => {
+          await db.update(user).set({ lastLoginAt: new Date() }).where(eq(user.id, createdSession.userId));
         },
       },
     },
