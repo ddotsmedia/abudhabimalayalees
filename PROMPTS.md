@@ -8974,3 +8974,109 @@ ld+json">` tag on a real public URL couldn't be curl-inspected either
 published page to target).
 
 Commits: `060f1ed` (code).
+
+## SEO Phase 7.3 — Comprehensive JSON-LD implementation (2026-07-24)
+
+**Task 1 (audit) found a real, concrete consolidation bug on the very
+first pass.** Grepped every `<script type="application/ld+json">` in
+the app (5 pages: business profile, business Q&A, business service
+detail, classifieds detail, industries) before writing any new code.
+Four of five already used the shared `toJsonLdScriptProps` escaper
+(SEO Phase 2.1's own extraction). The fifth — `/industries/[slug]/
+page.tsx` — still had its own hand-rolled `JSON.stringify(jsonLd)
+.replace(/</g, '\\u003c')`, a byte-for-byte duplicate of that exact
+function's own logic. The header comment on `toJsonLdScriptProps`
+itself says it was "extracted from the one prior JSON-LD precedent in
+this codebase (`src/app/industries/[slug]/page.tsx`)" — the extraction
+happened, but the *page* was never updated to actually call the new
+shared function afterward. A real, previously-invisible drift risk (two
+independent copies of a security-relevant escaping routine that could
+silently diverge) rather than a stylistic nit. Fixed by switching that
+page to the shared helper, and replacing its hardcoded `https://
+abudhabimalayalees.com` literal with `getSiteUrl()` (every other schema
+builder already does this; this was the one exception).
+
+**Task 2 (consolidate).** The existing schema design was already sound
+on inspection — `buildLocalBusinessSchema` correctly nests
+`AggregateRating`/`Review`/`geo` as properties of the `LocalBusiness`
+object itself rather than as sibling top-level types (schema.org's own
+correct pattern, and literally task 2's own named example). The one
+page with 2 separate `<script>` blocks (`/business-directory/[id]`:
+`LocalBusiness` + a services `ItemList`) is within the task's own
+"1-2 main schema types" guidance and represents two genuinely distinct
+entities (the business itself, and its services collection) — not
+merged further. The industries page's inline `CollectionPage` object
+was extracted into a new `buildIndustryCollectionSchema()` in
+`schema.ts`, for the same reason every other schema type already has a
+named builder: consistency, testability, and no more inline
+duplication of schema-shape logic across page files.
+
+**Task 3 (admin validator).** New `admin.getJsonLdAudit`, two halves:
+- *Static* (`src/lib/json-ld-audit.ts`, shares SEO Phase 5.1's source-
+  scan import-graph walk): counts `<script type="application/ld+json">`
+  blocks per page and flags any page where a script tag exists in a
+  file that never references the shared escaper — the exact class of
+  bug task 1 found, now with permanent regression coverage.
+- *Live* (in `admin.ts`, needs real DB access so it isn't a pure static
+  lib function): one real sample row per schema-emitting type — a
+  business, a classified, a service, an answered Q&A, an industry —
+  fetched via deliberately minimal, directly-selected fields (not each
+  page's full multi-query hydration; proportionate for a structural
+  smoke test, not a re-implementation of `getById` et al.), run through
+  the actual `build*Schema` function and a new `validateJsonLdSchema()`
+  (real structural checks: `@context`/`@type` present, JSON round-trip
+  survives, each known `@type`'s own real schema.org-required fields —
+  e.g. `FAQPage.mainEntity` must be non-empty with every `Question`
+  having a `name` and `acceptedAnswer.text`). When no real sample row
+  exists for a type yet (confirmed live: this environment currently has
+  no active service and no answered Q&A question), that type is
+  reported `sampleAvailable: false` — an honest disclosure, not a
+  fabricated pass or a silently-skipped row.
+
+**Task 4 (testing).** Added real Google Rich Results Test links
+(`search.google.com/test/rich-results?url=...`) for 4 sample pages
+(member directory, business directory, classifieds, news) to `/admin/
+seo-audit` — confirmed this tool is Google's actual current one (it
+replaced the old separate Structured Data Testing Tool back in 2020 and
+is still active), unlike SEO Phase 6.2's Mobile-Friendly Test finding
+where the named tool turned out to be genuinely retired.
+
+**Task 5 (error handling).** New `safeBuildSchema()` in `schema.ts`
+wraps a builder call in try/catch, returning `null` (logged via
+`console.error`) instead of letting an exception propagate. Applied at
+all 5 real call sites — a malformed field on one specific business/
+listing can no longer crash that entire page over what is, to a
+visitor, purely decorative structured data; the schema block is simply
+omitted, using the exact same `{jsonLd && <script>...}` conditional
+convention every optional schema block already used for "nothing to
+show" cases (e.g. a business with zero services).
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean. A standalone
+script confirmed `validateJsonLdSchema` correctly passes valid schemas
+and catches each class of real defect (missing `@context`, missing
+`name`, a non-object input, an empty `FAQPage.mainEntity` item). Re-ran
+every prior phase's own static audit (heading/image-alt/touch-target) —
+identical results, no regressions from the 6 touched page files. No
+migration — pure schema/admin-tooling work. `rm -rf .next` → `pnpm
+build` clean on the VPS, `pm2 restart adm-web` back online. Live `curl`
+confirmed both the fixed `/industries/[slug]` page (now correctly using
+the shared escaper, real JSON-LD rendered, no crash) and `/classifieds/
+[id]` (unchanged, still valid `Product` schema) render correctly
+post-deploy. **Real, live verification of `admin.getJsonLdAudit`
+itself** via `createCaller` against the production DB (the actual admin
+page can't be browser-tested — standing gap since SEO Phase 5.1):
+source audit correctly showed 0 flagged across all 5 pages; live checks
+correctly validated real `LocalBusiness`/`Product`/`CollectionPage`
+samples with 0 errors, and correctly/honestly reported `sampleAvailable:
+false` for `Service` and `FAQPage` (this environment currently has zero
+active services and zero answered Q&A questions — real facts, not tool
+bugs).
+
+**One honest, standing gap**: no headless browser exists in this
+sandbox, so the task's own literal "run Google Rich Results Test on
+sample pages... confirm all valid" step could not be executed against
+the live tool this session — the new admin links exist specifically so
+the user (or a future session with browser access) can run that
+directly.
+
+Commits: `1ec611a` (code).

@@ -10264,3 +10264,60 @@ instruction and may need revisiting.
        same disclosed-gap category as every prior phase's own PageSpeed/
        Lighthouse/Mobile-Friendly-Test limitation (no headless browser
        in this sandbox either way).
+
+207. **SEO Phase 7.3 — `/industries/[slug]/page.tsx` was found using its
+     own hand-rolled JSON-LD escaper instead of the shared
+     `toJsonLdScriptProps` — and, per that function's own existing
+     header comment, this page is literally the file the shared
+     function was ORIGINALLY extracted FROM (SEO Phase 2.1).** The
+     extraction added the reusable helper and used it in every schema
+     built afterward (LocalBusiness, Product, Service, FAQPage), but
+     never circled back to update the original page to actually call
+     it — it kept its own independent `JSON.stringify(jsonLd).replace(
+     /</g, '\\u003c')` copy the whole time, undetected until this
+     phase's own task-1 audit specifically went looking for exactly
+     this class of drift. Two real, disclosed implications: (a) this is
+     the concrete proof this phase's "audit and consolidate" mandate
+     was worth doing as a dedicated pass, not just something to assume
+     was already fine because a shared helper existed — extraction
+     without a follow-up consolidation of every consumer leaves the
+     original call site quietly out of sync; (b) the new static half of
+     `admin.getJsonLdAudit` (`src/lib/json-ld-audit.ts`) now specifically
+     checks for this exact pattern (a page rendering a JSON-LD script
+     tag without referencing the shared escaper anywhere in the same
+     file) going forward, so a future page built the same "extract a
+     helper, forget to migrate the source" way would be caught
+     immediately rather than needing another dedicated audit phase to
+     surface it.
+     - **Live-check sample-availability is a real, current snapshot,
+       not a tool limitation**: `admin.getJsonLdAudit`'s live checks
+       correctly reported `sampleAvailable: false` for both `Service`
+       (zero active services exist anywhere in this environment) and
+       `FAQPage` (zero answered Q&A questions exist — SEO Phase 7.2's
+       own test question was deliberately cleaned up after
+       verification). Both are genuinely accurate, disclosed facts
+       about this environment's current data, confirmed via a real
+       `createCaller` script run against the production DB — not a
+       gap in the audit tool itself, which correctly distinguishes "no
+       real data to test against yet" from "tested and failed" rather
+       than conflating the two the way a naive `try { ... } catch { fail
+       }` implementation would.
+     - **Minimal-field live samples, not full page-equivalent
+       hydration, is a deliberate proportionality choice**: replicating
+       each detail page's own complete multi-query data hydration
+       (e.g. `/business-directory/[id]`'s real `getById` +
+       `getCredentialsSummary` + `getPriceRange` + `getReviews` chain)
+       inside the admin audit procedure would have meant either (a)
+       duplicating that whole chain a second time, or (b) calling
+       other routers' procedures from within `admin.ts` via
+       `createCaller`, which risks a real circular import
+       (`root.ts` → `admin.ts` → `root.ts`) since `createCaller`/
+       `appRouter` themselves live in `root.ts`, which is what
+       registers `adminRouter` in the first place. Chose instead to
+       select only the specific real columns each `build*Schema`
+       function is actually known (by direct source inspection) to
+       read, with an explicit, commented type cast where the minimal
+       shape doesn't satisfy the full `RouterOutputs`-derived type —
+       proportionate for a structural smoke test whose job is "does
+       this crash or produce something schema.org-shaped," not a
+       byte-for-byte replica of the real page's own rendered output.
