@@ -498,6 +498,13 @@
       "when": 1784887287952,
       "tag": "0070_flimsy_silver_surfer",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1784890817811,
+      "tag": "0071_overconfident_black_queen",
+      "breakpoints": true
     }
   ]
 }
