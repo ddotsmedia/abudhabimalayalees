@@ -11,6 +11,10 @@
 // no-op in every real environment right now since GOOGLE_BUSINESS_PROFILE_ENABLED
 // is unset) and gmb-readback (an "optional" daily scaffold, same real
 // reasoning — see src/lib/google-business-profile.ts and BLOCKERS.md).
+// Profile Enhancement Phase 1.1 — seventh worker, the weekly AI profile
+// suggestions recompute (no-op in every real environment right now since
+// ANTHROPIC_API_KEY is unset — see src/lib/ai/profile-optimizer.ts and
+// BLOCKERS.md).
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { startEmailCampaignWorker } = await import('@/server/jobs/email-campaigns-worker');
@@ -25,5 +29,7 @@ export async function register() {
     startGmbSyncWorker();
     const { startGmbReadbackWorker } = await import('@/server/jobs/gmb-readback-worker');
     startGmbReadbackWorker();
+    const { startProfileAiSuggestionsWorker } = await import('@/server/jobs/profile-ai-suggestions-worker');
+    startProfileAiSuggestionsWorker();
   }
 }

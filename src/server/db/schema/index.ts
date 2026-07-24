@@ -45,3 +45,4 @@ export * from './industries';
 export * from './inquiries';
 export * from './featured-businesses';
 export * from './business-google-profile';
+export * from './profile-ai-suggestions';

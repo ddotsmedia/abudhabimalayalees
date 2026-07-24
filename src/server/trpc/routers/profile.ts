@@ -4,13 +4,14 @@ import { TRPCError } from '@trpc/server';
 import { sql, and, asc, count, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks, memberSkills, userPreferences } from '@/server/db/schema';
+import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks, memberSkills, userPreferences, profileAiSuggestions, type ProfileSuggestion } from '@/server/db/schema';
 import { BADGE_TYPE_VALUES, SOCIAL_PLATFORM_VALUES, LOCALE_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { validateSocialUrl } from '@/lib/social-links';
 import { redis } from '@/lib/redis';
 import { computeCompletenessScore, buildCompletenessBreakdown, MAX_ACHIEVABLE_COMPLETENESS } from '@/lib/profile-completeness';
 import { computeBusinessCompletenessScore, buildBusinessCompletenessBreakdown, MAX_ACHIEVABLE_BUSINESS_COMPLETENESS } from '@/lib/business-completeness';
+import { isAiConfigured, generateProfileSuggestions, buildProfileSnapshot } from '@/lib/ai/profile-optimizer';
 
 // Registration Phase 4.1 task 4's precedence: email/phone/linkedin are
 // "auto-granted on verification" — there's no dedicated event/webhook to
@@ -69,6 +70,12 @@ const notExpired = or(isNull(verificationBadges.expiresAt), gt(verificationBadge
 // ownership-check helpers living locally in whichever router uses them
 // (vault.ts's own helpers aren't exported either).
 const MAX_COVER_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+// Profile Enhancement Phase 1.1 — matches the BullMQ job's own weekly
+// cadence (see profile-ai-suggestions-worker.ts): a cached row younger
+// than this is served as-is rather than spending another live Claude
+// Haiku call on every dashboard/profile visit in between.
+const SUGGESTIONS_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 const COVER_MIME_TO_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' };
 
 const coverTargetInput = z.union([
@@ -470,5 +477,90 @@ export const profileRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       await ctx.db.update(user).set({ emailNotifications: input.enabled, updatedAt: new Date() }).where(eq(user.id, ctx.userId));
       return { enabled: input.enabled };
+    }),
+
+  // Profile Enhancement Phase 1.1 task 1 — brief says "takes member_id,"
+  // but this is a self-service AI-suggestions feature with a direct
+  // Apply-Suggestion write-back into the caller's own profile fields; a
+  // caller-supplied member_id would let anyone spend this app's Claude
+  // Haiku budget analyzing (and, via applySuggestion below, corrupting)
+  // a stranger's profile. Resolved the caller's own member row from
+  // ctx.userId instead — same "no input, resolve from session" shape as
+  // getCompletionProgress right above. See BLOCKERS.md.
+  //
+  // Suggestions are cached per-member (profile_ai_suggestions, one row,
+  // overwritten) and only regenerated via a real Claude Haiku call once
+  // older than SUGGESTIONS_STALE_MS or never computed — the weekly
+  // BullMQ job (profile-ai-suggestions-worker.ts) is what keeps that
+  // window from mattering for an active member in practice, but this
+  // query still has to handle "never run yet" for a brand new profile
+  // without waiting on the next cron tick.
+  //
+  // A member with no `members` row yet returns `hasProfile: false`
+  // rather than throwing NOT_FOUND — same "no row means defaults, not an
+  // error" contract as getComplianceStatus/getLocalePreference above, so
+  // a brand-new signup sees a real empty state instead of a thrown
+  // React Query error.
+  getProfileOptimizationSuggestions: protectedProcedure.query(async ({ ctx }) => {
+    const [memberRow] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!memberRow) return { hasProfile: false as const, configured: isAiConfigured(), suggestions: [] as ProfileSuggestion[], generatedAt: null };
+
+    const [existing] = await ctx.db.select().from(profileAiSuggestions).where(eq(profileAiSuggestions.memberId, memberRow.id)).limit(1);
+
+    if (!isAiConfigured()) {
+      return { hasProfile: true as const, configured: false as const, suggestions: existing?.suggestions ?? [], generatedAt: existing?.generatedAt ?? null };
+    }
+
+    const isFresh = existing?.generatedAt && Date.now() - existing.generatedAt.getTime() < SUGGESTIONS_STALE_MS;
+    if (isFresh) {
+      return { hasProfile: true as const, configured: true as const, suggestions: existing!.suggestions, generatedAt: existing!.generatedAt };
+    }
+
+    const snapshot = await buildProfileSnapshot(ctx.db, memberRow.id);
+    if (!snapshot) return { hasProfile: false as const, configured: true as const, suggestions: [] as ProfileSuggestion[], generatedAt: null };
+
+    const suggestions = await generateProfileSuggestions(snapshot);
+    const generatedAt = new Date();
+    await ctx.db
+      .insert(profileAiSuggestions)
+      .values({ memberId: memberRow.id, suggestions, model: 'claude-haiku-4-5-20251001', generatedAt, updatedAt: generatedAt })
+      .onConflictDoUpdate({ target: profileAiSuggestions.memberId, set: { suggestions, model: 'claude-haiku-4-5-20251001', generatedAt, updatedAt: generatedAt } });
+
+    return { hasProfile: true as const, configured: true as const, suggestions, generatedAt };
+  }),
+
+  // Task 4's "Apply Suggestion button (auto-fills recommended text)" —
+  // only wired for `bio`, the one free-text member column /profile (this
+  // feature's own page) actually renders an editable input for; see
+  // AUTO_FILLABLE_FIELDS in profile-optimizer.ts for why
+  // professionalSummary/interestsAreas/skills/photo/socialLinks
+  // suggestions carry no suggestedText and the UI links to the relevant
+  // section instead, rather than exposing a button that would silently
+  // write a value to a field the member has no way to see on this page.
+  // Marks the matching suggestion `applied` in the cached row too,
+  // purely so the UI can grey it out — it does NOT trigger an early
+  // regeneration; that still waits for the normal staleness window or
+  // the next weekly job run.
+  applySuggestion: protectedProcedure
+    .input(
+      z.object({
+        suggestionId: z.string().uuid(),
+        field: z.literal('bio'),
+        text: z.string().trim().min(1).max(2000),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [memberRow] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!memberRow) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+      await ctx.db.update(members).set({ bio: input.text, updatedAt: new Date() }).where(eq(members.id, memberRow.id));
+
+      const [existing] = await ctx.db.select().from(profileAiSuggestions).where(eq(profileAiSuggestions.memberId, memberRow.id)).limit(1);
+      if (existing) {
+        const updated: ProfileSuggestion[] = existing.suggestions.map((s) => (s.id === input.suggestionId ? { ...s, applied: true } : s));
+        await ctx.db.update(profileAiSuggestions).set({ suggestions: updated, updatedAt: new Date() }).where(eq(profileAiSuggestions.memberId, memberRow.id));
+      }
+
+      return { field: input.field, text: input.text };
     }),
 });

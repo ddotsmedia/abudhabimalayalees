@@ -470,6 +470,13 @@
       "when": 1784865485135,
       "tag": "0066_new_hobgoblin",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1784875511786,
+      "tag": "0067_watery_star_brand",
+      "breakpoints": true
     }
   ]
 }

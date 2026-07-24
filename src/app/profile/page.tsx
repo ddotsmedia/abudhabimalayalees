@@ -8,6 +8,7 @@ import { ProfileVisibilitySection } from '@/components/profile/profile-visibilit
 import { ComplianceSection } from '@/components/profile/compliance-section';
 import { MemberCoverSection } from '@/components/profile/member-cover-section';
 import { MemberSocialLinksSection } from '@/components/profile/member-social-links-section';
+import { ProfileOptimizationSection } from '@/components/profile/profile-optimization-section';
 
 export const metadata: Metadata = { title: 'My Profile | Abu Dhabi Malayalees' };
 
@@ -24,6 +25,7 @@ export default function ProfilePage() {
             </p>
           </div>
           <MemberCoverSection />
+          <ProfileOptimizationSection />
           <ProfileForm />
           <ProfileVisibilitySection />
           <MemberSocialLinksSection />

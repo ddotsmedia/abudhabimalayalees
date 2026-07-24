@@ -86,3 +86,13 @@ export const gmbSyncQueue = new Queue(GMB_SYNC_QUEUE, { connection: parseConnect
 export const GMB_READBACK_QUEUE = 'gmb-readback';
 
 export const gmbReadbackQueue = new Queue(GMB_READBACK_QUEUE, { connection: parseConnectionOptions() });
+
+// Profile Enhancement Phase 1.1 task 5 — "regenerate suggestions weekly."
+// Own queue/repeatable scheduler, same shape as REVIEW_BADGES_QUEUE
+// (Business Directory Phase 1.3, the first recurring-cron precedent in
+// this app) — a distinct domain/failure surface from every other queue
+// above, and its own live Claude Haiku spend shouldn't share a failure
+// mode with, say, email sends.
+export const PROFILE_AI_SUGGESTIONS_QUEUE = 'profile-ai-suggestions';
+
+export const profileAiSuggestionsQueue = new Queue(PROFILE_AI_SUGGESTIONS_QUEUE, { connection: parseConnectionOptions() });

@@ -23,7 +23,7 @@ export function MemberSocialLinksSection() {
   }
 
   return (
-    <div className="rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
+    <div id="social-links" className="rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
       {profile?.id ? (
         <SocialLinksSection target={{ type: 'member', memberId: profile.id }} />
       ) : (
