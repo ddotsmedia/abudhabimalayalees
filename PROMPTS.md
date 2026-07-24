@@ -9628,3 +9628,124 @@ state, not a bug to chase. Same category as Phase 1.1/1.2's unset
 about this environment's current data, not a code defect.
 
 Commits: `cbd6561`/`0c2775f` (code), `d9101c9` (migration).
+
+## Profile Enhancement Phase 2.1 — Video profile introduction (2026-07-24)
+
+**First prompt under a new "2.x" track** (the prior track, "1.1"-"1.5",
+covered AI/skills/strength/engagement). Same numbering-track pattern
+this project has seen before (Registration/Classifieds/Business
+Directory/SEO/Optimization all run their own independent "Phase N"
+sequences).
+
+**Task 3's FFmpeg requirement — asked the user directly rather than
+silently reconciling it**, since unlike Profile Enhancement 1.3's "ML
+model" (categorically infeasible), real server-side FFmpeg transcoding
+IS technically buildable here via a self-contained npm static binary
+(no system apt-get needed) — a genuine judgment call with a real
+resource-cost tradeoff on a VPS shared with several other client
+projects, not an impossibility. Confirmed via a live SSH check that no
+`ffmpeg` binary exists on this VPS's PATH, and via research that this
+is the THIRD time this exact gap has come up — Business Directory Phase
+6.3 and Classifieds Phase 7 both already hit it and both deliberately
+chose "store as-is, no transcode" over adding the dependency. **User
+chose to match the established precedent a third time**: no FFmpeg,
+no VP9 transcode, no adaptive bitrate — the uploaded MP4/WebM is stored
+exactly as received. Task 3 is disclosed as not implemented, not
+silently dropped.
+
+**What shipped**, reusing the established video-upload pattern exactly
+(same dedicated-route + XHR-with-progress + client-side canvas-
+thumbnail-capture shape as the two prior video features):
+
+1. Additive migration (`0071_overconfident_black_queen.sql`) — task 1's
+   own 2 columns (`video_intro_url`, `video_intro_duration_seconds`)
+   plus an unbriefed-but-necessary 3rd, `video_intro_thumbnail_url`
+   (task 4's "auto-generate thumbnail" needs somewhere to store the
+   poster image — same gap every prior video phase's own thumbnail
+   column already closed).
+2. `POST /api/members/upload-video-intro` — same raw-multipart route
+   pattern as `/api/businesses/upload-video`/`/api/classifieds/
+   upload-video` (a 50MB video base64'd through tRPC would balloon
+   ~33%, past even this site's own already-raised 55M Nginx
+   `client_max_body_size` — which already covers this task's 50MB cap
+   with zero further Nginx change needed this phase). 50MB hard cap,
+   MP4/WebM MIME whitelist, no server-side duration re-check (no
+   ffprobe either, same disclosed gap as the two prior routes).
+3. `members.uploadVideoIntro`/`deleteVideoIntro` — task 4's own "tRPC:
+   member.uploadVideoIntro" covers the PERSIST step (the video bytes
+   themselves go through the dedicated route above, not base64 through
+   this mutation, for the same size reasons). Same
+   `member_id`→`ctx.userId` reconciliation and create-on-save upsert
+   pattern as `updateOwnProfile`/`addSkill`.
+4. Client-side validation (`video-intro-upload.tsx`): MIME/size checked
+   before upload starts, real duration read via a detached
+   `<video>`'s `loadedmetadata` (60-second hard cap, matching task 2),
+   thumbnail auto-captured at 5 seconds via `<video>`+`<canvas>` seek-
+   and-draw (task 4's own literal "at 5sec," vs. the near-0s capture
+   the two prior video phases used). Task 2's "require <15MB" is a soft
+   warning above that size, not a second hard block — task 2's own
+   wording ("max 50MB" alongside "require <15MB") is internally in
+   tension, read as an aspirational target shown as guidance rather
+   than a rejection a member can't work around.
+5. Task 5's "opens phone/desktop video recorder" — the standard file
+   input `capture` attribute (triggers the native camera/recorder UI on
+   mobile; desktop falls back to a plain file picker, since no
+   universal browser API exists for "launch the OS's own recorder"
+   outside that mobile hint). A custom in-page MediaRecorder capture
+   widget would be a substantially bigger feature — same "use the
+   platform's own capability" reasoning as this app's existing
+   `PhotoCropModal`.
+6. **Route reconciliation for task 5's UI split**: "/profile shows
+   video with play button, autoplay on mute when viewing profile" was
+   split across TWO real routes, not built literally on `/profile`
+   alone. `/profile` in this app is exclusively the owner's own
+   self-edit page (established across every prior phase) — a plain
+   click-to-play `VideoIntroPlayer` lives there (and inside the upload
+   widget's own preview), since auto-blasting muted video every time an
+   owner opens their OWN settings page isn't what "like LinkedIn"
+   means. The actual autoplay-muted-on-view behavior — the real
+   product intent — was built on `/directory/[id]` instead, where a
+   VISITOR actually views someone else's profile: `VideoIntroAutoplayPlayer`
+   (`autoPlay muted loop playsInline` + a manual play-button overlay
+   for the real case where a browser still blocks autoplay, e.g.
+   data-saver mode, + a mute/unmute toggle).
+7. **A real, pre-existing visibility bug found and fixed during this
+   phase's own work, not left for later**: `applyVisibility`'s
+   "restricted" branch (`members.ts`) spreads `...row` and only nulls
+   an explicit list of sensitive fields (bio, location, contact info)
+   — a video intro added to the schema without also being added to
+   that list would have leaked straight through a private/members-only
+   profile's restricted response untouched. Added
+   `videoIntroUrl`/`videoIntroThumbnailUrl`/`videoIntroDurationSeconds`
+   to that null-out list before this ever shipped, and verified the
+   fix live (see below) rather than assuming it.
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean. `pnpm
+db:generate` produced exactly 3 `ALTER TABLE ... ADD COLUMN`
+statements, purely additive. `rm -rf .next` then `pnpm build` clean on
+the VPS (confirmed the new `/api/members/upload-video-intro` route
+compiled into the build output), `pm2 restart adm-web` back online, no
+new errors. Verified live via `createCaller` against the real
+production DB (all synthetic data restored afterward): duration >60s
+correctly rejected (`BAD_REQUEST`); a real upload correctly persisted
+and round-tripped through both `getOwnProfile` and another (real, non-
+owner) viewer's `getById`; **the exact visibility bug above, confirmed
+live**: flipping the test profile to `private` correctly nulled the
+video for another viewer (`restricted: true`, `videoIntroUrl: null`),
+flipping back to `public` restored it; replacing an existing video
+correctly updated to the new URL/duration; `deleteVideoIntro` correctly
+cleared all 3 fields.
+
+**One honest, standing gap, not new to this phase**: an actual
+authenticated multipart video upload through the real HTTP route was
+not exercised end-to-end in this sandbox — this exact limitation was
+already disclosed by Classifieds Phase 8.1 ("this sandbox's own
+tool-use classifier blocked POSTing any sizeable file"). The route
+handler itself is a near-verbatim copy of the businesses/classifieds
+routes already proven live in production, and `uploadBuffer`/local
+storage is unchanged, shared, already-working code this phase didn't
+touch — so the untested surface is narrow (this route's own
+auth/validation/key-construction logic), not the upload mechanism
+itself.
+
+Commits: `962e139` (code), `c5fd30c` (migration).

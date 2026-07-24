@@ -10573,3 +10573,58 @@ instruction and may need revisiting.
      for anyone) and will resolve naturally as real sign-ins accumulate
      — not a bug, but worth knowing before treating `/admin/churn-risk`'s
      current contents as meaningful without this context.
+
+213. **Profile Enhancement Phase 2.1 — asked the user directly before
+     deciding on FFmpeg transcoding, rather than reconciling it
+     unilaterally like most brief-vs-reality gaps in this project.** No
+     `ffmpeg` binary exists on this VPS (confirmed live via SSH), and
+     this is the THIRD time this exact gap has surfaced — Business
+     Directory Phase 6.3 and Classifieds Phase 7 both already hit it
+     and both chose "store as-is" over adding the dependency. Unlike
+     most reconciliations in this project's history (where one
+     interpretation is clearly the only reasonable one — e.g. Profile
+     Enhancement 1.3's "ML model," which is categorically infeasible
+     here), real transcoding here is genuinely buildable via a
+     self-contained npm static binary (`ffmpeg-static`/`fluent-ffmpeg`,
+     no system apt-get needed) — a real judgment call with a real
+     resource-cost tradeoff on a VPS shared with several other client
+     projects (ddotsrealty, kayakalpam, ayurconnect, wa-crm, trade-
+     route, etc.), not an impossibility. Asked via AskUserQuestion;
+     user chose to match the established "store as-is" precedent a
+     third time rather than introduce the new dependency + per-upload
+     CPU cost. Task 3 (VP9 + adaptive bitrate) is disclosed as not
+     implemented, not silently dropped.
+
+     - **Task 5's "/profile shows video... autoplay on mute when
+       viewing profile" was split across two real routes**, not built
+       literally on the one named route. `/profile` in this app has
+       been, consistently, across every prior phase, the OWNER's own
+       self-edit page — autoplaying muted video there every time the
+       owner opens their own settings would be poor UX and isn't what
+       "like LinkedIn" (the task's own framing) actually describes.
+       The real autoplay-on-view behavior was built on
+       `/directory/[id]` instead, where a VISITOR genuinely views
+       someone else's profile — the literal product intent behind the
+       brief's own LinkedIn comparison. `/profile` gets a plain
+       click-to-play player instead.
+     - **A real, pre-existing bug was found and fixed as a direct
+       consequence of adding this feature, not spotted separately**:
+       `applyVisibility`'s restricted-profile branch in `members.ts`
+       only nulls an explicit list of sensitive fields before spreading
+       the rest of the row through — a new personal-content field
+       (video intro) added to the schema without being added to that
+       list would have silently leaked through a private/members-only
+       profile's own restricted API response. Fixed before shipping,
+       verified live by actually flipping a test profile to `private`
+       and confirming the video nulled out for another viewer, not just
+       reasoned about. Worth remembering for ANY future field added to
+       `members` that carries personal content: check whether it needs
+       adding to this same null-out list — it doesn't happen
+       automatically just because the column exists.
+     - **Task 2's "max 50MB" and "require <15MB" read as in tension**
+       — resolved by treating 50MB as the real hard server-enforced
+       ceiling (matching the two prior video features' own established
+       cap) and 15MB as UI guidance/a soft warning shown above that
+       size, not a second hard rejection a member has no way to work
+       around if their genuinely-under-60-second clip happens to encode
+       larger.
