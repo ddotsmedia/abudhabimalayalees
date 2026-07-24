@@ -24,7 +24,13 @@ export function ApplyTrackingLink({
   target?: string;
   rel?: string;
   className?: string;
-  children: ReactNode;
+  // Optional here even though it's always present at runtime — Base
+  // UI's `render` prop clones this element and injects the Button's own
+  // children via cloneElement, same as the plain `<a>`/`<Link>` this
+  // replaced; TS type-checks the JSX literal as written, which never
+  // passes children explicitly, so a required prop would fail here the
+  // same way it never needed to for a native `<a>`.
+  children?: ReactNode;
 }) {
   const trackClick = trpc.jobs.trackApplyClick.useMutation();
 
