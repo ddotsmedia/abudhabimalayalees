@@ -10321,3 +10321,59 @@ instruction and may need revisiting.
        proportionate for a structural smoke test whose job is "does
        this crash or produce something schema.org-shaped," not a
        byte-for-byte replica of the real page's own rendered output.
+
+208. **Profile Enhancement Phase 1.1 was code-complete and deployed
+     (commit `5b4acf3`) with no `PROMPTS.md`/`BLOCKERS.md` entry at all**
+     — discovered while starting Phase 1.2 by checking `git log
+     --oneline` first, the exact lesson SEO Phase 8.4 (#131-area) already
+     recorded: a phase can ship and deploy with only its docs write-up
+     missing, and that looks identical to "not started" if a future
+     session only skims `PROMPTS.md`'s section headers. Backfilled a full
+     `PROMPTS.md` entry for it this session, reconstructed from the
+     shipped code and its own inline comments (no original brief text
+     available). No code changes were needed for Phase 1.1 itself — it
+     was already correct and live, just undocumented.
+
+209. **Profile Enhancement Phase 1.2 — `generateProfileSummary` dropped
+     the brief's literal `member_id` input, same reconciliation Phase
+     1.1 already made for `getProfileOptimizationSuggestions`.** A
+     caller-supplied member id on a self-service AI generation endpoint
+     would let any signed-in member spend this app's Claude Haiku budget
+     generating text framed around a stranger's profile data — resolved
+     the caller's own member row from `ctx.userId` instead, consistent
+     with every other self-service procedure on this router.
+
+     - **`careerLevel` kept as a real input, unlike the fields Phase 1.1
+       dropped**: it's the one piece of the brief's requested input that
+       is genuinely live, unsaved form state on `/complete-profile` at
+       generation time (the page's own career-level `<Select>` only
+       persists on "Save & continue"). Skills/occupation/company don't
+       have this problem — they save immediately via their own
+       mutations elsewhere, so reading them fresh from the DB via the
+       existing `buildProfileSnapshot` is always correct, no override
+       needed.
+     - **Raised `members.professionalSummary`'s length cap 200 -> 500
+       characters** (`members.ts`'s `updateCompleteProfile` zod input,
+       and the matching `<Textarea maxLength>` on `/complete-profile`).
+       The old 200-char cap predates this feature and was sized for a
+       one-line "what you do" blurb; task 3's own 50-80-word target
+       runs roughly 300-500 characters of real English prose and
+       wouldn't reliably fit. No migration needed — `professional_summary`
+       is a plain unconstrained `text` column, the cap only ever lived
+       in application-level zod/UI validation.
+     - **`ANTHROPIC_API_KEY` is still unset in this environment** — same
+       standing gap Phase 1.1 already disclosed (`.env` has no line for
+       it at all, `.env.example` documents it but nothing provisions
+       it). `isAiConfigured()` gates `generateProfileSummary` the same
+       way it gates Phase 1.1's procedures, so this ships fully inert
+       until the user adds a real key — same category of "ship the
+       whole feature, wait for a key" precedent as
+       `GOOGLE_PLACES_API_KEY`/`NEXT_PUBLIC_MAPBOX_TOKEN`/hCaptcha.
+       Verified every code path *up to* the actual network call via a
+       `createCaller` script against the real production DB (a real
+       test member's 15 skills resolved correctly; the mutation threw a
+       clean `PRECONDITION_FAILED` rather than a 500 both with and
+       without a `careerLevel` override; a nonexistent member correctly
+       got `NOT_FOUND`) — the generated text's actual quality/tone/word
+       count against task 3's own criteria remains genuinely unverified
+       until a real key exists.

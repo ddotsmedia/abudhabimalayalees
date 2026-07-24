@@ -9080,3 +9080,154 @@ the user (or a future session with browser access) can run that
 directly.
 
 Commits: `1ec611a` (code).
+
+## Profile Enhancement Phase 1.1 — AI-powered profile optimization suggestions (2026-07-24)
+
+**Documentation gap, not a missing feature.** This phase's code shipped
+and was already deployed (commit `5b4acf3`, PM2 `adm-web` running its
+build) before this session started, but no `PROMPTS.md`/`BLOCKERS.md`
+write-up existed for it — the exact same gap SEO Phase 8.4's own lesson
+describes: a phase can be code-complete and live with only its docs
+entry missing, which looks identical to "not started" from `PROMPTS.md`
+alone. Caught while starting Phase 1.2 by checking `git log --oneline`
+first, per that lesson. Backfilling this entry now, reconstructed from
+the shipped code + its own inline comments (the original task brief
+text isn't available to this session).
+
+**What shipped:** `profile.getProfileOptimizationSuggestions` (self-
+service, resolves the caller's own member row from `ctx.userId` rather
+than a brief-literal `member_id` input — a caller-supplied id would let
+anyone spend this app's Claude Haiku budget analyzing, and via
+`applySuggestion`, corrupting a stranger's profile) analyzes a member's
+profile snapshot (occupation/company/careerLevel/professionalSummary/
+bio/interestsAreas/photo/skills/socialLinks — `buildProfileSnapshot` in
+the new `src/lib/ai/profile-optimizer.ts`) via a raw `fetch` against
+Anthropic's Messages API (model `claude-haiku-4-5-20251001`, this
+project's "Haiku default AI" session rule), returning up to 3-5 ranked
+suggestions cached in a new `profile_ai_suggestions` table (migration
+`0067_watery_star_brand.sql`, one row per member, overwritten on
+regenerate) and refreshed lazily once older than 7 days. A new weekly
+BullMQ scheduler (`src/server/jobs/profile-ai-suggestions-worker.ts`,
+Sunday 3am, own queue in `queue.ts`) recomputes every real (non-CSV-
+imported) member's row proactively so an active member rarely hits the
+live-generation path on page load. `profile.applySuggestion` writes a
+suggestion's `suggestedText` straight into `members.bio` — the only
+free-text field wired for direct apply, since it's the one field
+`/profile` (where the new `ProfileOptimizationSection` card lives)
+actually renders an editable input for; the other four suggestion types
+(professionalSummary/interestsAreas/skills/photo/socialLinks) link out
+to wherever that field is really edited instead of silently writing to
+a page the member isn't looking at.
+
+**Standing gap, disclosed then and still true now**: `ANTHROPIC_API_KEY`
+was never provisioned on this VPS (`.env.example` documents it,
+`.env` has no line for it at all) — same "ship the full feature inert,
+user provisions the key later" precedent as `GOOGLE_PLACES_API_KEY`/
+`NEXT_PUBLIC_MAPBOX_TOKEN`/hCaptcha. `isAiConfigured()` gates every
+call path so the app degrades to an honest empty/`configured: false`
+state rather than crashing. No live Claude Haiku call has ever actually
+run against real profile data in this environment — confirmed still
+true while verifying Phase 1.2 below.
+
+Commits: `5b4acf3` (code, 2026-07-24 — this write-up backfilled the same
+day from the immediately-following Phase 1.2 session).
+
+## Profile Enhancement Phase 1.2 — AI-generated profile summary (2026-07-24)
+
+**Task 1 (tRPC procedure).** New `profile.generateProfileSummary`
+(`protectedProcedure`, `src/server/trpc/routers/profile.ts`). Same
+security reconciliation Phase 1.1 already made for its own sibling
+procedure: the brief says "takes member_id + career_level + skills +
+experience," but a caller-supplied `member_id` would let anyone spend
+this app's Claude Haiku budget generating text framed as someone else's
+profile — resolved the caller's own member row from `ctx.userId`
+instead. Skills/occupation/company ("experience") are always read fresh
+from the DB via Phase 1.1's own `buildProfileSnapshot` (skills save
+immediately via their own mutation elsewhere on `/complete-profile`, so
+the DB row is never stale mid-form the way `careerLevel` can be).
+`careerLevel` IS accepted as an optional input override, because
+`/complete-profile`'s own career-level `<Select>` is local, unsaved form
+state until "Save & continue" — without the override, generating a
+summary right after first picking a level would still describe the
+member's old (or null) saved value. Returns a plain preview string;
+nothing writes to `members` here — task 4's "accept/edit before saving"
+means the member copies it into the existing `professionalSummary`
+field client-side and it only persists on the form's normal save.
+
+**Task 2 (Claude prompt).** New `src/lib/ai/profile-summary.ts`,
+sibling to Phase 1.1's `profile-optimizer.ts` (now exports its
+`AI_MODEL` constant so both files share one model-id source instead of
+two hardcoded copies). Uses the brief's own literal template: "Create a
+professional 2-3 sentence summary for a [career level] professional in
+[industry] with skills: [skills]. Make it compelling and authentic." —
+`industry` is approximated from `occupation` (this schema has no
+separate industry field, same kind of substitution SEO Phase 5.3 made
+for a missing `category` column on members), falling back to `company`
+then a generic phrase.
+
+**Task 3 (tone).** Prompt instructs "professional but approachable,
+industry-appropriate... 50-80 words." Not structurally re-enforced
+beyond a `min(20).max(500)` zod bound on the response (a genuinely
+out-of-range or malformed reply degrades to `null`, same graceful-
+failure contract as every other AI call in this app, rather than being
+silently truncated or padded).
+
+**Task 4 (UI).** New `AiSummaryGenerator` (`src/components/profile/
+ai-summary-generator.tsx`), placed directly above the `professionalSummary`
+`<Textarea>` on `/complete-profile`. Hardcodes English strings rather
+than wiring into `src/lib/i18n` — same choice Phase 1.1's own new UI
+already made for the same reason (i18n coverage here is scoped to
+pre-existing "core registration strings," not either AI feature).
+"Regenerate" re-calls the same mutation; "Use this summary" copies the
+preview into the real form field (still editable, still gated behind
+the normal "Save & continue") rather than auto-saving directly — the
+preview and the real field are deliberately two different pieces of
+state so a member can regenerate several times before committing to
+one. Raised `professionalSummary`'s length cap 200 to 500 chars (both
+the `<Textarea maxLength>` and `updateCompleteProfile`'s own zod
+`.max()` in `members.ts`) since a genuine 50-80-word AI summary doesn't
+reliably fit under the old cap, which predates this feature — no
+migration needed, the underlying column is a plain `text` field with no
+DB-level length constraint. New `MemberSummarySection` (`src/components/
+profile/member-summary-section.tsx`) added to `/profile`, above
+`ProfileForm`, for task 4's "prominently" requirement — read-only
+(professionalSummary is only ever edited on `/complete-profile`), with
+a link out to generate one when empty.
+
+**Task 5 (fallback).** `isAiConfigured()` false, a non-2xx Anthropic
+response, or a validation failure all resolve to the mutation throwing
+a clean `TRPCError` (`PRECONDITION_FAILED`/`INTERNAL_SERVER_ERROR`) —
+never an unhandled 500. `AiSummaryGenerator` renders exactly the
+brief's blank-plus-button state whenever there's no preview yet
+(including right after a failed attempt, since a failure never sets
+`preview`), with the thrown message shown inline via `generate.isError`.
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean. `rm -rf .next`
+then `pnpm build` clean on the VPS, `pm2 restart adm-web` back online,
+no new Redis/DB errors beyond the pre-existing, already-documented
+`ECONNREFUSED :6390` gap (BLOCKERS.md #199). **`ANTHROPIC_API_KEY` is
+still unset in this environment** (confirmed directly — no line for it
+exists in `.env` at all), the same standing gap as Phase 1.1 immediately
+above, so an actual live Claude Haiku generation could not be exercised
+this session either. Verified everything short of that live call via a
+`createCaller` script run against the real production DB (deleted
+after): `buildProfileSnapshot` correctly resolved a real test member's
+15 real skills; `generateProfileSummary` correctly threw
+`PRECONDITION_FAILED` (not a 500) for a real member both with and
+without a `careerLevel` override, confirming the input validates before
+the AI-configured gate runs; a `userId` with no `members` row correctly
+got `NOT_FOUND`; the lib-level `generateProfileSummary()` function
+itself correctly returned `null` when unconfigured, confirming task 5's
+fallback contract end-to-end at every layer below the actual network
+call. `curl` confirmed `/profile` and `/complete-profile` still redirect
+(307) correctly for an unauthenticated request post-deploy, no
+regression.
+
+**One honest, standing gap**: identical to Phase 1.1's own — no real
+Claude Haiku response has ever been generated or read in this
+environment, so the actual generated-text quality/word-count/tone
+against task 3's own criteria remains unverified until the user
+provisions `ANTHROPIC_API_KEY` (already documented in `.env.example`
+since Phase 1.1, reused as-is here — no new env var was needed).
+
+Commits: `fe1eb16` (code).
