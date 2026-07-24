@@ -15,6 +15,7 @@ import { isAiConfigured, generateProfileSuggestions, buildProfileSnapshot } from
 import { generateProfileSummary } from '@/lib/ai/profile-summary';
 import { computeSkillRecommendations } from '@/lib/skill-recommendations';
 import { calculateAndLogProfileStrength } from '@/lib/profile-strength';
+import { exportProfile, EXPORT_FORMAT_VALUES } from '@/lib/profile-export';
 import { sendProfileStrengthMilestoneEmail } from '@/server/jobs/email-campaigns';
 
 // Registration Phase 4.1 task 4's precedence: email/phone/linkedin are
@@ -666,4 +667,24 @@ export const profileRouter = createTRPCRouter({
 
     return { hasProfile: true as const, nextSteps: result.nextSteps };
   }),
+
+  // Profile Enhancement Phase 2.2 task 1 — same `member_id` → `ctx.userId`
+  // reconciliation as every self-service procedure in this router: a
+  // caller-supplied member_id would let anyone generate a PDF/vCard for
+  // a stranger's profile, spending this endpoint's real (if modest)
+  // PDF-rendering cost on someone else's data. `ctx.headers` gives the
+  // real request host for the QR/profile URL, same source
+  // `profile.generateQR` already uses.
+  exportProfile: protectedProcedure
+    .input(z.object({ format: z.enum(EXPORT_FORMAT_VALUES) }))
+    .query(async ({ ctx, input }) => {
+      const [memberRow] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!memberRow) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+      const host = ctx.headers?.get('host') ?? 'abudhabimalayalees.com';
+      const file = await exportProfile(ctx.db, memberRow.id, input.format, host);
+      if (!file) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+      return file;
+    }),
 });
