@@ -9749,3 +9749,111 @@ auth/validation/key-construction logic), not the upload mechanism
 itself.
 
 Commits: `962e139` (code), `c5fd30c` (migration).
+
+## Profile Enhancement Phase 2.2 — Profile export: PDF resume, JSON, vCard (2026-07-24)
+
+**Two real new dependencies added** (first since Optimization Phase 2's
+`sharp`) — `@react-pdf/renderer` (task 2's own literal library naming)
+and `qrcode` (a NEW package, distinct from the already-installed
+`qrcode.react`: that one only renders QR codes client-side into a
+`<canvas>`/SVG; generating a QR *image* server-side for embedding in a
+PDF needed the plain `qrcode` npm package instead — confirmed via
+research that no server-side QR rasterization existed anywhere in this
+app before this phase). Both are pure-JS, no native binaries, no
+system-level VPS changes — a fundamentally different category of
+addition than Phase 2.1's declined FFmpeg ask.
+
+**Task 2's "certifications" field was omitted, not fabricated** — no
+certifications concept exists for `members` anywhere in this schema
+(only `businesses` has one, Business Directory Phase 8.3, keyed by
+`businessId` with no member equivalent). Building a whole new member-
+certifications system just to populate one PDF section would be far
+outside "one feature per prompt" — same reconciliation category as
+Profile Enhancement 2.1's own certifications-adjacent gap.
+
+**What shipped:**
+
+1. `profile.exportProfile` (`protectedProcedure`, `{format: 'pdf'|
+   'json'|'vcard'}`) — same `member_id` → `ctx.userId` reconciliation as
+   every self-service procedure in this router (a caller-supplied
+   member_id would let anyone spend this endpoint's PDF-rendering cost
+   generating a stranger's resume). Returns `{filename, mimeType,
+   content, encoding}` rather than streaming raw bytes or needing a
+   dedicated HTTP route — unlike Phase 2.1's video uploads (a large
+   client→server payload needing a raw multipart route), a one-page
+   resume PDF is small enough (~60-80KB base64'd in this session's own
+   test) to round-trip through a normal tRPC response; the client
+   base64-decodes when `encoding === 'base64'` and triggers a Blob
+   download.
+2. **PDF** (`src/lib/pdf/resume-document.tsx`, rendered via
+   `renderToBuffer`) — name/photo, occupation+company+career level,
+   contact line, summary (professionalSummary, falling back to bio),
+   skills as pills, experience/education as free-text blocks (the
+   real fields Profile Enhancement 1.4 added — plain text, not
+   multi-entry, same caveat that phase already disclosed), social
+   links, and a QR code (server-rendered via the new `qrcode` package)
+   linking to the exact same handle-or-directory-id share URL
+   `profile.generateQR` already uses. The member's own photo is read
+   directly off local disk (`public/uploads/...`) rather than looped
+   back through this app's own HTTP server — R2-stored photos (not
+   provisioned anywhere in this project) fall back to a real `fetch`
+   instead; either path degrades to no photo rather than failing the
+   whole export.
+3. **JSON** (`src/lib/profile-export.ts`) — flat, plain-English keys
+   (not this schema's internal camelCase column names), task 3's own
+   "easy for ATS/LinkedIn import" framing taken literally: a generic
+   resume shape an external parser would expect, not this app's API
+   response shape.
+4. **vCard** (`src/lib/vcard.ts`) — hand-rolled RFC 2426 vCard 3.0 text
+   (3.0, not 4.0, for broader real-world phone-contacts-app import
+   compatibility), same "pure string-builder, no library" precedent
+   `calendar-links.ts`'s existing `.ics` builder already established in
+   this app — including an embedded base64 photo (`PHOTO;ENCODING=b;
+   TYPE=JPEG:`), reusing the same disk-read helper the PDF export uses.
+5. **UI** — `ExportProfileDropdown` on `dashboard-view.tsx`'s 'profile'
+   tab (same "`/dashboard/profile` isn't a real route" reconciliation
+   every prior phase in this track already made), a real `DropdownMenu`
+   (this app's existing Base UI primitive, not a form `<Select>` — this
+   is an action trigger per item, not a persisted value choice)
+   triggering an immediate download per format via a client-side Blob +
+   `<a download>`, matching the task's own "click, downloads file."
+
+**A real lint false-positive found and fixed, not silenced blindly**:
+`@react-pdf/renderer`'s `<Image>` component (renders into a PDF
+document, not the DOM — confirmed it has no `alt` prop in its own type
+definitions) tripped `jsx-a11y/alt-text`, which matches JSX element
+names heuristically and doesn't know this isn't an HTML `<img>`.
+Silenced with a targeted, commented `eslint-disable-next-line` at both
+call sites rather than a blanket rule change.
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean (after the
+false-positive fix above). No migration — no schema changes this
+phase. `rm -rf .next` then `pnpm build` clean on the VPS, `pm2 restart
+adm-web` back online, all 9 workers started cleanly. Verified live via
+`createCaller` against the real production DB with a real test
+account's actual local photo file (all synthetic profile data — 2
+skills, 1 social link, occupation/company/email/phone/summary/
+education/experience — added, exported against, then fully restored
+afterward, including confirming a genuinely pre-existing
+`professionalSummary` value round-tripped back correctly, not just
+nulled): **JSON** parsed cleanly with all expected fields and the exact
+correct `profileUrl`; **vCard** was well-formed (`BEGIN:VCARD`...
+`END:VCARD`) and contained real `FN`/`EMAIL`/`TEL`/`PHOTO` fields with
+the actual test data; **PDF** had valid `%PDF-` magic bytes at a
+sensible ~60KB for a one-page resume with an embedded photo, and the
+QR code's encoded URL was confirmed to exactly match this member's real
+canonical share URL (the same one `profile.generateQR` would produce)
+— directly verifying task 3's "QR code in PDF links to profile"
+requirement, not just trusting the generation call.
+
+**One honest, standing gap**: the actual rendered PDF's visual
+"professional looking" quality and the vCard's real-world "imports to
+[phone] contacts" behavior weren't verified in a real PDF viewer or
+phone contacts app in this sandbox (no such tooling available) — the
+verification above proves structural correctness (valid PDF bytes,
+spec-correct vCard fields, correct QR payload) rather than a human
+visual/import check. Same category of disclosed gap as this whole
+track's own recurring "no headless browser in this sandbox" limitation.
+
+Commits: `a5b5ccc`/`30d04dc` (code, includes `package.json`/
+`pnpm-lock.yaml` for the two new dependencies).

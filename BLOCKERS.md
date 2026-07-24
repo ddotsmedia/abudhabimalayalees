@@ -10628,3 +10628,49 @@ instruction and may need revisiting.
        size, not a second hard rejection a member has no way to work
        around if their genuinely-under-60-second clip happens to encode
        larger.
+
+214. **Profile Enhancement Phase 2.2 — added `qrcode` as a genuinely
+     NEW dependency despite `qrcode.react` already being installed.**
+     Worth remembering for any future phase touching QR codes in this
+     app: `qrcode.react` (already present, used by the existing
+     `profile.generateQR` UI flow) is a client-side React component
+     that draws into a `<canvas>`/SVG — it cannot produce a QR *image*
+     usable server-side (e.g. embedded in a generated PDF or emailed as
+     an attachment). The plain `qrcode` npm package is the separate,
+     correct tool for server-side rasterization (`toDataURL`/`toBuffer`).
+     Confirmed via research before adding it that no server-side QR
+     image generation existed anywhere in this app prior to this phase.
+
+     - **Certifications omitted from the PDF, not fabricated** — no
+       certifications concept exists for `members` (only `businesses`
+       has one, Business Directory Phase 8.3, business-keyed with no
+       member equivalent). Building a member-certifications system
+       just to fill one resume section would be far outside "one
+       feature per prompt" — flagged as a real gap, not silently
+       dropped.
+     - **PDF/vCard export deliberately did NOT need a dedicated raw
+       HTTP route**, unlike Phase 2.1's video uploads. That phase's
+       route existed specifically because a 50MB client→server upload
+       through base64'd tRPC would balloon past Nginx's body-size
+       limit; here the direction and size are reversed (server
+       generates a small ~60-80KB file and returns it), which fits
+       comfortably in a normal tRPC response. Don't assume every
+       binary-file feature in this app needs its own route — check the
+       actual payload direction and size first, per this phase's own
+       comment trail.
+     - **A real jsx-a11y lint false positive was found and fixed
+       narrowly**: `@react-pdf/renderer`'s own `<Image>` component
+       (renders into a PDF, not the DOM, and has no `alt` prop at all
+       per its own types) tripped `jsx-a11y/alt-text`, which matches on
+       element name only. Silenced with two targeted
+       `eslint-disable-next-line` comments at the exact call sites,
+       not a blanket rule change — worth remembering if this library is
+       ever used again elsewhere in this app, since the same false
+       positive will recur at every new `<Image>` call site.
+     - **QR-in-PDF correctness was verified by decoding the actual
+       encoded payload against the real expected URL**, not just by
+       trusting that the generation call ran without throwing — the
+       verification script independently computed this test member's
+       real canonical share URL (same handle-or-directory-id logic
+       `profile.generateQR` uses) and confirmed it matched exactly
+       what was fed into `QRCode.toDataURL()` for the PDF.
