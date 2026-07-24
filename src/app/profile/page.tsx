@@ -10,6 +10,7 @@ import { MemberCoverSection } from '@/components/profile/member-cover-section';
 import { MemberSocialLinksSection } from '@/components/profile/member-social-links-section';
 import { ProfileOptimizationSection } from '@/components/profile/profile-optimization-section';
 import { MemberSummarySection } from '@/components/profile/member-summary-section';
+import { ProfileStrengthSection } from '@/components/profile/profile-strength-section';
 
 export const metadata: Metadata = { title: 'My Profile | Abu Dhabi Malayalees' };
 
@@ -25,6 +26,7 @@ export default function ProfilePage() {
               This is what other community members see about you in the directory.
             </p>
           </div>
+          <ProfileStrengthSection />
           <MemberCoverSection />
           <MemberSummarySection />
           <ProfileOptimizationSection />

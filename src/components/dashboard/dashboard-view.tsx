@@ -11,6 +11,7 @@ import { MyClassifiedsSection } from '@/components/dashboard/my-classifieds-sect
 import { MyJobsSection } from '@/components/dashboard/my-jobs-section';
 import { MyFavoritesSection } from '@/components/dashboard/my-favorites-section';
 import { CompletionProgressSection } from '@/components/dashboard/completion-progress-section';
+import { NextStepsNudge } from '@/components/dashboard/next-steps-nudge';
 import { MessagesSection } from '@/components/dashboard/messages-section';
 import { TransactionHistory } from '@/components/classifieds/transaction-history';
 
@@ -97,13 +98,16 @@ export function DashboardView() {
         {active === 'favorites' && <MyFavoritesSection />}
         {active === 'jobs' && <MyJobsSection />}
         {active === 'profile' && (
-          <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card py-16 text-center">
-            <User className="size-10 text-text-secondary" strokeWidth={1.5} />
-            <p className="text-text-secondary">Manage your member profile details.</p>
-            <Button render={<Link href="/profile" />} className="bg-gold text-foreground hover:bg-gold/85">
-              <ExternalLink className="size-4" />
-              Go to profile
-            </Button>
+          <div className="flex flex-col gap-4">
+            <NextStepsNudge />
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card py-16 text-center">
+              <User className="size-10 text-text-secondary" strokeWidth={1.5} />
+              <p className="text-text-secondary">Manage your member profile details.</p>
+              <Button render={<Link href="/profile" />} className="bg-gold text-foreground hover:bg-gold/85">
+                <ExternalLink className="size-4" />
+                Go to profile
+              </Button>
+            </div>
           </div>
         )}
       </div>

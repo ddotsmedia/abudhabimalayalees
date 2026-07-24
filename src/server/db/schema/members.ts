@@ -21,6 +21,16 @@ export const members = pgTable('members', {
   membershipStatus: membershipStatusEnum('membership_status').notNull().default('active'),
   joinedYear: integer('joined_year'),
   bio: text('bio'),
+  // Profile Enhancement Phase 1.4 — plain free-text fields, not a
+  // multi-entry work-history/education-history system (no such concept
+  // exists anywhere else in this schema, and building one would be a
+  // far bigger feature than a single "profile strength" scoring input
+  // warrants). "3+ skills"/"2+ social links" already reuse real
+  // multi-entry tables elsewhere; these two are deliberately just a
+  // presence check on a single field, same granularity as `bio`. See
+  // BLOCKERS.md.
+  education: text('education'),
+  experience: text('experience'),
   socialLinks: jsonb('social_links'),
   isPubliclyVisible: boolean('is_publicly_visible').notNull().default(true),
   showOnDirectory: boolean('show_on_directory').notNull().default(true),

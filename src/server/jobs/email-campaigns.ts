@@ -1,6 +1,7 @@
-import { eq, count } from 'drizzle-orm';
+import { eq, count, and } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { user, members, memberSkills, emailCampaignLogs } from '@/server/db/schema';
+import type { EMAIL_CAMPAIGN_TYPE_VALUES } from '@/server/db/schema/enums';
 import { sendEmail } from '@/lib/email';
 import { computeCompletenessScore } from '@/lib/profile-completeness';
 import { appUrl, unsubscribeFooter } from '@/lib/email-footer';
@@ -33,7 +34,7 @@ async function getUserRow(userId: string) {
   return row ?? null;
 }
 
-async function logSend(userId: string, campaignType: 'welcome' | 'profile_incomplete') {
+async function logSend(userId: string, campaignType: (typeof EMAIL_CAMPAIGN_TYPE_VALUES)[number]) {
   await db.insert(emailCampaignLogs).values({ userId, campaignType });
 }
 
@@ -88,4 +89,39 @@ export async function sendIncompleteProfileReminder(userId: string): Promise<{ s
   });
   await logSend(userId, 'profile_incomplete');
   return { sent: true, score };
+}
+
+const MILESTONE_CAMPAIGN_TYPE = {
+  50: 'profile_strength_50',
+  75: 'profile_strength_75',
+  90: 'profile_strength_90',
+} as const;
+
+// Profile Enhancement Phase 1.4 task 5 — sent inline from
+// profile.calculateStrength the moment a crossing is detected (see
+// calculateAndLogProfileStrength in src/lib/profile-strength.ts), not a
+// scheduled sweep: a milestone crossing is a discrete per-member event,
+// not a batch condition, same reasoning Phase 8.5 gave for enqueueing
+// its own welcome/reminder jobs at signup time rather than a cron scan.
+// `emailCampaignLogs` is the real idempotency guard here (one row per
+// milestone type, ever) — calculateAndLogProfileStrength's own
+// crossing detection decides WHEN to attempt a send, this check decides
+// whether one has already gone out, so a re-triggered call (e.g. a
+// member's score briefly dipping and re-crossing) can't double-send.
+export async function sendProfileStrengthMilestoneEmail(userId: string, milestone: 50 | 75 | 90, score: number): Promise<{ sent: boolean }> {
+  const u = await getUserRow(userId);
+  if (!u || !u.emailNotifications) return { sent: false };
+
+  const campaignType = MILESTONE_CAMPAIGN_TYPE[milestone];
+  const [alreadySent] = await db.select({ id: emailCampaignLogs.id }).from(emailCampaignLogs).where(and(eq(emailCampaignLogs.userId, userId), eq(emailCampaignLogs.campaignType, campaignType))).limit(1);
+  if (alreadySent) return { sent: false };
+
+  const profileUrl = `${appUrl()}/profile`;
+  await sendEmail({
+    to: u.email,
+    subject: `Your profile is ${milestone}% complete!`,
+    html: `<p>Hi ${u.name},</p><p>Nice work — your Abu Dhabi Malayalees profile just reached ${score}% strength. A more complete profile gets discovered more often by other members and businesses.</p><p><a href="${profileUrl}">Keep going &rarr;</a></p>${unsubscribeFooter(userId)}`,
+  });
+  await logSend(userId, campaignType);
+  return { sent: true };
 }

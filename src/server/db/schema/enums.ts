@@ -203,10 +203,21 @@ export const socialPlatformEnum = pgEnum('social_platform', SOCIAL_PLATFORM_VALU
 // is part of this migration's own literal 3-value spec even though no
 // campaign sender for it exists yet this phase (only 'welcome' and
 // 'profile_incomplete' are actually sent) — see BLOCKERS.md.
-// Profile Enhancement Phase 1.3 task 5 adds 'skill_recommendations' —
-// additive enum value, same pattern as every prior addition to this
-// list.
-export const EMAIL_CAMPAIGN_TYPE_VALUES = ['welcome', 'profile_incomplete', 'verify_phone', 'skill_recommendations'] as const;
+// Profile Enhancement Phase 1.3 task 5 adds 'skill_recommendations';
+// Phase 1.4 task 5 adds the 3 profile-strength milestone types (one
+// value per threshold rather than a single type with a "which
+// milestone" payload elsewhere, so "has this member already been
+// notified for 75%" is a plain indexed lookup) — additive, same
+// pattern as every prior addition to this list.
+export const EMAIL_CAMPAIGN_TYPE_VALUES = [
+  'welcome',
+  'profile_incomplete',
+  'verify_phone',
+  'skill_recommendations',
+  'profile_strength_50',
+  'profile_strength_75',
+  'profile_strength_90',
+] as const;
 export const emailCampaignTypeEnum = pgEnum('email_campaign_type', EMAIL_CAMPAIGN_TYPE_VALUES);
 
 // Classifieds Phase 9.2 — transaction history. 'cancelled' is part of

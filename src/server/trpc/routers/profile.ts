@@ -14,6 +14,8 @@ import { computeBusinessCompletenessScore, buildBusinessCompletenessBreakdown, M
 import { isAiConfigured, generateProfileSuggestions, buildProfileSnapshot } from '@/lib/ai/profile-optimizer';
 import { generateProfileSummary } from '@/lib/ai/profile-summary';
 import { computeSkillRecommendations } from '@/lib/skill-recommendations';
+import { calculateAndLogProfileStrength } from '@/lib/profile-strength';
+import { sendProfileStrengthMilestoneEmail } from '@/server/jobs/email-campaigns';
 
 // Registration Phase 4.1 task 4's precedence: email/phone/linkedin are
 // "auto-granted on verification" — there's no dedicated event/webhook to
@@ -627,5 +629,41 @@ export const profileRouter = createTRPCRouter({
 
     const recommendations = await computeSkillRecommendations(ctx.db, memberRow.id);
     return { hasProfile: true as const, recommendations };
+  }),
+
+  // Profile Enhancement Phase 1.4 task 3 — same reconciliation as every
+  // self-service procedure above: `member_id` dropped, resolved from
+  // ctx.userId. This is a query (not a mutation) despite writing a log
+  // row and potentially sending an email as side effects — same
+  // "side-effecting query" precedent Phase 1.1's own
+  // getProfileOptimizationSuggestions already established for this
+  // router (compute-and-cache-on-read), not a new pattern.
+  calculateStrength: protectedProcedure.query(async ({ ctx }) => {
+    const [memberRow] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!memberRow) return { hasProfile: false as const };
+
+    const result = await calculateAndLogProfileStrength(ctx.db, memberRow.id);
+    if (!result) return { hasProfile: false as const };
+
+    // Task 5 — fire inline the moment a crossing is detected, rather
+    // than a scheduled sweep (a milestone crossing is a discrete
+    // per-member event). sendProfileStrengthMilestoneEmail is itself
+    // idempotent (checks emailCampaignLogs before sending), so this is
+    // safe to call again on every subsequent crossing detection.
+    for (const milestone of result.crossedMilestones) {
+      await sendProfileStrengthMilestoneEmail(ctx.userId, milestone, result.score);
+    }
+
+    return { hasProfile: true as const, ...result };
+  }),
+
+  getNextSteps: protectedProcedure.query(async ({ ctx }) => {
+    const [memberRow] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!memberRow) return { hasProfile: false as const, nextSteps: [] };
+
+    const result = await calculateAndLogProfileStrength(ctx.db, memberRow.id);
+    if (!result) return { hasProfile: false as const, nextSteps: [] };
+
+    return { hasProfile: true as const, nextSteps: result.nextSteps };
   }),
 });

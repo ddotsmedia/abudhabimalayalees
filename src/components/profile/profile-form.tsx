@@ -37,6 +37,8 @@ type MemberProfile = {
   keralaDistrict: string | null;
   joinedYear: number | null;
   bio: string | null;
+  education: string | null;
+  experience: string | null;
   showOnDirectory: boolean;
   photo: string | null;
   photoAltText: string | null;
@@ -99,6 +101,8 @@ function ProfileFormFields({
   const [keralaDistrict, setKeralaDistrict] = useState(profile?.keralaDistrict ?? '');
   const [joinedYear, setJoinedYear] = useState(profile?.joinedYear ? String(profile.joinedYear) : '');
   const [bio, setBio] = useState(profile?.bio ?? '');
+  const [education, setEducation] = useState(profile?.education ?? '');
+  const [experience, setExperience] = useState(profile?.experience ?? '');
   const [showOnDirectory, setShowOnDirectory] = useState(profile?.showOnDirectory ?? true);
   const [photoPreview, setPhotoPreview] = useState<string | null>(profile?.photo ?? null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -143,6 +147,8 @@ function ProfileFormFields({
         keralaDistrict: keralaDistrict.trim() || undefined,
         joinedYear: joinedYear ? Number(joinedYear) : undefined,
         bio: bio.trim() || undefined,
+        education: education.trim() || undefined,
+        experience: experience.trim() || undefined,
         showOnDirectory,
         photo: file
           ? { filename: file.name, contentType: file.type as (typeof ACCEPTED_TYPES)[number], dataBase64: await fileToBase64(file) }
@@ -261,6 +267,16 @@ function ProfileFormFields({
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="bio">Bio</Label>
         <Textarea id="bio" value={bio} onChange={(e) => setBio(e.target.value)} rows={4} maxLength={4000} />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="education">Education</Label>
+        <Textarea id="education" value={education} onChange={(e) => setEducation(e.target.value)} rows={2} maxLength={2000} placeholder="Degree, institution, year" />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="experience">Work experience</Label>
+        <Textarea id="experience" value={experience} onChange={(e) => setExperience(e.target.value)} rows={2} maxLength={2000} placeholder="Roles, companies, years" />
       </div>
 
       <div className="flex items-center gap-2">

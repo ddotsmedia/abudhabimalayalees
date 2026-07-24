@@ -483,6 +483,8 @@ export const membersRouter = createTRPCRouter({
           .max(new Date().getFullYear())
           .optional(),
         bio: z.string().trim().max(4000).optional(),
+        education: z.string().trim().max(2000).optional(),
+        experience: z.string().trim().max(2000).optional(),
         showOnDirectory: z.boolean().default(true),
         photo: z
           .object({
@@ -524,6 +526,8 @@ export const membersRouter = createTRPCRouter({
         keralaDistrict: input.keralaDistrict ?? null,
         joinedYear: input.joinedYear ?? null,
         bio: input.bio ?? null,
+        education: input.education ?? null,
+        experience: input.experience ?? null,
         // Single combined toggle in the UI — showOnDirectory and
         // isPubliclyVisible both gate the same public-list/getById
         // query identically today (see `list`'s `where`), so exposing
