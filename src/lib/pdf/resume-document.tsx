@@ -54,6 +54,7 @@ export function ResumeDocument({ data }: { data: ResumeData }) {
     <Document title={`${data.name} - Resume`} author={data.name}>
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
+          {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf/renderer's <Image> renders into a PDF document, not the DOM; it has no `alt` prop at all (react-pdf's own type definitions confirm this) — jsx-a11y's rule is a false positive here, matching the element name only. */}
           {data.photoDataUri && <Image src={data.photoDataUri} style={styles.photo} />}
           <View>
             <Text style={styles.name}>{data.name}</Text>
@@ -114,6 +115,7 @@ export function ResumeDocument({ data }: { data: ResumeData }) {
         )}
 
         <View style={styles.footer}>
+          {/* eslint-disable-next-line jsx-a11y/alt-text -- same false positive as the photo Image above. */}
           <Image src={data.qrCodeDataUri} style={styles.qrCode} />
           <View>
             <Text style={styles.footerText}>Scan to view the full profile online:</Text>
