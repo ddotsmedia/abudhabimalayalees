@@ -12,7 +12,9 @@ import { members, memberSkills, skills, socialLinks } from '@/server/db/schema';
 // same reasoning geo.ts (Registration Phase 7.2) gave for calling Google
 // Places directly: one endpoint, one call shape, a whole SDK dependency
 // buys nothing a fetch call + zod validation doesn't already cover.
-const MODEL = 'claude-haiku-4-5-20251001';
+// Exported so Profile Enhancement Phase 1.2's profile-summary.ts reuses the
+// exact same model id instead of a second hardcoded copy that could drift.
+export const AI_MODEL = 'claude-haiku-4-5-20251001';
 const MAX_TOKENS = 1024;
 
 export function isAiConfigured(): boolean {
@@ -152,7 +154,7 @@ export async function generateProfileSuggestions(profile: ProfileSnapshot): Prom
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: AI_MODEL,
         max_tokens: MAX_TOKENS,
         messages: [{ role: 'user', content: buildPrompt(profile) }],
       }),

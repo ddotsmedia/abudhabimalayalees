@@ -562,7 +562,11 @@ export const membersRouter = createTRPCRouter({
     .input(
       z.object({
         careerLevel: z.enum(CAREER_LEVEL_VALUES).optional(),
-        professionalSummary: z.string().trim().max(200).optional(),
+        // Raised 200 -> 500 for Profile Enhancement Phase 1.2 — the AI
+        // summary generator's own 50-80 word target (~450-500 characters
+        // of real English prose) wouldn't reliably fit under the old
+        // 200-char cap, which predates this feature. See BLOCKERS.md.
+        professionalSummary: z.string().trim().max(500).optional(),
         lookingFor: z.string().trim().max(500).optional(),
         interestsAreas: z.string().trim().max(1000).optional(),
         // Registration Phase 2.3 — restricted to jpeg/png (not the 4 types

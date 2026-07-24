@@ -5,13 +5,14 @@ import { sql, and, asc, count, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
 import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks, memberSkills, userPreferences, profileAiSuggestions, type ProfileSuggestion } from '@/server/db/schema';
-import { BADGE_TYPE_VALUES, SOCIAL_PLATFORM_VALUES, LOCALE_VALUES } from '@/server/db/schema/enums';
+import { BADGE_TYPE_VALUES, SOCIAL_PLATFORM_VALUES, LOCALE_VALUES, CAREER_LEVEL_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { validateSocialUrl } from '@/lib/social-links';
 import { redis } from '@/lib/redis';
 import { computeCompletenessScore, buildCompletenessBreakdown, MAX_ACHIEVABLE_COMPLETENESS } from '@/lib/profile-completeness';
 import { computeBusinessCompletenessScore, buildBusinessCompletenessBreakdown, MAX_ACHIEVABLE_BUSINESS_COMPLETENESS } from '@/lib/business-completeness';
 import { isAiConfigured, generateProfileSuggestions, buildProfileSnapshot } from '@/lib/ai/profile-optimizer';
+import { generateProfileSummary } from '@/lib/ai/profile-summary';
 
 // Registration Phase 4.1 task 4's precedence: email/phone/linkedin are
 // "auto-granted on verification" — there's no dedicated event/webhook to
@@ -562,5 +563,48 @@ export const profileRouter = createTRPCRouter({
       }
 
       return { field: input.field, text: input.text };
+    }),
+
+  // Profile Enhancement Phase 1.2 task 1 — brief says "takes member_id +
+  // career_level + skills + experience," but same reasoning as
+  // getProfileOptimizationSuggestions above: this is a self-service
+  // preview generator the caller applies to their own professional
+  // summary, so member_id is dropped and resolved from ctx.userId
+  // instead. Skills/occupation/company ("experience") are always read
+  // fresh from the DB via buildProfileSnapshot — those fields save
+  // immediately elsewhere on this page (skills) or on /profile
+  // (occupation/company), so the DB row is never stale mid-form the way
+  // careerLevel can be. careerLevel IS accepted as an input because
+  // /complete-profile's own career-level Select is local, unsaved form
+  // state until "Save & continue" — without this override, generating a
+  // summary right after picking a level for the first time would still
+  // describe the member's old (or null) saved level. See BLOCKERS.md.
+  //
+  // Returns a plain preview string — nothing is written to `members`
+  // here. The member accepts/edits it client-side and it only persists
+  // when they submit the normal updateCompleteProfile save, same
+  // "generate, don't auto-apply" contract task 4's UI describes.
+  generateProfileSummary: protectedProcedure
+    .input(z.object({ careerLevel: z.enum(CAREER_LEVEL_VALUES).optional() }).optional())
+    .mutation(async ({ ctx, input }) => {
+      const [memberRow] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!memberRow) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+      if (!isAiConfigured()) {
+        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'AI summary generation is not configured yet.' });
+      }
+
+      const snapshot = await buildProfileSnapshot(ctx.db, memberRow.id);
+      if (!snapshot) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+      const summary = await generateProfileSummary({
+        careerLevel: input?.careerLevel ?? snapshot.careerLevel,
+        occupation: snapshot.occupation,
+        company: snapshot.company,
+        skillNames: snapshot.skillNames,
+      });
+      if (!summary) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Could not generate a summary right now.' });
+
+      return { summary };
     }),
 });

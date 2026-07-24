@@ -17,6 +17,7 @@ import { PhotoCropModal, type CroppedPhoto } from '@/components/profile/photo-cr
 import { CoverImageSection } from '@/components/profile/cover-image-section';
 import { ComplianceSection } from '@/components/profile/compliance-section';
 import { CompletionProgressWidget } from '@/components/profile/completion-progress-widget';
+import { AiSummaryGenerator } from '@/components/profile/ai-summary-generator';
 import { useTranslations } from '@/lib/i18n/context';
 
 const PHOTO_ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
@@ -280,15 +281,16 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="professionalSummary">{t('completeProfile.professionalSummary')}</Label>
+        <AiSummaryGenerator careerLevel={careerLevel} onGenerated={setProfessionalSummary} />
         <Textarea
           id="professionalSummary"
           value={professionalSummary}
           onChange={(e) => setProfessionalSummary(e.target.value)}
           rows={3}
-          maxLength={200}
+          maxLength={500}
           placeholder={t('completeProfile.professionalSummaryPlaceholder')}
         />
-        <span className="self-end text-xs text-text-secondary">{professionalSummary.length}/200</span>
+        <span className="self-end text-xs text-text-secondary">{professionalSummary.length}/500</span>
       </div>
 
       <div className="flex flex-col gap-1.5">
