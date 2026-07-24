@@ -10208,3 +10208,59 @@ instruction and may need revisiting.
      8.1's own established precedent of scoping translation coverage
      honestly page-by-page instead of claiming blanket coverage that
      isn't real.
+
+206. **SEO Phase 7.2 — the brief's task 2 cites a "/business-directory/
+     [id]/qa page (from Phase 6.2)" that does not exist anywhere in
+     this project.** Checked both the live codebase (`find`/`grep` for
+     any qa/question/answer table, route, or component) and `PROMPTS.md`
+     before writing any code — no Q&A feature, no `business_qa`-shaped
+     table, no `/qa` route exists or ever existed. This project's real
+     "Phase 6.2" entries are Registration Phase 6.2 (cover banner
+     images, 2026-07-18) and SEO Phase 6.2 (mobile-friendly
+     verification, 2026-07-24 — the phase immediately before this one
+     in this same session) — neither built or even mentions Q&A. Rather
+     than either (a) block entirely, leaving the task's real point
+     (FAQPage schema) undelivered, or (b) fabricate schema markup
+     against a page that renders nothing, built the real, minimal
+     prerequisite feature first — same "brief presupposes a feature
+     that has to be built" resolution as Registration Phase 3.1's
+     `registerBusiness` (built when `/business-register` presupposed
+     self-service business creation that didn't exist) and SEO Phase
+     5.2's business logo upload (built when the brief presupposed a
+     logo-upload UI that was actually admin-only). Kept genuinely
+     minimal, not a full community-Q&A platform: no voting, no threaded
+     replies, no visitor-to-visitor answers, no moderation queue beyond
+     "owner answers or doesn't" — exactly the surface area task 4's own
+     schema shape (`Question` → single `acceptedAnswer`, not multiple
+     candidate answers) actually needs to be real.
+     - **Task 3's "official/business-answered... high quality" is
+       enforced as a hard architectural constraint, not a display
+       filter**: `answerQuestion` is `protectedProcedure` gated to
+       `businesses.ownerId === ctx.userId` (identical check to the
+       already-existing `respondToReview`) — there is no code path by
+       which anyone other than the verified business owner can ever
+       populate `answerText`. Combined with `getQA`'s own `WHERE
+       answerText IS NOT NULL`, an unanswered question is structurally
+       incapable of reaching the public page or the FAQPage schema; this
+       isn't a runtime filter that could accidentally be bypassed by a
+       future caller forgetting to check it.
+     - **Verification gap, disclosed not hidden**: this session could
+       not exercise a real end-to-end "ask → owner answers → appears in
+       schema" round trip against a live public business page, because
+       (same standing fact as SEO Phase 6.2 #203/Phase 5.1 #198) no
+       business in production currently has `status: 'published'`, and
+       the temporary flip-to-published workaround used successfully in
+       earlier Registration-track phases has been unavailable in this
+       session's own environment since SEO Phase 5.1 (the tool-use
+       classifier blocks the production DB write). The FAQPage schema
+       shape itself was verified independently and precisely instead —
+       a standalone script fed `buildFaqSchema()` a real 3-item array
+       and the output was diffed by eye against Google's own documented
+       FAQPage example (`@context`, `@type: "FAQPage"`, `mainEntity`
+       array of `{"@type":"Question", name, acceptedAnswer:
+       {"@type":"Answer", text}}`) — an exact structural match — but the
+       actual "Google Rich Results Test recognizes it on a live URL"
+       claim in the task's own verify step is unverified this session,
+       same disclosed-gap category as every prior phase's own PageSpeed/
+       Lighthouse/Mobile-Friendly-Test limitation (no headless browser
+       in this sandbox either way).

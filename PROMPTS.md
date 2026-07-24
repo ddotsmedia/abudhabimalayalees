@@ -8875,3 +8875,102 @@ from the JSX changes across 4 page/component files. `rm -rf .next` →
 `pnpm build` clean on the VPS, `pm2 restart adm-web` back online.
 
 Commits: `9e79124` (code).
+
+## SEO Phase 7.2 — FAQ schema for Q&A sections (2026-07-24)
+
+**Task 2's presupposed "/business-directory/[id]/qa page (from Phase
+6.2)" doesn't exist and doesn't match this project's real history.**
+Grepped both the codebase and `PROMPTS.md` before writing any code: no
+Q&A feature, table, or route exists anywhere in this app. "Phase 6.2" in
+this project's actual numbering is either Registration Phase 6.2 (cover
+banner images) or SEO Phase 6.2 (mobile-friendly verification, the
+immediately prior phase this session itself shipped) — neither is
+Q&A-related. Same "brief presupposes a feature that has to be built
+first" gap as Registration Phase 3.1's `registerBusiness` and SEO Phase
+5.2's business logo upload; built the real, minimal prerequisite rather
+than either fabricating the schema against nothing or blocking. See
+BLOCKERS.md #206.
+
+**What shipped:**
+
+1. Additive migration (`0066_new_hobgoblin.sql`) adding `business_qa` —
+   one row per question, `answerText`/`answeredByUserId`/`answeredAt` a
+   nullable triple on the same row rather than a second table, same
+   "no threading, a reply is a nullable pair of columns on the row it
+   replies to" precedent `business_reviews.ownerReplyText`/
+   `owner_replied_at` already established.
+2. `businesses.askQuestion` (any signed-in member, no self-ask block —
+   asking your own business a question is odd but not a conflict of
+   interest the way self-reviewing your own rating is, so unlike
+   `submitReview` this isn't blocked), `answerQuestion` (owner-only,
+   same ownership gate `respondToReview` already uses — task 3's
+   "official/business-answered... high quality" means the OWNER
+   answers, not open community replies), `getQA` (public, `WHERE
+   answerText IS NOT NULL` — task 3's own "exclude unanswered
+   questions," enforced once at the query layer), `getMyBusinessQuestions`
+   (owner-only dashboard view, sees pending questions too, asker name
+   included since it's a private view).
+3. `buildFaqSchema()` in `schema.ts` — real `FAQPage`/`Question`/
+   `Answer` JSON-LD matching task 4's literal structure exactly, driven
+   directly by `getQA`'s already-answered-only rows (no second filter
+   duplicated in the schema builder — one source of truth for "which
+   questions are real enough to show Google").
+4. New `/business-directory/[id]/qa` page (modeled on the sibling
+   `/case-studies` subpage's exact shape: back-link, h1, list) — an
+   ask-a-question form (any signed-in visitor), the answered Q&A list,
+   and the `FAQPage` schema rendered via a `<script type="application/
+   ld+json">` — only emitted when at least one real answered question
+   exists (task 5's own implicit "no schema block for zero real
+   content," matching every other conditional JSON-LD block in this
+   app, e.g. `buildServiceSchema`'s own omit-if-absent `offers`).
+5. Owner-facing answer UI added to the existing per-business dashboard
+   card in `business-register-form.tsx` (same "existing business card,
+   one editor per concern" placement as `LicenseUploadSection`/
+   `LogoUploadSection`) — pending questions get an inline answer form,
+   already-answered ones render read-only (no edit affordance, same
+   one-shot posture `OwnerReplyForm` already established for review
+   replies). A teaser link to the new `/qa` page was added to the main
+   business profile page, next to the existing case-studies/products
+   teasers — deliberately always rendered (not gated on count > 0),
+   since a visitor can always ask a new question even before any exist.
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean. A standalone
+script confirmed `buildFaqSchema()` produces the exact structure task 4
+specifies (`@type: "FAQPage"`, `mainEntity` array of `Question`/
+`acceptedAnswer.text` pairs) for a real 3-item input. Re-ran SEO Phase
+5.1/5.2/6.2's own heading/image-alt/touch-target audits — the new `/qa`
+page adds cleanly (78 pages now scanned, 0 new heading/alt issues, the
+one touch-target flag it does pick up is the same known desktop-only
+site-header false positive every other page already has, not a new real
+issue). Additive migration only (new table, no existing column/data
+touched). `rm -rf .next` → `pnpm build` clean on the VPS, `pnpm
+db:migrate` clean, `pm2 restart adm-web` back online.
+
+**Live end-to-end verification** (via `createCaller` against the real
+production DB, same technique established since Registration Phase 4.4
+— no published business exists in production, same standing fact
+disclosed since SEO Phase 6.2, so the full browser flow couldn't be
+click-tested, but every server-side behavior was): a real question asked
+against an existing test business; a non-owner account attempting to
+answer it correctly rejected `FORBIDDEN`; the unanswered question
+correctly absent from the public `getQA` result; the real owner account
+answering it successfully; the now-answered question correctly present
+in `getQA` with the exact answer text; the owner's own dashboard query
+(`getMyBusinessQuestions`) correctly seeing it too; all test data deleted
+and confirmed gone afterward. `curl` confirmed the new `/qa` route
+returns a real (gated) `404` for a draft business, matching the main
+profile page's own existing gate, with no crash.
+
+**One honest, standing gap**: no headless browser exists in this
+sandbox (same limitation as every prior SEO phase's own PageSpeed/
+Lighthouse/Mobile-Friendly-Test disclosure), so the task's own "Google
+Rich Results confirms FAQPage schema valid" verification step could not
+be run directly this session — the schema was verified structurally
+(exact shape match against Google's own documented spec, see above)
+rather than submitted to the live Rich Results Test tool, and since no
+business is published, the actual rendered `<script type="application/
+ld+json">` tag on a real public URL couldn't be curl-inspected either
+(unlike SEO Phase 5.1/6.1's own live-page checks, which had a real
+published page to target).
+
+Commits: `060f1ed` (code).
