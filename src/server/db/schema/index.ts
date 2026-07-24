@@ -29,6 +29,7 @@ export * from './messages';
 export * from './transactions';
 export * from './fraud-flags';
 export * from './business-reviews';
+export * from './business-qa';
 export * from './case-studies';
 export * from './services';
 export * from './certifications';

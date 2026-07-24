@@ -3,7 +3,7 @@ import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { TRPCError } from '@trpc/server';
-import { BookOpen, MapPin, Package, Star, Store, Tag } from 'lucide-react';
+import { BookOpen, HelpCircle, MapPin, Package, Star, Store, Tag } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
@@ -113,6 +113,11 @@ export default async function BusinessDetailPage({
   // page 1 is needed -- `total` is enough to decide whether the teaser
   // link below renders at all.
   const productsTeaser = await caller.businesses.getProducts({ businessId: business.id, page: 1 });
+  // SEO Phase 7.2 -- same server-side teaser-count fetch pattern as
+  // productsTeaser right above. Unlike case studies/products, the
+  // teaser link below always renders regardless of count (a visitor can
+  // always ask a new question, even with zero answered ones yet).
+  const qaTeaser = await caller.businesses.getQA({ businessId: business.id });
   // Business Directory Phase 8.3 task 3 -- fetched server-side like
   // badges/socialLinks/caseStudies right above (this is public,
   // read-once-per-page-load data, no reason for a second client-side
@@ -355,6 +360,18 @@ export default async function BusinessDetailPage({
               {productsTeaser.total} Product{productsTeaser.total === 1 ? '' : 's'}
             </Link>
           )}
+
+          {/* SEO Phase 7.2 -- teaser link to the new Q&A page, same
+              styling as the case-studies/products teasers above. Always
+              rendered (not gated on qaTeaser.length > 0) since asking a
+              new question is always available. */}
+          <Link
+            href={`/business-directory/${business.id}/qa`}
+            className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-border bg-card p-4 text-sm font-medium text-gold shadow-sm hover:bg-gold/5"
+          >
+            <HelpCircle className="size-4" />
+            {qaTeaser.length > 0 ? `${qaTeaser.length} Question${qaTeaser.length === 1 ? '' : 's'} Answered` : 'Questions & Answers'}
+          </Link>
 
           <div className="mt-4 flex flex-col items-center gap-4 rounded-lg border border-border bg-card p-6">
             {/* Business Directory Phase 8.1 task 4 — placed alongside

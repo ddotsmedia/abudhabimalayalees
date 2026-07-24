@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, businessDocuments, licenses, businessReviews, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile } from '@/server/db/schema';
+import { businesses, businessDocuments, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
@@ -1994,6 +1994,84 @@ export const businessesRouter = createTRPCRouter({
         .where(eq(businessReviews.id, input.reviewId))
         .returning();
       return updated;
+    }),
+
+  // SEO Phase 7.2 task 2/3 — "/business-directory/[id]/qa page... only
+  // official/business-answered questions." Any signed-in member can ask
+  // (no ownership block the way `submitReview` blocks a self-review —
+  // asking your own business a question is odd but harmless, not a
+  // conflict of interest the way self-reviewing your own rating is).
+  askQuestion: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid(), question: z.string().trim().min(5, 'Question is too short').max(500) }))
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ id: businesses.id }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+
+      const [result] = await ctx.db
+        .insert(businessQa)
+        .values({ businessId: input.businessId, askedByUserId: ctx.userId, question: input.question })
+        .returning();
+      return result;
+    }),
+
+  // Owner-only, same `businesses.ownerId !== ctx.userId` gate as
+  // `respondToReview` right above — "official/business-answered" (task
+  // 3) means the OWNER answers, not open community replies.
+  answerQuestion: protectedProcedure
+    .input(z.object({ id: z.string().uuid(), answerText: z.string().trim().min(1).max(2000) }))
+    .mutation(async ({ ctx, input }) => {
+      const [row] = await ctx.db.select({ businessId: businessQa.businessId }).from(businessQa).where(eq(businessQa.id, input.id)).limit(1);
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Question not found' });
+
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, row.businessId)).limit(1);
+      if (!business || business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const [updated] = await ctx.db
+        .update(businessQa)
+        .set({ answerText: input.answerText, answeredByUserId: ctx.userId, answeredAt: new Date() })
+        .where(eq(businessQa.id, input.id))
+        .returning();
+      return updated;
+    }),
+
+  // Public, answered-only — task 3's own "exclude unanswered questions"
+  // (this is also the exact set the FAQPage schema on the /qa page
+  // reads, see BLOCKERS.md). Unanswered questions are only ever visible
+  // to the business owner, via `getMyBusinessQuestions` below.
+  getQA: publicProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      return ctx.db
+        .select({ id: businessQa.id, question: businessQa.question, answerText: businessQa.answerText, answeredAt: businessQa.answeredAt })
+        .from(businessQa)
+        .where(and(eq(businessQa.businessId, input.businessId), isNotNull(businessQa.answerText)))
+        .orderBy(desc(businessQa.answeredAt));
+    }),
+
+  // Owner-only dashboard view — every question including unanswered
+  // ones (so an owner actually sees what's waiting on them), asker name
+  // included since this is a private, owner-only view (same "no public
+  // exposure of who asked" posture task 3's "only answered" filter
+  // already implies for the public side).
+  getMyBusinessQuestions: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business || business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      return ctx.db
+        .select({
+          id: businessQa.id,
+          question: businessQa.question,
+          answerText: businessQa.answerText,
+          answeredAt: businessQa.answeredAt,
+          createdAt: businessQa.createdAt,
+          askerName: user.name,
+        })
+        .from(businessQa)
+        .innerJoin(user, eq(user.id, businessQa.askedByUserId))
+        .where(eq(businessQa.businessId, input.businessId))
+        .orderBy(desc(businessQa.createdAt));
     }),
 
   // Business Directory Phase 1.4 — "business owner + admin" per task

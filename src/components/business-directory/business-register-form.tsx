@@ -210,6 +210,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             onSaved={() => utils.businesses.getMyBusinesses.invalidate()}
           />
           <LicenseUploadSection businessId={business.id} businessName={business.name} />
+          <QuestionsSection businessId={business.id} />
           <SupplierTypesEditor businessId={business.id} supplierTypes={business.supplierTypes} />
         </div>
       ))}
@@ -534,6 +535,91 @@ function LogoUploadSection({
         <p role="alert" className="text-sm text-error">
           {error}
         </p>
+      )}
+    </div>
+  );
+}
+
+// SEO Phase 7.2 — owner-facing "answer a question" dashboard, same
+// "existing business card, one editor per concern" placement as every
+// other section here. Pending (unanswered) questions render an inline
+// answer form; already-answered ones render as a plain read-only Q&A
+// pair (no edit affordance — same "one-shot, no edit UI" posture
+// `OwnerReplyForm` (business-reviews-section.tsx) already established
+// for review replies).
+function QuestionAnswerForm({ questionId, businessId }: { questionId: string; businessId: string }) {
+  const utils = trpc.useUtils();
+  const [answerText, setAnswerText] = useState('');
+  const answerQuestion = trpc.businesses.answerQuestion.useMutation({
+    onSuccess: () => utils.businesses.getMyBusinessQuestions.invalidate({ businessId }),
+  });
+
+  const onSubmit = () => {
+    if (!answerText.trim()) return;
+    answerQuestion.mutate({ id: questionId, answerText: answerText.trim() });
+  };
+
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <Textarea
+        value={answerText}
+        onChange={(e) => setAnswerText(e.target.value.slice(0, 2000))}
+        placeholder="Answer this question..."
+        rows={2}
+      />
+      <div className="flex items-center justify-between">
+        {answerQuestion.error && <p className="text-xs text-error">{answerQuestion.error.message}</p>}
+        <Button
+          type="button"
+          size="sm"
+          onClick={onSubmit}
+          disabled={!answerText.trim() || answerQuestion.isPending}
+          className="ml-auto bg-gold text-foreground hover:bg-gold/85"
+        >
+          {answerQuestion.isPending ? 'Posting...' : 'Post answer'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function QuestionsSection({ businessId }: { businessId: string }) {
+  const { data: questions, isLoading } = trpc.businesses.getMyBusinessQuestions.useQuery({ businessId });
+  const pending = questions?.filter((q) => !q.answerText) ?? [];
+  const answered = questions?.filter((q) => q.answerText) ?? [];
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm font-medium text-foreground">Questions & Answers</p>
+      {isLoading ? (
+        <Skeleton className="h-16 rounded-lg" />
+      ) : questions && questions.length === 0 ? (
+        <p className="text-sm text-text-secondary">No questions yet.</p>
+      ) : (
+        <>
+          {pending.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <p className="text-xs font-medium text-amber-600">{pending.length} awaiting your answer</p>
+              {pending.map((q) => (
+                <div key={q.id} className="rounded-lg border border-border p-3">
+                  <p className="text-sm font-medium text-foreground">{q.question}</p>
+                  <p className="text-xs text-text-secondary">Asked by {q.askerName}</p>
+                  <QuestionAnswerForm questionId={q.id} businessId={businessId} />
+                </div>
+              ))}
+            </div>
+          )}
+          {answered.length > 0 && (
+            <div className="flex flex-col gap-2">
+              {answered.map((q) => (
+                <div key={q.id} className="rounded-lg border border-border bg-muted/30 p-3">
+                  <p className="text-sm font-medium text-foreground">{q.question}</p>
+                  <p className="mt-1 text-sm text-text-secondary">{q.answerText}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

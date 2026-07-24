@@ -427,3 +427,29 @@ export function buildServiceSchema(service: ServiceLike, business: ServiceProvid
 
   return schema;
 }
+
+// SEO Phase 7.2 — real inferred output of `businesses.getQA`, which is
+// already answered-only (`WHERE answerText IS NOT NULL`, see
+// businesses.ts) — the exact "only official/business-answered
+// questions... exclude unanswered" filter (task 3) is enforced once, at
+// the query layer, not duplicated here. This function has no filtering
+// logic of its own; a caller that (incorrectly) passed an unanswered row
+// would still emit `acceptedAnswer.text: ""`, which is why `getQA`
+// itself is the one source of truth callers must use, not a raw table
+// scan.
+type QaItem = RouterOutputs['businesses']['getQA'][number];
+
+export function buildFaqSchema(items: QaItem[]): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: items.map((item) => ({
+      '@type': 'Question',
+      name: item.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: item.answerText ?? '',
+      },
+    })),
+  };
+}
