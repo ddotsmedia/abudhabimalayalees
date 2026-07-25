@@ -398,3 +398,8 @@ export const workStyleEnum = pgEnum('work_style', WORK_STYLE_VALUES);
 export const COMMUNICATION_STYLE_VALUES = ['direct', 'diplomatic', 'analytical', 'expressive'] as const;
 export const communicationStyleEnum = pgEnum('communication_style', COMMUNICATION_STYLE_VALUES);
 
+// Profile Enhancement Phase 2.5 — career timeline. Task 1's own literal
+// 5-value list.
+export const TIMELINE_ENTRY_TYPE_VALUES = ['job', 'education', 'certification', 'award', 'volunteer'] as const;
+export const timelineEntryTypeEnum = pgEnum('timeline_entry_type', TIMELINE_ENTRY_TYPE_VALUES);
+

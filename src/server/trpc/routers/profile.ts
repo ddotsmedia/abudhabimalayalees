@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { sql, and, asc, count, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import { sql, and, asc, desc, count, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks, memberSkills, userPreferences, profileAiSuggestions, type ProfileSuggestion, personalityProfiles } from '@/server/db/schema';
-import { BADGE_TYPE_VALUES, SOCIAL_PLATFORM_VALUES, LOCALE_VALUES, CAREER_LEVEL_VALUES } from '@/server/db/schema/enums';
+import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks, memberSkills, userPreferences, profileAiSuggestions, type ProfileSuggestion, personalityProfiles, careerTimeline } from '@/server/db/schema';
+import { BADGE_TYPE_VALUES, SOCIAL_PLATFORM_VALUES, LOCALE_VALUES, CAREER_LEVEL_VALUES, TIMELINE_ENTRY_TYPE_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { validateSocialUrl } from '@/lib/social-links';
 import { redis } from '@/lib/redis';
@@ -101,6 +101,33 @@ async function assertOwnsBusiness(db: typeof Db, businessId: string, userId: str
   const [row] = await db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, businessId)).limit(1);
   if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
   if (row.ownerId !== userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+}
+
+// Profile Enhancement Phase 2.5 task 1's own literal field list.
+// `startDate`/`endDate` are plain `YYYY-MM-DD` strings (the `date`
+// column's own wire format) — validated by shape here, cross-field
+// ("end date required unless current," "end must be >= start") by
+// assertValidDateRange below, since zod's own `.refine` can't express
+// "differently depending on whether this is a create or a partial
+// update" cleanly for updateTimelineEntry's merged-draft check.
+const timelineEntryInput = z.object({
+  title: z.string().trim().min(1).max(200),
+  company: z.string().trim().max(200).optional(),
+  location: z.string().trim().max(200).optional(),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.'),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.').optional(),
+  isCurrent: z.boolean().optional().default(false),
+  description: z.string().trim().max(4000).optional(),
+  type: z.enum(TIMELINE_ENTRY_TYPE_VALUES),
+});
+
+function assertValidDateRange(isCurrent: boolean, startDate: string, endDate: string | null | undefined): void {
+  if (!isCurrent && !endDate) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'End date is required unless this is your current role.' });
+  }
+  if (endDate && endDate < startDate) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'End date must be on or after the start date.' });
+  }
 }
 
 export const profileRouter = createTRPCRouter({
@@ -760,5 +787,97 @@ export const profileRouter = createTRPCRouter({
   getPersonalityProfile: publicProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
     const [row] = await ctx.db.select().from(personalityProfiles).where(eq(personalityProfiles.memberId, input.memberId)).limit(1);
     return row ?? null;
+  }),
+
+  // Profile Enhancement Phase 2.5 task 3 — "end_date required unless
+  // is_current=true," enforced here (not just the DB CHECK) so the
+  // client gets a real BAD_REQUEST message instead of a raw Postgres
+  // constraint error.
+  addTimelineEntry: protectedProcedure.input(timelineEntryInput).mutation(async ({ ctx, input }) => {
+    const [memberRow] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!memberRow) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+    assertValidDateRange(input.isCurrent, input.startDate, input.endDate);
+
+    const [{ value: existingCount }] = await ctx.db.select({ value: count() }).from(careerTimeline).where(eq(careerTimeline.memberId, memberRow.id));
+    if (existingCount >= 50) throw new TRPCError({ code: 'BAD_REQUEST', message: 'You can add up to 50 timeline entries.' });
+
+    const [row] = await ctx.db
+      .insert(careerTimeline)
+      .values({
+        memberId: memberRow.id,
+        title: input.title,
+        company: input.company ?? null,
+        location: input.location ?? null,
+        startDate: input.startDate,
+        endDate: input.isCurrent ? null : (input.endDate ?? null),
+        isCurrent: input.isCurrent,
+        description: input.description ?? null,
+        type: input.type,
+      })
+      .returning();
+    return row;
+  }),
+
+  // Partial update — only fields present in the input are changed.
+  // `startDate`/`isCurrent`/`endDate` are re-validated together as a
+  // merged draft (existing values overlaid with whatever the caller
+  // sent) since e.g. flipping `isCurrent` to false without also sending
+  // a new `endDate` must fall back to checking the entry's *existing*
+  // endDate, not silently skip validation.
+  updateTimelineEntry: protectedProcedure
+    .input(timelineEntryInput.partial().extend({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const { id, ...patch } = input;
+      const [existing] = await ctx.db
+        .select({ userId: members.userId, startDate: careerTimeline.startDate, endDate: careerTimeline.endDate, isCurrent: careerTimeline.isCurrent })
+        .from(careerTimeline)
+        .innerJoin(members, eq(members.id, careerTimeline.memberId))
+        .where(eq(careerTimeline.id, id))
+        .limit(1);
+      if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Timeline entry not found.' });
+      if (existing.userId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const mergedIsCurrent = patch.isCurrent ?? existing.isCurrent;
+      const mergedStartDate = patch.startDate ?? existing.startDate;
+      const mergedEndDate = mergedIsCurrent ? null : (patch.endDate !== undefined ? patch.endDate : existing.endDate);
+      assertValidDateRange(mergedIsCurrent, mergedStartDate, mergedEndDate ?? undefined);
+
+      const [row] = await ctx.db
+        .update(careerTimeline)
+        .set({
+          ...(patch.title !== undefined ? { title: patch.title } : {}),
+          ...(patch.company !== undefined ? { company: patch.company } : {}),
+          ...(patch.location !== undefined ? { location: patch.location } : {}),
+          ...(patch.description !== undefined ? { description: patch.description } : {}),
+          ...(patch.type !== undefined ? { type: patch.type } : {}),
+          startDate: mergedStartDate,
+          isCurrent: mergedIsCurrent,
+          endDate: mergedEndDate,
+          updatedAt: new Date(),
+        })
+        .where(eq(careerTimeline.id, id))
+        .returning();
+      return row;
+    }),
+
+  deleteTimelineEntry: protectedProcedure.input(z.object({ id: z.string().uuid() })).mutation(async ({ ctx, input }) => {
+    const [existing] = await ctx.db
+      .select({ userId: members.userId })
+      .from(careerTimeline)
+      .innerJoin(members, eq(members.id, careerTimeline.memberId))
+      .where(eq(careerTimeline.id, input.id))
+      .limit(1);
+    if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Timeline entry not found.' });
+    if (existing.userId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+    await ctx.db.delete(careerTimeline).where(eq(careerTimeline.id, input.id));
+    return { id: input.id };
+  }),
+
+  // Public — same "gated by the caller, not the procedure" shape as
+  // getPersonalityProfile/getSocialLinks above.
+  getTimeline: publicProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    return ctx.db.select().from(careerTimeline).where(eq(careerTimeline.memberId, input.memberId)).orderBy(desc(careerTimeline.startDate));
   }),
 });

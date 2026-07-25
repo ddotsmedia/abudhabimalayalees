@@ -18,6 +18,7 @@ import { SocialLinksDisplay } from '@/components/directory/social-links-display'
 import { ProfileQrButton } from '@/components/directory/profile-qr-button';
 import { VideoIntroAutoplayPlayer } from '@/components/directory/video-intro-autoplay-player';
 import { PersonalityBadge } from '@/components/directory/personality-badge';
+import { TimelineSection } from '@/components/directory/timeline-section';
 import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata;
@@ -95,6 +96,9 @@ export default async function MemberDetailPage({
   // Profile Enhancement Phase 2.4 — same "empty for a restricted
   // profile" gate as skills/badges/socialLinks above.
   const personalityProfile = member.restricted ? null : await caller.profile.getPersonalityProfile({ memberId: member.id });
+  // Profile Enhancement Phase 2.5 — same "empty for a restricted
+  // profile" gate as skills/badges/socialLinks/personalityProfile above.
+  const timelineEntries = member.restricted ? [] : await caller.profile.getTimeline({ memberId: member.id });
   // Host, not a hardcoded domain — this app is still live-routed on
   // preview.abudhabimalayalees.com and an sslip.io host too (see
   // CLAUDE.md's own note on this, and classifieds/[id]/page.tsx for the
@@ -269,6 +273,8 @@ export default async function MemberDetailPage({
               )}
             </div>
           </div>
+
+          {!member.restricted && <TimelineSection memberId={member.id} entries={timelineEntries} />}
         </div>
       </main>
       <SiteFooter />

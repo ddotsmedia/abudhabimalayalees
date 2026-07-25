@@ -51,3 +51,4 @@ export * from './member-view-log';
 export * from './job-application-clicks';
 export * from './profile-engagement-metrics';
 export * from './personality-profiles';
+export * from './career-timeline';
