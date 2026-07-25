@@ -194,7 +194,7 @@ export function TimelineManager() {
           <Textarea id="tl-description" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} rows={3} maxLength={4000} />
         </div>
 
-        {atCap && <p className="text-sm text-error">You've reached the 50-entry limit.</p>}
+        {atCap && <p className="text-sm text-error">You&apos;ve reached the 50-entry limit.</p>}
         {formError && (
           <p role="alert" className="text-sm text-error">
             {formError}
