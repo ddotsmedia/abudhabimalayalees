@@ -7,10 +7,13 @@ import type { db as Db } from '@/server/db';
 import { members, memberSkills, skills, socialLinks } from '@/server/db/schema';
 import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
 import { buildVCard } from '@/lib/vcard';
+import { buildPersonSchema } from '@/lib/schema';
+import { buildLinkedInText } from '@/lib/linkedin-export';
 import { ResumeDocument, type ResumeData } from '@/lib/pdf/resume-document';
 
-// Profile Enhancement Phase 2.2 task 1's own literal 3-value spec.
-export const EXPORT_FORMAT_VALUES = ['pdf', 'json', 'vcard'] as const;
+// Profile Enhancement Phase 2.3 task 1 — 4-value spec (Phase 2.2 shipped
+// the first 3; 'linkedin' is new this phase).
+export const EXPORT_FORMAT_VALUES = ['pdf', 'json', 'vcard', 'linkedin'] as const;
 export type ExportFormat = (typeof EXPORT_FORMAT_VALUES)[number];
 
 export type ExportedFile = {
@@ -97,26 +100,46 @@ async function loadExportSourceData(db: typeof Db, memberId: string, host: strin
   };
 }
 
+// Profile Enhancement Phase 2.3 task 3 — "export full profile as
+// structured JSON-LD (Person schema) for portability." Reconciled with
+// Phase 2.2's own JSON export, which shipped a flat, plain-English-key
+// shape explicitly for ATS/LinkedIn-importer consumption — that shape
+// doesn't validate as schema.org Person (no `@context`/`@type`), which
+// is this phase's own literal verification requirement, so it's
+// replaced here rather than kept alongside a 5th format. See
+// BLOCKERS.md.
 async function buildJsonExport(source: ExportSourceData): Promise<ExportedFile> {
-  // Task 3 — "structured data (easy for ATS systems, LinkedIn import)."
-  // Flat, plain-English keys (not this schema's own camelCase column
-  // names) since an ATS/LinkedIn importer is parsing generic resume
-  // JSON, not this app's internal API shape.
-  const payload = {
+  const schema = buildPersonSchema({
     name: source.name,
-    headline: [source.occupation, source.company ? `at ${source.company}` : null].filter(Boolean).join(' ') || null,
-    careerLevel: source.careerLevel ? CAREER_LEVEL_LABELS[source.careerLevel] : null,
+    photoUrl: source.photo,
+    occupation: source.occupation,
+    company: source.company,
     email: source.email,
     phone: source.phone,
-    location: source.uaeArea,
-    summary: source.professionalSummary || source.bio || null,
-    skills: source.skillNames,
-    experience: source.experience,
-    education: source.education,
+    uaeArea: source.uaeArea,
+    summary: source.professionalSummary || source.bio,
+    skillNames: source.skillNames,
     socialLinks: source.socialLinks,
     profileUrl: source.profileUrl,
-  };
-  return { filename: 'profile.json', mimeType: 'application/json', content: JSON.stringify(payload, null, 2), encoding: 'utf8' };
+  });
+  return { filename: 'profile.json', mimeType: 'application/ld+json', content: JSON.stringify(schema, null, 2), encoding: 'utf8' };
+}
+
+async function buildLinkedInExport(source: ExportSourceData): Promise<ExportedFile> {
+  const content = buildLinkedInText({
+    name: source.name,
+    occupation: source.occupation,
+    company: source.company,
+    summary: source.professionalSummary || source.bio,
+    experience: source.experience,
+    education: source.education,
+    skillNames: source.skillNames,
+    email: source.email,
+    phone: source.phone,
+    profileUrl: source.profileUrl,
+    socialLinks: source.socialLinks,
+  });
+  return { filename: 'linkedin-profile.txt', mimeType: 'text/plain', content, encoding: 'utf8' };
 }
 
 async function buildVCardExport(source: ExportSourceData): Promise<ExportedFile> {
@@ -177,5 +200,6 @@ export async function exportProfile(db: typeof Db, memberId: string, format: Exp
 
   if (format === 'json') return buildJsonExport(source);
   if (format === 'vcard') return buildVCardExport(source);
+  if (format === 'linkedin') return buildLinkedInExport(source);
   return buildPdfExport(source);
 }

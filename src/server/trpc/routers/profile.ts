@@ -16,6 +16,7 @@ import { generateProfileSummary } from '@/lib/ai/profile-summary';
 import { computeSkillRecommendations } from '@/lib/skill-recommendations';
 import { calculateAndLogProfileStrength } from '@/lib/profile-strength';
 import { exportProfile, EXPORT_FORMAT_VALUES } from '@/lib/profile-export';
+import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { sendProfileStrengthMilestoneEmail } from '@/server/jobs/email-campaigns';
 
 // Registration Phase 4.1 task 4's precedence: email/phone/linkedin are
@@ -675,11 +676,26 @@ export const profileRouter = createTRPCRouter({
   // PDF-rendering cost on someone else's data. `ctx.headers` gives the
   // real request host for the QR/profile URL, same source
   // `profile.generateQR` already uses.
+  // Phase 2.3 task 7 — "max 10 exports per hour per user," keyed by
+  // `ctx.userId` (not IP — this is a `protectedProcedure`, every caller
+  // already has a stable user id) via the same fixed-window
+  // `checkRateLimit` primitive every other rate-limited procedure in
+  // this app uses. Checked AFTER the profile-exists lookup so a user
+  // who hasn't completed their profile yet doesn't burn budget on
+  // guaranteed-NOT_FOUND calls.
   exportProfile: protectedProcedure
     .input(z.object({ format: z.enum(EXPORT_FORMAT_VALUES) }))
     .query(async ({ ctx, input }) => {
       const [memberRow] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
       if (!memberRow) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+      const rateLimit = await checkRateLimit(`profile-export:user:${ctx.userId}`, 10, 60 * 60);
+      if (!rateLimit.allowed) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: `You've reached the export limit (10/hour). Try again in ${formatRetryAfter(rateLimit.retryAfterSeconds)}.`,
+        });
+      }
 
       const host = ctx.headers?.get('host') ?? 'abudhabimalayalees.com';
       const file = await exportProfile(ctx.db, memberRow.id, input.format, host);

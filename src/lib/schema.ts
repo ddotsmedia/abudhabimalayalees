@@ -443,6 +443,50 @@ export function buildServiceSchema(service: ServiceLike, business: ServiceProvid
 // scan.
 type QaItem = RouterOutputs['businesses']['getQA'][number];
 
+// Profile Enhancement Phase 2.3 task 3 — "export full profile as
+// structured JSON-LD (Person schema)." A plain, hand-typed input shape
+// (not `RouterOutputs['profile']['exportProfile']`, unlike this file's
+// other builders) since `profile-export.ts`'s own `ExportSourceData` is
+// the export pipeline's internal shape, not a public procedure output —
+// importing it here would be backwards (schema.ts is meant to be the
+// framework-agnostic builder, profile-export.ts the caller).
+export type PersonSchemaInput = {
+  name: string;
+  photoUrl: string | null;
+  occupation: string | null;
+  company: string | null;
+  email: string | null;
+  phone: string | null;
+  uaeArea: string | null;
+  summary: string | null;
+  skillNames: string[];
+  socialLinks: { platform: string; profileUrl: string }[];
+  profileUrl: string;
+};
+
+export function buildPersonSchema(input: PersonSchemaInput): Record<string, unknown> {
+  const siteUrl = getSiteUrl();
+  const image = input.photoUrl ? (/^https?:\/\//i.test(input.photoUrl) ? input.photoUrl : `${siteUrl}${input.photoUrl}`) : null;
+
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Person',
+    name: input.name,
+    url: input.profileUrl,
+    ...(image ? { image } : {}),
+    ...(input.occupation ? { jobTitle: input.occupation } : {}),
+    ...(input.company ? { worksFor: { '@type': 'Organization', name: input.company } } : {}),
+    ...(input.summary ? { description: input.summary } : {}),
+    ...(input.email ? { email: input.email } : {}),
+    ...(input.phone ? { telephone: input.phone } : {}),
+    ...(input.uaeArea
+      ? { address: { '@type': 'PostalAddress', addressRegion: input.uaeArea, addressCountry: 'AE' } }
+      : {}),
+    ...(input.skillNames.length > 0 ? { knowsAbout: input.skillNames } : {}),
+    ...(input.socialLinks.length > 0 ? { sameAs: input.socialLinks.map((s) => s.profileUrl) } : {}),
+  };
+}
+
 export function buildFaqSchema(items: QaItem[]): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
