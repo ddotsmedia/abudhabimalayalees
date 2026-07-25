@@ -17,6 +17,7 @@ import { CoverBanner } from '@/components/directory/cover-banner';
 import { SocialLinksDisplay } from '@/components/directory/social-links-display';
 import { ProfileQrButton } from '@/components/directory/profile-qr-button';
 import { VideoIntroAutoplayPlayer } from '@/components/directory/video-intro-autoplay-player';
+import { PersonalityBadge } from '@/components/directory/personality-badge';
 import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata;
@@ -91,6 +92,9 @@ export default async function MemberDetailPage({
   // gated by profile_visibility itself, but a restricted viewer shouldn't
   // see anything past the top-level card at all.
   const socialLinks = member.restricted ? [] : await caller.profile.getSocialLinks({ memberId: member.id });
+  // Profile Enhancement Phase 2.4 — same "empty for a restricted
+  // profile" gate as skills/badges/socialLinks above.
+  const personalityProfile = member.restricted ? null : await caller.profile.getPersonalityProfile({ memberId: member.id });
   // Host, not a hardcoded domain — this app is still live-routed on
   // preview.abudhabimalayalees.com and an sslip.io host too (see
   // CLAUDE.md's own note on this, and classifieds/[id]/page.tsx for the
@@ -162,6 +166,11 @@ export default async function MemberDetailPage({
               {badges.length > 0 && (
                 <div className="mt-2">
                   <VerificationBadges badges={badges} />
+                </div>
+              )}
+              {personalityProfile && (
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+                  <PersonalityBadge workStyle={personalityProfile.workStyle} communicationStyle={personalityProfile.communicationStyle} />
                 </div>
               )}
             </div>

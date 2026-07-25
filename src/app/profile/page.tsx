@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck, Sparkles } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { ProfileForm } from '@/components/profile/profile-form';
@@ -36,6 +36,16 @@ export default function ProfilePage() {
           <ProfileVisibilitySection />
           <MemberSocialLinksSection />
           <ComplianceSection />
+          <Link
+            href="/profile/quiz"
+            className="flex items-center gap-3 rounded-lg border border-border bg-card p-6 shadow-sm transition-colors hover:border-gold/60 sm:p-8"
+          >
+            <Sparkles className="size-5 text-gold" />
+            <div>
+              <p className="font-heading text-lg font-semibold text-foreground">Personality Quiz</p>
+              <p className="text-sm text-text-secondary">Discover your work style and values, then show it as a badge on your profile.</p>
+            </div>
+          </Link>
           <Link
             href="/profile/vault"
             className="flex items-center gap-3 rounded-lg border border-border bg-card p-6 shadow-sm transition-colors hover:border-gold/60 sm:p-8"

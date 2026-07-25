@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { sql, and, asc, count, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks, memberSkills, userPreferences, profileAiSuggestions, type ProfileSuggestion } from '@/server/db/schema';
+import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks, memberSkills, userPreferences, profileAiSuggestions, type ProfileSuggestion, personalityProfiles } from '@/server/db/schema';
 import { BADGE_TYPE_VALUES, SOCIAL_PLATFORM_VALUES, LOCALE_VALUES, CAREER_LEVEL_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { validateSocialUrl } from '@/lib/social-links';
@@ -18,6 +18,8 @@ import { calculateAndLogProfileStrength } from '@/lib/profile-strength';
 import { exportProfile, EXPORT_FORMAT_VALUES } from '@/lib/profile-export';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { sendProfileStrengthMilestoneEmail } from '@/server/jobs/email-campaigns';
+import { QUIZ_QUESTIONS } from '@/lib/personality/questions';
+import { scoreQuiz, validateQuizAnswers } from '@/lib/personality/scoring';
 
 // Registration Phase 4.1 task 4's precedence: email/phone/linkedin are
 // "auto-granted on verification" — there's no dedicated event/webhook to
@@ -703,4 +705,60 @@ export const profileRouter = createTRPCRouter({
 
       return file;
     }),
+
+  // Profile Enhancement Phase 2.4 task 3 — same `ctx.userId` →
+  // `memberRow` reconciliation as exportProfile above: the mutation
+  // always targets "my own" member row, no id in the input at all.
+  // Scoring is entirely server-side (scoreQuiz), never trusting a
+  // client-sent result — the request only ever carries raw answers.
+  submitQuiz: protectedProcedure
+    .input(
+      z.object({
+        answers: z.array(z.object({ questionId: z.string(), optionKey: z.enum(['a', 'b', 'c', 'd']) })).length(QUIZ_QUESTIONS.length),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [memberRow] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!memberRow) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+      const problems = validateQuizAnswers(input.answers);
+      if (problems.length > 0) throw new TRPCError({ code: 'BAD_REQUEST', message: problems[0] });
+
+      const result = scoreQuiz(input.answers);
+      const now = new Date();
+      const [row] = await ctx.db
+        .insert(personalityProfiles)
+        .values({
+          memberId: memberRow.id,
+          workStyle: result.workStyle,
+          communicationStyle: result.communicationStyle,
+          values: result.values,
+          strengths: result.strengths,
+          quizAnswers: input.answers,
+        })
+        .onConflictDoUpdate({
+          target: personalityProfiles.memberId,
+          set: {
+            workStyle: result.workStyle,
+            communicationStyle: result.communicationStyle,
+            values: result.values,
+            strengths: result.strengths,
+            quizAnswers: input.answers,
+            completedAt: now,
+            updatedAt: now,
+          },
+        })
+        .returning();
+
+      return row;
+    }),
+
+  // Public — same "gated by the caller, not the procedure" shape as
+  // getSocialLinks/getVerifications above: /profile/quiz gates this by
+  // it being the signed-in member's own memberId, /directory/[id] gates
+  // it behind `member.restricted` at the page level.
+  getPersonalityProfile: publicProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const [row] = await ctx.db.select().from(personalityProfiles).where(eq(personalityProfiles.memberId, input.memberId)).limit(1);
+    return row ?? null;
+  }),
 });

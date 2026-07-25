@@ -386,3 +386,15 @@ export const GMB_SYNC_STATUS_VALUES = ['not_connected', 'connected', 'sync_faile
 export const gmbSyncStatusEnum = pgEnum('gmb_sync_status', GMB_SYNC_STATUS_VALUES);
 export type GmbSyncStatus = (typeof GMB_SYNC_STATUS_VALUES)[number];
 
+// Profile Enhancement Phase 2.4 — personality quiz. Task 1's own literal
+// 5-value work_style list, in the order src/lib/personality/scoring.ts
+// uses as its deterministic tie-break priority when two work styles tie
+// on answer count (see that file's own comment).
+export const WORK_STYLE_VALUES = ['leader', 'collaborator', 'innovator', 'analyst', 'supporter'] as const;
+export const workStyleEnum = pgEnum('work_style', WORK_STYLE_VALUES);
+
+// Task 1's own literal 4-value communication_style list, same
+// tie-break-priority-by-declared-order reasoning as WORK_STYLE_VALUES.
+export const COMMUNICATION_STYLE_VALUES = ['direct', 'diplomatic', 'analytical', 'expressive'] as const;
+export const communicationStyleEnum = pgEnum('communication_style', COMMUNICATION_STYLE_VALUES);
+
