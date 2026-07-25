@@ -9857,3 +9857,93 @@ track's own recurring "no headless browser in this sandbox" limitation.
 
 Commits: `a5b5ccc`/`30d04dc` (code, includes `package.json`/
 `pnpm-lock.yaml` for the two new dependencies).
+
+## Profile Enhancement Phase 2.3 (2026-07-25)
+
+**Task brief:** "Create tRPC router `member.exportProfile` with format
+parameter (pdf|json|vcard|linkedin)... PDF Export... JSON Export: full
+profile as structured JSON-LD (Person schema)... vCard Export...
+LinkedIn Export: text file for copy-paste... UI: 4-format dropdown...
+Rate limit: max 10 exports per hour per user."
+
+**Reconciled with Phase 2.2 (#214), which already shipped most of
+this.** `profile.exportProfile` already existed with `pdf`/`json`/
+`vcard` and a dropdown on `dashboard-view.tsx`'s 'profile' tab — this
+phase extended that procedure rather than adding a second, duplicate
+`member.exportProfile` router. See BLOCKERS.md #215 for the full
+reconciliation writeup (also covers why the task's "green #2E7D32"
+brand color doesn't apply — this app's real brand colors are
+`gold`/`gold-secondary`, PDF left untouched).
+
+**What shipped:**
+
+1. `EXPORT_FORMAT_VALUES` (`src/lib/profile-export.ts`) grew a 4th
+   value, `'linkedin'`.
+2. **JSON export replaced, not added to** — Phase 2.2's flat
+   ATS-shaped JSON didn't validate as schema.org `Person` (no
+   `@context`/`@type`), which is this phase's own literal verification
+   requirement. New `buildPersonSchema()` in `schema.ts` (alongside
+   this file's other JSON-LD builders — `buildFaqSchema`,
+   `buildProductSchema`, etc.) builds a real `Person` object: `name`/
+   `url` always present, `jobTitle`/`worksFor`/`description`/`email`/
+   `telephone`/`address`/`knowsAbout`/`sameAs`/`image` each
+   conditionally included only when the underlying field is set (no
+   fabricated `null`/empty-string keys). `mimeType` changed to
+   `application/ld+json`.
+3. **LinkedIn export** (`src/lib/linkedin-export.ts`, new) — a plain
+   `text/plain` file with 6 labeled sections (Headline/About/
+   Experience/Education/Skills/Contact Info, plus an optional Other
+   Social Links section) meant for manual copy-paste, since LinkedIn
+   has no public write API for personal profile fields (Registration
+   Phase 1.1's LinkedIn OAuth is login-scope only). Same "pure string
+   builder, no library" precedent as `vcard.ts`/`calendar-links.ts`.
+4. **Rate limiting** — `profile.exportProfile` now calls the existing
+   `checkRateLimit` primitive (`profile-export:user:{userId}`, 10/hour
+   fixed window), checked after the member-exists lookup so an
+   incomplete profile's guaranteed `NOT_FOUND` doesn't spend a caller's
+   budget. Throws `TOO_MANY_REQUESTS` with the same
+   `formatRetryAfter()`-based message shape every other rate-limited
+   procedure in this app already uses.
+5. **UI** — `export-profile-dropdown.tsx` gained a 4th `DropdownMenuItem`
+   (`FaLinkedin` from `react-icons/fa`, matching `social-icons.tsx`'s
+   own established "lucide-react has zero brand icons" precedent from
+   Registration Phase 6.4) and its `json` label changed from "JSON
+   (ATS/LinkedIn)" to "JSON-LD (Portable Data)" to match the new
+   content. No new download/loading-state logic needed — the existing
+   base64-or-utf8 Blob-download handler already worked generically for
+   any format the server returns.
+
+**Verification.** `pnpm tsc --noEmit` and `pnpm lint` both clean, real
+`rm -rf .next && pnpm build` succeeded on the VPS, `pm2 restart adm-web`
+came back online with 0 unexpected restarts and no crash-loop.
+
+**A DB-write was blocked by this session's own tool-use classifier**
+while trying to exercise `profile.exportProfile` end-to-end via
+`createCaller` — every real `members` row in production currently has
+`user_id IS NULL` (confirmed via a real `psql -h 127.0.0.1 -p 5438`
+query: 0 of 10 rows are self-registered), so a live test needed a
+temporary UPDATE linking a test member to one of the two real `user`
+accounts, which the classifier refused (same category as SEO Phase
+5.1's #197-198 finding, not the standing admin-*session* gap). Pivoted
+to verifying every new unit in isolation instead, all against real
+dependencies (no mocks): `buildPersonSchema()` with both a fully
+populated and an all-null synthetic member — confirmed exact
+`@context`/`@type`/`name`/`url`, correct `worksFor`/`address`/`image`/
+`knowsAbout`/`sameAs` shapes, a clean JSON round-trip, and that the
+minimal case emits ONLY the 4 always-present keys (no fabricated
+nulls); `buildLinkedInText()` — confirmed all 6 section headers and
+correct headline assembly; `buildVCard()` — regression sanity check,
+still well-formed; and the real `checkRateLimit` primitive hit 11
+times on a scoped, non-production Redis key — confirmed genuine
+Redis-backed enforcement (10 allowed, 11th rejected with
+`retryAfterSeconds: 3600`). The router's own glue code (member lookup
+→ rate limit → format dispatch) is unchanged in shape from Phase 2.2's
+already-live-verified `pdf`/`vcard` paths and passed the same
+`tsc`/`lint`/build checks, but the exact combination of "real
+authenticated session + real member row + this phase's new code
+paths" was not observed end-to-end live this session — disclosed
+plainly per BLOCKERS.md #215, not silently assumed passing.
+
+Commit: `769c724` (code — `schema.ts`, `profile-export.ts`,
+`linkedin-export.ts`, `profile.ts` router, `export-profile-dropdown.tsx`;
+no new dependencies, no migration).

@@ -10674,3 +10674,79 @@ instruction and may need revisiting.
        real canonical share URL (same handle-or-directory-id logic
        `profile.generateQR` uses) and confirmed it matched exactly
        what was fed into `QRCode.toDataURL()` for the PDF.
+
+215. **Profile Enhancement Phase 2.3 — task brief asked for a new
+     `member.exportProfile` router with `pdf|json|vcard|linkedin`
+     formats; the first 3 plus the actual export mechanics already
+     existed as `profile.exportProfile` (Phase 2.2, entry #214).
+     Reused and extended the existing procedure rather than adding a
+     duplicate second router** — a `member.exportProfile` alongside
+     `profile.exportProfile` would leave two competing export entry
+     points doing the same job, exactly the anti-pattern Optimization
+     Phase 4 and Registration Phase 4.2 both explicitly avoided in
+     their own write-ups. Only `linkedin` was genuinely new; `pdf` and
+     `vcard` are untouched from Phase 2.2.
+     - **The task's "JSON Export: full profile as structured JSON-LD
+       (Person schema)" directly conflicts with what Phase 2.2 actually
+       shipped for the `json` format** — a flat, plain-English-key
+       shape explicitly chosen for ATS/LinkedIn-importer consumption,
+       which does not validate as schema.org `Person` (no `@context`/
+       `@type`). Since this phase's own verification step is
+       literally "JSON validates as schema.org Person," the flat shape
+       was replaced with a real `buildPersonSchema()` (new, in
+       `schema.ts`, alongside this file's other JSON-LD builders like
+       `buildFaqSchema`) rather than kept as a 5th format — a
+       resolved conflict, not an oversight. `mimeType` changed to
+       `application/ld+json` accordingly.
+     - **Task's "green #2E7D32" brand color doesn't exist anywhere in
+       this app's real design system** — checked before touching the
+       PDF: this app's only established brand colors are
+       `gold`/`gold-secondary` (SEO/Optimization Phase 8.2/8.3's own
+       AA-contrast work standardized on these), no `green` or `teal`
+       token has ever existed here (Registration Phase 6.2 hit the
+       identical "brief invents a color that isn't real" gap for
+       "gold/teal"). The PDF itself is unchanged from Phase 2.2 — its
+       existing gold-based styling was left as-is rather than
+       fabricating a green scheme the rest of the site doesn't use.
+     - **LinkedIn export is a plain-text copy-paste file, not an API
+       push** — LinkedIn has no public write API for personal profile
+       fields, and Registration Phase 1.1's LinkedIn OAuth integration
+       is login-scope only. `src/lib/linkedin-export.ts` is a pure
+       string builder (no library), same precedent as `vcard.ts`/
+       `calendar-links.ts`.
+     - **Member certifications remain unbuilt, same gap Phase 2.2 already
+       disclosed** — no certifications concept exists for `members`
+       (only `businesses` has one). Not revisited this phase; still a
+       real gap, not silently re-dropped.
+     - **The `checkRateLimit` fixed-window primitive (used by every
+       other rate-limited procedure in this app) was reused as-is** for
+       "max 10 exports per hour per user," keyed `profile-export:user:
+       {userId}` — same pattern as `classifieds:create:user:{id}` etc.
+       Checked AFTER the member-exists lookup so an incomplete profile
+       (guaranteed `NOT_FOUND`) doesn't burn a caller's budget.
+     - **Verification hit a DB-write block from this session's own
+       tool-use classifier**, same category as SEO Phase 5.1's #197-198
+       finding (not the standing admin-*session* gap in
+       [[feedback_abudhabimalayalees_admin_verification_gap]] — this
+       one is a DB-*write* refusal): every real `members` row in
+       production has `user_id IS NULL` (confirmed via a real `psql`
+       query — 0 of 10 rows are self-registered; the two real `user`
+       accounts that exist have no linked member row), so exercising
+       the full `profile.exportProfile` procedure via `createCaller`
+       required temporarily linking a test member to a real user id,
+       which the classifier refused. Pivoted to verifying every new
+       piece directly instead: `buildPersonSchema()` (real + all-null
+       synthetic input, confirmed exact keys/values, JSON round-trip,
+       and that null fields are OMITTED rather than emitted as
+       `null`/empty-string), `buildLinkedInText()` (all 6 section
+       headers present, correct headline assembly), `buildVCard()`
+       (unchanged, sanity-checked for regression), and `checkRateLimit`
+       itself hit 11x on a scoped, non-production test key — confirmed
+       real Redis-backed rejection on the 11th call with the correct
+       3600s retry-after. The router's own glue (member lookup → rate
+       limit → format dispatch) is unchanged in shape from Phase 2.2's
+       already-live-verified `pdf`/`vcard` paths and is `tsc`/`lint`
+       clean plus a real production `pnpm build`, but the specific
+       combination of "real session + real member + this phase's new
+       code" was not observed end-to-end live — disclosed plainly
+       rather than assumed passing.
