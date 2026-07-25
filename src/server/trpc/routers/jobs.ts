@@ -11,6 +11,7 @@ import {
   jobApplyMethodEnum,
   jobStatusEnum,
 } from '@/server/db/schema/enums';
+import { awardBadgesForUser } from '@/lib/badges/award-engine';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -169,6 +170,8 @@ export const jobsRouter = createTRPCRouter({
         })
         .returning({ id: jobs.id });
 
+      // Profile Enhancement Phase 2.6 — "Job Poster".
+      await awardBadgesForUser(ctx.db, ctx.userId);
       return created;
     }),
 

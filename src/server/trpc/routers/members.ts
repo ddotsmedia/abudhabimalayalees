@@ -18,6 +18,7 @@ import { slugify } from '@/lib/slugify';
 import { isValidHandleFormat, isReservedHandle, suggestHandleBase, suggestHandleFallback } from '@/lib/handle';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { computeAndPersistEngagementMetrics } from '@/lib/engagement-metrics';
+import { awardBadgesForUser } from '@/lib/badges/award-engine';
 
 // Registration Phase 8.4 task 1 — "profile.addPhotos (10 per day per
 // user)" doesn't literally exist anywhere in this router (checked via a
@@ -566,6 +567,9 @@ export const membersRouter = createTRPCRouter({
         await deleteStoredFile(existing.photo);
       }
 
+      // Profile Enhancement Phase 2.6 — "Verified Identity"/"Profile
+      // Complete" both key off fields this mutation can change.
+      await awardBadgesForUser(ctx.db, ctx.userId);
       return result;
     }),
 
@@ -665,6 +669,9 @@ export const membersRouter = createTRPCRouter({
         await deleteStoredFile(existing.photo);
       }
 
+      // Profile Enhancement Phase 2.6 — "Profile Complete" keys off the
+      // completeness score this mutation just recomputed.
+      await awardBadgesForUser(ctx.db, ctx.userId);
       return result;
     }),
 
@@ -729,6 +736,8 @@ export const membersRouter = createTRPCRouter({
       const score = computeCompletenessScore({ ...row!, skillsCount });
       await ctx.db.update(members).set({ profileCompletenessScore: score, updatedAt: new Date() }).where(eq(members.id, member.id));
 
+      // Profile Enhancement Phase 2.6 — "Skill Master".
+      await awardBadgesForUser(ctx.db, ctx.userId);
       return { skillId: skill.id, name: skill.name, slug: skill.slug, proficiencyLevel: input.proficiencyLevel ?? null };
     }),
 

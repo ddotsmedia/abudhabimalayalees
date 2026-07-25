@@ -6,6 +6,7 @@ import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure }
 import { events } from '@/server/db/schema';
 import { eventCategoryEnum, eventTypeEnum, eventStatusEnum } from '@/server/db/schema/enums';
 import { uploadBuffer, guessImageExtension, deleteStoredFile } from '@/lib/storage';
+import { awardBadgesForUser } from '@/lib/badges/award-engine';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -166,6 +167,8 @@ export const eventsRouter = createTRPCRouter({
         })
         .returning({ id: events.id });
 
+      // Profile Enhancement Phase 2.6 — "Event Organizer".
+      await awardBadgesForUser(ctx.db, ctx.userId);
       return created;
     }),
 

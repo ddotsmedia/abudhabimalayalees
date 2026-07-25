@@ -20,7 +20,8 @@
     "db:remove-dead-gallery-images": "tsx src/server/db/remove-dead-gallery-images.ts",
     "db:backfill-gallery-local-storage": "tsx src/server/db/backfill-gallery-local-storage.ts",
     "db:migrate-events-mongo": "tsx src/server/db/migrate-events-from-mongo.ts",
-    "db:seed:skills": "tsx src/server/db/seed-skills.ts"
+    "db:seed:skills": "tsx src/server/db/seed-skills.ts",
+    "db:seed:badges": "tsx src/server/db/seed-badges.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1083.0",

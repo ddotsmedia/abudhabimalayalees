@@ -403,3 +403,14 @@ export const communicationStyleEnum = pgEnum('communication_style', COMMUNICATIO
 export const TIMELINE_ENTRY_TYPE_VALUES = ['job', 'education', 'certification', 'award', 'volunteer'] as const;
 export const timelineEntryTypeEnum = pgEnum('timeline_entry_type', TIMELINE_ENTRY_TYPE_VALUES);
 
+// Profile Enhancement Phase 2.6 — achievements/badges. Task 1's own
+// literal 4-value category list and 4-value tier list. Named
+// `badge_category`/`badge_tier` (not `badge_type`, which already exists
+// for the unrelated Registration Phase 4.1 verification-badges system —
+// a different feature this phase deliberately doesn't touch or unify
+// with, see BLOCKERS.md).
+export const BADGE_CATEGORY_VALUES = ['identity', 'professional', 'community', 'engagement'] as const;
+export const badgeCategoryEnum = pgEnum('badge_category', BADGE_CATEGORY_VALUES);
+export const BADGE_TIER_VALUES = ['bronze', 'silver', 'gold', 'platinum'] as const;
+export const badgeTierEnum = pgEnum('badge_tier', BADGE_TIER_VALUES);
+

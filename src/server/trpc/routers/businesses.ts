@@ -20,6 +20,7 @@ import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsap
 import { isValidNapPhone } from '@/lib/nap-validation';
 import { isGmbEnabled, buildGmbAuthorizationUrl } from '@/lib/google-business-profile';
 import { performGmbSync, enqueueGmbSync } from '@/server/jobs/gmb-sync';
+import { awardBadgesForUser } from '@/lib/badges/award-engine';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -854,6 +855,8 @@ export const businessesRouter = createTRPCRouter({
           verificationStatus: 'pending',
         })
         .returning();
+      // Profile Enhancement Phase 2.6 — "Business Owner".
+      await awardBadgesForUser(ctx.db, ctx.userId);
       return result;
     }),
 
@@ -1740,6 +1743,9 @@ export const businessesRouter = createTRPCRouter({
       }
 
       if (score < LOW_RISK_THRESHOLD) await enqueueAutoApprove(result.id);
+      // Profile Enhancement Phase 2.6 — "Helpful" keys off reviews
+      // written (business_reviews + classified_ratings combined).
+      await awardBadgesForUser(ctx.db, ctx.userId);
       return result;
     }),
 

@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { sql, and, asc, desc, count, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks, memberSkills, userPreferences, profileAiSuggestions, type ProfileSuggestion, personalityProfiles, careerTimeline } from '@/server/db/schema';
+import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks, memberSkills, userPreferences, profileAiSuggestions, type ProfileSuggestion, personalityProfiles, careerTimeline, badges, memberBadges } from '@/server/db/schema';
 import { BADGE_TYPE_VALUES, SOCIAL_PLATFORM_VALUES, LOCALE_VALUES, CAREER_LEVEL_VALUES, TIMELINE_ENTRY_TYPE_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { validateSocialUrl } from '@/lib/social-links';
@@ -20,6 +20,7 @@ import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { sendProfileStrengthMilestoneEmail } from '@/server/jobs/email-campaigns';
 import { QUIZ_QUESTIONS } from '@/lib/personality/questions';
 import { scoreQuiz, validateQuizAnswers } from '@/lib/personality/scoring';
+import { checkAndAwardBadges, getBadgeProgress } from '@/lib/badges/award-engine';
 
 // Registration Phase 4.1 task 4's precedence: email/phone/linkedin are
 // "auto-granted on verification" — there's no dedicated event/webhook to
@@ -879,5 +880,45 @@ export const profileRouter = createTRPCRouter({
   // getPersonalityProfile/getSocialLinks above.
   getTimeline: publicProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
     return ctx.db.select().from(careerTimeline).where(eq(careerTimeline.memberId, input.memberId)).orderBy(desc(careerTimeline.startDate));
+  }),
+
+  // Profile Enhancement Phase 2.6 task 3 — public, `memberId`-keyed, same
+  // "gated by the caller" shape as getSocialLinks/getPersonalityProfile.
+  // Only the badges this member has actually EARNED (joined against the
+  // catalog for display fields) — unearned badges + progress is a
+  // separate, protected-only procedure below, since "how close am I"
+  // is self-only, not public information about another member.
+  getBadges: publicProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    return ctx.db
+      .select({ id: badges.id, name: badges.name, description: badges.description, icon: badges.icon, category: badges.category, tier: badges.tier, earnedAt: memberBadges.earnedAt })
+      .from(memberBadges)
+      .innerJoin(badges, eq(badges.id, memberBadges.badgeId))
+      .where(eq(memberBadges.memberId, input.memberId))
+      .orderBy(desc(memberBadges.earnedAt));
+  }),
+
+  // Profile Enhancement Phase 2.6 task 3 — same `ctx.userId` →
+  // `memberRow` ownership pattern as every other self-service mutation
+  // in this router. Also called (best-effort, non-blocking) from the
+  // handful of key mutations listed in BLOCKERS.md — this is the same
+  // engine, just callable directly too, e.g. for a manual "check my
+  // badges now" UI action.
+  checkAndAwardBadges: protectedProcedure.mutation(async ({ ctx }) => {
+    const [memberRow] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!memberRow) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+    return checkAndAwardBadges(ctx.db, { userId: ctx.userId, memberId: memberRow.id });
+  }),
+
+  // Protected, self-only — "/profile/badges shows progress toward
+  // unearned ones" (task 5) requires computing every badge's current
+  // signal value against this member's own real data, which is more
+  // than the public getBadges query above needs to expose for anyone
+  // browsing another member's badge shelf.
+  getBadgeProgress: protectedProcedure.query(async ({ ctx }) => {
+    const [memberRow] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!memberRow) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+    return getBadgeProgress(ctx.db, { userId: ctx.userId, memberId: memberRow.id });
   }),
 });

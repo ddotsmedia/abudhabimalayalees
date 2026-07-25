@@ -52,3 +52,4 @@ export * from './job-application-clicks';
 export * from './profile-engagement-metrics';
 export * from './personality-profiles';
 export * from './career-timeline';
+export * from './badges';

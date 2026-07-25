@@ -31,6 +31,7 @@ import { getListingCoordinates } from '@/lib/uae-area-coordinates';
 import { recomputeSellerPerformance, zeroSellerPerformance } from '@/lib/seller-performance';
 import { runCreateTimeFraudChecks, checkEditFrequency } from '@/lib/fraud-detection';
 import { getOrSetCache, hashInput, invalidateCachePattern } from '@/lib/cache';
+import { awardBadgesForUser } from '@/lib/badges/award-engine';
 
 // Optimization Phase 3 task 4 — "on listing create/update/delete, flush
 // relevant cache keys." Cache keys are opaque hashes of a filter
@@ -493,6 +494,11 @@ export const classifiedsRouter = createTRPCRouter({
       // avgRating/totalRatings/repeatBuyerCount, so their stored
       // performance row would otherwise go stale until their next sale.
       await recomputeSellerPerformance(ctx.db, listing.posterId);
+
+      // Profile Enhancement Phase 2.6 — "Helpful" keys off reviews
+      // written by the reviewer; "Top Rated" keys off the seller's own
+      // just-recomputed avgRating, so both sides are checked.
+      await Promise.all([awardBadgesForUser(ctx.db, ctx.userId), awardBadgesForUser(ctx.db, listing.posterId)]);
 
       return result;
     }),
@@ -960,6 +966,9 @@ export const classifiedsRouter = createTRPCRouter({
       );
 
       await invalidateListingCaches();
+      // Profile Enhancement Phase 2.6 — "First Post"/"Community
+      // Champion"/"Super Contributor" all key off classifieds count.
+      await awardBadgesForUser(ctx.db, ctx.userId);
       return created;
     }),
 
