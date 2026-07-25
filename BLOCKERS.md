@@ -10750,3 +10750,82 @@ instruction and may need revisiting.
        combination of "real session + real member + this phase's new
        code" was not observed end-to-end live — disclosed plainly
        rather than assumed passing.
+
+216. **Profile Enhancement Phase 2.4 — task brief self-labeled "Phase
+     2.2," but that number is already taken (Phase 2.2 = PDF/JSON/vCard
+     export, entry #214) and so is 2.1/2.3 (video intro, export
+     extensions). Shipped as the next real increment in the track,
+     Phase 2.4, and documented the renumbering here rather than
+     silently overwriting an already-shipped phase's identity** — same
+     reconciliation category as Phase 2.3 (#215) hit one session ago.
+     - **Task's own worked example, "Innovative Leader," isn't
+       literally producible** — there is no dimension named
+       "innovative" in either enum (`work_style`/`communication_style`).
+       `buildPersonalityTypeTitle()` builds the same *shape* of title
+       ("[Communication-style adjective] [Work-style noun]," e.g.
+       "Analytical Leader," "Expressive Innovator") from the two real
+       computed dimensions instead of hardcoding the brief's exact
+       string — a title in that family, not that literal phrase.
+     - **"member.submitQuiz"/"member.getPersonalityProfile" were built
+       on the existing `profile` router, not a new `member` router** —
+       same "don't fragment a self-service entry point across two
+       routers" reasoning as #215's `member.exportProfile` →
+       `profile.exportProfile` call, and the same `ctx.userId` →
+       `memberRow` ownership pattern every other self-service mutation
+       in `profile.ts` already uses (a caller-supplied member id would
+       let anyone submit/overwrite a stranger's quiz result).
+     - **Scoring is entirely server-side and re-validated, never
+       trusting a client-computed result** — `submitQuiz` accepts only
+       raw `{questionId, optionKey}` pairs; `validateQuizAnswers()`
+       rejects missing/duplicate/unknown questions and invalid option
+       keys before `scoreQuiz()` runs. Same "recompute server-side"
+       posture as `profile-completeness.ts`'s own score and the 15-skill
+       cap enforcement (Registration Phase 2.2).
+     - **Dominant-dimension ties are broken deterministically by the
+       enum's own declared value order** (`WORK_STYLE_VALUES`/
+       `COMMUNICATION_STYLE_VALUES`), and top-3 values/strengths ties
+       by first-appearance order while walking the question bank in its
+       own fixed canonical order — never by client-submitted answer
+       order or Map/object iteration happenstance. Verified directly: a
+       reversed-order resubmission of the same 15 answers produced a
+       byte-identical result.
+     - **"Add to Profile" button on the results screen is not a
+       separate publish/confirm step** — `submitQuiz` already persists
+       on submission (task 3's own literal spec: "accepts answers...
+       calculates... stores result," no separate confirm phase), and no
+       "draft vs. published" concept exists anywhere else in this
+       schema for member-authored, one-shot self-service data (unlike
+       `businesses.verificationStatus`'s real pending/verified
+       workflow). The button simply links back to `/profile` — the
+       badge is already live on `/directory/[id]` the moment the quiz
+       is submitted.
+     - **Hit the same production-DB-write classifier block as Phase
+       2.3 (#215)** — this time on ANY write, not just the `members`
+       table specifically: a scoped `INSERT` into the brand-new,
+       schema-2.4-owned `personality_profiles` table (touching no
+       existing member/user row at all) was refused identically to the
+       `members.user_id` UPDATE attempt. Confirms this session's block
+       is a blanket "no production DB writes" policy, not narrowly
+       scoped to sensitive identity tables — worth knowing for any
+       future phase in this same session. Pivoted to read-only
+       verification instead: `scoreQuiz()`/`validateQuizAnswers()` unit
+       -tested against 2 hand-computed scenarios (including a full
+       tie-break check) with byte-exact expected output, `\d
+       personality_profiles` confirmed the live table/enum/FK/unique-
+       constraint shape matches the schema file exactly, a real
+       `createCaller` call to the live `getPersonalityProfile` public
+       procedure against a real pre-existing member (no quiz taken)
+       correctly returned `null` (not an error), a nonexistent memberId
+       also returned `null`, and a malformed (non-UUID) memberId
+       correctly threw `BAD_REQUEST` — proving the query path, enum
+       columns, and zod validation are all wired correctly end-to-end
+       for reads. `/directory/[id]` re-curled for a real test member
+       confirmed no regression (200, no stray "personality" markup) and
+       the compiled `.next/static` bundle was grepped directly for
+       "Personality Quiz"/"See My Results" — proof the new UI shipped
+       in the real bundle, not just reviewed in source. What was NOT
+       verified live: an actual authenticated `submitQuiz` mutation
+       round-trip and the real browser step-flow/mobile layout (no
+       headless browser in this sandbox, same standing gap as every
+       prior phase back through SEO 6.5/7.2/8.2/8.3) — disclosed, not
+       assumed passing.

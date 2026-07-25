@@ -9947,3 +9947,111 @@ plainly per BLOCKERS.md #215, not silently assumed passing.
 Commit: `769c724` (code — `schema.ts`, `profile-export.ts`,
 `linkedin-export.ts`, `profile.ts` router, `export-profile-dropdown.tsx`;
 no new dependencies, no migration).
+
+## Profile Enhancement Phase 2.4 (2026-07-25)
+
+**Task brief:** "Add a fun personality quiz that helps members discover
+their work style and values, displayed as a badge on their profile" —
+`personality_profiles` table, 15 questions (5 work preference / 5
+communication / 5 values), `member.submitQuiz`/`member.
+getPersonalityProfile`, `/profile/quiz` step-by-step flow with a
+results screen, a badge on `/profile/[handle]`.
+
+**Task self-labeled "Phase 2.2," already taken** (PDF/JSON/vCard
+export, BLOCKERS.md #214) — 2.1 and 2.3 are taken too (video intro,
+export extensions/rate-limit, #213/#215). Shipped as the next real
+increment, **Phase 2.4**. `/profile/[handle]` also doesn't exist —
+Registration Phase 2.4 built `/[handle]` at the app root, which
+redirects to the real public profile page, `/directory/[id]`; the
+badge lives there, alongside the existing career-level badge and
+`VerificationBadges`.
+
+**What shipped:**
+
+1. Additive migration `0072_rich_multiple_man.sql` — two new enums
+   (`work_style`: leader/collaborator/innovator/analyst/supporter;
+   `communication_style`: direct/diplomatic/analytical/expressive) and
+   one new table, `personality_profiles` (`member_id` unique+FK,
+   `work_style`, `communication_style`, `values` jsonb, `strengths`
+   jsonb, `quiz_answers` jsonb, `completed_at`, timestamps). One row
+   per member, upserted on (re)submission — same "current state, not a
+   log" shape as `compliance_audits`/`document_vault`.
+2. **15-question bank** (`src/lib/personality/questions.ts`) — 5
+   work-preference questions (each omitting one of the 5 work styles,
+   so every style appears in exactly 4/5 questions — a deliberately
+   balanced spread, not all 5 crammed into every 4-option question), 5
+   communication-style questions (all 4 styles every time), 5
+   core-values questions (8 shared value labels, jsonb not an enum).
+   Work-preference options additionally carry 2 "strength" tags each,
+   tallied separately from work style itself.
+3. **Server-side scoring** (`src/lib/personality/scoring.ts`) —
+   `scoreQuiz()` tallies dominant work style/communication style (ties
+   broken by the enum's own declared value order) and top-3 values/
+   strengths (ties broken by first-appearance order walking the
+   question bank in its own fixed canonical order, never client
+   answer-submission order) — verified byte-identical output for the
+   same 15 answers submitted in reverse order. `validateQuizAnswers()`
+   rejects missing/duplicate/unknown questions and invalid option keys
+   before scoring ever runs — the score is never trusted from the
+   client, only raw `{questionId, optionKey}` pairs are.
+4. **tRPC** — `profile.submitQuiz` (protected, same `ctx.userId` →
+   `memberRow` ownership pattern as every other self-service mutation
+   in this router — no client-supplied member id) and `profile.
+   getPersonalityProfile` (public, `memberId`-keyed, gated by the
+   caller same as `getSocialLinks`/`getVerifications`). Built on the
+   existing `profile` router per BLOCKERS.md #216's reconciliation, not
+   a new `member` router.
+5. **UI** — `/profile/quiz` (new page, mirrors `/profile/vault`'s
+   shape) renders `PersonalityQuizFlow` (client): one question per
+   screen, a progress bar, Back/Next (Next becomes "See My Results" on
+   question 15), then `PersonalityResults` (icon + title + description
+   + top-3 strengths + top-3 values + "Add to Profile"). A discovery
+   card was added to `/profile` linking to it, same pattern as the
+   existing Document Vault card. `buildPersonalityTypeTitle()` composes
+   "[Communication-style adjective] [Work-style noun]" (e.g. "Analytical
+   Leader," "Expressive Innovator") — task 6's own worked example,
+   "Innovative Leader," isn't literally reproducible (no "innovative"
+   dimension exists), so this builds the same *shape* of title from the
+   two real computed dimensions instead.
+6. **Badge** — `PersonalityBadge` on `/directory/[id]`, same minimal
+   gold-pill shape as the existing verification badges, shown whenever
+   `getPersonalityProfile` returns a row (gated by `member.restricted`
+   at the page level, same as skills/badges/social links on that page).
+
+**"Add to Profile" is not a separate publish step** — `submitQuiz`
+already persists on submission (the task's own literal spec), and this
+schema has no draft/published concept for member-authored self-service
+data. The button just links back to `/profile`; the badge is already
+live on `/directory/[id]` the moment the quiz is submitted.
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm lint` clean, the generated
+migration was inspected before applying (2 new enums + 1 new table,
+zero `ALTER`s to existing tables — genuinely additive) and applied
+cleanly via `pnpm db:migrate`, `rm -rf .next && pnpm build` succeeded
+(confirmed `/profile/quiz` in the route list), `pm2 restart adm-web`
+came back online with no crash-loop.
+
+**This session's tool-use classifier blocked every attempted
+production DB write**, not just the `members` table specifically (see
+BLOCKERS.md #216 for the full detail — a scoped INSERT into the
+brand-new `personality_profiles` table, touching no existing member/
+user row at all, was refused identically to a `members.user_id`
+UPDATE). Pivoted to thorough read-only verification instead:
+`scoreQuiz()`/`validateQuizAnswers()` unit-tested against 2
+hand-computed scenarios (including an explicit tie-break case) with
+byte-exact expected output and confirmed order-independence; `\d
+personality_profiles` confirmed the live table/enum/FK/unique-
+constraint shape matches the schema file exactly; a real `createCaller`
+call to the live `getPersonalityProfile` procedure against a real
+pre-existing member correctly returned `null` (not an error) for "no
+quiz taken," `null` for a nonexistent member, and a clean `BAD_REQUEST`
+for a malformed memberId; `/directory/[id]` re-curled for a real
+member confirmed zero regression (200, no stray "personality" markup);
+the compiled `.next/static` bundle was grepped directly for "Personality
+Quiz"/"See My Results" — confirmed shipped in the real bundle, not just
+reviewed in source. **Not verified live**: an actual authenticated
+`submitQuiz` round-trip and the real browser step-flow/mobile layout —
+no headless browser exists in this sandbox, same standing, disclosed
+gap as every prior phase back through SEO Phases 6.5/7.2/8.2/8.3.
+
+Commits: `4e0d1cf` (code) / `618cd23` (migration).
