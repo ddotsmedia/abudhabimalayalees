@@ -505,6 +505,13 @@
       "when": 1784890817811,
       "tag": "0071_overconfident_black_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1784954782770,
+      "tag": "0072_rich_multiple_man",
+      "breakpoints": true
     }
   ]
 }
