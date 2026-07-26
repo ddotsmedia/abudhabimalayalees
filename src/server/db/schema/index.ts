@@ -53,3 +53,4 @@ export * from './profile-engagement-metrics';
 export * from './personality-profiles';
 export * from './career-timeline';
 export * from './badges';
+export * from './profile-embeddings';

@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, user, memberViewLog } from '@/server/db/schema';
+import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, user, memberViewLog, profileEmbeddings } from '@/server/db/schema';
 import { SLOT_MINUTES, timeToMinutes, minutesToTime, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { sendEmail } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
@@ -19,6 +19,8 @@ import { isValidHandleFormat, isReservedHandle, suggestHandleBase, suggestHandle
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { computeAndPersistEngagementMetrics } from '@/lib/engagement-metrics';
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
+import { recomputeAllProfileEmbeddings } from '@/lib/profile-embeddings/recompute';
+import { cosineSimilarity } from '@/lib/profile-embeddings/tfidf';
 
 // Registration Phase 8.4 task 1 — "profile.addPhotos (10 per day per
 // user)" doesn't literally exist anywhere in this router (checked via a
@@ -570,6 +572,10 @@ export const membersRouter = createTRPCRouter({
       // Profile Enhancement Phase 2.6 — "Verified Identity"/"Profile
       // Complete" both key off fields this mutation can change.
       await awardBadgesForUser(ctx.db, ctx.userId);
+      // Profile Enhancement Phase 2.7 task 6 — occupation/company/bio all
+      // feed the similarity text, so any save here can shift this
+      // member's (and, via corpus-wide IDF, everyone's) vector.
+      await recomputeAllProfileEmbeddings(ctx.db);
       return result;
     }),
 
@@ -672,6 +678,9 @@ export const membersRouter = createTRPCRouter({
       // Profile Enhancement Phase 2.6 — "Profile Complete" keys off the
       // completeness score this mutation just recomputed.
       await awardBadgesForUser(ctx.db, ctx.userId);
+      // Profile Enhancement Phase 2.7 task 6 — professionalSummary feeds
+      // the similarity text directly.
+      await recomputeAllProfileEmbeddings(ctx.db);
       return result;
     }),
 
@@ -738,6 +747,9 @@ export const membersRouter = createTRPCRouter({
 
       // Profile Enhancement Phase 2.6 — "Skill Master".
       await awardBadgesForUser(ctx.db, ctx.userId);
+      // Profile Enhancement Phase 2.7 task 6 — skills are part of the
+      // similarity text.
+      await recomputeAllProfileEmbeddings(ctx.db);
       return { skillId: skill.id, name: skill.name, slug: skill.slug, proficiencyLevel: input.proficiencyLevel ?? null };
     }),
 
@@ -758,6 +770,9 @@ export const membersRouter = createTRPCRouter({
       const score = computeCompletenessScore({ ...row!, skillsCount });
       await ctx.db.update(members).set({ profileCompletenessScore: score, updatedAt: new Date() }).where(eq(members.id, member.id));
 
+      // Profile Enhancement Phase 2.7 task 6 — a removed skill should
+      // stop counting toward this member's similarity text too.
+      await recomputeAllProfileEmbeddings(ctx.db);
       return { skillId: input.skillId };
     }),
 
@@ -787,6 +802,67 @@ export const membersRouter = createTRPCRouter({
         .where(eq(memberSkills.memberId, input.memberId));
 
       return rows.sort((a, b) => proficiencyRank(b.proficiencyLevel) - proficiencyRank(a.proficiencyLevel) || a.name.localeCompare(b.name));
+    }),
+
+  // Profile Enhancement Phase 2.7 task 4 — reads the vectors
+  // recomputeAllProfileEmbeddings keeps in sync on every profile save
+  // above; this procedure does no vectorization itself, just cosine
+  // similarity over already-stored JSON arrays. Candidates are gated by
+  // the same public-directory visibility rule discovery.getRecommendations
+  // (Registration Phase 7.4) already uses — a private/members-only
+  // profile shouldn't surface as someone's "similar professional" any
+  // more than it should in that engine. Distinct from getRecommendations:
+  // that one scores discrete rule-based signals (shared skill count,
+  // same area, same career level, verified badge); this one measures
+  // real text similarity across the member's full profile narrative, a
+  // genuinely different technique, not a duplicate of the same feature.
+  findSimilarProfiles: publicProcedure
+    .input(z.object({ memberId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [target] = await ctx.db.select({ id: members.id, embeddingVector: profileEmbeddings.embeddingVector }).from(members).innerJoin(profileEmbeddings, eq(profileEmbeddings.memberId, members.id)).where(eq(members.id, input.memberId)).limit(1);
+      // No stored vector yet (never saved since this phase shipped) — no
+      // error, just nothing to recommend yet, same "empty until computed"
+      // shape as getTrendingSkills returning [] for an empty catalog.
+      if (!target) return [];
+
+      const targetVector: number[] = JSON.parse(target.embeddingVector);
+
+      const candidates = await ctx.db
+        .select({
+          id: members.id,
+          name: members.name,
+          photo: members.photo,
+          photoAltText: members.photoAltText,
+          occupation: members.occupation,
+          careerLevel: members.careerLevel,
+          uaeArea: members.uaeArea,
+          profileHandle: members.profileHandle,
+          embeddingVector: profileEmbeddings.embeddingVector,
+        })
+        .from(members)
+        .innerJoin(profileEmbeddings, eq(profileEmbeddings.memberId, members.id))
+        .where(and(eq(members.showOnDirectory, true), eq(members.isPubliclyVisible, true), eq(members.profileVisibility, 'public')));
+
+      const scored = candidates
+        .filter((c) => c.id !== input.memberId)
+        .map((c) => ({ ...c, similarity: cosineSimilarity(targetVector, JSON.parse(c.embeddingVector)) }))
+        .filter((c) => c.similarity > 0)
+        .sort((a, b) => b.similarity - a.similarity)
+        .slice(0, 10);
+
+      return scored.map((c) => ({
+        id: c.id,
+        name: c.name,
+        photo: c.photo,
+        photoAltText: c.photoAltText,
+        occupation: c.occupation,
+        careerLevel: c.careerLevel,
+        uaeArea: c.uaeArea,
+        profileHandle: c.profileHandle,
+        // Rounded whole-number percentage — a UI badge ("87% match"), not
+        // a raw cosine float, is what task 5's card actually displays.
+        similarityScore: Math.round(c.similarity * 100),
+      }));
     }),
 
   // Public — the autocomplete's suggestion source. All ~100 seeded rows

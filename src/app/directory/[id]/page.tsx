@@ -20,6 +20,7 @@ import { VideoIntroAutoplayPlayer } from '@/components/directory/video-intro-aut
 import { PersonalityBadge } from '@/components/directory/personality-badge';
 import { TimelineSection } from '@/components/directory/timeline-section';
 import { EarnedBadges } from '@/components/directory/earned-badges';
+import { SimilarProfilesSection } from '@/components/directory/similar-profiles-section';
 import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata;
@@ -103,6 +104,12 @@ export default async function MemberDetailPage({
   // Profile Enhancement Phase 2.6 — same "empty for a restricted
   // profile" gate as every other section above.
   const earnedBadges = member.restricted ? [] : await caller.profile.getBadges({ memberId: member.id });
+  // Profile Enhancement Phase 2.7 — same "empty for a restricted
+  // profile" gate as every other section above; findSimilarProfiles
+  // itself already excludes non-public candidates, but the *viewer*
+  // shouldn't see this section on a profile they can't otherwise view
+  // either.
+  const similarProfiles = member.restricted ? [] : await caller.members.findSimilarProfiles({ memberId: member.id });
   // Host, not a hardcoded domain — this app is still live-routed on
   // preview.abudhabimalayalees.com and an sslip.io host too (see
   // CLAUDE.md's own note on this, and classifieds/[id]/page.tsx for the
@@ -284,6 +291,7 @@ export default async function MemberDetailPage({
           </div>
 
           {!member.restricted && <TimelineSection memberId={member.id} entries={timelineEntries} />}
+          {!member.restricted && <SimilarProfilesSection profiles={similarProfiles} />}
         </div>
       </main>
       <SiteFooter />

@@ -21,6 +21,7 @@ import { sendProfileStrengthMilestoneEmail } from '@/server/jobs/email-campaigns
 import { QUIZ_QUESTIONS } from '@/lib/personality/questions';
 import { scoreQuiz, validateQuizAnswers } from '@/lib/personality/scoring';
 import { checkAndAwardBadges, getBadgeProgress } from '@/lib/badges/award-engine';
+import { recomputeAllProfileEmbeddings } from '@/lib/profile-embeddings/recompute';
 
 // Registration Phase 4.1 task 4's precedence: email/phone/linkedin are
 // "auto-granted on verification" — there's no dedicated event/webhook to
@@ -778,6 +779,10 @@ export const profileRouter = createTRPCRouter({
         })
         .returning();
 
+      // Profile Enhancement Phase 2.7 task 6 — the personality-type
+      // title built from workStyle/communicationStyle feeds the
+      // similarity text too.
+      await recomputeAllProfileEmbeddings(ctx.db);
       return row;
     }),
 
