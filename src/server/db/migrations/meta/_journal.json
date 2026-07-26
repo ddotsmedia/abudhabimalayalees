@@ -512,6 +512,20 @@
       "when": 1784954782770,
       "tag": "0072_rich_multiple_man",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1785009492357,
+      "tag": "0073_low_guardsmen",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1785014049528,
+      "tag": "0074_slippery_molly_hayes",
+      "breakpoints": true
     }
   ]
 }
