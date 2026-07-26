@@ -10829,3 +10829,114 @@ instruction and may need revisiting.
        headless browser in this sandbox, same standing gap as every
        prior phase back through SEO 6.5/7.2/8.2/8.3) — disclosed, not
        assumed passing.
+
+217. **Profile Enhancement Phase 2.7 — smart profile matching, plus a
+     major infra discovery unrelated to this feature's own code.**
+     Built TF-IDF + cosine similarity from scratch (task's own "no
+     external API needed" spec; no NLP/vector library exists anywhere
+     in this repo's dependencies) — `src/lib/profile-embeddings/`
+     (`tfidf.ts`: tokenizer/IDF/vectorizer/cosine similarity,
+     `text-builder.ts`: concatenates name/occupation/company/skills/
+     bio/professionalSummary/personality-type title,
+     `recompute.ts`: rebuilds every member's vector together, since
+     TF-IDF's IDF term depends on the whole corpus — there is no
+     cheaper incremental update that keeps vectors comparable).
+     Additive `profile_embeddings` table (migration `0075_fuzzy_
+     hairball.sql`, member_id FK unique, embedding_vector as a JSON
+     text column, embedding_source varchar default 'tfidf'). New
+     `members.findSimilarProfiles` (public, top 10, cosine similarity
+     against the same public-directory visibility gate `discovery.
+     getRecommendations` already uses — a private/members-only profile
+     can't surface as anyone's "similar professional" either) — a
+     deliberately different technique from Registration Phase 7.4's
+     rule-based `discovery.getRecommendations` (shared-skill-count/
+     same-area/same-career-level/verified-badge point scoring), not a
+     duplicate of that feature. Recompute wired into every mutation
+     that changes similarity-text inputs: `updateOwnProfile`,
+     `updateCompleteProfile`, `addSkill`, `removeSkill` (members.ts),
+     and `submitQuiz` (profile.ts, since the personality-type title
+     feeds the text). UI: task's own "/profile/[handle]" doesn't exist
+     as a route (Registration Phase 2.4's `/[handle]` redirects to the
+     canonical `/directory/[id]` — same reconciliation every prior
+     phase targeting that URL has made) — `SimilarProfilesSection`
+     lives on `/directory/[id]`, capped at 6 cards display-side even
+     though the procedure itself returns up to 10 (task's literal
+     "4-6 cards" vs. the procedure's own literal "top 10" are two
+     different caps, deliberately not unified into one number).
+
+     - **Found two already-shipped-but-undocumented phases while
+       checking `git log`/`git status` before starting**: Profile
+       Enhancement Phase 2.5 (career timeline) and 2.6 (achievements/
+       badges) were fully committed and PM2-restarted, but their own
+       drizzle migrations (`0073_low_guardsmen.sql`/
+       `0074_slippery_molly_hayes.sql`) were left untracked at the repo
+       root the whole time — confirmed both tables already existed
+       live via `\d`, so this was purely a missing-commit gap, not a
+       missing-migration one. Committed separately before starting this
+       phase's own work (commit `cc4f769`). Worth remembering: `git
+       status`/`git log`, not just PROMPTS.md's last heading, is the
+       reliable way to catch this — same lesson Phase 8.4 already
+       documented once for a docs-only gap; this is the same failure
+       mode's migration-file variant.
+     - **Major, unrelated discovery: production's live database (port
+       5438) was found completely empty (0 members, 0 businesses, 0
+       skills, 1 user row) mid-phase, while trying to verify this
+       feature against real data.** Root-caused via read-only
+       investigation (an isolated temporary container mounting the old
+       `adm_postgres` Docker volume on an unused port, never touching
+       the live port or original container): a **native** Postgres 16
+       cluster named "abudhabimalayalees" was initialized on this VPS
+       at 05:28 local time on the same day as this session (`pg_lsclusters`
+       confirms it, alongside two unrelated clusters for other
+       projects), and the app's `DATABASE_URL` was pointed at it before
+       its schema even existed — logs show `relation "session" does not
+       exist` errors within 2 minutes of that cluster starting. All 75
+       migrations were later applied to it (confirmed: 76 rows in
+       `__drizzle_migrations` including this phase's own), but no data
+       was ever restored. The **old** `adm_postgres` Docker container
+       (created 2026-07-22, exited ~06:44 local the same day as the
+       above) — the one PROMPTS.md's own "Business Directory Phase
+       13.1" mid-session-incident write-up describes as holding real,
+       verified data as recently as 2026-07-22 (3 businesses, 21 users,
+       10 members) — was inspected the same safe way and its named
+       volume (`abudhabimalayalees_adm_pgdata`) turned out to have
+       **zero tables in `public`**, not even a migrations table,
+       despite the container having run continuously for 4 days. That's
+       inconsistent with it having served the app through Phases 2.1-2.6
+       and the SEO track, and remains unexplained — no destructive
+       action was taken to investigate further (no `DROP`/`RESET`/
+       volume deletion), and no dump/backup file exists anywhere on
+       this VPS for this project at all (checked filesystem-wide; sibling
+       projects `khp`/`ayurconnect` do have real daily `pg_dump` cron
+       jobs — this project never did). **User was presented the full
+       findings and explicitly chose to accept the data loss and treat
+       the native cluster as the real production DB going forward**
+       rather than keep investigating or wait on their own recovery —
+       this phase's own migration was applied to it and it's the target
+       of every future phase from here on. This wasn't fixed (there was
+       nothing to restore from), only diagnosed and disclosed.
+     - **Verification, given the empty-DB situation**: no real member
+       existed to check similarity against, so this phase's own
+       `createCaller`-plus-direct-`db`-write approach (same category of
+       workaround as [[feedback_abudhabimalayalees_admin_verification_gap]],
+       but for a data gap rather than a session/admin one) inserted 5
+       synthetic throwaway members (2 similar software engineers, 1
+       chef, 1 marketer, 1 private-visibility engineer) plus 3 synthetic
+       skills, all deleted afterward with a final zero-remaining count
+       confirmed. Verified for real: the two engineers scored highest
+       similarity (21.5%) vs. the marketer (10.2%) and the chef (2.1%,
+       correctly lowest); removing a shared skill and recomputing
+       measurably lowered the engineers' similarity (0.215 → 0.168); the
+       `private`-visibility synthetic member never appeared in the
+       public candidate set; the real `findSimilarProfiles` tRPC
+       procedure (via `createCaller`, not just the underlying lib
+       functions) returned the correct shape including a passed-through
+       `profileHandle`, a nonexistent `memberId` returned `[]` not an
+       error, and `similarityScore` landed in the expected 0-100 range.
+       `pnpm tsc --noEmit`/`pnpm lint` both clean, `rm -rf .next && pnpm
+       build` succeeded with `/directory/[id]` in the route list,
+       migration applied cleanly (schema-only, additive), `pm2 restart
+       adm-web` came back online with no crash-loop. **Not verified**:
+       real member data going through this end-to-end in production —
+       structurally impossible right now given the empty DB, disclosed
+       rather than assumed.

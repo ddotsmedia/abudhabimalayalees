@@ -10055,3 +10055,111 @@ no headless browser exists in this sandbox, same standing, disclosed
 gap as every prior phase back through SEO Phases 6.5/7.2/8.2/8.3.
 
 Commits: `4e0d1cf` (code) / `618cd23` (migration).
+
+
+## Profile Enhancement Phase 2.5 / 2.6 — migration commit gap found and fixed (2026-07-26)
+
+Before starting Phase 2.7's own work, `git status`/`git log` (not just
+PROMPTS.md's last heading) turned up two already-shipped, already-live
+phases whose migrations were never committed: Phase 2.5 (career
+timeline, commit `33e72c3`) and Phase 2.6 (achievements/badges, commit
+`8185730`). Both tables (`career_timeline`, `badges`, `member_badges`)
+already existed in production, confirmed via `\d` — this was purely a
+missing-commit gap, not a missing-migration one. Committed the two
+pending migration files as `cc4f769` before starting this phase. See
+BLOCKERS.md #217 for the full note on catching this class of gap in
+future sessions.
+
+## Profile Enhancement Phase 2.7 — smart profile matching (2026-07-26)
+
+AI-powered profile matching via a hand-rolled TF-IDF + cosine
+similarity engine — task's own "no external API needed" spec, and no
+NLP/vector library exists anywhere in this repo's dependencies.
+
+1. **Migration** — additive `profile_embeddings` table
+   (`0075_fuzzy_hairball.sql`: `member_id` FK unique, `embedding_vector`
+   text (JSON array), `embedding_source` varchar default `'tfidf'`,
+   `updated_at`).
+2. **Profile text** — `src/lib/profile-embeddings/text-builder.ts`
+   concatenates name/occupation/company/skills/bio/professionalSummary/
+   personality-type title (the same "[Adjective] [Work Style Noun]"
+   title Registration Phase 2.4's badge already shows, e.g. "Analytical
+   Leader" — not the raw enum values).
+3. **TF-IDF** — `src/lib/profile-embeddings/tfidf.ts`: a small English
+   stopword list, smoothed IDF (`log(N/(1+df))+1`, scikit-learn's own
+   default smoothing), and cosine similarity clamped to `[0,1]`.
+   `recompute.ts` rebuilds every member's vector together in one pass —
+   TF-IDF's IDF term depends on the whole corpus, so a single member's
+   save has to recompute everyone's vector to keep them comparable;
+   there's no cheaper incremental update. Same "recompute on write, no
+   cron" posture as `seller-performance.ts` (Classifieds Phase 8.2).
+4. **tRPC** — `members.findSimilarProfiles` (public, top 10, gated by
+   the same public-directory visibility rule `discovery.
+   getRecommendations` (Registration Phase 7.4) already uses). This is
+   a deliberately different technique from that existing engine (real
+   text similarity vs. discrete rule-based scoring), not a duplicate
+   feature. Recompute wired into `updateOwnProfile`/
+   `updateCompleteProfile`/`addSkill`/`removeSkill` (members.ts) and
+   `submitQuiz` (profile.ts, personality title feeds the text).
+5. **UI** — task's own "/profile/[handle]" isn't a real route
+   (Registration Phase 2.4's `/[handle]` redirects to the canonical
+   `/directory/[id]`, same reconciliation every prior phase targeting
+   that URL has made). `SimilarProfilesSection` lives on
+   `/directory/[id]`, capped at 6 cards for display even though the
+   procedure itself returns up to 10 — two intentionally different caps.
+   Each card shows photo/name/occupation/career-level badge/similarity
+   percentage/"View Profile" link (to the member's claimed handle if
+   set, else `/directory/[id]`).
+6. **Recompute on save** — see #3/#4 above; every mutation that changes
+   a similarity-text input recomputes the whole corpus.
+
+**A major, unrelated infra discovery interrupted verification.**
+While trying to verify similarity results against real production
+data, `psql -h 127.0.0.1 -p 5438` (the app's own real connection path)
+showed **0 members, 0 businesses, 0 skills, 1 user row** — sharply down
+from the 10 members / 3 businesses / 21 users this project's own
+"Business Directory Phase 13.1" write-up confirmed live as recently as
+2026-07-22. Read-only investigation (an isolated temporary Docker
+container mounting the old `adm_postgres` volume on an unused port,
+never touching the live port or the original container) found: a
+**native** Postgres 16 cluster named "abudhabimalayalees" was
+initialized on this VPS at 05:28 local time the same day as this
+session, and `adm-web`'s `DATABASE_URL` was pointed at it before its
+schema even existed (`relation "session" does not exist` errors in its
+log within 2 minutes of starting) — all 75 migrations were later
+applied to it, but no data was ever restored. The **old** `adm_postgres`
+Docker container (running continuously from 2026-07-22 until ~06:44
+local the same day) turned out, on inspection, to have **zero tables**
+in its own `public` schema at all — inconsistent with it having served
+the app through Phases 2.1-2.6 and the whole SEO track, and left
+unexplained. No backup/dump file exists anywhere on this VPS for this
+project (checked filesystem-wide; sibling projects do have real daily
+`pg_dump` cron jobs, this one never did). **The user was shown the full
+findings and explicitly chose to accept the data loss and treat the
+native cluster as the real production DB going forward**, rather than
+keep investigating. See BLOCKERS.md #217 for the complete timeline.
+
+**Verification, given the empty-DB situation.** No real member existed
+to test similarity against, so this phase used a `createCaller`-plus-
+direct-`db`-write script: 5 synthetic throwaway members (2 similar
+software engineers, 1 chef, 1 marketer, 1 private-visibility engineer)
++ 3 synthetic skills, all deleted afterward with a final zero-remaining
+count confirmed. Confirmed for real: the two engineers scored highest
+similarity (21.5%) vs. the marketer (10.2%) and the chef (2.1%, lowest,
+as expected from completely different vocabularies); removing a shared
+skill and recomputing measurably lowered their similarity (0.215 →
+0.168); the `private`-visibility synthetic member never appeared in the
+public candidate set; the real `findSimilarProfiles` tRPC procedure
+(via `createCaller`) returned the correct shape including a
+passed-through `profileHandle`, a nonexistent `memberId` returned `[]`
+not an error, `similarityScore` landed in the expected 0-100 range.
+`pnpm tsc --noEmit`/`pnpm lint` both clean, migration applied cleanly
+(schema-only, additive, confirmed no data-affecting changes to any
+existing table), `rm -rf .next && pnpm build` succeeded with
+`/directory/[id]` in the route list, `pm2 restart adm-web` came back
+online with no crash-loop. **Not verified**: real member data flowing
+through this end-to-end in production — structurally impossible right
+now given the empty DB, disclosed rather than assumed.
+
+Commits: `cc4f769` (missing 2.5/2.6 migrations), `8e21fc9` (Phase 2.7
+code), `1213bd3` (Phase 2.7 migration).
