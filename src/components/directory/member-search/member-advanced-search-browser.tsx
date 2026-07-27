@@ -156,7 +156,6 @@ export function MemberAdvancedSearchBrowser() {
       list.push({ key: `skill-${slug}`, label: skill?.name ?? slug, onRemove: () => setFilter('skills', filters.skills.filter((s) => s !== slug)) });
     });
     return list;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- setFilter is a stable closure over the same setFilters/setPage state setters, not real changing state
   }, [filters, skillsCatalog.data]);
 
   return (

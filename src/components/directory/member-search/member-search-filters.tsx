@@ -15,7 +15,7 @@ const MEMBERSHIP_TYPE_LABELS: Record<(typeof MEMBERSHIP_TYPE_VALUES)[number], st
   honorary: 'Honorary',
 };
 
-const HAS_BUSINESS_VALUES = ['any', 'yes', 'no'] as const;
+type HasBusinessValue = 'any' | 'yes' | 'no';
 
 export type SkillOption = { id: string; name: string; slug: string; category: string | null };
 
@@ -144,7 +144,7 @@ export function MemberSearchFilters({ values, onChange, skillOptions }: FilterFi
         <Select
           value={values.hasBusiness === undefined ? 'any' : values.hasBusiness ? 'yes' : 'no'}
           onValueChange={(v) => {
-            const parsed = v as (typeof HAS_BUSINESS_VALUES)[number];
+            const parsed = v as HasBusinessValue;
             onChange('hasBusiness', parsed === 'any' ? undefined : parsed === 'yes');
           }}
         >
