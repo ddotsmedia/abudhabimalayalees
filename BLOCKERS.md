@@ -11143,3 +11143,131 @@ instruction and may need revisiting.
        `slide-in-from-left`/`slide-out-to-left` utilities, not
        independently re-tested, same disclosed-gap family as prior
        phases (6.5/7.2/8.2/8.3).
+
+220. **Hyper-Personalization Phase 3.3 — AI-curated personalized feed
+     for jobs/businesses/events/posts/classifieds/announcements.**
+     Additive migration `0077_round_virginia_dare.sql` (new
+     `feed_item_type` enum, `feed_items` table — same "current state,
+     not a log" upsert shape as `recommendations`, Phase 3.1).
+     - **A second, deliberately separate personalization engine from
+       Phase 3.1's `recommendations`, not a rebuild of it** — different
+       table, different item-type set (job/business/event/post/
+       classified/announcement vs. job/business/connection/event),
+       different top-level scoring composition (task 2's own literal
+       3 named factors — profile match / recency / engagement — plus a
+       4th that's a *selection* strategy, diversity, not a per-item
+       weight), and a genuinely different regeneration posture (a
+       rolling top-50 digest that drops previously-seen items once they
+       fall out of the fresh recompute, vs. recommendations' own
+       "a dismissal must never resurface" guarantee). Reuses
+       `src/lib/recommendations/scoring.ts`'s own low-level primitives
+       (`coverageRatio`/`jaccard`/`keywordOverlap`/`recencyScore`/
+       `daysBetween`/`toScore100`/`clamp01`, all exported — were
+       module-private) and `loadMemberProfile` (also exported) so the
+       underlying math/profile-loading can't drift between the two
+       features, while composing its own weights fresh in a new
+       `src/lib/feed/scoring.ts`.
+     - **"Recency (decay over 7 days)" is one literal, uniform window
+       for every item type** — deliberately different from
+       recommendations.ts's own per-type windows (30/90/60 days, picked
+       there only because that task never specified one). For events
+       specifically, recency still means "how soon it's happening"
+       (Phase 3.1's own established, sound reinterpretation — a
+       creation-date decay would rank a stale-but-still-upcoming event
+       identically to a genuinely fresh one), just narrowed to this
+       task's own 7-day window instead of Phase 3.1's 60-day one:
+       "happening within the next week" scores highest.
+     - **"Engagement signals (popular items boosted)" uses each type's
+       own existing raw view/load counter** (`jobs.views`/
+       `businesses.views`/`events.views`/`posts.views`/
+       `classifieds.viewCount` — all already existed, none added),
+       normalized by min-max *within that sweep's own candidate pool
+       per type* (views ÷ that type's own max this sweep), not an
+       absolute threshold — a job with 50 views and a post with 5,000
+       shouldn't be judged on the same absolute scale.
+     - **"Diversity (mix item types)" is a round-robin merge across the
+       6 per-type score-sorted buckets**, not a fixed per-type quota —
+       one item from each non-empty bucket in turn until 50 slots fill
+       or every bucket empties. Chosen over a fixed quota (e.g. ~8 per
+       type) because a quota either wastes slots on a type with too few
+       real candidates or needs its own leftover-redistribution logic;
+       round-robin naturally adapts to however many real candidates
+       each type actually has this sweep, while each type's own best
+       items still surface earliest within that type's own turn.
+     - **'post' and 'announcement' are two different `feed_item_type`
+       values that are both sourced from the same `posts` table** —
+       task 1's own literal 6-value enum names both separately, and
+       this schema's only content-post concept is `posts.category`
+       ('announcements' is one of its pre-existing values); split by
+       category at candidate-load time, fetched with one combined id
+       list (not two queries against the same table) when resolving
+       display data in `feed.getPersonalizedFeed`.
+     - **Task 5's own literal tab list (All/Jobs/Business/Events/Posts)
+       is narrower than the real 6-value type set** — 'classified'/
+       'announcement' items are real, scored, stored, and still appear
+       under "All"; they just have no dedicated tab, same "brief's own
+       literal tab list is narrower than the real type set" precedent
+       as Phase 3.1's own `RecommendationsSection` (3 tabs for a
+       4-type engine).
+     - **The daily BullMQ sweep runs at task 4's own literal "6am"** —
+       later than every existing nightly sweep (review-badges 2am,
+       recommendations 3am), so no collision/stagger concern; the
+       per-save on-demand half of task 4 is a direct in-process call
+       (`generateFeedForMember`, wired into the same 4 profile-update
+       hooks as `generateRecommendationsForMember` — `updateOwnProfile`/
+       `updateCompleteProfile`/`addSkill`/`removeSkill`), same
+       no-BullMQ-hop-for-a-single-member's-own-save split Phase 3.1
+       already established.
+     - **Task 5's own literal "infinite scroll" was implemented via
+       tRPC/React Query's idiomatic `useInfiniteQuery` (a `cursor`
+       input + returned `nextCursor`), not a manual page-number
+       `useState` + accumulator effect** — a first pass using the
+       latter tripped this app's `react-hooks/set-state-in-effect`
+       eslint rule (calling `setState` synchronously inside a `useEffect`
+       body), the same wall Registration Phase 8.1's `LocaleProvider`
+       and Phase 8.3's `next-themes` integration already hit; switching
+       to `useInfiniteQuery` sidesteps it entirely since React Query
+       owns the page accumulation, and changing the `type` tab filter
+       naturally resets to a fresh page 1 via the query key changing,
+       with no manual reset effect needed either. The cursor itself is
+       just the 1-based page number, not a real opaque/keyset cursor —
+       `feed_items` has no stable secondary sort key to keyset off, and
+       a member's whole feed (50 rows by construction) is far too small
+       for offset-vs-keyset performance to matter.
+     - Verified live via a `createCaller` script using direct-insert
+       throwaway `user`/`members`/`jobs`/`businesses`/`events`/`posts`/
+       `classifieds` rows (Better Auth's own real signup flow was
+       deliberately avoided for the test accounts here — Registration
+       Phase 8.4's per-network signup rate limit was already exhausted
+       by this same session's own Phase 3.2 verification script earlier
+       today, confirmed by hitting a real 429 mid-run and switching
+       approach): generation produced real feed_items rows spanning all
+       6 types, a location/industry-matching job scored higher than an
+       unrelated one with a real non-empty reason string, the top-6
+       scored items spanned more than one type (diversity confirmed),
+       `getPersonalizedFeed` returned correctly joined display data,
+       the type filter narrowed correctly, cursor pagination walked the
+       whole feed with zero repeated ids and correctly terminated,
+       `markSeen` set `seenAt` only on the caller's own rows (a
+       direct-insert stranger's identical call silently touched
+       nothing, same ownership-via-WHERE-clause posture as
+       `markRecommendationSeen`), and a second regenerate call (after
+       closing the previously-matching job) produced zero duplicate
+       `(type,item)` rows and correctly pruned the no-longer-qualifying
+       item (17/17 checks). Cleanup independently re-verified with a
+       direct post-script row-count query (0 remaining everywhere), per
+       BLOCKERS.md #218's own standing lesson. `pnpm tsc --noEmit`/
+       `pnpm lint` clean (after fixing the `set-state-in-effect`/
+       unescaped-entity errors above), migration applied cleanly
+       (additive only), `rm -rf .next && pnpm build` succeeded, `pm2
+       restart adm-web` came back online with no crash-loop (the new
+       worker's "daily schedule registered" log line confirmed), and
+       `/dashboard/feed` was confirmed reachable (a correct 307 to
+       `/login` when curled anonymously, same auth-gated behavior as
+       every other `/dashboard/*` subpage) on both `127.0.0.1:3120` and
+       the public `abudhabimalayalees.com` domain. The actual infinite-
+       scroll IntersectionObserver trigger and mobile-responsive layout
+       were code-reviewed/verified via the automated 17-check script's
+       data-correctness coverage, not an independent real-browser
+       click-through — same disclosed-gap family as prior phases
+       (6.5/7.2/8.2/8.3/3.2's own mobile drawer note).

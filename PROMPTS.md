@@ -10316,3 +10316,81 @@ same disclosed-gap family as prior phases. See BLOCKERS.md #219 for the
 full write-up.
 
 Commit: `6926ed7`.
+
+## Hyper-Personalization Phase 3.3 — personalized feed (2026-07-27)
+
+AI-curated personalized feed mixing jobs, businesses, events, posts,
+classifieds, and announcements — a second, deliberately separate
+personalization engine from Phase 3.1's `recommendations` (different
+table/item-type set/scoring composition/regeneration posture; see
+BLOCKERS.md #220 for the full reconciliation).
+
+1. **Migration** — additive `feed_items` table
+   (`0077_round_virginia_dare.sql`: new `feed_item_type` enum job/
+   business/event/post/classified/announcement, `item_id` varchar
+   polymorphic, `relevance_score` numeric(5,2), `reason` varchar(500),
+   `seen_at` nullable timestamp, unique `(member_id, type, item_id)`
+   for upsert-not-duplicate regenerate).
+2. **Scoring** — `src/lib/feed/scoring.ts`, composing task 2's own 3
+   named factors fresh (match 0.6 / recency 0.25 / engagement 0.15)
+   from `recommendations/scoring.ts`'s own exported low-level
+   primitives (now exported, were module-private) rather than reusing
+   that file's already-recency-baked composite score. Recency is one
+   literal 7-day decay window for every type (task's own spec, unlike
+   recommendations.ts's per-type windows) — events still reinterpret it
+   as "happening soon" (Phase 3.1's own sound precedent), just narrowed
+   to 7 days. Engagement reuses each type's own existing raw view
+   counter (`jobs.views`/`businesses.views`/`events.views`/
+   `posts.views`/`classifieds.viewCount` — none added), min-max
+   normalized within that sweep's own per-type candidate pool.
+3. **Generation** — `src/lib/feed/generate.ts`. `generateFeedForMember`
+   (direct in-process call, wired into the same 4 profile-update hooks
+   as Phase 3.1's own `generateRecommendationsForMember` —
+   `updateOwnProfile`/`updateCompleteProfile`/`addSkill`/`removeSkill`)
+   and `generateFeedForAllMembers` (the daily BullMQ sweep). "Diversity
+   (mix item types)" is a round-robin merge across the 6 per-type
+   score-sorted buckets, not a fixed quota — adapts naturally to
+   however many real candidates each type has. 'post'/'announcement'
+   both source from the same `posts` table, split by `category` at
+   load time. Regenerate fully replaces a member's prior top-50 (no
+   dismiss-survives-recompute guarantee, unlike recommendations —
+   framed as a rolling daily digest, not a durably-curated list).
+4. **tRPC** — `feed.getPersonalizedFeed` (cursor-based, for
+   `useInfiniteQuery`; type filter; batched per-type display joins) and
+   `feed.markSeen` (batch, ownership-scoped via the WHERE clause).
+5. **BullMQ** — new `feed` queue/worker, daily at task 4's own literal
+   6am (no collision with the existing 2am/3am sweeps).
+6. **UI** — new `/dashboard/feed` page, cross-linked from `/dashboard`.
+   Real infinite scroll via `useInfiniteQuery` + an
+   `IntersectionObserver` sentinel (a first pass using manual page-
+   number state tripped this app's `react-hooks/set-state-in-effect`
+   rule — same wall Phase 8.1/8.3 already hit — fixed by switching to
+   the idiomatic cursor/`useInfiniteQuery` shape). Cards show a type
+   icon, title, match-reason tags, relative timestamp, and an action
+   button; task's own literal All/Jobs/Business/Events/Posts tabs
+   (classified/announcement items still appear under "All").
+
+**Verified** via a `createCaller` script using direct-insert throwaway
+`user`/`members`/`jobs`/`businesses`/`events`/`posts`/`classifieds` rows
+(Better Auth's real signup flow was deliberately skipped for test
+accounts — this session's own earlier Phase 3.2 verification already
+exhausted Registration Phase 8.4's per-network signup rate limit, hit
+as a real 429 mid-run): generation produced rows across all 6 types, a
+matching job scored higher than an unrelated one with a real reason
+string, the top-6 scored items spanned multiple types (diversity
+confirmed), `getPersonalizedFeed`'s type filter and cursor pagination
+both worked correctly with zero repeated ids, `markSeen` correctly
+scoped to the caller's own rows (a stranger's identical call touched
+nothing), and a second regenerate (after closing the matching job)
+produced no duplicate rows and correctly pruned the no-longer-qualifying
+item (17/17 checks, cleanup independently re-verified with a direct
+row-count query). `pnpm tsc --noEmit`/`pnpm lint` clean, migration
+applied cleanly, `rm -rf .next && pnpm build` succeeded, `pm2 restart
+adm-web` came back online with no crash-loop (the new worker's "daily
+schedule registered" line confirmed), and `/dashboard/feed` was
+confirmed reachable (correct 307-to-login when curled anonymously,
+same as every other `/dashboard/*` subpage) on both `127.0.0.1:3120`
+and the public domain. See BLOCKERS.md #220 for the full write-up.
+
+Commits: `69d9953` (code), `0b6e106` (migration), `522b108` (lint fix/
+useInfiniteQuery refactor).
