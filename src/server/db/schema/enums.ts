@@ -414,3 +414,8 @@ export const badgeCategoryEnum = pgEnum('badge_category', BADGE_CATEGORY_VALUES)
 export const BADGE_TIER_VALUES = ['bronze', 'silver', 'gold', 'platinum'] as const;
 export const badgeTierEnum = pgEnum('badge_tier', BADGE_TIER_VALUES);
 
+
+// Hyper-Personalization Phase 3.1 — recommendation engine. Task 1's own
+// literal 4-value type list.
+export const RECOMMENDATION_TYPE_VALUES = ['job', 'business', 'connection', 'event'] as const;
+export const recommendationTypeEnum = pgEnum('recommendation_type', RECOMMENDATION_TYPE_VALUES);

@@ -21,6 +21,10 @@
 // live in every environment regardless of ANTHROPIC_API_KEY).
 // Profile Enhancement Phase 1.5 — ninth worker, the weekly engagement/
 // churn-risk recompute + re-engagement email sweep.
+// Hyper-Personalization Phase 3.1 — tenth worker, the daily
+// recommendations sweep (all-members recompute; the single-member,
+// per-save recompute path doesn't go through this queue at all — see
+// src/server/jobs/recommendations-worker.ts).
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { startEmailCampaignWorker } = await import('@/server/jobs/email-campaigns-worker');
@@ -41,5 +45,7 @@ export async function register() {
     startSkillRecommendationsWorker();
     const { startEngagementSweepWorker } = await import('@/server/jobs/engagement-sweep-worker');
     startEngagementSweepWorker();
+    const { startRecommendationsWorker } = await import('@/server/jobs/recommendations-worker');
+    startRecommendationsWorker();
   }
 }

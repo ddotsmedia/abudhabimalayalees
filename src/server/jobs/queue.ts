@@ -114,3 +114,17 @@ export const skillRecommendationsQueue = new Queue(SKILL_RECOMMENDATIONS_QUEUE, 
 export const ENGAGEMENT_SWEEP_QUEUE = 'engagement-sweep';
 
 export const engagementSweepQueue = new Queue(ENGAGEMENT_SWEEP_QUEUE, { connection: parseConnectionOptions() });
+
+// Hyper-Personalization Phase 3.1 task 4 — "run on profile update AND
+// daily cron." Own queue, same "distinct domain/failure surface"
+// reasoning as every other queue above — the daily all-members sweep
+// shouldn't share a failure mode with, say, email sends, even though
+// both are scheduled recomputes. The profile-update half of task 4 is a
+// direct in-process call (`generateRecommendationsForMember`, see
+// members.ts/profile.ts), not routed through this queue — no BullMQ
+// hop is needed for a single member's own save to recompute their own
+// recommendations, only the cross-member daily sweep benefits from a
+// background job.
+export const RECOMMENDATIONS_QUEUE = 'recommendations';
+
+export const recommendationsQueue = new Queue(RECOMMENDATIONS_QUEUE, { connection: parseConnectionOptions() });

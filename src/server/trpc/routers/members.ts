@@ -4,13 +4,13 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, user, memberViewLog, profileEmbeddings } from '@/server/db/schema';
+import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, jobs, events, user, memberViewLog, profileEmbeddings, recommendations } from '@/server/db/schema';
 import { SLOT_MINUTES, timeToMinutes, minutesToTime, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { sendEmail } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { scheduleBookingReminders } from '@/server/jobs/booking-reminders';
 import { buildGoogleCalendarUrl, buildIcsContent } from '@/lib/calendar-links';
-import { UAE_AREA_VALUES, membershipTypeEnum, membershipStatusEnum, PROFILE_VISIBILITY_VALUES, CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES } from '@/server/db/schema/enums';
+import { UAE_AREA_VALUES, membershipTypeEnum, membershipStatusEnum, PROFILE_VISIBILITY_VALUES, CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES, RECOMMENDATION_TYPE_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { getRelationship, canView, effectiveFieldTier, type VisibilityField } from '@/lib/profile-visibility';
 import { computeCompletenessScore } from '@/lib/profile-completeness';
@@ -21,6 +21,7 @@ import { computeAndPersistEngagementMetrics } from '@/lib/engagement-metrics';
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
 import { recomputeAllProfileEmbeddings } from '@/lib/profile-embeddings/recompute';
 import { cosineSimilarity } from '@/lib/profile-embeddings/tfidf';
+import { generateRecommendationsForMember } from '@/lib/recommendations/generate';
 
 // Registration Phase 8.4 task 1 — "profile.addPhotos (10 per day per
 // user)" doesn't literally exist anywhere in this router (checked via a
@@ -99,6 +100,7 @@ async function countMemberSkills(db: typeof Db, memberId: string): Promise<numbe
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
+const RECOMMENDATIONS_PAGE_SIZE = 10;
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const MIME_TO_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -576,6 +578,10 @@ export const membersRouter = createTRPCRouter({
       // feed the similarity text, so any save here can shift this
       // member's (and, via corpus-wide IDF, everyone's) vector.
       await recomputeAllProfileEmbeddings(ctx.db);
+      // Hyper-Personalization Phase 3.1 task 4 — occupation/company/area
+      // all feed recommendation scoring, so any save here can shift this
+      // member's own recommendations.
+      await generateRecommendationsForMember(ctx.db, result.id);
       return result;
     }),
 
@@ -681,6 +687,9 @@ export const membersRouter = createTRPCRouter({
       // Profile Enhancement Phase 2.7 task 6 — professionalSummary feeds
       // the similarity text directly.
       await recomputeAllProfileEmbeddings(ctx.db);
+      // Hyper-Personalization Phase 3.1 task 4 — careerLevel/
+      // professionalSummary both feed recommendation scoring.
+      await generateRecommendationsForMember(ctx.db, result.id);
       return result;
     }),
 
@@ -750,6 +759,9 @@ export const membersRouter = createTRPCRouter({
       // Profile Enhancement Phase 2.7 task 6 — skills are part of the
       // similarity text.
       await recomputeAllProfileEmbeddings(ctx.db);
+      // Hyper-Personalization Phase 3.1 task 4 — skills are the primary
+      // recommendation-scoring signal.
+      await generateRecommendationsForMember(ctx.db, member.id);
       return { skillId: skill.id, name: skill.name, slug: skill.slug, proficiencyLevel: input.proficiencyLevel ?? null };
     }),
 
@@ -773,6 +785,9 @@ export const membersRouter = createTRPCRouter({
       // Profile Enhancement Phase 2.7 task 6 — a removed skill should
       // stop counting toward this member's similarity text too.
       await recomputeAllProfileEmbeddings(ctx.db);
+      // Hyper-Personalization Phase 3.1 task 4 — same reasoning, for
+      // recommendation scoring.
+      await generateRecommendationsForMember(ctx.db, member.id);
       return { skillId: input.skillId };
     }),
 
@@ -863,6 +878,119 @@ export const membersRouter = createTRPCRouter({
         // a raw cosine float, is what task 5's card actually displays.
         similarityScore: Math.round(c.similarity * 100),
       }));
+    }),
+
+  // Hyper-Personalization Phase 3.1 task 3 — member-scoped (ctx.userId ->
+  // own memberId, no client-suppliable target id, same ownership
+  // pattern as getOwnProfile/addSkill). `type` filters to one of the 4
+  // enum values; omitted returns every type mixed, sorted by score —
+  // batched per-type display joins below (job/business/connection/
+  // event), not a join per row, same "no N+1" convention as
+  // discovery.ts. A recommendation whose target was deleted/unpublished
+  // since the last recompute is silently skipped rather than crashing
+  // the whole page; the next recompute prunes it for good.
+  getRecommendations: protectedProcedure
+    .input(
+      z.object({
+        type: z.enum(RECOMMENDATION_TYPE_VALUES).optional(),
+        page: z.number().int().min(1).default(1),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!member) return { items: [], hasMore: false };
+
+      const where = input.type
+        ? and(eq(recommendations.memberId, member.id), eq(recommendations.dismissed, false), eq(recommendations.type, input.type))
+        : and(eq(recommendations.memberId, member.id), eq(recommendations.dismissed, false));
+
+      const rows = await ctx.db
+        .select()
+        .from(recommendations)
+        .where(where)
+        .orderBy(desc(recommendations.score))
+        .limit(RECOMMENDATIONS_PAGE_SIZE + 1)
+        .offset((input.page - 1) * RECOMMENDATIONS_PAGE_SIZE);
+
+      const hasMore = rows.length > RECOMMENDATIONS_PAGE_SIZE;
+      const page = rows.slice(0, RECOMMENDATIONS_PAGE_SIZE);
+
+      const jobIds = page.filter((r) => r.type === 'job').map((r) => r.targetId);
+      const businessIds = page.filter((r) => r.type === 'business').map((r) => r.targetId);
+      const connectionIds = page.filter((r) => r.type === 'connection').map((r) => r.targetId);
+      const eventIds = page.filter((r) => r.type === 'event').map((r) => r.targetId);
+
+      const [jobRows, businessRows, connectionRows, eventRows] = await Promise.all([
+        jobIds.length ? ctx.db.select({ id: jobs.id, title: jobs.title, company: jobs.company, area: jobs.area }).from(jobs).where(inArray(jobs.id, jobIds)) : Promise.resolve([]),
+        businessIds.length
+          ? ctx.db.select({ id: businesses.id, name: businesses.name, logoUrl: businesses.logoUrl, category: businesses.category }).from(businesses).where(inArray(businesses.id, businessIds))
+          : Promise.resolve([]),
+        connectionIds.length
+          ? ctx.db
+              .select({ id: members.id, name: members.name, photo: members.photo, photoAltText: members.photoAltText, occupation: members.occupation, profileHandle: members.profileHandle })
+              .from(members)
+              .where(inArray(members.id, connectionIds))
+          : Promise.resolve([]),
+        eventIds.length ? ctx.db.select({ id: events.id, title: events.title, startDate: events.startDate, city: events.city }).from(events).where(inArray(events.id, eventIds)) : Promise.resolve([]),
+      ]);
+
+      const jobById = new Map(jobRows.map((r) => [r.id, r]));
+      const businessById = new Map(businessRows.map((r) => [r.id, r]));
+      const connectionById = new Map(connectionRows.map((r) => [r.id, r]));
+      const eventById = new Map(eventRows.map((r) => [r.id, r]));
+
+      const items = page
+        .map((rec) => {
+          const target =
+            rec.type === 'job'
+              ? jobById.get(rec.targetId)
+              : rec.type === 'business'
+                ? businessById.get(rec.targetId)
+                : rec.type === 'connection'
+                  ? connectionById.get(rec.targetId)
+                  : eventById.get(rec.targetId);
+          if (!target) return null;
+          return {
+            id: rec.id,
+            type: rec.type,
+            targetId: rec.targetId,
+            score: Number(rec.score),
+            reasons: rec.reason ? rec.reason.split('; ').filter(Boolean) : [],
+            seen: rec.seen,
+            target,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      return { items, hasMore };
+    }),
+
+  // Hyper-Personalization Phase 3.1 task 3 — ownership enforced via the
+  // WHERE clause itself (memberId must match the caller's own row), same
+  // "no cross-account write" pattern as removeSkill's memberId scoping,
+  // not a separate pre-check-then-trust-the-id.
+  dismissRecommendation: protectedProcedure
+    .input(z.object({ recommendationId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!member) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+      await ctx.db
+        .update(recommendations)
+        .set({ dismissed: true })
+        .where(and(eq(recommendations.id, input.recommendationId), eq(recommendations.memberId, member.id)));
+      return { recommendationId: input.recommendationId };
+    }),
+
+  markRecommendationSeen: protectedProcedure
+    .input(z.object({ recommendationId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!member) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+      await ctx.db
+        .update(recommendations)
+        .set({ seen: true })
+        .where(and(eq(recommendations.id, input.recommendationId), eq(recommendations.memberId, member.id)));
+      return { recommendationId: input.recommendationId };
     }),
 
   // Public — the autocomplete's suggestion source. All ~100 seeded rows

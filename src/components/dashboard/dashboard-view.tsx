@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { Tag, Briefcase, User, ExternalLink, Heart, BarChart3, MessageCircle, Receipt, CalendarCheck, FileText } from 'lucide-react';
+import { Tag, Briefcase, User, ExternalLink, Heart, BarChart3, MessageCircle, Receipt, CalendarCheck, FileText, Sparkles } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -15,6 +15,7 @@ import { NextStepsNudge } from '@/components/dashboard/next-steps-nudge';
 import { EngagementMetricsCard } from '@/components/dashboard/engagement-metrics-card';
 import { ExportProfileDropdown } from '@/components/dashboard/export-profile-dropdown';
 import { MessagesSection } from '@/components/dashboard/messages-section';
+import { RecommendationsSection } from '@/components/dashboard/recommendations-section';
 import { TransactionHistory } from '@/components/classifieds/transaction-history';
 
 // Optimization Phase 5 task 2 — this was already conditionally *rendered*
@@ -29,6 +30,7 @@ const SellerAnalyticsSection = dynamic(
 );
 
 const SECTIONS = [
+  { key: 'recommended' as const, label: 'Recommended for You', icon: Sparkles },
   { key: 'classifieds' as const, label: 'My Classifieds', icon: Tag },
   { key: 'messages' as const, label: 'Messages', icon: MessageCircle },
   { key: 'my-sales' as const, label: 'My Sales', icon: Receipt },
@@ -93,6 +95,7 @@ export function DashboardView() {
       </div>
 
       <div className="mt-6">
+        {active === 'recommended' && <RecommendationsSection />}
         {active === 'classifieds' && <MyClassifiedsSection />}
         {active === 'messages' && <MessagesSection />}
         {active === 'my-sales' && <TransactionHistory />}
