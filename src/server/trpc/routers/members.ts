@@ -1,19 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, ilike, inArray, not, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, jobs, events, user, memberViewLog, profileEmbeddings, recommendations } from '@/server/db/schema';
+import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, jobs, events, user, memberViewLog, profileEmbeddings, recommendations, personalityProfiles, socialLinks, savedSearches } from '@/server/db/schema';
 import { SLOT_MINUTES, timeToMinutes, minutesToTime, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { sendEmail } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { scheduleBookingReminders } from '@/server/jobs/booking-reminders';
 import { buildGoogleCalendarUrl, buildIcsContent } from '@/lib/calendar-links';
-import { UAE_AREA_VALUES, membershipTypeEnum, membershipStatusEnum, PROFILE_VISIBILITY_VALUES, CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES, RECOMMENDATION_TYPE_VALUES } from '@/server/db/schema/enums';
+import { UAE_AREA_VALUES, KERALA_DISTRICT_VALUES, membershipTypeEnum, membershipStatusEnum, PROFILE_VISIBILITY_VALUES, CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES, RECOMMENDATION_TYPE_VALUES, WORK_STYLE_VALUES } from '@/server/db/schema/enums';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { getRelationship, canView, effectiveFieldTier, type VisibilityField } from '@/lib/profile-visibility';
 import { computeCompletenessScore } from '@/lib/profile-completeness';
+import { BIO_MIN_LENGTH, MIN_SKILLS, MIN_SOCIAL_LINKS } from '@/lib/profile-strength';
 import { slugify } from '@/lib/slugify';
 import { isValidHandleFormat, isReservedHandle, suggestHandleBase, suggestHandleFallback } from '@/lib/handle';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
@@ -101,6 +102,37 @@ async function countMemberSkills(db: typeof Db, memberId: string): Promise<numbe
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
 const RECOMMENDATIONS_PAGE_SIZE = 10;
+// Hyper-Personalization Phase 3.2 — task 3's own literal "20 per page,"
+// a different page size from the plain /directory browse's PAGE_SIZE
+// above (12) since this is a dedicated, denser search results grid.
+const SEARCH_PAGE_SIZE = 20;
+const MAX_SAVED_SEARCHES_PER_USER = 20;
+// Distinguishes this router's own rows in the shared `saved_searches`
+// table (Classifieds Phase 8) from that feature's and Business
+// Directory Phase 10.3's own scoped rows — see that table's own
+// `scope` column comment.
+const SAVED_SEARCH_SCOPE = 'member_search';
+
+// Hyper-Personalization Phase 3.2 task 1's own literal filter list.
+// Split into filters-only (what saveSearch persists) + input (adds
+// `page`), same shape as search.ts's own advancedSearchFiltersSchema/
+// advancedSearchInputSchema split.
+const memberSearchFiltersSchema = z.object({
+  skills: z.array(z.string().trim().min(1).max(100)).max(10).optional(),
+  occupation: z.string().trim().max(100).optional(),
+  company: z.string().trim().max(100).optional(),
+  uaeAreas: z.array(z.enum(UAE_AREA_VALUES)).max(UAE_AREA_VALUES.length).optional(),
+  keralaDistricts: z.array(z.string().trim().min(1).max(50)).max(KERALA_DISTRICT_VALUES.length).optional(),
+  careerLevel: z.enum(CAREER_LEVEL_VALUES).optional(),
+  personalityWorkStyle: z.enum(WORK_STYLE_VALUES).optional(),
+  membershipType: z.enum(membershipTypeEnum.enumValues).optional(),
+  hasBusiness: z.boolean().optional(),
+  minProfileStrength: z.number().int().min(0).max(100).optional(),
+  sortBy: z.enum(['relevance', 'newest', 'name', 'profile_strength']).default('relevance'),
+});
+const memberAdvancedSearchInputSchema = memberSearchFiltersSchema.extend({
+  page: z.number().int().min(1).default(1),
+});
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const MIME_TO_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -259,6 +291,245 @@ export const membersRouter = createTRPCRouter({
         total,
         totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
       };
+    }),
+
+  // Hyper-Personalization Phase 3.2 -- a genuinely new, dedicated
+  // multi-filter search distinct from `list` above (single free-text +
+  // single area/skill), reusing `list`'s own directory-visibility gate
+  // and location field-masking so this surface can't leak anything the
+  // plain browse wouldn't. `memberSearchFiltersSchema` is also the exact
+  // shape persisted by saveSearch below.
+  advancedSearch: publicProcedure.input(memberAdvancedSearchInputSchema).query(async ({ ctx, input }) => {
+    // Batched aggregate subqueries (same shape as search.ts's own
+    // reviewAgg/productAgg) feeding the profile-strength SQL expression
+    // below -- avoids a per-row correlated subquery and lets the same
+    // expression be reused in WHERE/ORDER BY/SELECT.
+    const skillCountAgg = ctx.db
+      .select({ memberId: memberSkills.memberId, total: count().as('skill_total') })
+      .from(memberSkills)
+      .groupBy(memberSkills.memberId)
+      .as('search_skill_count_agg');
+    const socialCountAgg = ctx.db
+      .select({ memberId: socialLinks.memberId, total: count().as('social_total') })
+      .from(socialLinks)
+      .groupBy(socialLinks.memberId)
+      .as('search_social_count_agg');
+
+    // Mirrors src/lib/profile-strength.ts's computeProfileStrengthBreakdown
+    // exactly (same STRENGTH_WEIGHTS/BIO_MIN_LENGTH/MIN_SKILLS/
+    // MIN_SOCIAL_LINKS constants) -- the "profile strength" this task's
+    // `min_profile_strength` filter and search-card bar refer to, not
+    // the separate, differently-weighted `profileCompletenessScore`
+    // column (see BLOCKERS.md for why the two aren't the same thing).
+    const profileStrengthSql = sql<number>`(
+      (case when ${members.photo} is not null then 20 else 0 end) +
+      (case when length(coalesce(${members.bio}, '')) > ${BIO_MIN_LENGTH} then 20 else 0 end) +
+      (case when coalesce(${skillCountAgg.total}, 0) >= ${MIN_SKILLS} then 15 else 0 end) +
+      (case when coalesce(trim(${members.education}), '') <> '' then 15 else 0 end) +
+      (case when coalesce(trim(${members.experience}), '') <> '' then 15 else 0 end) +
+      (case when coalesce(${socialCountAgg.total}, 0) >= ${MIN_SOCIAL_LINKS} then 15 else 0 end)
+    )`;
+
+    const conditions = [eq(members.showOnDirectory, true), eq(members.isPubliclyVisible, true)];
+    // Same tiered visibility gate as `list` above -- a dedicated search
+    // surface must not leak any row the plain browse wouldn't.
+    conditions.push(
+      or(
+        eq(members.profileVisibility, 'public'),
+        ctx.userId ? eq(members.profileVisibility, 'members_only') : undefined,
+        ctx.userId ? and(eq(members.profileVisibility, 'private'), eq(members.userId, ctx.userId)) : undefined
+      )!
+    );
+
+    if (input.occupation) conditions.push(ilike(members.occupation, `%${input.occupation}%`));
+    if (input.company) conditions.push(ilike(members.company, `%${input.company}%`));
+    if (input.uaeAreas && input.uaeAreas.length > 0) conditions.push(inArray(members.uaeArea, input.uaeAreas));
+    if (input.keralaDistricts && input.keralaDistricts.length > 0) {
+      // `ilike` per selected district, not a strict `inArray` -- real
+      // member-entered free text doesn't reliably match the canonical
+      // KERALA_DISTRICT_VALUES spelling/case, same reasoning as
+      // UAE_EMIRATE_VALUES's own ilike-based business.emirate matching.
+      conditions.push(or(...input.keralaDistricts.map((d) => ilike(members.keralaDistrict, d)))!);
+    }
+    if (input.careerLevel) conditions.push(eq(members.careerLevel, input.careerLevel));
+    if (input.membershipType) conditions.push(eq(members.membershipType, input.membershipType));
+
+    if (input.skills && input.skills.length > 0) {
+      // Any-of match across the selected skill slugs -- there's no real
+      // array column on `members` to do a Postgres array-overlap `&&`
+      // against (skills are a normalized member_skills join table, see
+      // that schema's own comment); this EXISTS-backed membership check
+      // is the equivalent "matches any selected skill" semantics for
+      // this schema's actual shape. See BLOCKERS.md.
+      const skillMemberRows = await ctx.db
+        .selectDistinct({ memberId: memberSkills.memberId })
+        .from(memberSkills)
+        .innerJoin(skills, eq(memberSkills.skillId, skills.id))
+        .where(inArray(skills.slug, input.skills));
+      const skillMemberIds = skillMemberRows.map((r) => r.memberId);
+      conditions.push(skillMemberIds.length > 0 ? inArray(members.id, skillMemberIds) : sql`false`);
+    }
+
+    if (input.personalityWorkStyle) {
+      const workStyleRows = await ctx.db
+        .select({ memberId: personalityProfiles.memberId })
+        .from(personalityProfiles)
+        .where(eq(personalityProfiles.workStyle, input.personalityWorkStyle));
+      const ids = workStyleRows.map((r) => r.memberId);
+      conditions.push(ids.length > 0 ? inArray(members.id, ids) : sql`false`);
+    }
+
+    if (input.hasBusiness !== undefined) {
+      // `businesses.ownerId` is nullable and `members.userId` can be
+      // null too (admin-imported, unclaimed members) -- `eq(col, NULL)`
+      // is correctly always-false in Postgres, so an unclaimed member
+      // naturally has hasBusiness=false with no extra null-guarding.
+      const businessExists = exists(
+        ctx.db.select({ id: businesses.id }).from(businesses).where(eq(businesses.ownerId, members.userId))
+      );
+      conditions.push(input.hasBusiness ? businessExists : not(businessExists));
+    }
+
+    if (input.minProfileStrength !== undefined) {
+      conditions.push(sql`${profileStrengthSql} >= ${input.minProfileStrength}`);
+    }
+
+    const where = and(...conditions);
+
+    const orderBy =
+      input.sortBy === 'newest'
+        ? [desc(members.createdAt)]
+        : input.sortBy === 'name'
+          ? [asc(members.name)]
+          : input.sortBy === 'profile_strength'
+            ? [desc(profileStrengthSql), asc(members.name)]
+            : // 'relevance' -- no full-text scoring signal exists anywhere
+              // in this schema; same default ordering as `list` above
+              // (featured members first, then name).
+              [desc(members.isFeatured), asc(members.name)];
+
+    const [rows, totalRows] = await Promise.all([
+      ctx.db
+        .select({
+          id: members.id,
+          name: members.name,
+          photo: members.photo,
+          photoAltText: members.photoAltText,
+          careerLevel: members.careerLevel,
+          uaeArea: members.uaeArea,
+          keralaDistrict: members.keralaDistrict,
+          occupation: members.occupation,
+          isFeatured: members.isFeatured,
+          userId: members.userId,
+          visibilityRules: members.visibilityRules,
+          profileStrength: profileStrengthSql,
+        })
+        .from(members)
+        .leftJoin(skillCountAgg, eq(skillCountAgg.memberId, members.id))
+        .leftJoin(socialCountAgg, eq(socialCountAgg.memberId, members.id))
+        .where(where)
+        .orderBy(...orderBy)
+        .limit(SEARCH_PAGE_SIZE)
+        .offset((input.page - 1) * SEARCH_PAGE_SIZE),
+      ctx.db
+        .select({ total: count() })
+        .from(members)
+        .leftJoin(skillCountAgg, eq(skillCountAgg.memberId, members.id))
+        .leftJoin(socialCountAgg, eq(socialCountAgg.memberId, members.id))
+        .where(where),
+    ]);
+
+    const total = totalRows[0]?.total ?? 0;
+    const memberIds = rows.map((r) => r.id);
+
+    // Top-3-skills-per-card, batched in one query across the whole page
+    // (no N+1) -- same proficiency-first ordering as getProfileSkills,
+    // via the same proficiencyRank helper.
+    const skillRows =
+      memberIds.length > 0
+        ? await ctx.db
+            .select({ memberId: memberSkills.memberId, name: skills.name, slug: skills.slug, proficiencyLevel: memberSkills.proficiencyLevel })
+            .from(memberSkills)
+            .innerJoin(skills, eq(memberSkills.skillId, skills.id))
+            .where(inArray(memberSkills.memberId, memberIds))
+        : [];
+    const skillsByMember = new Map<string, { name: string; slug: string; proficiencyLevel: string | null }[]>();
+    for (const row of skillRows) {
+      const list = skillsByMember.get(row.memberId) ?? [];
+      list.push({ name: row.name, slug: row.slug, proficiencyLevel: row.proficiencyLevel });
+      skillsByMember.set(row.memberId, list);
+    }
+    for (const list of skillsByMember.values()) {
+      list.sort((a, b) => proficiencyRank(b.proficiencyLevel) - proficiencyRank(a.proficiencyLevel));
+    }
+
+    const items = rows.map((row) => {
+      const relationship = getRelationship(ctx.userId, row.userId);
+      const locationVisible = canView(effectiveFieldTier(row.visibilityRules, 'location'), relationship);
+      return {
+        id: row.id,
+        name: row.name,
+        photo: row.photo,
+        photoAltText: row.photoAltText,
+        careerLevel: row.careerLevel,
+        occupation: row.occupation,
+        isFeatured: row.isFeatured,
+        uaeArea: locationVisible ? row.uaeArea : null,
+        keralaDistrict: locationVisible ? row.keralaDistrict : null,
+        profileStrength: Number(row.profileStrength),
+        topSkills: (skillsByMember.get(row.id) ?? []).slice(0, 3),
+      };
+    });
+
+    return {
+      items,
+      page: input.page,
+      pageSize: SEARCH_PAGE_SIZE,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / SEARCH_PAGE_SIZE)),
+    };
+  }),
+
+  // Task 4 -- "members can save search filters." Reuses Classifieds
+  // Phase 8's generic `saved_searches` table (already reused a second
+  // time by Business Directory Phase 10.3), scoped via `scope` so this
+  // list stays independent of either of those — see that column's own
+  // schema comment.
+  saveSearch: protectedProcedure
+    .input(z.object({ title: z.string().trim().min(1).max(200), filters: memberSearchFiltersSchema }))
+    .mutation(async ({ ctx, input }) => {
+      const [{ total }] = await ctx.db
+        .select({ total: count() })
+        .from(savedSearches)
+        .where(and(eq(savedSearches.userId, ctx.userId), eq(savedSearches.scope, SAVED_SEARCH_SCOPE)));
+      if (total >= MAX_SAVED_SEARCHES_PER_USER) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: `You can save up to ${MAX_SAVED_SEARCHES_PER_USER} searches.` });
+      }
+
+      const [created] = await ctx.db
+        .insert(savedSearches)
+        .values({ userId: ctx.userId, title: input.title, queryFilters: input.filters, scope: SAVED_SEARCH_SCOPE })
+        .returning();
+      return created;
+    }),
+
+  getSavedSearches: protectedProcedure.query(async ({ ctx }) => {
+    return ctx.db
+      .select({ id: savedSearches.id, title: savedSearches.title, queryFilters: savedSearches.queryFilters, createdAt: savedSearches.createdAt })
+      .from(savedSearches)
+      .where(and(eq(savedSearches.userId, ctx.userId), eq(savedSearches.scope, SAVED_SEARCH_SCOPE)))
+      .orderBy(desc(savedSearches.createdAt));
+  }),
+
+  deleteSavedSearch: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [deleted] = await ctx.db
+        .delete(savedSearches)
+        .where(and(eq(savedSearches.id, input.id), eq(savedSearches.userId, ctx.userId), eq(savedSearches.scope, SAVED_SEARCH_SCOPE)))
+        .returning({ id: savedSearches.id });
+      if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Saved search not found' });
+      return { id: deleted.id };
     }),
 
   getById: publicProcedure

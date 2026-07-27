@@ -419,3 +419,29 @@ export const badgeTierEnum = pgEnum('badge_tier', BADGE_TIER_VALUES);
 // literal 4-value type list.
 export const RECOMMENDATION_TYPE_VALUES = ['job', 'business', 'connection', 'event'] as const;
 export const recommendationTypeEnum = pgEnum('recommendation_type', RECOMMENDATION_TYPE_VALUES);
+
+// Hyper-Personalization Phase 3.2 -- advanced member search's
+// kerala_district multi-select. Not a real Postgres enum -- `members.
+// keralaDistrict` (varchar, free text, see members.ts) already exists
+// and stores real member-entered data ("Kollam" vs "kollam" vs stray
+// whitespace), same reasoning UAE_EMIRATE_VALUES right above uses for
+// `businesses.emirate`. This plain TS list (the 14 official Kerala
+// districts) only backs the search UI's multi-select options and is
+// matched case-insensitively (`ilike`, never a strict `=`) against the
+// stored free text, not used as the column's own type.
+export const KERALA_DISTRICT_VALUES = [
+  'Thiruvananthapuram',
+  'Kollam',
+  'Pathanamthitta',
+  'Alappuzha',
+  'Kottayam',
+  'Idukki',
+  'Ernakulam',
+  'Thrissur',
+  'Palakkad',
+  'Malappuram',
+  'Kozhikode',
+  'Wayanad',
+  'Kannur',
+  'Kasaragod',
+] as const;

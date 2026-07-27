@@ -21,9 +21,15 @@ export const STRENGTH_WEIGHTS: ProfileStrengthBreakdown = {
 
 export const MAX_PROFILE_STRENGTH = Object.values(STRENGTH_WEIGHTS).reduce((a, b) => a + b, 0);
 
-const BIO_MIN_LENGTH = 50;
-const MIN_SKILLS = 3;
-const MIN_SOCIAL_LINKS = 2;
+// Hyper-Personalization Phase 3.2 — exported (was module-private) so
+// members.advancedSearch's SQL-level score computation (needed for a
+// batched, N+1-free `min_profile_strength` filter/sort across a page of
+// search results, unlike this file's own per-member `loadStrengthInputs`
+// query) can reuse the exact same thresholds instead of a second,
+// independently-drifting copy of these magic numbers.
+export const BIO_MIN_LENGTH = 50;
+export const MIN_SKILLS = 3;
+export const MIN_SOCIAL_LINKS = 2;
 
 export type ProfileStrengthInputs = {
   photo: string | null;

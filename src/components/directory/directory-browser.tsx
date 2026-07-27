@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Search, Users, X } from 'lucide-react';
+import { Search, SlidersHorizontal, Users, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -94,6 +95,17 @@ export function DirectoryBrowser() {
             ))}
           </SelectContent>
         </Select>
+        {/* Hyper-Personalization Phase 3.2 -- cross-link to the new
+            dedicated search page (skills/industry/location/personality
+            filters), not translated like the rest of this bar since the
+            search page itself is plain-English-only this phase. */}
+        <Link
+          href="/directory/search"
+          className="flex h-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground hover:border-gold hover:text-gold"
+        >
+          <SlidersHorizontal className="size-4" />
+          Advanced Search
+        </Link>
       </div>
 
       {/* Registration Phase 7.4 — clicking a "Trending skills" tag lands
