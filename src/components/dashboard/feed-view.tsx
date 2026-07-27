@@ -129,55 +129,51 @@ function FeedCard({ item }: { item: FeedItem }) {
 
 export function FeedView() {
   const [tab, setTab] = useState<FeedType | 'all'>('all');
-  const [page, setPage] = useState(1);
-  const [items, setItems] = useState<FeedItem[]>([]);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
-  const { data, isLoading, isFetching } = trpc.feed.getPersonalizedFeed.useQuery({
-    type: tab === 'all' ? undefined : tab,
-    page,
-  });
+  // tRPC/React Query's own `useInfiniteQuery` (cursor input, see
+  // feed.ts's own comment on why) accumulates pages internally under
+  // `data.pages` — no manual accumulator `useState`/effect needed the
+  // way a plain `useQuery` would require, which also sidesteps this
+  // app's eslint config rejecting `setState` calls inside effects
+  // (same wall Phase 8.1/8.3 already hit elsewhere). Switching `tab`
+  // changes the query's input/key, so React Query resets to a fresh
+  // page 1 automatically — no manual reset needed either.
+  const { data, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = trpc.feed.getPersonalizedFeed.useInfiniteQuery(
+    { type: tab === 'all' ? undefined : tab },
+    { getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined, initialCursor: 1 }
+  );
 
   const markSeen = trpc.feed.markSeen.useMutation();
+  const items = (data?.pages.flatMap((p) => p.items) ?? []) as FeedItem[];
 
-  useEffect(() => {
-    setItems([]);
-    setPage(1);
-  }, [tab]);
-
-  // Append each newly-fetched page's items (deduped by id) rather than
-  // replacing — task 5's "infinite scroll" accumulates, unlike
-  // RecommendationsSection's own Previous/Next pagination which shows
-  // one page at a time.
+  // Marks each newly-loaded, not-yet-seen card seen once it's actually
+  // fetched — same "mark on render, not on click" reasoning as
+  // RecommendationsSection's own identical effect (a pure side call to
+  // an external mutation, not a local `setState`, so this doesn't trip
+  // the same lint rule the accumulator above would have).
   useEffect(() => {
     if (!data) return;
-    setItems((prev) => {
-      const seen = new Set(prev.map((p) => p.id));
-      const fresh = data.items.filter((i) => !seen.has(i.id));
-      return fresh.length ? [...prev, ...(fresh as FeedItem[])] : prev;
-    });
-    const unseenIds = data.items.filter((i) => !i.seenAt).map((i) => i.id);
+    const unseenIds = data.pages.flatMap((p) => p.items).filter((i) => !i.seenAt).map((i) => i.id);
     if (unseenIds.length > 0) markSeen.mutate({ ids: unseenIds });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
-
-  const hasMore = data?.hasMore ?? false;
 
   // Task 5's real "infinite scroll" — a sentinel div at the bottom of
   // the list triggers the next page once it enters the viewport,
   // instead of a manual "Load more" click.
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el || !hasMore || isFetching) return;
+    if (!el || !hasNextPage || isFetchingNextPage) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting) setPage((p) => p + 1);
+        if (entries[0]?.isIntersecting) fetchNextPage();
       },
       { rootMargin: '200px' }
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [hasMore, isFetching]);
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10 sm:px-6">
@@ -200,7 +196,7 @@ export function FeedView() {
         ))}
       </div>
 
-      {isLoading && page === 1 ? (
+      {isLoading ? (
         <div className="flex flex-col gap-4">
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-28 rounded-lg" />
@@ -210,8 +206,8 @@ export function FeedView() {
         <div className="flex flex-col items-center gap-2 py-16 text-center">
           <Sparkles className="size-8 text-text-secondary" strokeWidth={1.5} />
           <p className="text-text-secondary">
-            Nothing in your feed yet — complete more of your profile to improve matching, or check back after tomorrow's
-            refresh.
+            Nothing in your feed yet &mdash; complete more of your profile to improve matching, or check back after
+            tomorrow&apos;s refresh.
           </p>
         </div>
       ) : (
@@ -220,12 +216,12 @@ export function FeedView() {
             <FeedCard key={item.id} item={item} />
           ))}
           <div ref={sentinelRef} className="h-1" />
-          {isFetching && page > 1 && (
+          {isFetchingNextPage && (
             <div className="flex flex-col gap-4">
               <Skeleton className="h-28 rounded-lg" />
             </div>
           )}
-          {!hasMore && items.length > 0 && <p className="py-4 text-center text-sm text-text-secondary">You're all caught up.</p>}
+          {!hasNextPage && items.length > 0 && <p className="py-4 text-center text-sm text-text-secondary">You&apos;re all caught up.</p>}
         </div>
       )}
     </div>

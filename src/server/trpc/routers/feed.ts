@@ -19,16 +19,27 @@ async function findMemberId(db: typeof Db, userId: string): Promise<string | nul
 }
 
 export const feedRouter = createTRPCRouter({
+  // Task 5's own literal "infinite scroll" maps directly onto tRPC/
+  // React Query's own `useInfiniteQuery` convention (a `cursor` input +
+  // a returned `nextCursor`) — used here instead of `recommendations`'
+  // own manual page-number input, since that idiomatic shape is what
+  // lets the client accumulate pages without a `setState`-in-effect
+  // pattern (this app's eslint config rejects that, same wall Phase
+  // 8.1/8.3 already hit). The cursor is just the 1-based page number
+  // under the hood, not a real opaque/keyset cursor — this table has no
+  // stable secondary sort key to keyset off, and the member's total
+  // feed size (50 by construction) is small enough that offset
+  // pagination is not a real performance concern.
   getPersonalizedFeed: protectedProcedure
     .input(
       z.object({
         type: z.enum(FEED_ITEM_TYPE_VALUES).optional(),
-        page: z.number().int().min(1).default(1),
+        cursor: z.number().int().min(1).default(1),
       })
     )
     .query(async ({ ctx, input }) => {
       const memberId = await findMemberId(ctx.db, ctx.userId);
-      if (!memberId) return { items: [], hasMore: false };
+      if (!memberId) return { items: [], nextCursor: null as number | null };
 
       const where = input.type ? and(eq(feedItems.memberId, memberId), eq(feedItems.itemType, input.type)) : eq(feedItems.memberId, memberId);
 
@@ -38,7 +49,7 @@ export const feedRouter = createTRPCRouter({
         .where(where)
         .orderBy(desc(feedItems.relevanceScore), desc(feedItems.createdAt))
         .limit(FEED_PAGE_SIZE + 1)
-        .offset((input.page - 1) * FEED_PAGE_SIZE);
+        .offset((input.cursor - 1) * FEED_PAGE_SIZE);
 
       const hasMore = rows.length > FEED_PAGE_SIZE;
       const page = rows.slice(0, FEED_PAGE_SIZE);
@@ -103,7 +114,7 @@ export const feedRouter = createTRPCRouter({
         })
         .filter((x): x is NonNullable<typeof x> => x !== null);
 
-      return { items, hasMore };
+      return { items, nextCursor: hasMore ? input.cursor + 1 : null };
     }),
 
   // Task 5's infinite-scroll UI marks each card seen once it's actually
