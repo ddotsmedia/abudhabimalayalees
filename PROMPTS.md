@@ -10163,3 +10163,86 @@ now given the empty DB, disclosed rather than assumed.
 
 Commits: `cc4f769` (missing 2.5/2.6 migrations), `8e21fc9` (Phase 2.7
 code), `1213bd3` (Phase 2.7 migration).
+
+
+## Hyper-Personalization Phase 3.1 — recommendation engine (2026-07-27)
+
+Personalized recommendations for jobs, businesses, and connections
+(plus events, scored but not surfaced in the UI — see below) — first
+prompt under a new "Hyper-Personalization" track.
+
+1. **Migration** — additive `recommendations` table
+   (`0076_conscious_puppet_master.sql`: new `recommendation_type` enum
+   job/business/connection/event, `target_id` varchar since it's
+   polymorphic, `score` numeric(5,2), `reason` text, `seen`/`dismissed`
+   booleans, unique `(member_id, type, target_id)` for upsert-not-
+   duplicate recompute).
+2. **Scoring** — `src/lib/recommendations/scoring.ts`. Task's own
+   weights (skill 40/location 20/industry 20/recency 10/mutual
+   connections 10) can't sum to 100 here: no connections/follow system
+   exists anywhere in this app (same gap Registration Phase 7.4's
+   `discovery.getRecommendations` already hit). Rather than repeat
+   Profile Enhancement Phase 2.1's "caps at 85" mistake, the remaining
+   4 weights are proportionally redistributed to a real 100 (44.4/
+   22.2/22.2/11.1). Each of the 4 types maps "skill/location/industry/
+   recency" to whatever real fields that entity actually has: jobs use
+   real skill-array coverage; businesses/events substitute a keyword-
+   overlap "interest match" (built on the same tokenizer Profile
+   Enhancement Phase 2.7's TF-IDF engine already uses, kept
+   deliberately simpler than that engine); "industry match" everywhere
+   is a coarse occupation-vs-category/industry keyword overlap (no
+   shared enum exists); connections reuse Phase 7.4's own real signals
+   (shared-skill Jaccard, same area, same career level/occupation)
+   rather than re-deriving Phase 2.7's approach — a different technique
+   from that feature, not a duplicate. Events reinterpret "activity
+   recency" as proximity to the event's own future start date
+   ("happening soon"), not days-since-created — the only sensible
+   reading for something not yet attended.
+3. **tRPC** — `members.getRecommendations` (type filter + page-based
+   pagination, same convention as `jobs.list`/`classifieds.list`;
+   batched per-type display joins, no N+1), `members.
+   dismissRecommendation`/`markRecommendationSeen` (both ownership-
+   scoped via the WHERE clause itself, same pattern as `removeSkill`).
+4. **Generation** — `src/lib/recommendations/generate.ts`.
+   `generateRecommendationsForMember` (direct in-process call, wired
+   into `updateOwnProfile`/`updateCompleteProfile`/`addSkill`/
+   `removeSkill`) and `generateRecommendationsForAllMembers` (the daily
+   BullMQ sweep, new `recommendations` queue/worker, `0 3 * * *`,
+   staggered an hour after the existing review-badges 2am sweep).
+   Shared candidate lists (all published jobs/businesses/upcoming
+   events/public members+skills) are loaded once per sweep, not
+   refetched per member. A dismissed recommendation is designed to
+   never resurface: recompute's upsert only ever touches score/reason,
+   and stale-pruning explicitly skips dismissed rows.
+5. **UI** — `/dashboard` gained a "Recommended for You" tab (task's own
+   literal Jobs/Businesses/People sub-tabs) with match-score badges,
+   reason tags, dismiss (X), and a "View" action per card; unseen cards
+   get marked seen once actually rendered, not on click. `event`
+   recommendations are real and stored but have no tab here — only 3
+   types were asked for on this section.
+
+**Verified** via a real Better Auth signup + `createCaller` script (3
+synthetic members, 2 skills, 2 jobs, 1 business, 1 event, fully cleaned
+up): a matching software-engineering job scored 74% vs. an unrelated
+chef job scoring 0/absent; a matching connection (shared skill + same
+area) scored 59% vs. a no-overlap member correctly absent entirely;
+business/event both scored and reasoned correctly; `getRecommendations`
+returned correctly joined display data per type; dismiss survived a
+subsequent recompute (didn't resurface); `markRecommendationSeen`
+worked; a stranger's caller was correctly rejected trying to dismiss
+another member's recommendation; the full all-members sweep completed
+without error. `pnpm tsc --noEmit`/`pnpm lint` clean, migration applied
+cleanly (additive only), `rm -rf .next && pnpm build` succeeded, `pm2
+restart adm-web` came back online with no crash-loop (the new worker's
+"daily schedule registered" line confirmed in logs).
+
+**A real bug was found in this session's own throwaway verification
+script** (not shipped code) — one synthetic test member survived its
+own cleanup despite being tracked; caught via a direct post-script
+`psql` count check and manually removed, confirmed 0 rows remaining
+everywhere afterward. See BLOCKERS.md #218 for the full note — any
+future multi-entity verification script on this project should
+independently re-check final state, not just trust its own cleanup
+step ran.
+
+Commits: `0bb2650` (code), `70bdb3e` (migration).

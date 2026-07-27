@@ -10940,3 +10940,104 @@ instruction and may need revisiting.
        real member data going through this end-to-end in production —
        structurally impossible right now given the empty DB, disclosed
        rather than assumed.
+
+
+218. **Hyper-Personalization Phase 3.1 — recommendation engine for
+     jobs/businesses/connections/events.** First prompt under a new
+     "Hyper-Personalization" track (task's own project path
+     `/opt/abudhabimilayalees` has a typo — missing the second "a"; same
+     harmless-typo category as prior phases, treated as
+     `/opt/abudhabimalayalees`). Additive `recommendations` table
+     (migration `0076_conscious_puppet_master.sql`: member_id FK, a new
+     `recommendation_type` enum, target_id varchar (polymorphic, not a
+     real FK — it points at a job/business/member/event id depending on
+     type), score numeric(5,2), reason text, seen/dismissed booleans, a
+     unique (member_id, type, target_id) constraint that makes upsert-
+     not-duplicate recompute possible).
+     - **Task 2's own weights (skill 40/location 20/industry 20/recency
+       10/mutual-connections 10) don't sum to something achievable —
+       no connections/follow system exists anywhere in this app**
+       (confirmed absent yet again; same gap Registration Phase 7.4's
+       `discovery.getRecommendations` and `profile-engagement-metrics.ts`
+       already hit and dropped for). Rather than repeat Profile
+       Enhancement Phase 2.1's own "caps at 85, not 100" mistake, the
+       remaining 4 weights were proportionally redistributed
+       (40/20/20/10 of 90 -> ~44.4/22.2/22.2/11.1 of 100) so a genuine
+       100% match is reachable. `src/lib/recommendations/scoring.ts`
+       documents this inline.
+     - **Each of the 4 recommendation types maps the same 5 abstract
+       criteria differently, since the brief's rubric was written
+       generically but the 4 entity types don't share the same real
+       fields**: jobs use real skill-array coverage (`jobs.skills` vs
+       the member's own skills) for "skill match"; businesses/events
+       substitute a keyword-overlap "interest match" instead (neither
+       has a skills concept); "industry match" for jobs/businesses/
+       events is a coarse keyword-overlap between the member's
+       occupation and the target's industry/category/category-adjacent
+       text (no shared enum exists between members and any of these 3
+       tables); "connection" recommendations reuse Registration Phase
+       7.4's own real signals (shared skill Jaccard, same uaeArea, same
+       careerLevel-or-occupation-overlap) rather than re-deriving
+       Profile Enhancement Phase 2.7's TF-IDF engine — a deliberately
+       different, simpler technique from that feature, not a duplicate.
+     - **"Activity recency" was deliberately reinterpreted for events
+       specifically** — proximity to the event's own future `startDate`
+       ("happening soon"), not days-since-created like the other 3
+       types use. A creation-date decay would score a long-past-created
+       but still-upcoming event identically to a stale one, which isn't
+       what "recency" should mean for something a member hasn't
+       attended yet.
+     - **Recompute-on-save is a direct in-process call
+       (`generateRecommendationsForMember`), not routed through
+       BullMQ** — wired into `updateOwnProfile`/`updateCompleteProfile`/
+       `addSkill`/`removeSkill` (members.ts). Only the cross-member
+       daily sweep (`generateRecommendationsForAllMembers`, new
+       `recommendations` queue/worker, `0 3 * * *`, staggered an hour
+       after the existing 2am review-badges sweep) goes through BullMQ
+       — a single member's own save recomputing their own
+       recommendations doesn't need a background-job hop.
+     - **A dismissed recommendation is designed to never resurface on
+       its own** — recompute's upsert only ever touches `score`/
+       `reason` on conflict, never `seen`/`dismissed`, and the
+       stale-pruning step explicitly excludes `dismissed=true` rows
+       from deletion too. Verified directly: dismissed a recommendation,
+       recomputed again, confirmed it stayed gone even though its
+       underlying score was still high enough to qualify for the top
+       10.
+     - **UI shows only 3 of the 4 real types** (task 5's own literal
+       "Jobs/Businesses/People" tabs) — `event` recommendations are
+       real, scored, and stored, just not surfaced on this section; no
+       tab was asked for.
+     - Verified via a `createCaller` + real Better Auth signup script
+       (throwaway user + 3 synthetic members + 2 skills + 2 jobs + 1
+       business + 1 event, cleaned up): matching job scored 74% vs. the
+       unrelated chef job scoring 0/absent; matching connection (shared
+       skill + same area) scored 59% vs. an unrelated-profession
+       different-area member correctly absent entirely; business/event
+       both scored and reasoned correctly; `getRecommendations`
+       returned correct joined display data; dismiss + re-recompute
+       correctly kept the dismissal; `markRecommendationSeen` flipped
+       the flag; a stranger's caller was correctly rejected
+       (`UNAUTHORIZED`) trying to dismiss another member's
+       recommendation; the full all-members sweep ran without error.
+       `pnpm tsc --noEmit`/`pnpm lint` clean, migration applied cleanly
+       (schema-only, additive), `rm -rf .next && pnpm build` succeeded,
+       `pm2 restart adm-web` came back online with no crash-loop
+       (confirmed the new worker's "daily schedule registered" log line
+       fired).
+     - **A real cleanup bug was hit in this session's own throwaway
+       verification script, not in shipped code** — one synthetic test
+       member survived the script's own `finally`-block cleanup despite
+       being in the tracked id list (root cause not fully pinned down;
+       the delete statements themselves are unremarkable
+       `WHERE id IN (...)` queries). Caught immediately via a direct
+       post-script `psql` row-count check (the same "verify via the
+       real connection path" discipline from
+       [[feedback_docker_exec_psql_misleading]]) and manually deleted;
+       confirmed 0 rows remaining across every touched table afterward.
+       Flagged here since it's a real, reproducible-until-diagnosed gap
+       in this project's own verification tooling, not something to
+       silently ignore — any future session writing a similar
+       multi-entity cleanup script should double-check the final state
+       with a real query, not just trust its own `finally` block ran
+       correctly.
