@@ -11041,3 +11041,105 @@ instruction and may need revisiting.
        multi-entity cleanup script should double-check the final state
        with a real query, not just trust its own `finally` block ran
        correctly.
+
+219. **Hyper-Personalization Phase 3.2 — advanced member search
+     (skills/occupation/company/location/career-level/personality/
+     membership/has-business/profile-strength filters).** No migration
+     at all — every filter reuses schema that already existed before
+     this phase; a genuinely rare "zero-migration feature" in this
+     project's history.
+     - **Route is `/directory/search`, not the task's own literal
+       "/members/search"** — this app's real member browse surface has
+       always been `/directory` (see every prior Registration-track
+       phase); there is no "/members" section anywhere in this codebase
+       to nest a search page under. Same "brief's literal path doesn't
+       match this app's real routing" reconciliation as several prior
+       phases.
+     - **"Profile strength" (the `min_profile_strength` filter + the
+       search card's own strength bar) means Profile Enhancement Phase
+       1.4's dedicated Profile Strength system (photo/bio/skills/
+       education/experience/social, 0-100, `src/lib/profile-strength.ts`),
+       not Registration Phase 2.1's differently-weighted
+       `profileCompletenessScore` column** — the two are deliberately
+       separate, parallel scores in this schema (see profile-strength.ts's
+       own header comment), and the task's literal wording ("profile
+       strength") matches the dedicated feature already carrying that
+       exact name in this app's own UI (`ProfileStrengthSection`), not
+       the differently-named completeness score. Computed at the SQL
+       level (not the per-member `calculateAndLogProfileStrength`
+       query, which would be N+1 across a results page) via two
+       aggregate-subquery joins (skill count, social-link count) plus a
+       CASE expression reusing the exact same `STRENGTH_WEIGHTS`/
+       `BIO_MIN_LENGTH`/`MIN_SKILLS`/`MIN_SOCIAL_LINKS` constants
+       (exported from profile-strength.ts for this reuse, previously
+       module-private) — one source of truth, not a second copy of the
+       same magic numbers.
+     - **Skills is a multi-select "any of the selected skills," not a
+       literal Postgres array-overlap `&&`** — the task's own "array
+       overlap for skills" phrasing assumes an array column that
+       doesn't exist; `members`/`skills` are joined through the
+       normalized `member_skills` table (Registration Phase 2.2), so
+       the equivalent semantics are an EXISTS-backed membership check
+       against the matched skill ids, same shape as `members.list`'s
+       own pre-existing single-skill filter, generalized to N skills.
+     - **`kerala_district` stays a free-text column (Registration Phase
+       0) — the new `KERALA_DISTRICT_VALUES` (14 official districts,
+       enums.ts) is a plain TS list for the multi-select UI only, not a
+       real Postgres enum**, matched via per-value `ilike` rather than a
+       strict `inArray` since real member-entered text doesn't reliably
+       match canonical spelling/case — same reasoning `UAE_EMIRATE_VALUES`
+       already established for `businesses.emirate`.
+     - **`has_business` checks `EXISTS (businesses WHERE owner_id =
+       members.user_id)`** — correctly and automatically false for an
+       admin-imported, unclaimed member (`members.userId IS NULL`),
+       with no extra null-guarding needed (`col = NULL` is always-false
+       in Postgres).
+     - **Save search reuses the existing generic `saved_searches` table
+       a third time** (Classifieds Phase 8's original, then Business
+       Directory Phase 10.3's own second scope) via a new
+       `scope='member_search'` value — no migration needed, same
+       "just add another scope string" precedent Phase 10.3 itself
+       established.
+     - **The mobile "slide-out drawer" is a bespoke variant built
+       directly on `@base-ui/react/dialog`, not `ui/dialog.tsx`'s shared
+       `DialogContent`** — that shared component hardcodes a centered-
+       modal position (`top-1/2 left-1/2` translate), and this is the
+       first place in this codebase that's needed a side-anchored panel
+       instead. Left-anchored only (matches this app's LTR default);
+       not RTL-aware for Registration Phase 8.1's Arabic locale, since
+       no other drawer/sheet precedent exists yet to match against —
+       a disclosed gap, not silently "handled," flagged as a follow-up.
+     - **"Relevance" sort has no real scoring signal to rank by** — no
+       full-text search or query-text input exists in this task's own
+       filter list (unlike Business Directory Phase 10.3's `q`), so it
+       falls back to the same default ordering `members.list` already
+       uses (featured members first, then name).
+     - Verified live via a `createCaller` + real Better Auth signup
+       script (3 synthetic members incl. one directory-hidden control,
+       3 skills, a personality profile, 2 social links, a real business
+       owned by a real signed-up user, cleaned up after): all 9 filter
+       dimensions independently confirmed to narrow results correctly
+       (skill/occupation/company/uae_area/kerala_district/career_level/
+       personality_work_style/membership_type/has_business), the
+       computed profile-strength score matched a hand-verified 100/100
+       breakdown exactly, `min_profile_strength` correctly excluded a
+       0%-strength control member, the directory-hidden control member
+       never appeared under any filter combination, topSkills correctly
+       capped at 3 and sorted expert-first, save/get/delete-saved-search
+       round-tripped correctly, and an anonymous caller was correctly
+       rejected (`UNAUTHORIZED`) from deleting another user's saved
+       search. This script's own cleanup was independently re-verified
+       with a direct post-script row-count query (0 remaining
+       everywhere), per BLOCKERS.md #218's own standing lesson.
+       `pnpm tsc --noEmit`/`pnpm lint` clean (0 errors, 2 pre-existing-
+       pattern warnings fixed), `rm -rf .next && pnpm build` succeeded,
+       `pm2 restart adm-web` came back online cleanly, and the live
+       page was confirmed reachable (HTTP 200, real heading text) both
+       on `127.0.0.1:3120` and the public `abudhabimalayalees.com`
+       domain. One disclosed, out-of-scope gap: the mobile drawer's
+       actual slide-in animation/touch interaction is a real-browser-
+       only behavior not verifiable in this sandbox (no headless
+       browser) — code-reviewed against `tw-animate-css`'s documented
+       `slide-in-from-left`/`slide-out-to-left` utilities, not
+       independently re-tested, same disclosed-gap family as prior
+       phases (6.5/7.2/8.2/8.3).

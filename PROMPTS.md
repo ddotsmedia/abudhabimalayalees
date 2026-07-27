@@ -10246,3 +10246,73 @@ independently re-check final state, not just trust its own cleanup
 step ran.
 
 Commits: `0bb2650` (code), `70bdb3e` (migration).
+
+## Hyper-Personalization Phase 3.2 — advanced member search (2026-07-27)
+
+Advanced multi-filter member search — skills, industry (occupation/
+company), location, career level, personality work style, membership
+type, business ownership, and profile strength. No migration — every
+filter reuses schema that already existed.
+
+1. **tRPC** — `members.advancedSearch` (public): `skills` (multi-select
+   slugs, any-of match via `member_skills`), `occupation`/`company`
+   (ilike), `uaeAreas`/`keralaDistricts` (multi-select — `keralaDistrict`
+   is free text, so districts match via `ilike` per value, not a strict
+   `inArray`), `careerLevel`/`personalityWorkStyle`/`membershipType`
+   (single-select), `hasBusiness` (boolean, `EXISTS`/`NOT EXISTS` against
+   `businesses.ownerId = members.userId`), `minProfileStrength` (0-100),
+   `sortBy` (relevance/newest/name/profile_strength). Reuses `list`'s
+   own directory-visibility gate and location field-masking so this
+   surface leaks nothing the plain `/directory` browse wouldn't.
+2. **Query** — batched `skillCountAgg`/`socialCountAgg` aggregate-
+   subquery joins feed a SQL CASE expression mirroring
+   `src/lib/profile-strength.ts`'s `computeProfileStrengthBreakdown`
+   exactly (photo 20/bio 20/skills 15/education 15/experience 15/social
+   15 = 100), reusing that file's own weight/threshold constants
+   (`BIO_MIN_LENGTH`/`MIN_SKILLS`/`MIN_SOCIAL_LINKS`, now exported) so
+   the search's notion of "profile strength" can never drift from
+   `/profile`'s own `ProfileStrengthSection`. Top-3-skills-per-card is
+   one batched query across the whole results page (no N+1).
+3. **UI** — new `/directory/search` page (not the task's own literal
+   "/members/search" — this app's real member browse route has always
+   been `/directory`). `MemberSearchFilters` (occupation/company inputs,
+   career-level/work-style/membership/has-business selects, a min-
+   strength range slider, UAE-area/Kerala-district/skills checkbox
+   lists) renders identically inside a persistent desktop sidebar and a
+   genuine mobile slide-out drawer (`MemberSearchFilterDrawer`, built
+   directly on `@base-ui/react/dialog` since the shared `DialogContent`
+   is a centered modal, not a side panel). Result cards show photo/
+   name/occupation/location/top-3-skills/a profile-strength bar.
+   Results-count badge, removable active-filter chips, "Clear all
+   filters." Cross-linked from `/directory` via a new "Advanced Search"
+   button.
+4. **Save search** — `saveSearch`/`getSavedSearches`/`deleteSavedSearch`
+   reuse the existing generic `saved_searches` table (Classifieds
+   Phase 8, already reused once by Business Directory Phase 10.3) with
+   a third `scope='member_search'` value — no migration needed.
+
+**Verified** via a real Better Auth signup + `createCaller` script (3
+synthetic members incl. one directory-hidden control, 3 skills, a
+personality profile, 2 social links, a real business owned by the
+signed-up user, fully cleaned up): every one of the 9 filter dimensions
+independently confirmed to narrow results correctly, the computed
+profile-strength score matched a hand-verified 100/100 breakdown
+exactly, `minProfileStrength` correctly excluded a 0%-strength control
+member, the directory-hidden control member never appeared under any
+filter, topSkills correctly capped at 3 and sorted expert-first, save/
+get/delete-saved-search round-tripped, and an anonymous caller was
+correctly rejected (`UNAUTHORIZED`) deleting another user's saved
+search (20/20 checks). This script's own cleanup was independently
+re-verified with a direct post-script row-count query (0 remaining
+everywhere), per BLOCKERS.md #218's own standing lesson. `pnpm tsc
+--noEmit`/`pnpm lint` clean, `rm -rf .next && pnpm build` succeeded,
+`pm2 restart adm-web` came back online cleanly, and the live page was
+confirmed reachable (HTTP 200) on both `127.0.0.1:3120` and the public
+`abudhabimalayalees.com` domain. One disclosed gap: the mobile drawer's
+actual slide-in animation/touch interaction is real-browser-only and
+wasn't independently re-tested (no headless browser in this sandbox) —
+code-reviewed against `tw-animate-css`'s documented utilities instead,
+same disclosed-gap family as prior phases. See BLOCKERS.md #219 for the
+full write-up.
+
+Commit: `6926ed7`.
