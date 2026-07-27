@@ -128,3 +128,15 @@ export const engagementSweepQueue = new Queue(ENGAGEMENT_SWEEP_QUEUE, { connecti
 export const RECOMMENDATIONS_QUEUE = 'recommendations';
 
 export const recommendationsQueue = new Queue(RECOMMENDATIONS_QUEUE, { connection: parseConnectionOptions() });
+
+// Hyper-Personalization Phase 3.3 task 4 — "regenerate feeds daily at
+// 6am, and on-demand when profile updates." Own queue, same "distinct
+// domain/failure surface" reasoning as every other queue above — a
+// separate feature/scoring engine from RECOMMENDATIONS_QUEUE even
+// though both are member-personalization sweeps. Same split as that
+// queue too: the profile-update half of task 4 is a direct in-process
+// call (`generateFeedForMember`, see members.ts), not routed through
+// this queue — only the cross-member daily sweep needs a background job.
+export const FEED_QUEUE = 'feed';
+
+export const feedQueue = new Queue(FEED_QUEUE, { connection: parseConnectionOptions() });

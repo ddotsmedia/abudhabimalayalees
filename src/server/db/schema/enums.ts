@@ -445,3 +445,15 @@ export const KERALA_DISTRICT_VALUES = [
   'Kannur',
   'Kasaragod',
 ] as const;
+
+// Hyper-Personalization Phase 3.3 — personalized feed. Task 1's own
+// literal 6-value item_type list. Two of these ('post'/'announcement')
+// are both sourced from the same `posts` table (task 5's own tab list
+// only names "Posts," and this schema's only content-post concept is
+// `posts.category` — 'announcements' is one of its existing values, see
+// postCategoryEnum above); kept as two distinct feed_items types rather
+// than collapsed into one so a member's feed can score/reason about
+// "this is announcements-category" separately from "this is a general
+// post," matching the task's own explicit enum literally.
+export const FEED_ITEM_TYPE_VALUES = ['job', 'business', 'event', 'post', 'classified', 'announcement'] as const;
+export const feedItemTypeEnum = pgEnum('feed_item_type', FEED_ITEM_TYPE_VALUES);

@@ -19,20 +19,27 @@ export const WEIGHTS = {
 
 export type ScoreResult = { score: number; reasons: string[] };
 
-function clamp01(n: number): number {
+// Exported (was module-private) so Hyper-Personalization Phase 3.3's
+// feed scoring (src/lib/feed/scoring.ts) can reuse the exact same
+// primitives instead of a second, independently-drifting copy — that
+// feature composes its own top-level match/recency/engagement weights
+// on top of these, rather than reusing this file's own WEIGHTS/score*
+// functions (which already bake recency into a single composite score,
+// a different shape from what Phase 3.3's task literally asks for).
+export function clamp01(n: number): number {
   return Math.max(0, Math.min(1, n));
 }
 
 // Ratio of `a`'s items present in `b` — used for skill-overlap style
 // checks where "how many of the job's required skills does this member
 // have" is the meaningful direction, not a symmetric Jaccard index.
-function coverageRatio(a: string[], b: Set<string>): number {
+export function coverageRatio(a: string[], b: Set<string>): number {
   if (a.length === 0) return 0;
   const matched = a.filter((x) => b.has(x)).length;
   return matched / a.length;
 }
 
-function jaccard(a: Set<string>, b: Set<string>): number {
+export function jaccard(a: Set<string>, b: Set<string>): number {
   if (a.size === 0 || b.size === 0) return 0;
   let intersection = 0;
   for (const x of a) if (b.has(x)) intersection++;
@@ -46,7 +53,7 @@ function jaccard(a: Set<string>, b: Set<string>): number {
 // feature's own job is nuanced text similarity; this one just needs a
 // coarse "do these two blobs share real words" signal), reusing the
 // same tokenizer for consistency rather than reinventing one.
-function keywordOverlap(textA: string, textB: string): number {
+export function keywordOverlap(textA: string, textB: string): number {
   const tokensA = new Set(tokenize(textA));
   const tokensB = new Set(tokenize(textB));
   return jaccard(tokensA, tokensB);
@@ -57,16 +64,16 @@ function keywordOverlap(textA: string, textB: string): number {
 // TF-IDF engine for this task's own "no external API needed" spirit
 // (recommendation scoring wasn't asked to call anything external
 // either).
-function recencyScore(daysAgo: number, windowDays: number): number {
+export function recencyScore(daysAgo: number, windowDays: number): number {
   if (daysAgo < 0) return 0; // future-dated edge case, defensive only
   return clamp01(1 - daysAgo / windowDays);
 }
 
-function daysBetween(a: Date, b: Date): number {
+export function daysBetween(a: Date, b: Date): number {
   return (a.getTime() - b.getTime()) / 86_400_000;
 }
 
-function toScore100(weighted: number): number {
+export function toScore100(weighted: number): number {
   return Math.round(clamp01(weighted) * 100);
 }
 

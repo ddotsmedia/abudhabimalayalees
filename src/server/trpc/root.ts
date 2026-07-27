@@ -26,6 +26,7 @@ import { pagesRouter } from '@/server/trpc/routers/pages';
 import { inquiriesRouter } from '@/server/trpc/routers/inquiries';
 import { featuredRouter } from '@/server/trpc/routers/featured';
 import { comparisonRouter } from '@/server/trpc/routers/comparison';
+import { feedRouter } from '@/server/trpc/routers/feed';
 
 export const appRouter = createTRPCRouter({
   auth: authRouter,
@@ -55,6 +56,7 @@ export const appRouter = createTRPCRouter({
   inquiries: inquiriesRouter,
   featured: featuredRouter,
   comparison: comparisonRouter,
+  feed: feedRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -69,6 +69,14 @@ export function DashboardView() {
             <FileText className="size-4" />
             My Quote Requests
           </Button>
+          {/* Hyper-Personalization Phase 3.3 task 5's own literal
+              "/dashboard/feed" — same real-separate-route convention as
+              the two buttons above (infinite scroll needs its own page,
+              not a bounded inline tab). */}
+          <Button variant="outline" render={<Link href="/dashboard/feed" />}>
+            <Sparkles className="size-4" />
+            My Feed
+          </Button>
         </div>
       </div>
 

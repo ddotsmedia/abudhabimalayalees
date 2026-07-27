@@ -25,6 +25,9 @@
 // recommendations sweep (all-members recompute; the single-member,
 // per-save recompute path doesn't go through this queue at all — see
 // src/server/jobs/recommendations-worker.ts).
+// Hyper-Personalization Phase 3.3 — eleventh worker, the daily 6am feed
+// sweep (same all-members-recompute/per-save-in-process split as the
+// tenth worker above — see src/server/jobs/feed-worker.ts).
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { startEmailCampaignWorker } = await import('@/server/jobs/email-campaigns-worker');
@@ -47,5 +50,7 @@ export async function register() {
     startEngagementSweepWorker();
     const { startRecommendationsWorker } = await import('@/server/jobs/recommendations-worker');
     startRecommendationsWorker();
+    const { startFeedWorker } = await import('@/server/jobs/feed-worker');
+    startFeedWorker();
   }
 }

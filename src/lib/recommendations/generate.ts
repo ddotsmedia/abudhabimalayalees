@@ -68,7 +68,11 @@ async function loadSharedCandidates(db: typeof Db, now: Date) {
   return { jobRows, businessRows, eventRows, memberRows, skillNamesByMember, lastLoginByMember };
 }
 
-async function loadMemberProfile(db: typeof Db, memberId: string): Promise<(MemberProfileForScoring & { careerLevel: string | null }) | null> {
+// Exported (was module-private) so Hyper-Personalization Phase 3.3's
+// feed generation (src/lib/feed/generate.ts) can reuse this exact
+// member-profile shape/query instead of a second, independently-
+// drifting copy.
+export async function loadMemberProfile(db: typeof Db, memberId: string): Promise<(MemberProfileForScoring & { careerLevel: string | null }) | null> {
   const [row] = await db
     .select({ uaeArea: members.uaeArea, occupation: members.occupation, company: members.company, interestsAreas: members.interestsAreas, careerLevel: members.careerLevel })
     .from(members)

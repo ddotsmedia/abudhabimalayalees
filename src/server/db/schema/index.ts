@@ -55,3 +55,4 @@ export * from './career-timeline';
 export * from './badges';
 export * from './profile-embeddings';
 export * from './recommendations';
+export * from './feed-items';

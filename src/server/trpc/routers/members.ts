@@ -23,6 +23,7 @@ import { awardBadgesForUser } from '@/lib/badges/award-engine';
 import { recomputeAllProfileEmbeddings } from '@/lib/profile-embeddings/recompute';
 import { cosineSimilarity } from '@/lib/profile-embeddings/tfidf';
 import { generateRecommendationsForMember } from '@/lib/recommendations/generate';
+import { generateFeedForMember } from '@/lib/feed/generate';
 
 // Registration Phase 8.4 task 1 — "profile.addPhotos (10 per day per
 // user)" doesn't literally exist anywhere in this router (checked via a
@@ -853,6 +854,10 @@ export const membersRouter = createTRPCRouter({
       // all feed recommendation scoring, so any save here can shift this
       // member's own recommendations.
       await generateRecommendationsForMember(ctx.db, result.id);
+      // Hyper-Personalization Phase 3.3 task 4 — "regenerate ... on-demand
+      // when profile updates," same in-process (no BullMQ hop) call
+      // shape as generateRecommendationsForMember right above.
+      await generateFeedForMember(ctx.db, result.id);
       return result;
     }),
 
@@ -961,6 +966,8 @@ export const membersRouter = createTRPCRouter({
       // Hyper-Personalization Phase 3.1 task 4 — careerLevel/
       // professionalSummary both feed recommendation scoring.
       await generateRecommendationsForMember(ctx.db, result.id);
+      // Hyper-Personalization Phase 3.3 task 4 — same on-demand trigger.
+      await generateFeedForMember(ctx.db, result.id);
       return result;
     }),
 
@@ -1033,6 +1040,9 @@ export const membersRouter = createTRPCRouter({
       // Hyper-Personalization Phase 3.1 task 4 — skills are the primary
       // recommendation-scoring signal.
       await generateRecommendationsForMember(ctx.db, member.id);
+      // Hyper-Personalization Phase 3.3 task 4 — same reasoning, for feed
+      // scoring.
+      await generateFeedForMember(ctx.db, member.id);
       return { skillId: skill.id, name: skill.name, slug: skill.slug, proficiencyLevel: input.proficiencyLevel ?? null };
     }),
 
@@ -1059,6 +1069,9 @@ export const membersRouter = createTRPCRouter({
       // Hyper-Personalization Phase 3.1 task 4 — same reasoning, for
       // recommendation scoring.
       await generateRecommendationsForMember(ctx.db, member.id);
+      // Hyper-Personalization Phase 3.3 task 4 — same reasoning, for feed
+      // scoring.
+      await generateFeedForMember(ctx.db, member.id);
       return { skillId: input.skillId };
     }),
 
