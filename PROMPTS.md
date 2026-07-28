@@ -10655,3 +10655,5 @@ end-to-end re-test via real HTTP POSTs against `/api/trpc/
 llhRegistrations.create`: valid submission created a row, duplicate
 correctly 409'd. Test row deleted and confirmed gone. See BLOCKERS.md
 #226.
+
+Commit: `78acc99`.
