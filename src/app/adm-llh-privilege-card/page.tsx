@@ -22,6 +22,25 @@ export default function LlhRegistrationPage() {
     <>
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
+        {/* Modern UI Redesign v2 (contact-number prompt) — a slim,
+            page-local bar rather than a SiteHeader change, since that
+            component is shared site-wide and this contact number is
+            specific to LLH registration. `wa.me/<digits>` matches every
+            other WhatsApp deep-link in this app (business-directory
+            contact-card.tsx, classifieds listing-qr-code.tsx, etc.). */}
+        <div className="border-b border-border bg-card px-4 py-2.5 sm:px-6">
+          <div className="mx-auto flex w-full max-w-5xl justify-center sm:justify-end">
+            <a
+              href={`https://wa.me/971509379212?text=${encodeURIComponent('Hi, I have a question about the LLH Privilege Card.')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 text-sm font-medium text-success hover:underline"
+            >
+              📞 +971 50 937 9212
+            </a>
+          </div>
+        </div>
+
         <section className="bg-success/5 px-4 py-14 sm:px-6 sm:py-20">
           <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-4 text-center">
             <span className="flex size-14 items-center justify-center rounded-full bg-success/15">

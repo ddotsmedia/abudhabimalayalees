@@ -10639,3 +10639,19 @@ correctly 409'd, malformed input correctly 400'd with per-field zod
 errors. Test row deleted and confirmed gone. See BLOCKERS.md #225.
 
 Commit: `3645320`.
+
+**LLH Privilege Card Registration — WhatsApp contact bar (2026-07-28,
+same day)** — hero/success/3-step form already matched from the prior
+three phases. Added a slim contact bar under `SiteHeader` (not a
+`SiteHeader` edit — that's shared site-wide) showing "📞 +971 50 937
+9212", right-aligned on `sm+` and centered on mobile, linking to
+`wa.me/971509379212` with a pre-filled message — same `wa.me/<digits>`
+convention every other WhatsApp link in this app already uses.
+Verified live: `pnpm tsc --noEmit`/`pnpm lint` clean, `rm -rf .next &&
+pnpm build` succeeded, `pm2 restart adm-web` came back online cleanly.
+`/adm-llh-privilege-card` returns HTTP 200 with the phone text and a
+correctly-formed `wa.me` link present, plus all prior copy intact. Full
+end-to-end re-test via real HTTP POSTs against `/api/trpc/
+llhRegistrations.create`: valid submission created a row, duplicate
+correctly 409'd. Test row deleted and confirmed gone. See BLOCKERS.md
+#226.

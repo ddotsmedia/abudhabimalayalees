@@ -11560,3 +11560,30 @@ instruction and may need revisiting.
      short location fields) correctly returned 400/BAD_REQUEST with
      per-field zod errors. Test row deleted and confirmed gone via a
      direct `psql` count query.
+
+226. **LLH Privilege Card Registration — WhatsApp contact number added**
+     — hero copy, success message, and the 3-step form already matched
+     this prompt's asks from the prior three phases; the only new item
+     was "add contact number at top right: 📞 +971 50 937 9212 (link to
+     WhatsApp)." Added a slim, page-local contact bar directly under
+     `<SiteHeader />` rather than editing `SiteHeader` itself — that
+     component is shared across every page in the app, and this number
+     is specific to LLH registration. `href="https://wa.me/971509379212?
+     text=..."` matches every other WhatsApp deep-link already in this
+     codebase (`contact-card.tsx`, `listing-qr-code.tsx`,
+     `business-services-display.tsx`) — digits-only after the country
+     code, `target="_blank" rel="noopener noreferrer"`, a friendly
+     pre-filled message text. "Top right" is right-aligned (`sm:justify-
+     end`) on `sm+` screens and centered on mobile, matching this app's
+     mobile-first convention rather than a fixed-position element that
+     could overlap content on small screens.
+     Verified live: `pnpm tsc --noEmit`/`pnpm lint` clean, `rm -rf .next
+     && pnpm build` succeeded, `pm2 restart adm-web` came back online
+     with no crash-loop. `/adm-llh-privilege-card` returns HTTP 200 with
+     the literal "📞 +971 50 937 9212" text and a correctly-formed
+     `wa.me/971509379212` link present in the rendered HTML, alongside
+     all prior hero/success/form copy still intact. Full form flow
+     re-tested end-to-end with real HTTP POSTs against the live
+     `/api/trpc/llhRegistrations.create` endpoint: valid submission
+     created a row, duplicate correctly returned 409/CONFLICT. Test row
+     deleted and confirmed gone via a direct `psql` count query.
