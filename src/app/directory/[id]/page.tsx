@@ -13,6 +13,7 @@ import { auth } from '@/lib/auth';
 import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
 import { ShareProfileButton } from '@/components/directory/share-profile-button';
 import { VerificationBadges } from '@/components/directory/verification-badges';
+import { VerificationLevelBadge } from '@/components/directory/verification-level-badge';
 import { CoverBanner } from '@/components/directory/cover-banner';
 import { SocialLinksDisplay } from '@/components/directory/social-links-display';
 import { ProfileQrButton } from '@/components/directory/profile-qr-button';
@@ -170,6 +171,7 @@ export default async function MemberDetailPage({
                     {CAREER_LEVEL_LABELS[member.careerLevel as CareerLevel]}
                   </span>
                 )}
+                <VerificationLevelBadge level={member.verificationLevel} />
               </div>
               {member.occupation && (
                 <p className="mt-1 flex items-center justify-center gap-1.5 text-text-secondary">

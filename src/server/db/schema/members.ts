@@ -95,6 +95,12 @@ export const members = pgTable('members', {
   // dead pattern would be pointless. Both `members.getById` and
   // `businesses.getById` now increment on read; see BLOCKERS.md.
   views: integer('views').notNull().default(0),
+  // Advanced Security Phase 4.1 — 0-4 identity-verification depth (see
+  // src/lib/member-verification-level.ts for exactly how each level is
+  // earned). Distinct from the pre-existing `isVerified` boolean above,
+  // which is the unrelated admin-toggled "Verified Seller" classifieds
+  // flag (Classifieds Phase 1), not a rename of it.
+  verificationLevel: integer('verification_level').notNull().default(0),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 }, (table) => [

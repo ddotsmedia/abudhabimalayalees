@@ -11380,3 +11380,55 @@ instruction and may need revisiting.
        (a correct 307 to `/login` when curled anonymously, same
        auth-gated behavior as every other `/profile/*` subpage) on both
        `127.0.0.1:3120` and the public `abudhabimalayalees.com` domain.
+
+222. **Advanced Security Phase 4.1** (member identity verification) —
+      includes the task's own
+     literal / values, but 
+     only accepts / — email/phone are already
+     fully automatic via Better Auth () and the existing
+     phone-number OTP plugin, with no document to review and no admin
+     action to take. Same the enum has values a procedure doesnt all
+     handle" precedent as Registration Phase 4.1s
+
+222. **Advanced Security Phase 4.1** (member identity verification) —
+     `verification_requests.verification_type` includes the task's own
+     literal `email`/`phone` values, but `verification.submitRequest`
+     only accepts `document`/`professional` — email/phone are already
+     fully automatic via Better Auth (`emailVerified`) and the existing
+     phone-number OTP plugin, with no document to review and no admin
+     action to take. Same "the enum has values a procedure doesn't all
+     handle" precedent as Registration Phase 4.1's `admin.verifyBadge`
+     (license/business only, out of 5 badge types). `members.verification_level`
+     (0-4) is recomputed lazily (mirrors `src/lib/verification-level.ts`'s
+     business-tier pattern) from live signals — email verified, then
+     phone verified, then an approved 'document' request, then an
+     approved 'professional' request — strictly sequential, matching
+     the task's own literal level ordering. **`document_url` is stored
+     as a plain storage-adapter path (via the existing `uploadBuffer`
+     every other upload uses), NOT encrypted like `document_vault`**
+     (Registration Phase 4.4) — the task's own literal column name is
+     `document_url`, not a ciphertext-style field, and building the
+     vault's AES-256-GCM path here would be a bigger, unbriefed change
+     than this task warrants; a member wanting encryption-at-rest for a
+     copy of the same document already has that via `/profile/vault`.
+     Verified live via a `createCaller` script (19/19 checks) using a
+     direct-insert throwaway user/member/admin: level progressed
+     0→1→2→3→4 exactly as designed (email verified, phone verified,
+     document approved, professional approved); a duplicate pending
+     submission of the same type was correctly blocked (`CONFLICT`); a
+     non-admin was correctly rejected (`FORBIDDEN`) from
+     `admin.reviewVerification`; a rejected request could be
+     re-submitted (no pending-block) and subsequently approved; and
+     `members.getById` (the query `/directory/[id]` actually reads)
+     returned the final level 4, confirming the new
+     `VerificationLevelBadge` shield has real data to render. All test
+     rows cleaned up and independently re-verified with a direct
+     post-script row-count query via `psql -h 127.0.0.1 -p 5438` (0
+     remaining), per BLOCKERS.md #218's own standing lesson. `pnpm tsc
+     --noEmit`/`pnpm lint` clean, migration applied cleanly (additive
+     only — one new table, one new column on `members`), `rm -rf .next
+     && pnpm build` succeeded, `pm2 restart adm-web` came back online
+     with no crash-loop, and both `/profile/verify` and
+     `/admin/verifications` were confirmed reachable (a correct 307 to
+     `/login` when curled anonymously) on both `127.0.0.1:3120` and the
+     public `abudhabimalayalees.com` domain.

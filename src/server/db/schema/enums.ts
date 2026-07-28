@@ -457,3 +457,21 @@ export const KERALA_DISTRICT_VALUES = [
 // post," matching the task's own explicit enum literally.
 export const FEED_ITEM_TYPE_VALUES = ['job', 'business', 'event', 'post', 'classified', 'announcement'] as const;
 export const feedItemTypeEnum = pgEnum('feed_item_type', FEED_ITEM_TYPE_VALUES);
+
+// Advanced Security Phase 4.1 — task 1's own literal 4-value type list
+// for `verification_requests`. Distinct from Registration Phase 4.1's
+// `badge_type` (email/phone/linkedin/license/business, which verifies a
+// person or a business for directory display) and Business Directory
+// Phase 8.1's `business_verification_level` (unverified/basic/advanced/
+// premium, business-only tiers) — this one tracks a *member's own
+// identity* verification depth (see src/lib/member-verification-level.ts).
+// 'email'/'phone' are kept in the enum for schema completeness matching
+// the task's literal list, but verification.submitRequest only accepts
+// 'document'/'professional' — email/phone are already fully automatic via
+// Better Auth (emailVerified) and the existing phone-number OTP plugin,
+// with no document to review and no admin action to take, same reasoning
+// as admin.verifyBadge only handling license/business.
+export const IDENTITY_VERIFICATION_TYPE_VALUES = ['email', 'phone', 'document', 'professional'] as const;
+export const identityVerificationTypeEnum = pgEnum('identity_verification_type', IDENTITY_VERIFICATION_TYPE_VALUES);
+export const IDENTITY_VERIFICATION_STATUS_VALUES = ['pending', 'approved', 'rejected'] as const;
+export const identityVerificationStatusEnum = pgEnum('identity_verification_status', IDENTITY_VERIFICATION_STATUS_VALUES);

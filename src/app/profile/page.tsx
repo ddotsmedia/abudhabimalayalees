@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ShieldCheck, Sparkles, History, Trophy, Compass } from 'lucide-react';
+import { ShieldCheck, Sparkles, History, Trophy, Compass, BadgeCheck } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { ProfileForm } from '@/components/profile/profile-form';
@@ -74,6 +74,16 @@ export default function ProfilePage() {
             <div>
               <p className="font-heading text-lg font-semibold text-foreground">Career Path Suggestions</p>
               <p className="text-sm text-text-secondary">Get AI-powered career progression paths and a skill-gap analysis.</p>
+            </div>
+          </Link>
+          <Link
+            href="/profile/verify"
+            className="flex items-center gap-3 rounded-lg border border-border bg-card p-6 shadow-sm transition-colors hover:border-gold/60 sm:p-8"
+          >
+            <BadgeCheck className="size-5 text-gold" />
+            <div>
+              <p className="font-heading text-lg font-semibold text-foreground">Identity Verification</p>
+              <p className="text-sm text-text-secondary">Verify your email, phone, ID document, and employment.</p>
             </div>
           </Link>
           <Link

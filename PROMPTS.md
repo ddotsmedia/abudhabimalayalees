@@ -10497,3 +10497,60 @@ subpage) on both `127.0.0.1:3120` and the public
 write-up.
 
 Commits: `cd2d4b6` (code), `e6da0c1` (migration).
+
+**Advanced Security Phase 4.1 (2026-07-28)** added multi-level member
+identity verification. Additive migration `0079_petite_cardiac.sql` adds
+`verification_requests` (member_id FK, verification_type enum
+[email/phone/document/professional], status enum
+[pending/approved/rejected], document_url, admin_notes, reviewed_by,
+reviewed_at, created_at) plus `members.verification_level` (integer
+0-4, default 0). This is a new axis distinct from both Registration
+Phase 4.1's `verification_badges` (per-type pills: email/phone/
+linkedin/license/business) and Business Directory Phase 8.1's
+`business_verification_level` (business-only unverified/basic/advanced/
+premium tiers) — this one tracks a member's own identity depth.
+`src/lib/member-verification-level.ts`'s `recomputeMemberVerificationLevel`
+mirrors the business-tier helper's shape: level 1 requires
+`user.emailVerified`, level 2 also requires `user.phoneNumberVerified`,
+level 3 also requires an admin-approved `document` request (Emirates
+ID/passport), level 4 also requires an admin-approved `professional`
+request (employment) — strictly sequential, recomputed lazily on every
+`verification.getMyRequests` read and after every
+`admin.reviewVerification` decision, no dedicated webhook needed (same
+"no event exists to hook, so compute lazily against the real source of
+truth" reasoning as Phase 4.1's own `ensureAutoBadges`). **`verification.
+submitRequest` only accepts `document`/`professional`** even though the
+DB enum has all 4 values — email/phone are already fully automatic
+elsewhere with no document to review, same "the enum has more values
+than a procedure needs to handle" precedent as `admin.verifyBadge`. New
+`verification` router (`submitRequest`, `getMyRequests` — the latter
+also returns the live-recomputed level, serving the page's "current
+level + history" needs in one call) plus two new `admin` procedures
+(`getPendingVerifications`, `reviewVerification` — approve/reject with
+notes, emails the member via the existing `sendEmail` stub, same
+pattern as `admin.verifyBusiness`). UI at `/profile/verify` (a 4-step
+ladder; steps 1-2 link out to the pre-existing `/verify-email`/
+`/verify-phone` flows rather than duplicating them, steps 3-4 are this
+phase's own upload-and-await-review) and `/admin/verifications` (a
+pending queue + review dialog, same shape as `AdminVaultAudit`).
+`VerificationLevelBadge` (a single shield icon, level 0 renders
+nothing) shows on `/directory/[id]` next to the existing career-level
+pill — `member.verificationLevel` isn't nulled by `applyVisibility`'s
+restricted branch, so it renders even for a members-only/private
+profile a viewer can't otherwise see into, matching how the pre-existing
+career-level pill and featured star already behave. **`document_url` is
+a plain storage-adapter path, not encrypted like `document_vault`
+(Phase 4.4)** — a deliberate, disclosed choice matching the task's own
+literal column name; see BLOCKERS.md #222 for the full reasoning.
+Verified live via a `createCaller` script (19/19 checks, all test data
+cleaned up and independently re-confirmed with a direct row-count
+query): level progression 0→1→2→3→4 exactly as designed, duplicate
+pending submissions blocked, non-admin correctly 403'd from the review
+mutation, a rejected request re-submittable and then approvable, and
+`members.getById` returning the final level so the new directory badge
+has real data. `pnpm tsc --noEmit`/`pnpm lint` clean, migration applied
+cleanly (additive only), `rm -rf .next && pnpm build` succeeded, `pm2
+restart adm-web` came back online with no crash-loop, and both new
+pages were confirmed reachable (a correct 307 to `/login` when curled
+anonymously) on both `127.0.0.1:3120` and the public
+`abudhabimalayalees.com` domain.

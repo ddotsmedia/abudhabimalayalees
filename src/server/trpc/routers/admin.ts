@@ -26,6 +26,7 @@ import {
   industries,
   businessQa,
   profileEngagementMetrics,
+  verificationRequests,
 } from '@/server/db/schema';
 import {
   COMPLIANCE_CHECK_TYPE_VALUES,
@@ -37,6 +38,7 @@ import {
 } from '@/server/db/schema/enums';
 import { setBusinessBadge } from '@/lib/badges';
 import { recomputeVerificationLevel } from '@/lib/verification-level';
+import { recomputeMemberVerificationLevel } from '@/lib/member-verification-level';
 import { sendEmail } from '@/lib/email';
 import { NAP_PHONE_REGEX } from '@/lib/nap-validation';
 import { auditAllPages } from '@/lib/heading-audit';
@@ -331,6 +333,92 @@ export const adminRouter = createTRPCRouter({
 
       const level = await recomputeVerificationLevel(ctx.db, input.businessId);
       return { ...result, verificationLevel: level };
+    }),
+
+  // Advanced Security Phase 4.1 — the admin queue for member identity
+  // verification (Emirates ID/passport, employment). Unbriefed but
+  // necessary, same "the brief only names the mutation, a page needs a
+  // query to feed it" pattern as getPendingBusinessVerifications above.
+  // Joined against `members` for display; a member row can't be missing
+  // (verificationRequests.memberId is a NOT NULL FK), so this is a plain
+  // inner join, not left-joined defensively.
+  getPendingVerifications: adminProcedure
+    .input(z.object({ page: z.number().int().min(1).default(1) }))
+    .query(async ({ ctx, input }) => {
+      const where = eq(verificationRequests.status, 'pending');
+      const [rows, totalRows] = await Promise.all([
+        ctx.db
+          .select({
+            id: verificationRequests.id,
+            memberId: verificationRequests.memberId,
+            memberName: members.name,
+            memberPhoto: members.photo,
+            verificationType: verificationRequests.verificationType,
+            documentUrl: verificationRequests.documentUrl,
+            createdAt: verificationRequests.createdAt,
+          })
+          .from(verificationRequests)
+          .innerJoin(members, eq(members.id, verificationRequests.memberId))
+          .where(where)
+          .orderBy(desc(verificationRequests.createdAt))
+          .limit(ADMIN_PAGE_SIZE)
+          .offset((input.page - 1) * ADMIN_PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(verificationRequests).where(where),
+      ]);
+      const total = totalRows[0]?.total ?? 0;
+      return {
+        items: rows,
+        page: input.page,
+        pageSize: ADMIN_PAGE_SIZE,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)),
+      };
+    }),
+
+  // Task 3's "approve/reject with notes." Re-decidable regardless of
+  // current status (same as verifyBusiness above — an admin correcting a
+  // mistaken call doesn't need a separate "undo" action), and always
+  // recomputes the member's overall level afterward since an approval can
+  // move them up a tier immediately.
+  reviewVerification: adminProcedure
+    .input(
+      z.object({
+        requestId: z.string().uuid(),
+        approved: z.boolean(),
+        notes: z.string().trim().max(2000).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [result] = await ctx.db
+        .update(verificationRequests)
+        .set({
+          status: input.approved ? 'approved' : 'rejected',
+          adminNotes: input.notes ?? null,
+          reviewedBy: ctx.userId,
+          reviewedAt: new Date(),
+        })
+        .where(eq(verificationRequests.id, input.requestId))
+        .returning();
+
+      if (!result) throw new TRPCError({ code: 'NOT_FOUND', message: 'Verification request not found' });
+
+      const verificationLevel = await recomputeMemberVerificationLevel(ctx.db, result.memberId);
+
+      const [member] = await ctx.db.select({ userId: members.userId }).from(members).where(eq(members.id, result.memberId)).limit(1);
+      if (member?.userId) {
+        const [owner] = await ctx.db.select({ email: user.email }).from(user).where(eq(user.id, member.userId)).limit(1);
+        if (owner?.email) {
+          const subject = input.approved ? 'Your verification request was approved' : 'Your verification request was not approved';
+          const html = input.approved
+            ? `<p>Good news — your ${result.verificationType} verification has been approved. Your profile's verification level is now ${verificationLevel}.</p>`
+            : `<p>Your ${result.verificationType} verification was not approved this time.</p>${
+                input.notes ? `<p>Reviewer notes: ${input.notes}</p>` : ''
+              }<p>You can re-submit with updated documentation.</p>`;
+          await sendEmail({ to: owner.email, subject, html });
+        }
+      }
+
+      return { ...result, verificationLevel };
     }),
 
   // Registration Phase 4.3 task 2 — "marks checks as pass/fail based on"

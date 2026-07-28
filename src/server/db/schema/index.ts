@@ -57,3 +57,4 @@ export * from './profile-embeddings';
 export * from './recommendations';
 export * from './feed-items';
 export * from './career-suggestions';
+export * from './verification-requests';
