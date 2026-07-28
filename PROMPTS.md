@@ -10637,3 +10637,5 @@ end-to-end re-test via real HTTP POSTs against `/api/trpc/
 llhRegistrations.create`: valid submission created a row, duplicate
 correctly 409'd, malformed input correctly 400'd with per-field zod
 errors. Test row deleted and confirmed gone. See BLOCKERS.md #225.
+
+Commit: `3645320`.
