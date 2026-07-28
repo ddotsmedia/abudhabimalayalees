@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { Briefcase, Search } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { authClient } from '@/lib/auth-client';
@@ -19,8 +20,13 @@ import { JobCard, JOB_TYPE_LABELS, JOB_TYPE_VALUES } from '@/components/jobs/job
 
 export function JobsBrowser() {
   const { data: session } = authClient.useSession();
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
+  // Career Path's own "View similar jobs" link deep-links here with
+  // ?search=<role title> — same "read once via useState's initializer"
+  // pattern directory-browser.tsx already established for ?skill/?area.
+  const searchParams = useSearchParams();
+  const initialSearch = searchParams.get('search') ?? '';
+  const [searchInput, setSearchInput] = useState(initialSearch);
+  const [search, setSearch] = useState(initialSearch);
   const [industryInput, setIndustryInput] = useState('');
   const [industry, setIndustry] = useState('');
   const [areaInput, setAreaInput] = useState('');

@@ -1360,11 +1360,11 @@ export const membersRouter = createTRPCRouter({
   // read-only way to show a previously-generated result on load without
   // spending the mutation's weekly rate-limit budget on every visit.
   getCareerSuggestions: protectedProcedure.query(async ({ ctx }) => {
-    const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
-    if (!member) return { hasProfile: false as const, configured: isCareerAiConfigured(), suggestions: null };
+    const [member] = await ctx.db.select({ id: members.id, company: members.company }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!member) return { hasProfile: false as const, configured: isCareerAiConfigured(), suggestions: null, company: null };
 
     const [existing] = await ctx.db.select().from(careerSuggestions).where(eq(careerSuggestions.memberId, member.id)).limit(1);
-    return { hasProfile: true as const, configured: isCareerAiConfigured(), suggestions: existing ?? null };
+    return { hasProfile: true as const, configured: isCareerAiConfigured(), suggestions: existing ?? null, company: member.company };
   }),
 
   // Public — the autocomplete's suggestion source. All ~100 seeded rows

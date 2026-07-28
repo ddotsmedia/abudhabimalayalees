@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { JobsBrowser } from '@/components/jobs/jobs-browser';
@@ -21,7 +22,9 @@ export default function JobsPage() {
             Job openings posted by the Malayalee community in Abu Dhabi.
           </p>
         </div>
-        <JobsBrowser />
+        <Suspense fallback={null}>
+          <JobsBrowser />
+        </Suspense>
       </main>
       <SiteFooter />
     </>

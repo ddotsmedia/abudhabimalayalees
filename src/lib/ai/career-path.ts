@@ -41,9 +41,9 @@ function buildPrompt(profile: CareerProfileSnapshot): string {
 Profile: ${JSON.stringify(profileData)}
 
 Respond with ONLY a JSON object matching this exact shape, no other text:
-{"suggestedRoles":[{"title":"role title","description":"1-2 sentence description of this path","requiredSkills":["skill1","skill2"],"timeline":"realistic timeframe, e.g. '1-2 years'"}],"skillGaps":[{"skill":"skill name","importance":"high|medium|low","learningResources":["a concrete resource or course type, e.g. 'PMP certification'"]}],"actionPlan":"3-5 concrete next steps as a newline-separated list"}
+{"suggestedRoles":[{"title":"role title","description":"1-2 sentence description of this path","requiredSkills":["skill1","skill2"],"timeline":"realistic timeframe, e.g. '1-2 years'","growthPotential":"high|medium|low","salaryRange":"realistic UAE monthly salary range for this role, e.g. 'AED 12,000-18,000/month', or null if you can't estimate one"}],"skillGaps":[{"skill":"skill name","importance":"critical|high|medium","learningResources":["a concrete resource or course type, e.g. 'PMP certification'"],"whyItMatters":"1 sentence on why this skill matters for the suggested paths"}],"actionPlan":"3-5 concrete next steps as a markdown bulleted list (lines starting with '- ')"}
 
-Return exactly 3 suggestedRoles, ordered by how attainable they are from the current profile. Return at most 6 skillGaps, ordered by importance.`;
+Return exactly 3 suggestedRoles, ordered by how attainable they are from the current profile. Return at most 6 skillGaps, ordered by importance (critical first).`;
 }
 
 const careerSuggestionsSchema = z.object({
@@ -54,6 +54,8 @@ const careerSuggestionsSchema = z.object({
         description: z.string().trim().min(1).max(500),
         requiredSkills: z.array(z.string().trim().min(1).max(100)).min(1).max(10),
         timeline: z.string().trim().min(1).max(60),
+        growthPotential: z.enum(['high', 'medium', 'low']).nullable().optional(),
+        salaryRange: z.string().trim().min(1).max(80).nullable().optional(),
       })
     )
     .min(1)
@@ -62,8 +64,9 @@ const careerSuggestionsSchema = z.object({
     .array(
       z.object({
         skill: z.string().trim().min(1).max(100),
-        importance: z.enum(['high', 'medium', 'low']),
+        importance: z.enum(['critical', 'high', 'medium']),
         learningResources: z.array(z.string().trim().min(1).max(200)).min(1).max(5),
+        whyItMatters: z.string().trim().min(1).max(300).nullable().optional(),
       })
     )
     .max(6),

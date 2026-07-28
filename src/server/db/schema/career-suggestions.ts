@@ -12,12 +12,26 @@ export type SuggestedCareerRole = {
   description: string;
   requiredSkills: string[];
   timeline: string;
+  // Re-prompted UI spec (2026-07-29) — both optional/nullable so a
+  // career_suggestions row generated before this change (no migration,
+  // jsonb columns are schema-on-read) still parses fine; the UI treats
+  // their absence as "if available," same as every other optional
+  // display field in this app.
+  growthPotential?: 'high' | 'medium' | 'low' | null;
+  salaryRange?: string | null;
 };
 
 export type CareerSkillGap = {
   skill: string;
-  importance: 'high' | 'medium' | 'low';
+  // Re-prompted UI spec's own literal 3-tier taxonomy (critical/high/
+  // medium, no "low") replaces the original high/medium/low — 'low' is
+  // kept in the union so a pre-existing row's old value still renders
+  // (mapped to the same visual treatment as 'medium') rather than
+  // crashing on an unrecognized value.
+  importance: 'critical' | 'high' | 'medium' | 'low';
   learningResources: string[];
+  // Optional: absent on any row generated before this change.
+  whyItMatters?: string | null;
 };
 
 export const careerSuggestions = pgTable('career_suggestions', {
