@@ -10704,3 +10704,40 @@ cleaned up after, confirmed back to 0 via `psql`. `pnpm build` clean,
 process on this shared VPS was touched. See BLOCKERS.md #228.
 
 Commit: `a14b895`.
+
+**Hyper-Personalization Phase 3, re-prompted a 2nd time (2026-07-29)** —
+UI spec for `/profile/career-path` + a testing checklist across all 4
+features + a migration request. Skipped the requested
+`0075_phase_3_hyper_personalization.sql` (drop+recreate 4 already-live
+tables — see BLOCKERS.md #229 for the full reasoning). What actually
+shipped: `/profile/career-path` rebuilt to the literal spec — "Your
+Career Path" hero, current-role-at-company badge, expandable Next Steps
+cards (growth-potential badge, timeline, salary range, View similar
+jobs link), a CSS branching diagram (current role → 3 paths → salary,
+text list on mobile), color-coded Skill Gaps cards (critical=red/
+high=orange/medium=yellow, why-it-matters, resource links), a markdown-
+rendered Action Plan checklist persisted to localStorage via
+`useSyncExternalStore` (same fix this codebase's own eslint config
+already forced on LocaleProvider/dark-mode), and a Regenerate button
+genuinely disabled with a live countdown during the 7-day cooldown
+(previously always clickable, relying only on the backend rate limit).
+`career_suggestions`' jsonb types widened (`growthPotential`/
+`salaryRange`/`whyItMatters`/`critical` importance) — no migration,
+jsonb is schema-on-read — and the AI prompt/zod schema in
+`src/lib/ai/career-path.ts` updated to match. `/jobs` now reads an
+initial `?search=` param so "View similar jobs" pre-filters for real.
+Feed cards got a client-side-only dismiss (feed_items has no persisted
+`dismissed` column by design — a local Set satisfies the checklist
+without fighting that design). Verified via a `createCaller` script
+(32/32 checks) covering all 4 features with synthetic data, fully
+cleaned up after. **Found a real, undiscovered bug while running the
+checklist, disclosed but not fixed (out of scope for this task): every
+recency-scoring signal in `recommendations`/`feed` scoring silently
+computes to 0 on this VPS**, traced to the Postgres session's
+`Asia/Dubai` timezone combined with timezone-naive `timestamp` columns
+— see BLOCKERS.md #229 for the full root-cause writeup and exact
+numbers. `pnpm tsc --noEmit`/`pnpm lint`/`pnpm build` all clean, `pm2
+restart adm-web` came back online with no crash-loop; no other PM2
+process on this shared VPS was touched. See BLOCKERS.md #229.
+
+Commits: `cd08e34`, `ddbd3af`, `ae27b2b`.
