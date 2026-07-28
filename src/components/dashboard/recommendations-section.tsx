@@ -3,22 +3,18 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Briefcase, Building2, Sparkles, UserRound, X } from 'lucide-react';
+import { Briefcase, Building2, CalendarDays, Sparkles, UserRound, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { formatEventDate } from '@/components/events/event-card';
 
-// Hyper-Personalization Phase 3.1 task 5 — task's own literal 3 tabs
-// (Jobs/Businesses/People); "event" is a real 4th type the scoring
-// engine and schema both support (task 1's own enum), but no tab was
-// asked for here — event recommendations exist in the `recommendations`
-// table and are just not surfaced on this particular section. See
-// BLOCKERS.md.
 const TABS = [
   { key: 'job' as const, label: 'Jobs', icon: Briefcase },
   { key: 'business' as const, label: 'Businesses', icon: Building2 },
   { key: 'connection' as const, label: 'People', icon: UserRound },
+  { key: 'event' as const, label: 'Events', icon: CalendarDays },
 ];
 
 type TabKey = (typeof TABS)[number]['key'];
@@ -143,6 +139,8 @@ function RecommendationCard({ item, onDismiss }: { item: RecommendationItem; onD
               <Briefcase className="size-5" strokeWidth={1.75} />
             ) : item.type === 'business' ? (
               <Building2 className="size-5" strokeWidth={1.75} />
+            ) : item.type === 'event' ? (
+              <CalendarDays className="size-5" strokeWidth={1.75} />
             ) : (
               <UserRound className="size-5" strokeWidth={1.75} />
             )}
@@ -168,7 +166,7 @@ function RecommendationCard({ item, onDismiss }: { item: RecommendationItem; onD
         )}
 
         <Button size="sm" render={<Link href={href} />} className="mt-1 w-fit bg-gold text-foreground hover:bg-gold/85">
-          {item.type === 'connection' ? 'View Profile' : `View ${item.type === 'job' ? 'Job' : 'Business'}`}
+          {item.type === 'connection' ? 'View Profile' : item.type === 'event' ? 'View Event' : `View ${item.type === 'job' ? 'Job' : 'Business'}`}
         </Button>
       </CardContent>
     </Card>
@@ -183,6 +181,11 @@ function describeTarget(item: RecommendationItem): { href: string; title: string
   if (item.type === 'business') {
     const business = item.target as { id: string; name: string; logoUrl: string | null; category: string };
     return { href: `/business-directory/${business.id}`, title: business.name, subtitle: business.category, photo: business.logoUrl };
+  }
+  if (item.type === 'event') {
+    const event = item.target as { id: string; title: string; startDate: string | Date; city: string | null };
+    const dateAndCity = [formatEventDate(event.startDate), event.city].filter(Boolean).join(' · ');
+    return { href: `/events/${event.id}`, title: event.title, subtitle: dateAndCity || null, photo: null };
   }
   // connection
   const member = item.target as { id: string; name: string; photo: string | null; occupation: string | null; profileHandle: string | null };

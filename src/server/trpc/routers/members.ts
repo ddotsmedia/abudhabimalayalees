@@ -103,7 +103,7 @@ async function countMemberSkills(db: typeof Db, memberId: string): Promise<numbe
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
-const RECOMMENDATIONS_PAGE_SIZE = 10;
+const RECOMMENDATIONS_PAGE_SIZE = 20;
 // Hyper-Personalization Phase 3.2 — task 3's own literal "20 per page,"
 // a different page size from the plain /directory browse's PAGE_SIZE
 // above (12) since this is a dedicated, denser search results grid.
