@@ -10657,3 +10657,17 @@ correctly 409'd. Test row deleted and confirmed gone. See BLOCKERS.md
 #226.
 
 Commit: `78acc99`.
+
+**LLH Privilege Card Registration — contact bar label tweak
+(2026-07-28, same day)** — hero/success/3-step form/contact bar all
+already matched from the prior four LLH phases; only the exact contact
+label text changed, from "📞 +971 50 937 9212" to "For enquiries: 📞
++971 50 937 9212" per this prompt's own literal wording. Same
+`wa.me/971509379212` link and positioning, unchanged.
+Verified live: `pnpm tsc --noEmit`/`pnpm lint` clean, `rm -rf .next &&
+pnpm build` succeeded, `pm2 restart adm-web` came back online cleanly.
+`/adm-llh-privilege-card` returns HTTP 200 with the new literal label
+text present alongside all prior copy. Full end-to-end re-test via real
+HTTP POSTs against `/api/trpc/llhRegistrations.create`: valid
+submission created a row, duplicate correctly 409'd. Test row deleted
+and confirmed gone. See BLOCKERS.md #227.

@@ -11587,3 +11587,22 @@ instruction and may need revisiting.
      `/api/trpc/llhRegistrations.create` endpoint: valid submission
      created a row, duplicate correctly returned 409/CONFLICT. Test row
      deleted and confirmed gone via a direct `psql` count query.
+
+227. **LLH Privilege Card Registration — contact bar label tweak** —
+     hero copy, success message, 3-step form, and the WhatsApp contact
+     bar itself (link, positioning, `wa.me` target) all already matched
+     from the prior four LLH phases (#222-#226). The only new ask was
+     the exact label text: "For enquiries: 📞 +971 50 937 9212" (this
+     phase's own literal wording) vs. the bare "📞 +971 50 937 9212"
+     #226 shipped — prefixed the link text accordingly, no other change
+     to the bar's markup, styling, or `wa.me/971509379212` target.
+     Verified live: `pnpm tsc --noEmit`/`pnpm lint` clean, `rm -rf .next
+     && pnpm build` succeeded, `pm2 restart adm-web` came back online
+     with no crash-loop. `/adm-llh-privilege-card` returns HTTP 200 with
+     the literal "For enquiries: 📞 +971 50 937 9212" text and the
+     correct `wa.me` link present, plus all hero/success/form copy still
+     intact. Full form flow re-tested end-to-end with real HTTP POSTs
+     against the live `/api/trpc/llhRegistrations.create` endpoint:
+     valid submission created a row, duplicate correctly returned
+     409/CONFLICT. Test row deleted and confirmed gone via a direct
+     `psql` count query.

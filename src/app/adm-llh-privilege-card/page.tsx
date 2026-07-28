@@ -36,7 +36,7 @@ export default function LlhRegistrationPage() {
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 text-sm font-medium text-success hover:underline"
             >
-              📞 +971 50 937 9212
+              For enquiries: 📞 +971 50 937 9212
             </a>
           </div>
         </div>
