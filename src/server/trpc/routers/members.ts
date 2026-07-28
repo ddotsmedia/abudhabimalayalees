@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, ilike, inArray, not, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, jobs, events, user, memberViewLog, profileEmbeddings, recommendations, personalityProfiles, socialLinks, savedSearches } from '@/server/db/schema';
+import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, jobs, events, user, memberViewLog, profileEmbeddings, recommendations, personalityProfiles, socialLinks, savedSearches, careerSuggestions } from '@/server/db/schema';
 import { SLOT_MINUTES, timeToMinutes, minutesToTime, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { sendEmail } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
@@ -24,6 +24,7 @@ import { recomputeAllProfileEmbeddings } from '@/lib/profile-embeddings/recomput
 import { cosineSimilarity } from '@/lib/profile-embeddings/tfidf';
 import { generateRecommendationsForMember } from '@/lib/recommendations/generate';
 import { generateFeedForMember } from '@/lib/feed/generate';
+import { generateCareerSuggestions as generateCareerSuggestionsFromAi, isAiConfigured as isCareerAiConfigured } from '@/lib/ai/career-path';
 
 // Registration Phase 8.4 task 1 — "profile.addPhotos (10 per day per
 // user)" doesn't literally exist anywhere in this router (checked via a
@@ -1276,6 +1277,95 @@ export const membersRouter = createTRPCRouter({
         .where(and(eq(recommendations.id, input.recommendationId), eq(recommendations.memberId, member.id)));
       return { recommendationId: input.recommendationId };
     }),
+
+  // Hyper-Personalization Phase 3.4 task 2 — sends the member's own
+  // occupation/skills/experience/career_level to Claude Haiku for 3 career
+  // progression paths + a skill-gap analysis. Same self-service
+  // reconciliation as every other AI procedure in this codebase
+  // (getProfileOptimizationSuggestions, generateProfileSummary): no
+  // member_id input, resolved from ctx.userId instead.
+  //
+  // Task 5's "1 generation per week per user" is enforced with the same
+  // checkRateLimit primitive every other rate-limited action in this
+  // router uses (amount=1, a 7-day window IS the "once a week" cap, no
+  // separate staleness check needed). A request that lands inside an
+  // already-consumed window doesn't hard-fail though — it just returns
+  // the existing cached row, since re-showing what's already there is a
+  // better experience than a 429 for a member who simply revisits the
+  // page. TOO_MANY_REQUESTS is only actually thrown in the edge case
+  // where the counter says the week's generation is used up but no
+  // cached row exists to fall back to (e.g. a prior attempt's Haiku call
+  // or DB write failed after the counter had already incremented).
+  generateCareerSuggestions: protectedProcedure.mutation(async ({ ctx }) => {
+    const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!member) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+    if (!isCareerAiConfigured()) {
+      throw new TRPCError({
+        code: 'PRECONDITION_FAILED',
+        message: "Career path suggestions aren't available yet — this feature needs an Anthropic API key that hasn't been configured.",
+      });
+    }
+
+    const rateLimit = await checkRateLimit(`career-suggestions:member:${member.id}`, 1, 7 * 24 * 60 * 60);
+    if (!rateLimit.allowed) {
+      const [existing] = await ctx.db.select().from(careerSuggestions).where(eq(careerSuggestions.memberId, member.id)).limit(1);
+      if (existing) return existing;
+      throw new TRPCError({
+        code: 'TOO_MANY_REQUESTS',
+        message: `You can only generate new career suggestions once a week. Try again in ${formatRetryAfter(rateLimit.retryAfterSeconds)}.`,
+      });
+    }
+
+    const [memberRow] = await ctx.db
+      .select({ occupation: members.occupation, careerLevel: members.careerLevel, experience: members.experience })
+      .from(members)
+      .where(eq(members.id, member.id))
+      .limit(1);
+    const skillRows = await ctx.db
+      .select({ name: skills.name })
+      .from(memberSkills)
+      .innerJoin(skills, eq(memberSkills.skillId, skills.id))
+      .where(eq(memberSkills.memberId, member.id));
+
+    const result = await generateCareerSuggestionsFromAi({
+      occupation: memberRow?.occupation ?? null,
+      careerLevel: memberRow?.careerLevel ?? null,
+      experience: memberRow?.experience ?? null,
+      skillNames: skillRows.map((r) => r.name),
+    });
+    if (!result) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Could not generate career suggestions right now.' });
+
+    const generatedAt = new Date();
+    const values = {
+      memberId: member.id,
+      currentRole: memberRow?.occupation ?? null,
+      suggestedRoles: result.suggestedRoles,
+      skillGaps: result.skillGaps,
+      actionPlan: result.actionPlan,
+      generatedAt,
+      updatedAt: generatedAt,
+    };
+    const [row] = await ctx.db
+      .insert(careerSuggestions)
+      .values(values)
+      .onConflictDoUpdate({ target: careerSuggestions.memberId, set: values })
+      .returning();
+
+    return row;
+  }),
+
+  // Unbriefed but necessary — same category as getProfileOptimizationSuggestions/
+  // getSkillRecommendations: the /profile/career-path page needs a
+  // read-only way to show a previously-generated result on load without
+  // spending the mutation's weekly rate-limit budget on every visit.
+  getCareerSuggestions: protectedProcedure.query(async ({ ctx }) => {
+    const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!member) return { hasProfile: false as const, configured: isCareerAiConfigured(), suggestions: null };
+
+    const [existing] = await ctx.db.select().from(careerSuggestions).where(eq(careerSuggestions.memberId, member.id)).limit(1);
+    return { hasProfile: true as const, configured: isCareerAiConfigured(), suggestions: existing ?? null };
+  }),
 
   // Public — the autocomplete's suggestion source. All ~100 seeded rows
   // come back in one query (no search param): small enough that
