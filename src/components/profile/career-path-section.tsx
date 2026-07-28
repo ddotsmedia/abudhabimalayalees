@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import { Sparkles, RefreshCw, ArrowRight, ChevronDown, TrendingUp, ExternalLink } from 'lucide-react';
@@ -46,29 +46,56 @@ function formatCountdown(msRemaining: number): string {
 // so this reads/writes browser localStorage instead, keyed by
 // generatedAt so a regenerated plan starts with a fresh, unchecked list
 // rather than reusing stale indices against new content.
-function useLocalChecklist(storageKey: string) {
-  const [checked, setChecked] = useState<Record<number, boolean>>({});
+//
+// Built on useSyncExternalStore rather than a useEffect+setState read —
+// this codebase's eslint config already rejects that pattern
+// (react-hooks/set-state-in-effect) for the exact same "sync from an
+// external system on mount" shape LocaleProvider (Registration Phase
+// 8.1) and the dark-mode toggle (Registration Phase 8.3) hit before.
+const checklistCache = new Map<string, Record<number, boolean>>();
+const checklistListeners = new Map<string, Set<() => void>>();
+const EMPTY_CHECKLIST: Record<number, boolean> = {};
 
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(storageKey);
-      setChecked(raw ? JSON.parse(raw) : {});
-    } catch {
-      setChecked({});
-    }
-  }, [storageKey]);
+function readChecklist(key: string): Record<number, boolean> {
+  if (checklistCache.has(key)) return checklistCache.get(key)!;
+  let value = EMPTY_CHECKLIST;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw) value = JSON.parse(raw);
+  } catch {
+    value = EMPTY_CHECKLIST;
+  }
+  checklistCache.set(key, value);
+  return value;
+}
+
+function writeChecklist(key: string, value: Record<number, boolean>) {
+  checklistCache.set(key, value);
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage unavailable (private mode, quota) — checklist still works
+    // for the current page view, just doesn't persist.
+  }
+  for (const listener of checklistListeners.get(key) ?? []) listener();
+}
+
+function subscribeChecklist(key: string, onStoreChange: () => void) {
+  if (!checklistListeners.has(key)) checklistListeners.set(key, new Set());
+  const listeners = checklistListeners.get(key)!;
+  listeners.add(onStoreChange);
+  return () => listeners.delete(onStoreChange);
+}
+
+function useLocalChecklist(storageKey: string) {
+  const checked = useSyncExternalStore(
+    (onStoreChange) => subscribeChecklist(storageKey, onStoreChange),
+    () => readChecklist(storageKey),
+    () => EMPTY_CHECKLIST
+  );
 
   const toggle = (index: number, value: boolean) => {
-    setChecked((prev) => {
-      const next = { ...prev, [index]: value };
-      try {
-        window.localStorage.setItem(storageKey, JSON.stringify(next));
-      } catch {
-        // Storage unavailable (private mode, quota) — checklist still
-        // works for the current page view, just doesn't persist.
-      }
-      return next;
-    });
+    writeChecklist(storageKey, { ...readChecklist(storageKey), [index]: value });
   };
 
   return { checked, toggle };
