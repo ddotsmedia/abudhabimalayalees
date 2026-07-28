@@ -11486,3 +11486,48 @@ instruction and may need revisiting.
      genuine test row was deleted afterward and independently confirmed
      gone via `psql -h 127.0.0.1 -p 5438` (0 remaining), per BLOCKERS.md
      #218's own standing lesson.
+
+224. **LLH Privilege Card Registration — Modern UI Redesign v2** —
+     another task prompt referred to this project as
+     `/opt/abudhabimilayalees`/`abudhabimilayalees.com` ("mil" not
+     "mal"), same typo as the prior v1 prompt (see #223) — again treated
+     as a typo for this same project rather than asking, since the real
+     path/domain is unambiguous and the misspelled one still resolves
+     nowhere. Removed the standalone "Card Benefits" section and its
+     `llh-benefits-grid.tsx` component per this task's own literal
+     "Remove benefits grid" — deleted the file outright rather than
+     leaving it unreferenced. Replaced the hero with this task's literal
+     copy (title/description/card-highlight pill/eligibility card/
+     one-card-per-family note). **The new "one card per family — no
+     need for individual registration of family members" note directly
+     contradicted v1's own FAQ answer** ("each family member needs their
+     own registration...") and its benefits-grid copy ("every registered
+     family member gets their own card") — reworded the FAQ's family
+     question/answer and its eligibility/discount answers to match the
+     new policy rather than leaving contradicting copy live on the same
+     page. This is a copy-only policy change — the underlying
+     `llhRegistrations.create` mutation is still one row per Emirates
+     ID, same as before; nothing in this task asked for (or gave enough
+     detail to build) an actual multi-member household data model, so
+     "one card per family" is presented as messaging/policy only, not a
+     new schema concept. **Kept the existing 3-step structure** (Personal
+     Details → Contact & Location → Review & Submit) rather than
+     splitting into a literal 3rd "locations-only" step — task 3's
+     parenthetical "(personal info, contact, locations)" reads as a
+     description of what's collected across the steps, not a mandate to
+     drop the review-before-submit screen v1 already added; the review
+     step still covers locations along with everything else and is
+     good, established UX for reducing submission errors. Added a 4th
+     bullet to the success state's "what happens next" list restating
+     the one-per-family policy, keeping the WhatsApp-next-steps
+     messaging from v1 otherwise unchanged. Verified live: `pnpm tsc
+     --noEmit`/`pnpm lint` clean, `rm -rf .next && pnpm build`
+     succeeded, `pm2 restart adm-web` came back online with no
+     crash-loop. `/adm-llh-privilege-card` returns HTTP 200 with every
+     literal string from this task's own copy present in the rendered
+     HTML and the benefits-grid section confirmed gone (0 matches).
+     Form submission re-tested with a real HTTP POST against the live
+     `/api/trpc/llhRegistrations.create` endpoint: a well-formed
+     submission created a real row, an immediate duplicate correctly
+     returned 409/CONFLICT. Test row deleted and confirmed gone via a
+     direct `psql` count query.

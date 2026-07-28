@@ -13,19 +13,19 @@ import { ChevronDown } from 'lucide-react';
 const FAQ_ITEMS = [
   {
     question: 'Who is eligible for the LLH Privilege Card?',
-    answer: 'Any Abu Dhabi Malayalees community member holding a valid UAE Emirates ID can register. There is no separate membership fee to apply.',
+    answer: 'Any Abu Dhabi resident visa holder with a valid Emirates ID and valid insurance can register. There is no separate membership fee to apply.',
   },
   {
     question: 'What discounts does the card offer?',
-    answer: 'Cardholders get discounted consultation fees, lab tests, and pharmacy purchases at partner LLH hospital network locations across the UAE.',
+    answer: 'Discounts are applied as per LLH hospital policy across the partner hospital network in the UAE.',
   },
   {
     question: 'How long does registration take to process?',
     answer: 'Our community team verifies each registration within 2-3 business days and contacts you on WhatsApp once your card is ready for collection or activation.',
   },
   {
-    question: 'Is the card valid for my family members too?',
-    answer: 'Each family member needs their own registration with their own Emirates ID — register each person separately so everyone gets their own card.',
+    question: 'Do I need to register each family member separately?',
+    answer: 'No — one LLH Privilege Card covers your entire family. Only one family member needs to complete this registration; there\'s no need to submit individual registrations for everyone.',
   },
   {
     question: 'What if I entered something incorrectly?',

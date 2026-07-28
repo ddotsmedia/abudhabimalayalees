@@ -106,6 +106,7 @@ export function LlhRegistrationForm() {
             <li>• Our community team will verify your details within 2-3 business days.</li>
             <li>• You&apos;ll be contacted on WhatsApp (+971{whatsappDigits}) once your card is ready.</li>
             <li>• Keep your Emirates ID handy when you collect or activate your card.</li>
+            <li>• This one card covers your whole family — no need to register anyone else.</li>
           </ul>
         </div>
       </div>

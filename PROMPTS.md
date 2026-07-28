@@ -10589,3 +10589,31 @@ deleted and independently confirmed gone via a direct `psql` count
 query.
 
 Commit: `cc4518d`.
+
+**LLH Privilege Card Registration — Modern UI Redesign v2 (2026-07-28)**
+— removed the standalone "Card Benefits" section and its
+`llh-benefits-grid.tsx` component (task's own literal "Remove benefits
+grid"). Rebuilt the hero with this task's literal copy: title/
+description, a "Discounts as per hospital policy" highlight pill, an
+Eligibility card ("Abu Dhabi resident visa holder with Emirates ID and
+valid insurance"), and a "One card per family" note ("no need for
+individual registration of family members"). That last note
+contradicted v1's own FAQ/benefits copy about each family member
+registering separately — reworded the FAQ's family/eligibility/discount
+answers to match the new one-per-family policy so the page doesn't
+contradict itself; this is messaging-only, the underlying mutation is
+still one row per Emirates ID, no household data model was built. Kept
+v1's 3-step structure (Personal Details → Contact & Location → Review &
+Submit) rather than splitting into a literal "locations" step — the
+review-before-submit screen is good UX and the task's step description
+reads as what's collected, not a mandate to drop it; see BLOCKERS.md
+#224. Added a 4th "what happens next" bullet on the success screen
+restating the one-per-family policy.
+Verified live: `pnpm tsc --noEmit`/`pnpm lint` clean, `rm -rf .next &&
+pnpm build` succeeded, `pm2 restart adm-web` came back online with no
+crash-loop. `/adm-llh-privilege-card` returns HTTP 200 with every
+literal copy string from this task present and the benefits grid
+confirmed gone. Form submission re-tested with a real HTTP POST
+against the live `/api/trpc/llhRegistrations.create` endpoint: valid
+submission created a row, immediate duplicate correctly returned
+409/CONFLICT. Test row deleted and confirmed gone.
