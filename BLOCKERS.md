@@ -11531,3 +11531,32 @@ instruction and may need revisiting.
      submission created a real row, an immediate duplicate correctly
      returned 409/CONFLICT. Test row deleted and confirmed gone via a
      direct `psql` count query.
+
+225. **LLH Privilege Card Registration — another "v2" prompt, same day**
+     — this one used the correct `/opt/abudhabimalayalees` path (no
+     repeat of #223/#224's typo). Hero copy (title/card-highlight/
+     eligibility/family-note) and the 3-step form structure already
+     matched this prompt's asks from the prior two phases, so the only
+     real change was the success message: replaced the "What happens
+     next" bullet list's own "2-3 business days" claim with this
+     prompt's literal "Registration received. It will take 2-3 weeks
+     for approval from hospital. We'll contact you via WhatsApp with
+     updates." — a genuinely different timeframe (weeks, not business
+     days) and simpler copy, not just a rewording. Trimmed the
+     secondary "Good to know" box to the two facts that don't duplicate
+     the main message (Emirates ID reminder, one-card-per-family) now
+     that the timeline/WhatsApp facts live in the primary sentence.
+     Verified live: `pnpm tsc --noEmit`/`pnpm lint` clean, `rm -rf .next
+     && pnpm build` succeeded, `pm2 restart adm-web` came back online
+     (the "Failed to find Server Action" lines right after restart are
+     the normal stale-bundle artifact from browser tabs open across a
+     deploy, unrelated to this change). `/adm-llh-privilege-card`
+     returns HTTP 200 with all hero copy and the 3-step form intact; the
+     new success copy confirmed present in the built client bundle
+     (`.next/static/chunks`). Full form flow re-tested end-to-end with
+     real HTTP POSTs against the live `/api/trpc/llhRegistrations.create`
+     endpoint: valid submission created a row, duplicate correctly
+     returned 409/CONFLICT, a malformed submission (short Emirates ID +
+     short location fields) correctly returned 400/BAD_REQUEST with
+     per-field zod errors. Test row deleted and confirmed gone via a
+     direct `psql` count query.

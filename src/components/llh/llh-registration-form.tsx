@@ -95,16 +95,15 @@ export function LlhRegistrationForm() {
           <CheckCircle2 className="size-10 text-success" strokeWidth={1.5} />
         </span>
         <div>
-          <p className="font-heading text-xl font-semibold text-foreground">Registration received!</p>
+          <p className="font-heading text-xl font-semibold text-foreground">Registration received.</p>
           <p className="mt-1 text-sm text-text-secondary">
-            Thank you, {fullName.trim().split(' ')[0]} — your LLH Privilege Card registration is confirmed.
+            It will take 2-3 weeks for approval from hospital. We&apos;ll contact you via WhatsApp (+971
+            {whatsappDigits}) with updates.
           </p>
         </div>
         <div className="w-full rounded-xl border border-border bg-card p-4 text-left text-sm text-text-secondary">
-          <p className="font-medium text-foreground">What happens next</p>
+          <p className="font-medium text-foreground">Good to know</p>
           <ul className="mt-2 flex flex-col gap-1.5">
-            <li>• Our community team will verify your details within 2-3 business days.</li>
-            <li>• You&apos;ll be contacted on WhatsApp (+971{whatsappDigits}) once your card is ready.</li>
             <li>• Keep your Emirates ID handy when you collect or activate your card.</li>
             <li>• This one card covers your whole family — no need to register anyone else.</li>
           </ul>

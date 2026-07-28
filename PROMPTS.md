@@ -10619,3 +10619,21 @@ submission created a row, immediate duplicate correctly returned
 409/CONFLICT. Test row deleted and confirmed gone.
 
 Commit: `7ab229c`.
+
+**LLH Privilege Card Registration — success message update (2026-07-28,
+same day)** — hero copy and the 3-step form already matched this
+prompt's requirements from the prior two phases. Replaced the success
+state's "2-3 business days" claim with the literal "Registration
+received. It will take 2-3 weeks for approval from hospital. We'll
+contact you via WhatsApp with updates." — a real timeframe change
+(weeks, not business days), not just a rewording. Trimmed the
+secondary info box to the two facts not already covered by the new
+main message (Emirates ID reminder, one-card-per-family).
+Verified live: `pnpm tsc --noEmit`/`pnpm lint` clean, `rm -rf .next &&
+pnpm build` succeeded, `pm2 restart adm-web` came back online cleanly.
+`/adm-llh-privilege-card` returns HTTP 200 with all copy intact; new
+success copy confirmed present in the built client bundle. Full
+end-to-end re-test via real HTTP POSTs against `/api/trpc/
+llhRegistrations.create`: valid submission created a row, duplicate
+correctly 409'd, malformed input correctly 400'd with per-field zod
+errors. Test row deleted and confirmed gone. See BLOCKERS.md #225.
