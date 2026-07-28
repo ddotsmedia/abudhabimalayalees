@@ -11606,3 +11606,44 @@ instruction and may need revisiting.
      valid submission created a row, duplicate correctly returned
      409/CONFLICT. Test row deleted and confirmed gone via a direct
      `psql` count query.
+
+228. **Hyper-Personalization Phase 3.1, re-prompted** — this prompt was a
+     near-verbatim repeat of the original Phase 3.1 (recommendations
+     table/scoring/tRPC/BullMQ sweep/dashboard tabs), which had already
+     fully shipped 2026-07-27 (see #218). Confirmed live before touching
+     anything: `recommendations` table schema matched the brief's fields
+     exactly, `members.getRecommendations`/`dismissRecommendation`/
+     `markRecommendationSeen` all existed, the daily BullMQ sweep
+     existed, and the dashboard section existed. Two real, literal deltas
+     against this prompt's wording did NOT already match, so those were
+     the only two changes made: (1) task 3's "limit 20" — the shipped
+     `RECOMMENDATIONS_PAGE_SIZE` was 10, bumped to 20; (2) task 5's own
+     card grid explicitly lists "Jobs/Businesses/People/Events" as the
+     four tabs — the original Phase 3.1 had deliberately shipped only 3
+     tabs (documented in that phase's own code comment, since its task 5
+     wording only named 3), leaving `event`-type recommendations in the
+     table/API but unreachable from the UI. Added the 4th tab, reusing
+     `events/event-card.tsx`'s `formatEventDate` for the subtitle — same
+     convention `feed-view.tsx`'s existing `event` case already
+     established, not a new pattern. No new migration needed (schema
+     already matched); the "migration 0075" this prompt specified was
+     already `0075_fuzzy_hairball.sql` for an unrelated earlier phase —
+     the real recommendations table is `0076_conscious_puppet_master.sql`,
+     confirmed via `grep 'CREATE TABLE.*recommendations' migrations/*.sql`
+     before assuming the literal number was still available. Verified
+     live via a `createCaller` script (9/9 checks): profile-update
+     trigger fires `generateRecommendationsForMember` and a job/business/
+     event recommendation each appear for a matching synthetic member,
+     score is 0-100 with populated reason tags, dismiss removes a rec
+     from its type-filtered list, `markRecommendationSeen` flips the DB
+     row — all synthetic data (1 user/member/skill/job/business/event/3
+     recs) cleaned up after, confirmed back to 0 via `psql`. Also
+     noticed, unrelated to this task, a stray `feedtest-...@example.com`
+     `user` row already sitting in production (likely an uncleaned
+     synthetic row from an earlier session's own verification script,
+     e.g. Phase 3.3's feed work) — left untouched since auditing/
+     cleaning other phases' leftover data was out of this task's scope;
+     flagged here in case a future session wants to sweep for more.
+     `pnpm build` clean, `pm2 restart adm-web`
+     came back online with no crash-loop; only `adm-web` was touched, no
+     other PM2 process on this shared VPS was restarted.

@@ -10673,3 +10673,34 @@ submission created a row, duplicate correctly 409'd. Test row deleted
 and confirmed gone. See BLOCKERS.md #227.
 
 Commit: `5075a08`.
+
+**Hyper-Personalization Phase 3.1, re-prompted (2026-07-29)** — this
+prompt repeated the original Phase 3.1 recommendation-engine brief
+almost verbatim (table/scoring/tRPC/BullMQ sweep/dashboard tabs), which
+had already fully shipped 2026-07-27. Checked live first rather than
+rebuilding: the `recommendations` table, `members.getRecommendations`/
+`dismissRecommendation`/`markRecommendationSeen`, the daily BullMQ
+sweep, and the dashboard section all already existed and matched. Two
+literal deltas in this prompt's own wording didn't match yet, so those
+were the only changes shipped: task 3's "limit 20" (was 10) and task
+5's explicit 4-tab list "Jobs/Businesses/People/Events" — the original
+Phase 3.1 had shipped only 3 tabs, leaving `event`-type recommendations
+real in the table/API but unreachable from the dashboard UI. Added the
+Events tab to `recommendations-section.tsx`, reusing
+`event-card.tsx`'s `formatEventDate` for the subtitle (same convention
+`feed-view.tsx`'s own `event` case already used). No new migration —
+the schema already matched the brief's fields exactly; this prompt's
+literal "migration 0075" was already used by an unrelated earlier
+phase (`0075_fuzzy_hairball.sql`), confirmed via grep before assuming
+it was free — the real `recommendations` table is
+`0076_conscious_puppet_master.sql`. Verified live via a `createCaller`
+script (9/9 checks): profile-update triggers
+`generateRecommendationsForMember`, job/business/event recommendations
+all appear for a matching synthetic member with a 0-100 score and
+populated reason tags, dismiss removes a rec from its type-filtered
+list, `markRecommendationSeen` flips the row — all synthetic data
+cleaned up after, confirmed back to 0 via `psql`. `pnpm build` clean,
+`pm2 restart adm-web` came back online with no crash-loop; no other PM2
+process on this shared VPS was touched. See BLOCKERS.md #228.
+
+Commit: `a14b895`.
