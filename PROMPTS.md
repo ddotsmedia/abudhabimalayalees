@@ -10617,3 +10617,5 @@ confirmed gone. Form submission re-tested with a real HTTP POST
 against the live `/api/trpc/llhRegistrations.create` endpoint: valid
 submission created a row, immediate duplicate correctly returned
 409/CONFLICT. Test row deleted and confirmed gone.
+
+Commit: `7ab229c`.
