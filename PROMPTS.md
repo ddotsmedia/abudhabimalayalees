@@ -10556,3 +10556,34 @@ anonymously) on both `127.0.0.1:3120` and the public
 `abudhabimalayalees.com` domain.
 
 Commit: `fc51531`.
+
+**LLH Privilege Card Registration — Modern UI Redesign (2026-07-28)** —
+a pure presentation redesign of `/adm-llh-privilege-card`, no schema or
+router change. `llh-registration-form.tsx` is now a 3-step flow
+(Personal Details → Contact & Location → Review & Submit) with a step
+indicator, per-step validation before advancing, an editable review
+screen, and an upgraded success state — same 5 fields and same
+`llhRegistrations.create` mutation/validation messages as before. The
+page gained a hero section, a 6-item benefits grid
+(`llh-benefits-grid.tsx`), and a plain `useState`-toggle FAQ
+(`llh-faq.tsx`) — no accordion/stepper primitive existed yet in
+`src/components/ui`, and a single-page need didn't warrant adding one.
+The task's "green theme (#2E7D32)" is this app's existing `--success`
+token exactly, reused rather than a new hardcoded hex. Added a small
+additive `--success-foreground` token pair to `globals.css` (white in
+light mode, dark in `.dark`) so the new solid green buttons stay
+readable in both themes — `--success` itself changes value between
+themes (unlike `--gold`, whose `--gold-foreground` fix this mirrors),
+so a single fixed foreground color would have quietly broken contrast
+in dark mode; see BLOCKERS.md #223 for the full reasoning.
+Verified live: `pnpm tsc --noEmit`/`pnpm lint` clean, `rm -rf .next &&
+pnpm build` succeeded, `pm2 restart adm-web` came back online with no
+crash-loop. `/adm-llh-privilege-card` returns HTTP 200 on the public
+domain with all new sections present. Form submission tested with a
+real HTTP POST straight against the live `/api/trpc/
+llhRegistrations.create` endpoint (public procedure, no admin-session
+gap involved): a well-formed submission created a real row, an
+immediate duplicate correctly returned 409/CONFLICT, a malformed
+Emirates ID correctly returned 400/BAD_REQUEST. The one test row was
+deleted and independently confirmed gone via a direct `psql` count
+query.

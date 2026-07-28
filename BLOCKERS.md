@@ -11432,3 +11432,57 @@ instruction and may need revisiting.
      `/admin/verifications` were confirmed reachable (a correct 307 to
      `/login` when curled anonymously) on both `127.0.0.1:3120` and the
      public `abudhabimalayalees.com` domain.
+
+223. **LLH Privilege Card Registration — Modern UI Redesign** — a pure
+     presentation redesign, no schema/router change: the same 5 fields
+     (full name, WhatsApp, Emirates ID, UAE location, Kerala location)
+     and the same `llhRegistrations.create` mutation with identical
+     validation messages as before 2026-07-10's "no email/DOB/gender/
+     notes" correction — that correction still applies, this task never
+     asked for new fields. Split the single form into a 3-step flow
+     (Personal Details → Contact & Location → Review & Submit) with a
+     step indicator and an editable review screen before submit, purely
+     client-side state (`step`), no new procedure needed. The task's
+     literal "green theme (#2E7D32)" turned out to already be this app's
+     existing `--success` design token exactly — reused it rather than
+     hardcoding a new hex, same "no ad-hoc brand color" precedent as
+     Registration Phase 6.2's cover-banner gradient. **Discovered a real,
+     disclosed contrast gap while wiring up a solid green CTA button**:
+     `--success` (unlike `--gold`) genuinely changes value between
+     themes — dark green `#2E7D32` in light mode, a lighter `#6FCF73` in
+     dark mode (both individually tuned for use as *text*, per the
+     `.dark` block's own comment) — so a single fixed white/dark
+     foreground can't pair safely with both as a *button fill* the way
+     `--gold-foreground` does for gold (whose own value never changes
+     between themes). Added a small additive `--success-foreground`
+     token pair to `globals.css` (white in light mode, ~5.1:1 against
+     `#2E7D32`; dark in `.dark`, ~10.9:1 against `#6FCF73`) rather than
+     reusing `text-white` literally, which would have looked correct in
+     light mode and then silently failed contrast the moment dark mode
+     is ever toggled — same latent-bug shape `--gold-foreground` was
+     originally added to prevent (Registration Phase 8.3). No accordion/
+     stepper primitive existed in `src/components/ui` for the FAQ/step
+     indicator — built both as plain `useState`-toggle components local
+     to `src/components/llh/`, not a new shared dependency, for a
+     single-page need. Benefits-grid copy (discounts, priority
+     appointments, family coverage, etc.) is illustrative program
+     description matching the page's own pre-existing "hospital-
+     partnership program" wording — no literal benefit list was given in
+     the brief and no real LLH partnership terms exist in this codebase
+     to source it from.
+     Verified live: `pnpm tsc --noEmit`/`pnpm lint` clean, `rm -rf .next
+     && pnpm build` succeeded, `pm2 restart adm-web` came back online
+     with no crash-loop. `/adm-llh-privilege-card` confirmed reachable
+     (HTTP 200) on the public `abudhabimalayalees.com` domain, with the
+     new hero/benefits/3-step/FAQ sections all present in the rendered
+     HTML. Form submission tested with a **real HTTP POST directly
+     against the live `/api/trpc/llhRegistrations.create` endpoint**
+     (this procedure is `publicProcedure` — no admin-session sandbox gap
+     applies here, unlike [[feedback_abudhabimalayalees_admin_verification_gap]]):
+     a well-formed submission returned a real inserted row id; an
+     immediate duplicate submission of the same Emirates ID correctly
+     returned `CONFLICT`/409 with the expected message; a malformed
+     Emirates ID correctly returned `BAD_REQUEST`/400 via zod. The one
+     genuine test row was deleted afterward and independently confirmed
+     gone via `psql -h 127.0.0.1 -p 5438` (0 remaining), per BLOCKERS.md
+     #218's own standing lesson.

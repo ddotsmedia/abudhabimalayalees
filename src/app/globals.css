@@ -55,6 +55,7 @@
   --color-error: var(--error);
   --color-gold-text: var(--gold-text);
   --color-gold-foreground: var(--gold-foreground);
+  --color-success-foreground: var(--success-foreground);
 }
 
 :root {
@@ -116,6 +117,14 @@
      `.bg-gold.text-foreground` override at the bottom of this file for
      how existing call sites pick it up with no per-file changes. */
   --gold-foreground: #1E1E1E;
+  /* LLH Privilege Card Registration redesign — unlike `--gold`, `--success`
+     itself DOES change value between themes (dark green here, a lighter
+     green in `.dark` below, each individually checked for 4.5:1 as plain
+     text — see the `.dark` block's own comment). A single fixed foreground
+     can't pair safely with both, so this flips per-theme instead: white on
+     `#2E7D32` (~5.1:1) here, dark text on the lighter dark-mode green
+     (~10.9:1) there — see `.dark` below. */
+  --success-foreground: #FFFFFF;
 }
 
 .dark {
@@ -167,6 +176,7 @@
   --success: #6FCF73;
   --error: #EF5350;
   --gold-text: #E7C57A;
+  --success-foreground: #1E1E1E;
 }
 
 @layer base {

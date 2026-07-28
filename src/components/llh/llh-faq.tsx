@@ -1,0 +1,60 @@
+'use client';
+
+import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+
+// LLH Privilege Card Registration — Modern UI Redesign task 2's own "FAQ
+// section." No accordion primitive exists anywhere in this codebase yet
+// (checked src/components/ui first) — a plain useState-toggle disclosure
+// is a one-page need, not worth a new shared component/dependency for,
+// same "don't add an abstraction for a single use" reasoning as this
+// app's other one-off interactive bits (e.g. photo-crop-modal's plain
+// canvas instead of a library).
+const FAQ_ITEMS = [
+  {
+    question: 'Who is eligible for the LLH Privilege Card?',
+    answer: 'Any Abu Dhabi Malayalees community member holding a valid UAE Emirates ID can register. There is no separate membership fee to apply.',
+  },
+  {
+    question: 'What discounts does the card offer?',
+    answer: 'Cardholders get discounted consultation fees, lab tests, and pharmacy purchases at partner LLH hospital network locations across the UAE.',
+  },
+  {
+    question: 'How long does registration take to process?',
+    answer: 'Our community team verifies each registration within 2-3 business days and contacts you on WhatsApp once your card is ready for collection or activation.',
+  },
+  {
+    question: 'Is the card valid for my family members too?',
+    answer: 'Each family member needs their own registration with their own Emirates ID — register each person separately so everyone gets their own card.',
+  },
+  {
+    question: 'What if I entered something incorrectly?',
+    answer: 'Contact our community team on WhatsApp with your registered Emirates ID number and we\'ll help correct your details before the card is issued.',
+  },
+] as const;
+
+export function LlhFaq() {
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
+
+  return (
+    <div className="flex flex-col divide-y divide-border rounded-2xl border border-border bg-card shadow-sm">
+      {FAQ_ITEMS.map((item, i) => {
+        const isOpen = openIndex === i;
+        return (
+          <div key={item.question}>
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              onClick={() => setOpenIndex(isOpen ? null : i)}
+              className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+            >
+              <span className="font-medium text-foreground">{item.question}</span>
+              <ChevronDown className={`size-4 shrink-0 text-success transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {isOpen && <p className="px-5 pb-4 text-sm text-text-secondary">{item.answer}</p>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
