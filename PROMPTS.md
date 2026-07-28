@@ -10394,3 +10394,106 @@ and the public domain. See BLOCKERS.md #220 for the full write-up.
 
 Commits: `69d9953` (code), `0b6e106` (migration), `522b108` (lint fix/
 useInfiniteQuery refactor).
+
+## Hyper-Personalization Phase 3.4 — career path suggestions (2026-07-28)
+
+AI-powered career path suggestions with skill-gap analysis — the first
+feature in this app to make a real Claude Haiku call for something task
+2 itself names "career progression paths," not a rule-based/TF-IDF
+engine wearing an "AI-powered" label like every prior Hyper-
+Personalization/Profile Enhancement phase before it (recommendations,
+feed, TF-IDF matching). Two real Claude Haiku calls already existed in
+this codebase before this phase (Profile Enhancement Phase 1.1's
+`generateProfileSuggestions`, Phase 1.2's `generateProfileSummary`) —
+this phase reuses their exact `fetch`-based pattern and shared
+`AI_MODEL`/`isAiConfigured` rather than introducing a new SDK dependency
+or a second way of calling Anthropic.
+
+1. **Migration** — additive `career_suggestions` table
+   (`0078_spicy_warhawk.sql`: `member_id` unique FK, `current_role`
+   varchar, `suggested_roles`/`skill_gaps` jsonb, `action_plan` text,
+   `generated_at` timestamp). One row per member, overwritten on each
+   regeneration — same "current snapshot, not a log" shape as
+   `profile_ai_suggestions`.
+2. **AI lib** — `src/lib/ai/career-path.ts`, mirroring
+   `profile-optimizer.ts`'s own shape exactly: a raw `fetch` against
+   `https://api.anthropic.com/v1/messages` (no `@anthropic-ai/sdk` — a
+   whole SDK buys nothing a fetch call + zod validation doesn't already
+   cover, same reasoning `geo.ts`/`profile-optimizer.ts` already gave),
+   task 2's own literal prompt instruction filled in with real
+   occupation/skills/experience/career_level, and a zod schema that
+   parses Claude's JSON reply into `{suggestedRoles, skillGaps,
+   actionPlan}`. Degrades to `null` on an unconfigured key, a non-2xx
+   response, or a reply that fails validation — same graceful-failure
+   contract as every other AI generator in this app.
+3. **tRPC** — `members.generateCareerSuggestions` (task 2's own literal
+   procedure name/router). No `member_id` input — resolved from
+   `ctx.userId`, same self-service reconciliation as
+   `getProfileOptimizationSuggestions`/`generateProfileSummary`. Task
+   5's "1 generation per week per user" is enforced with this router's
+   own `checkRateLimit` primitive (amount=1, a 7-day window IS the
+   "once a week" cap); a request inside an already-consumed window
+   returns the existing cached row instead of a hard 429, since
+   re-showing what's already there beats erroring on a member who
+   simply revisits the page. An unbriefed-but-necessary 2nd procedure,
+   `members.getCareerSuggestions` (read-only query, same category as
+   `getProfileOptimizationSuggestions`/`getSkillRecommendations`), lets
+   the page show a previously-generated result on load without
+   spending the mutation's weekly budget on every visit.
+4. **UI** — `/profile/career-path`
+   (`src/components/profile/career-path-section.tsx`), cross-linked
+   from `/profile`. Shows current role, 3 suggested paths as cards
+   (title/description/required-skills chips/timeline), a skill-gap
+   analysis with importance-based progress meters (high/medium/low
+   mapped to a fixed 90/60/30% visual, not a literal score Claude
+   returns — same "derive a visual from a category" reasoning as
+   `completion-progress-widget.tsx`'s red/amber/green thresholds), and
+   a recommended-actions checklist. `action_plan` is stored as task 1's
+   own literal plain-text column; the prompt instructs Claude to format
+   it as a newline-separated list so the UI can split it into checklist
+   items — checked state is local-only UI state, not persisted (no
+   per-item identity exists in the schema to persist against).
+
+**No `ANTHROPIC_API_KEY` exists on this VPS** — checked before writing
+any code, then confirmed directly with the user (asked via a direct
+question, same precedent as Registration Phase 7.2's Google Places key
+gap) rather than assuming either a silent "build it anyway" or a
+blocking "wait for a key" default. The user chose to build the full
+feature now with the key left unset/inert: `generateCareerSuggestions`
+throws a clear `PRECONDITION_FAILED` ("this feature needs an Anthropic
+API key that hasn't been configured") instead of attempting a doomed
+API call, and the UI surfaces that same message rather than a generic
+error. Real generation will start working the moment a key is added to
+`.env` — no further deploy needed.
+
+**Verified** via a `createCaller` script (17/17 checks) using a
+direct-insert throwaway `user`/`members`/`skills`/`memberSkills` row
+set: `getCareerSuggestions` correctly returns `hasProfile: false` for a
+userId with no `members` row and `suggestions: null` before any
+generation; `generateCareerSuggestions` throws `PRECONDITION_FAILED`
+exactly as designed with the key absent; a direct insert into
+`career_suggestions` round-trips correctly through `getCareerSuggestions`
+(current role, exactly 3 suggested roles, 2 skill gaps, and the full
+action-plan text all confirmed); the `checkRateLimit` primitive itself
+was hit directly with the exact same key/window shape the mutation uses
+and confirmed to allow the 1st call and block a 2nd within the same
+7-day window with a correct ~7-day `retryAfterSeconds`; and a failed
+(unconfigured) generation attempt was confirmed to NOT consume the
+weekly quota, since the `PRECONDITION_FAILED` check runs before
+`checkRateLimit` — a member shouldn't lose their week's budget to a
+guaranteed-fail call. **One honest, disclosed gap**: the actual Claude
+Haiku call and its JSON-parsing path are code-reviewed against Profile
+Enhancement Phase 1.1/1.2's already-proven-in-production identical
+pattern, not independently live-tested — structurally impossible
+without a real API key, same disclosed-gap family as Registration
+Phase 7.2 (Google Places)/Classifieds Phase 8.1 (Mapbox). `pnpm tsc
+--noEmit`/`pnpm lint` clean, migration applied cleanly (additive only,
+one new table), `rm -rf .next && pnpm build` succeeded, `pm2 restart
+adm-web` came back online with no crash-loop, and `/profile/career-path`
+was confirmed reachable (a correct 307 to `/login` when curled
+anonymously, same auth-gated behavior as every other `/profile/*`
+subpage) on both `127.0.0.1:3120` and the public
+`abudhabimalayalees.com` domain. See BLOCKERS.md #221 for the full
+write-up.
+
+Commits: `cd2d4b6` (code), `e6da0c1` (migration).

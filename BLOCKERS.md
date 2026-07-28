@@ -11271,3 +11271,112 @@ instruction and may need revisiting.
        data-correctness coverage, not an independent real-browser
        click-through — same disclosed-gap family as prior phases
        (6.5/7.2/8.2/8.3/3.2's own mobile drawer note).
+
+221. **Hyper-Personalization Phase 3.4 — career path suggestions with
+     skill-gap analysis via Claude Haiku.** Additive migration
+     `0078_spicy_warhawk.sql` (`career_suggestions` table, one row per
+     member, same upsert-not-log shape as `profile_ai_suggestions`).
+     - **First Hyper-Personalization/Profile Enhancement phase whose own
+       "AI-powered" label is literally true** — recommendations (3.1),
+       advanced search (3.2), and the personalized feed (3.3) are all
+       rule-based/weighted scoring, not a real model call. This phase's
+       `generateCareerSuggestions` genuinely sends occupation/skills/
+       experience/career_level to Claude Haiku, same as Profile
+       Enhancement Phase 1.1 (`generateProfileSuggestions`)/1.2
+       (`generateProfileSummary`) already did before this track existed.
+     - **Checked before writing any code and confirmed no
+       `ANTHROPIC_API_KEY` exists on this VPS** (`grep -oE
+       '^[A-Z_]+=' .env` — only OAuth/Resend/hCaptcha/Twilio/Vault
+       keys present, no Anthropic one despite 2 features already
+       depending on it). Asked the user directly rather than assuming
+       either default, same precedent as Registration Phase 7.2's
+       Google Places key gap (#124) — the user chose to build the full
+       feature now with the key left unset/inert over pausing for a
+       real key. `generateCareerSuggestions` checks `isAiConfigured()`
+       first and throws a clear `PRECONDITION_FAILED` instead of
+       attempting a doomed API call; the real generation will start
+       working the moment a key lands in `.env`, no redeploy needed.
+     - **No new dependency added** — `src/lib/ai/career-path.ts` reuses
+       Profile Enhancement Phase 1.1's own raw-`fetch`-against-
+       `api.anthropic.com` pattern (re-exporting its `AI_MODEL`/
+       `isAiConfigured` rather than a second hardcoded copy) instead of
+       introducing `@anthropic-ai/sdk` — same "one endpoint, one call
+       shape, a whole SDK buys nothing a fetch + zod validation
+       doesn't" reasoning `profile-optimizer.ts` and `geo.ts` already
+       established.
+     - **Task 5's "1 generation per week per user" reconciled with
+       task 5's own "cache results" clause** by making the cache the
+       *return value* on an already-consumed week, not a second,
+       independent gate: `checkRateLimit` (amount=1, 7-day window) is
+       the sole enforcement mechanism, and a request that lands inside
+       an already-consumed window returns the existing cached
+       `career_suggestions` row instead of a hard 429 — friendlier for
+       a member who simply revisits the page than erroring on every
+       call after the first. `TOO_MANY_REQUESTS` is only actually
+       thrown in the edge case where the counter says the week is used
+       up but no cached row exists to fall back to (a prior attempt's
+       Haiku call or DB write failed after the counter had already
+       incremented).
+     - **The `isAiConfigured()` check deliberately runs before
+       `checkRateLimit`** — an unconfigured-key attempt is a guaranteed
+       failure, and charging it against the member's one-per-week
+       budget would mean a member could never get a real generation
+       until a full week after the key is finally added, purely because
+       they happened to try once while it was still unset. Verified
+       directly: calling `generateCareerSuggestions` twice while
+       unconfigured left the rate-limit counter still at its 1st
+       allowed slot both times.
+     - Added an unbriefed-but-necessary 2nd procedure,
+       `members.getCareerSuggestions` (read-only query) — same category
+       as Profile Enhancement Phase 1.1's own `getProfileOptimizationSuggestions`
+       precedent (a `generate*` mutation alone has nothing for a page
+       to render on first load without either an eager mutation call on
+       mount or spending rate-limit budget on every visit).
+     - `action_plan` is stored as task 1's own literal plain-text
+       column (not a structured array) — the UI's "recommended actions
+       checklist" (task 4) is produced by instructing Claude in the
+       prompt to format `actionPlan` as a newline-separated list, then
+       splitting on newlines client-side. Checked/unchecked state in
+       that checklist is local component state only, never persisted —
+       there's no per-item identity in the schema to persist a checked
+       flag against, and building one wasn't warranted for a
+       presentational checklist.
+     - Skill-gap "importance" (high/medium/low) has no numeric score of
+       its own from Claude — the progress-indicator meters (task 4) map
+       each level to a fixed 90/60/30% visual, not a literal percentage,
+       same "derive a visual from a category" reasoning as
+       `completion-progress-widget.tsx`'s own red/amber/green
+       thresholds (Registration Phase 7.1).
+     - Verified via a `createCaller` script (17/17 checks) using
+       direct-insert throwaway `user`/`members`/`skills`/`memberSkills`
+       rows: `getCareerSuggestions` returns `hasProfile: false` for a
+       userId with no `members` row and `suggestions: null` before any
+       generation; `generateCareerSuggestions` throws
+       `PRECONDITION_FAILED` exactly as designed with the key absent
+       (confirmed the exact error message the UI displays); a direct
+       insert into `career_suggestions` round-trips correctly through
+       `getCareerSuggestions` (current role, exactly 3 suggested roles,
+       2 skill gaps, and the full action-plan text all confirmed
+       byte-for-byte); the `checkRateLimit` primitive itself was hit
+       directly with the exact key/window shape the mutation uses and
+       confirmed to allow a 1st call and block a 2nd within the same
+       7-day window with a correct ~7-day `retryAfterSeconds`; and a
+       failed (unconfigured) generation attempt was confirmed to NOT
+       consume the weekly quota. All test data cleaned up and
+       independently re-verified with a direct post-script row-count
+       query (0 remaining), per BLOCKERS.md #218's own standing lesson.
+       **One honest, disclosed gap**: the actual Claude Haiku call and
+       its JSON-parsing path (markdown-fence stripping, zod schema
+       validation against a real model reply) are code-reviewed against
+       Profile Enhancement Phase 1.1/1.2's already-proven-in-production
+       identical pattern, not independently live-tested — structurally
+       impossible without a real `ANTHROPIC_API_KEY`, same disclosed-gap
+       family as Registration Phase 7.2 (Google Places, #124)/
+       Classifieds Phase 8.1 (Mapbox, #132). `pnpm tsc --noEmit`/`pnpm
+       lint` clean, migration applied cleanly (additive only, one new
+       table, no existing table touched), `rm -rf .next && pnpm build`
+       succeeded, `pm2 restart adm-web` came back online with no
+       crash-loop, and `/profile/career-path` was confirmed reachable
+       (a correct 307 to `/login` when curled anonymously, same
+       auth-gated behavior as every other `/profile/*` subpage) on both
+       `127.0.0.1:3120` and the public `abudhabimalayalees.com` domain.
