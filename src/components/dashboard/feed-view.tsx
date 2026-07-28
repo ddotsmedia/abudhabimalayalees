@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Briefcase, Building2, Calendar, Megaphone, Newspaper, Sparkles, Tag } from 'lucide-react';
+import { Briefcase, Building2, Calendar, Megaphone, Newspaper, Sparkles, Tag, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -91,14 +91,21 @@ function describeTarget(item: FeedItem): { href: string; title: string; subtitle
   };
 }
 
-function FeedCard({ item }: { item: FeedItem }) {
+function FeedCard({ item, onDismiss }: { item: FeedItem; onDismiss: () => void }) {
   const { href, title, subtitle, photo, actionLabel } = describeTarget(item);
   const Icon = TYPE_ICONS[item.type];
 
   return (
-    <Card className="rounded-lg shadow-sm ring-border">
+    <Card className="relative rounded-lg shadow-sm ring-border">
+      <button
+        onClick={onDismiss}
+        aria-label="Dismiss"
+        className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-full text-text-secondary hover:bg-background hover:text-foreground"
+      >
+        <X className="size-4" />
+      </button>
       <CardContent className="flex flex-col gap-2 py-5">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 pr-6">
           <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
             {photo ? <Image src={photo} alt={title} fill sizes="44px" className="object-cover" /> : <Icon className="size-5" strokeWidth={1.75} />}
           </div>
@@ -129,6 +136,15 @@ function FeedCard({ item }: { item: FeedItem }) {
 
 export function FeedView() {
   const [tab, setTab] = useState<FeedType | 'all'>('all');
+  // Re-prompted testing checklist's own "click dismiss on card ->
+  // removed from feed" — client-side-only, unlike Recommendations'
+  // persisted dismiss. feed_items has no `dismissed` column by design
+  // (Hyper-Personalization Phase 3.3's own schema comment: the feed is
+  // a fresh daily digest a member doesn't durably prune, and tomorrow's
+  // regenerate is free to drop/resurface items on its own). A Set of
+  // locally-hidden ids satisfies the literal UI behavior without
+  // fighting that design or adding a migration for it.
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   // tRPC/React Query's own `useInfiniteQuery` (cursor input, see
@@ -145,7 +161,7 @@ export function FeedView() {
   );
 
   const markSeen = trpc.feed.markSeen.useMutation();
-  const items = (data?.pages.flatMap((p) => p.items) ?? []) as FeedItem[];
+  const items = (data?.pages.flatMap((p) => p.items) ?? []).filter((i) => !dismissedIds.has(i.id)) as FeedItem[];
 
   // Marks each newly-loaded, not-yet-seen card seen once it's actually
   // fetched — same "mark on render, not on click" reasoning as
@@ -213,7 +229,7 @@ export function FeedView() {
       ) : (
         <div className="flex flex-col gap-4">
           {items.map((item) => (
-            <FeedCard key={item.id} item={item} />
+            <FeedCard key={item.id} item={item} onDismiss={() => setDismissedIds((prev) => new Set(prev).add(item.id))} />
           ))}
           <div ref={sentinelRef} className="h-1" />
           {isFetchingNextPage && (
