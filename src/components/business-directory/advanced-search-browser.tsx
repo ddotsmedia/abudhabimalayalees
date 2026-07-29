@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { BookmarkPlus, Layers, List, Map as MapIcon, Scale, Search, Settings, Sparkles, Store, Trash2, X } from 'lucide-react';
+import { BookmarkPlus, History, Layers, List, Map as MapIcon, Mic, Scale, Search, Settings, Sparkles, Store, Trash2, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { authClient } from '@/lib/auth-client';
 import { Input } from '@/components/ui/input';
@@ -65,8 +65,12 @@ type SavedSearchFilters = {
 // amenities/hours/rating/price/verified, infinite scroll, save/compare,
 // a map view (mapbox-gl), and an AI natural-language search bar --
 // see BLOCKERS.md for the exact scope-down this session's own
-// AskUserQuestion resolved (no voice search / PDF export / trending cron
-// / heat map / radius-draw tool / cross-device history sync).
+// AskUserQuestion resolved. Deferred-items follow-up session added the
+// rest of that scope-down: voice search (Web Speech API, feature-
+// detected, feeds the same AI parse path below), PDF export (compare
+// page), an hourly trending-score cron, a map heat map + radius-draw
+// tool (business-directory-map.tsx), and cross-device search-history
+// sync (server-stored per user, not localStorage).
 export function AdvancedSearchBrowser() {
   const router = useRouter();
   const pathname = usePathname();
@@ -104,6 +108,12 @@ export function AdvancedSearchBrowser() {
   const [saveTitle, setSaveTitle] = useState('');
   const [manageOpen, setManageOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  // Deferred-items follow-up -- radius-draw tool. Owned here (not
+  // inside BusinessDirectoryMap) since it needs to fold into the same
+  // `filters` object the map's own `getMapListings` query already
+  // reads -- the map component only picks the center/radius and
+  // bubbles it up via `onRadiusFilterChange`.
+  const [mapRadius, setMapRadius] = useState<{ lat: number; lng: number; radiusKm: 5 | 10 | 20 } | undefined>();
   const [compareMode, setCompareMode] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   // Client-side-only overlay -- see advancedSearch's own server-computed
@@ -115,7 +125,20 @@ export function AdvancedSearchBrowser() {
   const [favoriteOverrides, setFavoriteOverrides] = useState<Record<string, boolean>>({});
   const [aiQuery, setAiQuery] = useState('');
   const [aiNotice, setAiNotice] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  // Deferred-items follow-up -- voice search. Feature-detected once on
+  // mount rather than gating render on `typeof window` every render;
+  // Safari/older browsers only ship the vendor-prefixed constructor
+  // (same reasoning `share-button.tsx`'s own `navigator.share` feature
+  // check already establishes elsewhere in this app), and this API has
+  // no server-render equivalent at all, so the mic button is simply
+  // absent rather than shown-then-broken when unsupported.
+  const speechRecognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  useEffect(() => {
+    setVoiceSupported(typeof window !== 'undefined' && !!(window.SpeechRecognition || window.webkitSpeechRecognition));
+  }, []);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -204,9 +227,41 @@ export function AdvancedSearchBrowser() {
     return () => observer.disconnect();
   }, [viewMode, data, page, isFetching]);
 
+  // Deferred-items follow-up -- "cross-device search history sync."
+  // Logs a real, fresh (page 1) search once results land, never a
+  // per-keystroke debounce tick -- same "log the search, not every
+  // intermediate state" posture as this router's own anonymous
+  // searchQueryLog insert. Skipped entirely for a signed-out visitor
+  // (nothing to key history to) and for the filter-less default load
+  // (nothing worth remembering).
+  useEffect(() => {
+    if (!data || data.page !== 1 || !session?.user) return;
+    const hasFilter = !!(q || categorySlugs.length > 0 || emirate || supplierTypes.length > 0 || minRating || priceRange || amenities.length > 0 || openNow || verifiedOnly || aiCategory);
+    if (!hasFilter) return;
+    logSearch.mutate({
+      searchQuery: q || undefined,
+      filters: {
+        searchQuery: q || undefined,
+        categorySlugs: categorySlugs.length > 0 ? categorySlugs : undefined,
+        emirate,
+        supplierTypes: supplierTypes.length > 0 ? (supplierTypes as SupplierType[]) : undefined,
+        sortBy,
+        category: aiCategory,
+        minRating,
+        priceRange,
+        amenities: amenities.length > 0 ? amenities : undefined,
+        openNow: openNow || undefined,
+        verifiedOnly: verifiedOnly || undefined,
+      },
+      resultCount: data.total,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on `data` landing, not on `logSearch`'s own per-render mutation object identity
+  }, [data, session?.user]);
+
   const suggestions = trpc.search.getSuggestions.useQuery({ query: qInput.trim() || undefined });
   const savedSearches = trpc.search.getSavedSearches.useQuery(undefined, { enabled: !!session?.user });
   const favoriteIds = trpc.businesses.getMyFavoriteIds.useQuery(undefined, { enabled: !!session?.user });
+  const searchHistory = trpc.search.getSearchHistory.useQuery(undefined, { enabled: !!session?.user });
 
   const saveSearch = trpc.search.saveSearch.useMutation({
     onSuccess: () => {
@@ -217,6 +272,12 @@ export function AdvancedSearchBrowser() {
   });
   const deleteSavedSearch = trpc.search.deleteSavedSearch.useMutation({
     onSuccess: () => utils.search.getSavedSearches.invalidate(),
+  });
+  const logSearch = trpc.search.logSearch.useMutation({
+    onSuccess: () => utils.search.getSearchHistory.invalidate(),
+  });
+  const clearSearchHistory = trpc.search.clearSearchHistory.useMutation({
+    onSuccess: () => utils.search.getSearchHistory.invalidate(),
   });
   const toggleFavorite = trpc.businesses.toggleFavorite.useMutation({
     onSuccess: (result, variables) => {
@@ -272,10 +333,12 @@ export function AdvancedSearchBrowser() {
   // Task's own "AI understands intent, location, category, time" search
   // bar. Degrades to a plain keyword search (same as typing directly
   // into the main box) whenever the AI call itself returns `null` --
-  // see search.ts's own parseNaturalLanguageQuery comment.
-  async function onAiSearchSubmit(e: FormEvent) {
-    e.preventDefault();
-    const query = aiQuery.trim();
+  // see search.ts's own parseNaturalLanguageQuery comment. Extracted
+  // from the form's own submit handler so the voice-search mic button
+  // below can feed a recognized transcript through the exact same path
+  // -- `aiQuery` state update is async, so a transcript string is passed
+  // straight through here rather than relying on a state read.
+  async function runAiSearch(query: string) {
     if (!query) return;
     setAiNotice(null);
     const parsed = await parseQuery.mutateAsync({ query });
@@ -297,6 +360,42 @@ export function AdvancedSearchBrowser() {
     setAiNotice(
       `Searched for "${query}"${parsed.category ? ` in ${CATEGORY_LABELS[parsed.category] ?? parsed.category}` : ''}${parsed.openNow ? ', open now' : ''}${parsed.amenities.length > 0 ? `, with ${parsed.amenities.map((a) => AMENITY_LABELS[a as Amenity]).join(', ')}` : ''}.`
     );
+  }
+
+  function onAiSearchSubmit(e: FormEvent) {
+    e.preventDefault();
+    void runAiSearch(aiQuery.trim());
+  }
+
+  // Deferred-items follow-up -- voice search. Starts the browser's own
+  // speech recognizer, feeds the recognized transcript into `aiQuery`
+  // (so the visitor sees what was heard, same as if they'd typed it)
+  // and straight into `runAiSearch`. No server-side speech-to-text --
+  // the Web Speech API's recognition itself already runs client-side
+  // (task's own "Use Web Speech API (client-side) for speech-to-text").
+  function onVoiceSearchClick() {
+    if (listening) {
+      speechRecognitionRef.current?.stop();
+      return;
+    }
+    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Ctor) return;
+    const recognition = new Ctor();
+    recognition.lang = 'en-US';
+    recognition.interimResults = false;
+    recognition.continuous = false;
+    recognition.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript ?? '';
+      if (transcript) {
+        setAiQuery(transcript);
+        void runAiSearch(transcript);
+      }
+    };
+    recognition.onerror = () => setListening(false);
+    recognition.onend = () => setListening(false);
+    speechRecognitionRef.current = recognition;
+    setListening(true);
+    recognition.start();
   }
 
   function toggleCompare(id: string) {
@@ -339,10 +438,23 @@ export function AdvancedSearchBrowser() {
             placeholder='Try "cozy cafes open now in Dubai with WiFi"'
             className="h-9 flex-1 border-0 bg-transparent shadow-none focus-visible:ring-0"
           />
+          {voiceSupported && (
+            <button
+              type="button"
+              onClick={onVoiceSearchClick}
+              aria-label={listening ? 'Stop voice search' : 'Search by voice'}
+              aria-pressed={listening}
+              className="flex size-9 shrink-0 items-center justify-center rounded-full"
+              style={listening ? { backgroundColor: TEAL, color: 'white' } : { color: TEAL }}
+            >
+              <Mic className={`size-4 ${listening ? 'animate-pulse' : ''}`} />
+            </button>
+          )}
           <Button type="submit" disabled={parseQuery.isPending || !aiQuery.trim()} className="text-white hover:opacity-90" style={{ backgroundColor: TEAL }}>
             {parseQuery.isPending ? 'Thinking...' : 'AI Search'}
           </Button>
         </form>
+        {listening && <p className="mb-4 text-xs text-text-secondary">Listening...</p>}
         {aiNotice && (
           <p className="mb-4 rounded-md bg-muted px-3 py-2 text-xs text-text-secondary">{aiNotice}</p>
         )}
@@ -357,6 +469,39 @@ export function AdvancedSearchBrowser() {
             className="h-11 rounded-lg bg-card pl-9 text-sm"
           />
         </div>
+
+        {/* Deferred-items follow-up -- cross-device search history.
+            Shown only while the box is empty (same "don't clutter an
+            active search" posture as the suggestions block right
+            below), and only for a signed-in visitor -- history is
+            server-stored per user, not a per-device localStorage list,
+            so it's unavailable (not merely empty) when signed out. */}
+        {!qInput.trim() && session?.user && !!searchHistory.data?.length && (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <span className="flex items-center gap-1 text-xs text-text-secondary">
+              <History className="size-3.5" />
+              Recent searches:
+            </span>
+            {searchHistory.data.slice(0, 6).map((h) => (
+              <button
+                key={h.id}
+                type="button"
+                onClick={() => applySavedSearch(h.filters)}
+                className="rounded-full border px-3 py-1 text-xs text-foreground hover:opacity-80"
+                style={{ borderColor: `${TEAL}55` }}
+              >
+                {h.searchQuery || 'Filtered search'}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => clearSearchHistory.mutate()}
+              className="text-xs text-text-secondary underline underline-offset-2 hover:opacity-80"
+            >
+              Clear
+            </button>
+          </div>
+        )}
 
         {!!suggestions.data?.length && (
           <div className="mb-6 flex flex-wrap items-center gap-2">
@@ -478,7 +623,9 @@ export function AdvancedSearchBrowser() {
               amenities: amenities.length > 0 ? amenities : undefined,
               openNow: openNow || undefined,
               verifiedOnly: verifiedOnly || undefined,
+              ...mapRadius,
             }}
+            onRadiusFilterChange={setMapRadius}
           />
         ) : isLoading && page === 1 ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">

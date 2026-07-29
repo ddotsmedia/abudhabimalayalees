@@ -3,7 +3,7 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, products, productCategories, businessReviews, savedSearches, searchQueryLog, featuredBusinesses, businessFavorites } from '@/server/db/schema';
+import { businesses, products, productCategories, businessReviews, savedSearches, searchQueryLog, featuredBusinesses, businessFavorites, searchHistory } from '@/server/db/schema';
 import { UAE_EMIRATE_VALUES, SUPPLIER_TYPE_VALUES, BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
 import { AMENITY_VALUES } from '@/lib/business-amenities';
 import { nowInUae, computeHoursStatus } from '@/lib/business-hours';
@@ -105,6 +105,13 @@ const advancedSearchFiltersSchema = z.object({
 });
 
 const MAX_SAVED_SEARCHES_PER_USER = 20;
+// Deferred-items follow-up -- "cross-device search history sync." A
+// rolling window per user, same cap shape as MAX_SAVED_SEARCHES_PER_USER
+// but auto-trimmed (oldest deleted past the cap) rather than blocking
+// new inserts the way saveSearch's own BAD_REQUEST does -- history is
+// an automatic log, not something the user explicitly curates one slot
+// at a time.
+const MAX_SEARCH_HISTORY_PER_USER = 20;
 // Distinguishes this router's own rows in the shared `saved_searches`
 // table from Classifieds Phase 8's pre-existing ones -- see that
 // schema's own `scope` column comment.
@@ -363,13 +370,14 @@ export const searchRouter = createTRPCRouter({
           : input.sortBy === 'mostReviewed'
             ? [desc(sql`coalesce(${reviewAgg.total}, 0)`), desc(businesses.isFeatured)]
             : input.sortBy === 'trending'
-              ? // No time-windowed "views this week"/trending-score
-                // cron exists (deferred, see BLOCKERS.md) -- `views`
-                // (the only real popularity signal on this table) is
-                // the closest available proxy, same substitution class
-                // as discovery.getPopularProfiles' own all-time-views
-                // "most-viewed" sort for members.
-                [desc(businesses.views), desc(businesses.isFeatured)]
+              ? // Deferred-items follow-up -- `trendingScore` is now a
+                // real trailing-24h "views gained" delta (see
+                // src/lib/trending-score.ts), recomputed hourly. `views`
+                // stays as the tiebreak for businesses tied at 0 (every
+                // row, until the cron's first run finishes) so this sort
+                // doesn't silently collapse to `isFeatured`/insertion
+                // order in the meantime.
+                [desc(businesses.trendingScore), desc(businesses.views), desc(businesses.isFeatured)]
               : distanceSql
             ? [sql`(case when ${businesses.latitude} is null then 1 else 0 end)`, asc(distanceSql)]
             : [
@@ -404,6 +412,7 @@ export const searchRouter = createTRPCRouter({
           structuredHours: businesses.structuredHours,
           businessHours: businesses.businessHours,
           views: businesses.views,
+          trendingScore: businesses.trendingScore,
           latitude: businesses.latitude,
           longitude: businesses.longitude,
           createdAt: businesses.createdAt,
@@ -557,10 +566,11 @@ export const searchRouter = createTRPCRouter({
         avgRating: r.avgRating != null ? Number(r.avgRating) : null,
         reviewCount: Number(r.reviewCount),
         isNew: nowMs - r.createdAt.getTime() < NEW_BADGE_WINDOW_MS,
-        // Same "views is the only real popularity signal" disclosed
-        // proxy as the 'trending' sort above -- not a real time-windowed
-        // score.
-        isTrending: r.views > 0 && r.views >= 20,
+        // Deferred-items follow-up -- real trailing-24h signal now that
+        // `trendingScore` exists (see the 'trending' sort above); the
+        // threshold itself (5+ views gained in the window) is still a
+        // chosen number, not a brief-specified one.
+        isTrending: r.trendingScore >= 5,
         hoursStatus: computeHoursStatus(r.structuredHours),
         isFavorited: favoritedIds?.has(r.id) ?? false,
         priceRangeLabel: bucketForPrice(r.minPrice != null ? Number(r.minPrice) : null),
@@ -784,4 +794,62 @@ export const searchRouter = createTRPCRouter({
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Saved search not found' });
       return { id: deleted.id };
     }),
+
+  // Deferred-items follow-up -- "cross-device search history sync."
+  // Called by the client once a fresh (page 1) search actually returns,
+  // never per-keystroke -- same "log a real search, not every debounce
+  // tick" posture as this file's own searchQueryLog insert above. Skips
+  // logging a search that's an exact repeat of the caller's own most
+  // recent entry (typing then immediately re-submitting the same
+  // filters, e.g. via browser back/forward) so the list doesn't fill up
+  // with duplicates of one real search.
+  logSearch: protectedProcedure
+    .input(z.object({ searchQuery: z.string().trim().max(100).optional(), filters: advancedSearchFiltersSchema, resultCount: z.number().int().min(0).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const [mostRecent] = await ctx.db
+        .select({ searchQuery: searchHistory.searchQuery, filters: searchHistory.filters })
+        .from(searchHistory)
+        .where(eq(searchHistory.userId, ctx.userId))
+        .orderBy(desc(searchHistory.searchedAt))
+        .limit(1);
+
+      const isDuplicate = mostRecent && (mostRecent.searchQuery ?? null) === (input.searchQuery ?? null) && JSON.stringify(mostRecent.filters ?? {}) === JSON.stringify(input.filters);
+      if (isDuplicate) return { logged: false };
+
+      await ctx.db.insert(searchHistory).values({
+        userId: ctx.userId,
+        searchQuery: input.searchQuery ?? null,
+        filters: input.filters,
+        resultCount: input.resultCount ?? null,
+      });
+
+      // Trim to the cap -- delete every row past the newest
+      // MAX_SEARCH_HISTORY_PER_USER, same "auto-prune on write" posture
+      // as trending-score.ts's own snapshot pruning.
+      const stale = await ctx.db
+        .select({ id: searchHistory.id })
+        .from(searchHistory)
+        .where(eq(searchHistory.userId, ctx.userId))
+        .orderBy(desc(searchHistory.searchedAt))
+        .offset(MAX_SEARCH_HISTORY_PER_USER);
+      if (stale.length > 0) {
+        await ctx.db.delete(searchHistory).where(inArray(searchHistory.id, stale.map((s) => s.id)));
+      }
+
+      return { logged: true };
+    }),
+
+  getSearchHistory: protectedProcedure.query(async ({ ctx }) => {
+    return ctx.db
+      .select({ id: searchHistory.id, searchQuery: searchHistory.searchQuery, filters: searchHistory.filters, searchedAt: searchHistory.searchedAt })
+      .from(searchHistory)
+      .where(eq(searchHistory.userId, ctx.userId))
+      .orderBy(desc(searchHistory.searchedAt))
+      .limit(MAX_SEARCH_HISTORY_PER_USER);
+  }),
+
+  clearSearchHistory: protectedProcedure.mutation(async ({ ctx }) => {
+    await ctx.db.delete(searchHistory).where(eq(searchHistory.userId, ctx.userId));
+    return { cleared: true };
+  }),
 });

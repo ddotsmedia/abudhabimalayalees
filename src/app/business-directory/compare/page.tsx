@@ -5,6 +5,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { getServerCaller } from '@/lib/trpc/server';
 import { BusinessComparisonView, type ComparisonBusiness } from '@/components/business-directory/business-comparison-view';
+import { ComparisonPdfButton } from '@/components/business-directory/comparison-pdf-button';
 
 export const metadata: Metadata = { title: 'Compare Businesses | Abu Dhabi Malayalees' };
 
@@ -49,8 +50,13 @@ export default async function CompareBusinessesPage({
           <Link href="/business-directory" className="text-sm text-gold hover:underline">
             &larr; Back to business directory
           </Link>
-          <h1 className="mt-4 font-heading text-2xl font-semibold text-foreground sm:text-3xl">Compare Businesses</h1>
-          <p className="mt-1 text-text-secondary">A side-by-side look at rating, credentials, products, and pricing.</p>
+          <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Compare Businesses</h1>
+              <p className="mt-1 text-text-secondary">A side-by-side look at rating, credentials, products, and pricing.</p>
+            </div>
+            {rows && <ComparisonPdfButton businessIds={ids} />}
+          </div>
 
           <div className="mt-8">
             {errorMessage ? (

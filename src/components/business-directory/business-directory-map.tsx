@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { BadgeCheck, Loader2, MapPin, Store, X } from 'lucide-react';
-import type { Map as MapboxMap, GeoJSONSource } from 'mapbox-gl';
+import { BadgeCheck, Crosshair, Flame, Loader2, MapPin, Store, X } from 'lucide-react';
+import type { Map as MapboxMap, GeoJSONSource, MapMouseEvent } from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { trpc } from '@/lib/trpc/client';
 import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
@@ -64,6 +64,31 @@ function toFeatureCollection(items: MapBusiness[]) {
       properties: { id: item.id },
     })),
   };
+}
+
+const EMPTY_FEATURE_COLLECTION = { type: 'FeatureCollection' as const, features: [] };
+const RADIUS_KM_OPTIONS = [5, 10, 20] as const;
+const EARTH_RADIUS_KM = 6371;
+
+// Deferred-items follow-up -- "Draw radius tool ... within 5km/10km."
+// No turf.js in this project (confirmed via package.json) -- a plain
+// haversine destination-point formula generating a 64-vertex ring is
+// enough for a visual circle overlay at this app's own real scale (a
+// handful of UAE emirates, not a geodesic-precision use case). Same
+// squared-degree-approximation posture search.ts's own radius *filter*
+// already takes -- this is a display overlay, not the actual filter
+// math (the real filtering still happens server-side in
+// `getMapListings`, this only draws what it's filtering to).
+function circlePolygon(lat: number, lng: number, radiusKm: number, points = 64) {
+  const coords: [number, number][] = [];
+  const latRad = (lat * Math.PI) / 180;
+  for (let i = 0; i <= points; i++) {
+    const angle = (i / points) * 2 * Math.PI;
+    const dLat = (radiusKm / EARTH_RADIUS_KM) * Math.cos(angle);
+    const dLng = ((radiusKm / EARTH_RADIUS_KM) * Math.sin(angle)) / Math.cos(latRad);
+    coords.push([lng + (dLng * 180) / Math.PI, lat + (dLat * 180) / Math.PI]);
+  }
+  return { type: 'FeatureCollection' as const, features: [{ type: 'Feature' as const, geometry: { type: 'Polygon' as const, coordinates: [coords] }, properties: {} }] };
 }
 
 function BusinessPreviewCard({ item, onClose }: { item: MapBusiness; onClose: () => void }) {
@@ -157,15 +182,29 @@ function MapFallbackList({ items, isLoading }: { items: MapBusiness[] | undefine
 // scoped color choice, backed by `search.getMapListings` (real
 // `businesses.latitude`/`longitude`, not a per-area centroid the way
 // classifieds' own map has to fake it -- see that procedure's own
-// comment). Heat map and radius-draw are deliberately NOT built here
-// (approved scope-down, see BLOCKERS.md) -- clustering + click-to-preview
-// is the full map feature for this phase.
-export function BusinessDirectoryMap({ filters }: { filters: BusinessMapFilters }) {
+// comment). Deferred-items follow-up added the heat map toggle and
+// radius-draw tool this file's own prior header comment had scoped out.
+export function BusinessDirectoryMap({ filters, onRadiusFilterChange }: { filters: BusinessMapFilters; onRadiusFilterChange?: (radius: { lat: number; lng: number; radiusKm: 5 | 10 | 20 } | undefined) => void }) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapboxMap | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [mapFailed, setMapFailed] = useState(false);
   const [selected, setSelected] = useState<MapBusiness | null>(null);
+  // Deferred-items follow-up -- heat map toggle. Both layer groups are
+  // always present on the map (added once at load); this only flips
+  // which one is visible, same "layout visibility, not add/remove"
+  // approach every mapbox-gl toggle control uses.
+  const [heatVisible, setHeatVisible] = useState(false);
+  // Deferred-items follow-up -- radius-draw tool. `pickingRadius` arms
+  // a one-shot "next map click sets the center" mode; `radiusCenter`/
+  // `radiusKm` are null until a center has actually been picked.
+  const [pickingRadius, setPickingRadius] = useState(false);
+  const [radiusCenter, setRadiusCenter] = useState<{ lat: number; lng: number } | null>(null);
+  const [radiusKm, setRadiusKm] = useState<(typeof RADIUS_KM_OPTIONS)[number]>(10);
+  const pickingRadiusRef = useRef(pickingRadius);
+  useEffect(() => {
+    pickingRadiusRef.current = pickingRadius;
+  }, [pickingRadius]);
 
   const { data, isLoading } = trpc.search.getMapListings.useQuery(filters);
 
@@ -203,6 +242,37 @@ export function BusinessDirectoryMap({ filters }: { filters: BusinessMapFilters 
             clusterMaxZoom: 13,
             clusterRadius: 50,
           });
+
+          // Deferred-items follow-up -- heat map layer, same source as
+          // the pins/clusters below (a second `directory-businesses`
+          // query would just be a duplicate fetch of the exact same
+          // data). Hidden by default; the toggle button below flips
+          // this layer's visibility against the three pin/cluster
+          // layers'. `heatmap-weight` reads `point_count` when the
+          // source has already clustered a point (low zoom) so a dense
+          // cluster still contributes proportional heat, not a flat 1.
+          map.addLayer({
+            id: 'business-heatmap',
+            type: 'heatmap',
+            source: 'directory-businesses',
+            layout: { visibility: 'none' },
+            paint: {
+              'heatmap-weight': ['case', ['has', 'point_count'], ['min', ['/', ['get', 'point_count'], 5], 5], 1],
+              'heatmap-intensity': 1,
+              'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,0,0,0)', 0.2, '#22c55e', 0.5, '#eab308', 0.8, '#f97316', 1, '#ef4444'],
+              'heatmap-radius': 30,
+              'heatmap-opacity': 0.8,
+            },
+          });
+
+          // Deferred-items follow-up -- radius-draw tool's circle
+          // overlay. Empty until a center is actually picked (see
+          // `onMapClick` below); `search-radius-fill` uses the same
+          // opacity-over-a-solid-color approach classifieds-map.tsx's
+          // own selected-area highlight already establishes.
+          map.addSource('search-radius', { type: 'geojson', data: EMPTY_FEATURE_COLLECTION });
+          map.addLayer({ id: 'search-radius-fill', type: 'fill', source: 'search-radius', paint: { 'fill-color': TEAL, 'fill-opacity': 0.12 } });
+          map.addLayer({ id: 'search-radius-outline', type: 'line', source: 'search-radius', paint: { 'line-color': TEAL, 'line-width': 2, 'line-dasharray': [2, 2] } });
 
           map.addLayer({
             id: 'business-clusters',
@@ -271,6 +341,20 @@ export function BusinessDirectoryMap({ filters }: { filters: BusinessMapFilters 
             });
           }
 
+          // Deferred-items follow-up -- radius-draw tool. A plain map
+          // click (not scoped to a layer, unlike the pin/cluster
+          // handlers above) so it fires anywhere on the map once
+          // picking mode is armed; reads `pickingRadiusRef` (not
+          // `pickingRadius` state directly) since this handler is
+          // registered once here at load time, same "ref mirrors
+          // latest state for a closure created once" pattern
+          // `latestItemsRef` already establishes in this file.
+          map.on('click', (e: MapMouseEvent) => {
+            if (!pickingRadiusRef.current) return;
+            setRadiusCenter({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+            setPickingRadius(false);
+          });
+
           setMapReady(true);
         });
       } catch {
@@ -292,8 +376,38 @@ export function BusinessDirectoryMap({ filters }: { filters: BusinessMapFilters 
     setSelected((current) => (current && data.some((item) => item.id === current.id) ? current : null));
   }, [mapReady, data]);
 
+  // Deferred-items follow-up -- radius-draw tool. Draws (or clears) the
+  // circle overlay and bubbles the picked radius up to the parent,
+  // which folds it into the `filters` prop it passes back down here --
+  // same round-trip `search.getMapListings`'s own pre-existing
+  // `radiusKm`/`lat`/`lng` input already expected before this session,
+  // just with a real UI control driving it now.
+  useEffect(() => {
+    if (!mapReady || !mapRef.current) return;
+    const source = mapRef.current.getSource('search-radius') as GeoJSONSource | undefined;
+    if (!radiusCenter) {
+      source?.setData(EMPTY_FEATURE_COLLECTION);
+      onRadiusFilterChange?.(undefined);
+      return;
+    }
+    source?.setData(circlePolygon(radiusCenter.lat, radiusCenter.lng, radiusKm));
+    onRadiusFilterChange?.({ lat: radiusCenter.lat, lng: radiusCenter.lng, radiusKm });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `onRadiusFilterChange` is the parent's setState setter, stable in practice but not worth chasing identity churn for
+  }, [mapReady, radiusCenter, radiusKm]);
+
   if (!MAPBOX_TOKEN || mapFailed) {
     return <MapFallbackList items={data} isLoading={isLoading} />;
+  }
+
+  function onToggleHeat() {
+    const map = mapRef.current;
+    if (!map) return;
+    const next = !heatVisible;
+    map.setLayoutProperty('business-heatmap', 'visibility', next ? 'visible' : 'none');
+    for (const layer of ['business-clusters', 'business-cluster-count', 'business-unclustered-point']) {
+      map.setLayoutProperty(layer, 'visibility', next ? 'none' : 'visible');
+    }
+    setHeatVisible(next);
   }
 
   return (
@@ -304,6 +418,55 @@ export function BusinessDirectoryMap({ filters }: { filters: BusinessMapFilters 
           <Loader2 className="size-6 animate-spin" style={{ color: TEAL }} />
         </div>
       )}
+
+      {/* Deferred-items follow-up -- heat map toggle + radius-draw
+          controls, top-left (mapbox's own NavigationControl already
+          owns top-right). */}
+      {mapReady && (
+        <div className="absolute top-3 left-3 z-10 flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={onToggleHeat}
+            className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm hover:opacity-90"
+            style={heatVisible ? { borderColor: TEAL, color: TEAL } : undefined}
+          >
+            <Flame className="size-3.5" />
+            {heatVisible ? 'Pins' : 'Heat map'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (radiusCenter) {
+                setRadiusCenter(null);
+                setPickingRadius(false);
+              } else {
+                setPickingRadius((v) => !v);
+              }
+            }}
+            className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm hover:opacity-90"
+            style={pickingRadius || radiusCenter ? { borderColor: TEAL, color: TEAL } : undefined}
+          >
+            <Crosshair className="size-3.5" />
+            {radiusCenter ? 'Clear radius' : pickingRadius ? 'Click the map...' : 'Set search radius'}
+          </button>
+          {radiusCenter && (
+            <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-sm">
+              {RADIUS_KM_OPTIONS.map((km) => (
+                <button
+                  key={km}
+                  type="button"
+                  onClick={() => setRadiusKm(km)}
+                  className="rounded-md px-2 py-1 text-xs font-medium"
+                  style={radiusKm === km ? { backgroundColor: TEAL, color: 'white' } : undefined}
+                >
+                  {km}km
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {selected && <BusinessPreviewCard item={selected} onClose={() => setSelected(null)} />}
     </div>
   );

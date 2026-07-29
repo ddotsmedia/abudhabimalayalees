@@ -37,6 +37,10 @@
 // notification-delivery (one-off delayed jobs for quiet-hours-deferred
 // notifications, no repeat schedule of its own) and notification-digest
 // (daily 6am + weekly Monday 6am digest emails).
+// Advanced Business Directory Listing Page, deferred-items follow-up —
+// seventeenth worker: trending-score (hourly, recomputes the real
+// trailing-24h "views gained" score the 'trending' sort now uses,
+// replacing the old lifetime-views proxy).
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { startEmailCampaignWorker } = await import('@/server/jobs/email-campaigns-worker');
@@ -71,5 +75,7 @@ export async function register() {
     startNotificationDeliveryWorker();
     const { startNotificationDigestWorker } = await import('@/server/jobs/notification-digest-worker');
     startNotificationDigestWorker();
+    const { startTrendingScoreWorker } = await import('@/server/jobs/trending-score-worker');
+    startTrendingScoreWorker();
   }
 }

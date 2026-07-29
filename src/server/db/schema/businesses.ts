@@ -86,6 +86,15 @@ export const businesses = pgTable(
   isFeatured: boolean('is_featured').notNull().default(false),
   status: businessStatusEnum('status').notNull().default('published'),
   views: integer('views').notNull().default(0),
+  // Advanced Business Directory Listing Page, deferred-items follow-up —
+  // the 'trending' sort/`isTrending` badge previously fell back to
+  // lifetime `views` (a disclosed proxy, see search.ts's own prior
+  // comment) because nothing recorded *when* a view happened. Recomputed
+  // hourly by src/server/jobs/trending-score-worker.ts from
+  // `business_view_snapshots` below — a real trailing-24h "views gained"
+  // delta, never written by any user-facing mutation. Defaults to 0 for
+  // every existing row until the first cron run.
+  trendingScore: doublePrecision('trending_score').notNull().default(0),
   // Registration Phase 4.2 — admin-driven verification workflow.
   // Defaults to 'unverified' for the column itself (safe for every
   // pre-existing row, including admin-seeded placeholders that never
@@ -256,6 +265,9 @@ export const businesses = pgTable(
     // Business Directory Phase 8.1 — the directory filter and the
     // `list` ranking sort both key off this column.
     index('businesses_verification_level_idx').on(table.verificationLevel),
+    // Advanced Business Directory Listing Page, deferred-items follow-up
+    // — the 'trending' sort now orders by this column first.
+    index('businesses_trending_score_idx').on(table.trendingScore),
     // Business Directory Phase 8.2 — `list`'s own `supplierTypes` filter
     // and `getSuppliersByType` both use a jsonb `@>` containment query
     // against the new column above. No dedicated index (a plain btree

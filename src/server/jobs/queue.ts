@@ -186,3 +186,12 @@ export const notificationDeliveryQueue = new Queue(NOTIFICATION_DELIVERY_QUEUE, 
 export const NOTIFICATION_DIGEST_QUEUE = 'notification-digest';
 
 export const notificationDigestQueue = new Queue(NOTIFICATION_DIGEST_QUEUE, { connection: parseConnectionOptions() });
+
+// Advanced Business Directory Listing Page, deferred-items follow-up —
+// the hourly trending-score recompute (src/lib/trending-score.ts). Own
+// queue, same "distinct domain/failure surface" reasoning as every
+// other recurring-sweep queue above; this is the first *hourly* (not
+// nightly/weekly) repeatable schedule in this app.
+export const TRENDING_SCORE_QUEUE = 'trending-score';
+
+export const trendingScoreQueue = new Queue(TRENDING_SCORE_QUEUE, { connection: parseConnectionOptions() });
