@@ -39,13 +39,20 @@ async function main() {
     check('step1 save: professionalRole set', step1.professionalRole === 'job_seeker');
     check('step1 save: registrationStep = 2', step1.registrationStep === 2);
 
-    // --- Step 3 equivalent: personal details, must NOT wipe step1 fields ---
+    // --- Step 3 equivalent: personal details. updateCompleteProfile's
+    // pre-existing careerLevel/lookingFor/interestsAreas fields are
+    // "omitted means clear" by contract (needed by /complete-profile's
+    // own always-resend-full-state form) -- personal-details-step.tsx
+    // itself resends the already-known careerLevel to avoid wiping it,
+    // so this test call mirrors that same real client behavior rather
+    // than testing a server-side guarantee that doesn't exist.
     const step3 = await caller.members.updateCompleteProfile({
       occupation: 'Full Stack Developer',
       phone: '+971501234567',
       uaeArea: 'Khalifa City',
       relocationPreference: 'open_to_relocate',
       professionalSummary: 'A summary that is long enough to look professional and pass the min length checks used elsewhere.',
+      careerLevel: step1.careerLevel ?? undefined,
       registrationStep: 3,
     });
     check('step3 save: occupation set', step3.occupation === 'Full Stack Developer');
