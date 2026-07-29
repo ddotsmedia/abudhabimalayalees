@@ -53,7 +53,7 @@ function MetricRow({ label, businesses, values, winners, render }: { label: stri
     <View style={styles.row}>
       <Text style={styles.labelCell}>{label}</Text>
       {businesses.map((b, i) => (
-        <Text key={b.id} style={[styles.cell, winners.has(i) ? styles.winner : undefined]}>
+        <Text key={b.id} style={winners.has(i) ? [styles.cell, styles.winner] : styles.cell}>
           {render(b, i)}
         </Text>
       ))}
@@ -121,7 +121,7 @@ export function ComparisonPdfDocument({ businesses }: { businesses: ComparisonBu
             <View key={b.id} style={styles.cell}>
               {b.certifications.length > 0 ? (
                 b.certifications.map((c) => (
-                  <Text key={c.id} style={[styles.listItem, certWinners.has(i) ? styles.winner : undefined]}>
+                  <Text key={c.id} style={certWinners.has(i) ? [styles.listItem, styles.winner] : styles.listItem}>
                     {c.name}
                     {c.issuer ? ` — ${c.issuer}` : ''}
                   </Text>
