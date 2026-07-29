@@ -2,13 +2,14 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Heart } from 'lucide-react';
+import { Heart, Store } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ClassifiedCard } from '@/components/classifieds/classified-card';
+import { BusinessCard } from '@/components/business-directory/business-card';
 
-export function MyFavoritesSection() {
+function SavedClassifieds() {
   const [page, setPage] = useState(1);
   const { data, isLoading } = trpc.classifieds.getFavorites.useQuery({ page });
 
@@ -60,5 +61,65 @@ export function MyFavoritesSection() {
         </div>
       )}
     </>
+  );
+}
+
+// Advanced Business Directory Listing Page -- task's own "Saved
+// businesses" list, placed as a second section on this same dashboard
+// tab rather than a new page (this tab is already this app's one real
+// "My Favorites" home -- see Classifieds Phase 2's own precedent right
+// above). Reuses the plain gold-styled `BusinessCard` (not the new
+// teal-scoped `AdvancedBusinessCard`) -- teal is deliberately scoped to
+// the `/business-directory/search` page alone, per this session's own
+// resolved AskUserQuestion; the dashboard keeps the app's real brand.
+// `getMyFavorites` is unpaginated (a visitor's own saved-business count
+// is realistically small, same assumption `getMyBusinesses` already
+// makes for a single owner's own listings).
+function SavedBusinesses() {
+  const { data, isLoading } = trpc.businesses.getMyFavorites.useQuery();
+
+  if (isLoading) {
+    return (
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Skeleton key={i} className="h-56 rounded-lg" />
+        ))}
+      </div>
+    );
+  }
+
+  if (!data || data.length === 0) {
+    return (
+      <div className="flex flex-col items-center gap-3 py-16 text-center">
+        <Store className="size-10 text-text-secondary" strokeWidth={1.5} />
+        <p className="text-text-secondary">You haven&apos;t saved any businesses yet.</p>
+        <Button render={<Link href="/business-directory/search" />} className="bg-gold text-foreground hover:bg-gold/85">
+          Browse the business directory
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+      {data.map((business) => (
+        <BusinessCard key={business.id} business={business} />
+      ))}
+    </div>
+  );
+}
+
+export function MyFavoritesSection() {
+  return (
+    <div className="flex flex-col gap-8">
+      <div>
+        <h2 className="mb-3 font-heading text-lg font-semibold text-foreground">Saved Classifieds</h2>
+        <SavedClassifieds />
+      </div>
+      <div>
+        <h2 className="mb-3 font-heading text-lg font-semibold text-foreground">Saved Businesses</h2>
+        <SavedBusinesses />
+      </div>
+    </div>
   );
 }

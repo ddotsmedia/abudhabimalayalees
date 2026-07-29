@@ -65,3 +65,4 @@ export * from './profile-views';
 export * from './skill-endorsements';
 export * from './achievement-milestones';
 export * from './notifications';
+export * from './business-favorites';

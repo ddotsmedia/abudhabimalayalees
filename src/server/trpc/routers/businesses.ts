@@ -4,9 +4,10 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, businessDocuments, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile } from '@/server/db/schema';
+import { businesses, businessDocuments, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
+import { AMENITY_VALUES } from '@/lib/business-amenities';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
 import { setBusinessBadge } from '@/lib/badges';
@@ -26,6 +27,24 @@ import { awardBadgesForUser } from '@/lib/badges/award-engine';
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
 const MAX_LICENSE_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+// Advanced Business Directory Listing Page -- owner-editable structured
+// hours, mirroring the free-text `businessHours` field's own optional-
+// patch shape (undefined = leave unchanged). "HH:mm" only (no seconds,
+// no timezone -- see business-hours.ts's own comment on why all of this
+// is interpreted as UAE-local wall-clock time), same 2-3 ranges-per-day
+// shape search.ts's `openNowCondition` already assumes.
+const timeStringSchema = z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24h HH:mm, e.g. 09:00');
+const dayHoursSchema = z.array(z.object({ open: timeStringSchema, close: timeStringSchema })).max(3);
+const structuredHoursSchema = z.object({
+  sun: dayHoursSchema.optional(),
+  mon: dayHoursSchema.optional(),
+  tue: dayHoursSchema.optional(),
+  wed: dayHoursSchema.optional(),
+  thu: dayHoursSchema.optional(),
+  fri: dayHoursSchema.optional(),
+  sat: dayHoursSchema.optional(),
+});
 
 // Business Directory Phase 8.1 — shared by `list`'s ranking/filter and
 // nowhere else; a plain TS object plus one raw SQL `CASE` expression
@@ -934,6 +953,13 @@ export const businessesRouter = createTRPCRouter({
         // (a future foundedYear would make yearsInBusiness negative).
         foundedYear: z.number().int().min(1900).max(new Date().getFullYear()).optional(),
         employeeCount: z.number().int().min(0).max(1000000).optional(),
+        // Advanced Business Directory Listing Page -- owner-editable
+        // amenities checklist + structured hours, same optional-patch
+        // shape as every field above (undefined = leave unchanged; an
+        // owner explicitly clearing all amenities sends `[]`, not
+        // undefined).
+        amenities: z.array(z.enum(AMENITY_VALUES)).max(AMENITY_VALUES.length).optional(),
+        structuredHours: structuredHoursSchema.optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -3020,4 +3046,84 @@ export const businessesRouter = createTRPCRouter({
       await ctx.db.delete(businessGoogleProfile).where(eq(businessGoogleProfile.businessId, input.businessId));
       return { disconnected: true };
     }),
+
+  // Advanced Business Directory Listing Page -- task's own "Save to
+  // favorites" card action + "Saved businesses" list. Toggle rather
+  // than separate add/remove mutations, same shape as
+  // members.endorseSkill's own "call again to undo" convention --
+  // simplest possible client contract (one button, one handler).
+  toggleFavorite: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db
+        .select({ id: businessFavorites.id })
+        .from(businessFavorites)
+        .where(and(eq(businessFavorites.userId, ctx.userId), eq(businessFavorites.businessId, input.businessId)))
+        .limit(1);
+
+      if (existing) {
+        await ctx.db.delete(businessFavorites).where(eq(businessFavorites.id, existing.id));
+        return { favorited: false };
+      }
+
+      await ctx.db.insert(businessFavorites).values({ userId: ctx.userId, businessId: input.businessId });
+      return { favorited: true };
+    }),
+
+  getMyFavoriteIds: protectedProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db.select({ businessId: businessFavorites.businessId }).from(businessFavorites).where(eq(businessFavorites.userId, ctx.userId));
+    return rows.map((r) => r.businessId);
+  }),
+
+  // Task's own "Saved businesses" list -- same rich-card shape
+  // search.advancedSearch's own `items` returns (badges/hours/amenities
+  // etc.), so the saved-list page can reuse the exact same BusinessCard
+  // component rather than a second, thinner one.
+  getMyFavorites: protectedProcedure.query(async ({ ctx }) => {
+    const reviewAgg = ctx.db
+      .select({
+        businessId: businessReviews.businessId,
+        avgRating: sql<number | null>`avg(${businessReviews.rating})`.as('avg_rating'),
+        total: count().as('review_total'),
+      })
+      .from(businessReviews)
+      .where(eq(businessReviews.moderationStatus, 'approved'))
+      .groupBy(businessReviews.businessId)
+      .as('review_agg');
+
+    const rows = await ctx.db
+      .select({
+        favoritedAt: businessFavorites.createdAt,
+        id: businesses.id,
+        name: businesses.name,
+        logoUrl: businesses.logoUrl,
+        category: businesses.category,
+        area: businesses.area,
+        emirate: businesses.emirate,
+        isFeatured: businesses.isFeatured,
+        reviewBadges: businesses.reviewBadges,
+        verificationLevel: businesses.verificationLevel,
+        supplierTypes: businesses.supplierTypes,
+        amenities: businesses.amenities,
+        structuredHours: businesses.structuredHours,
+        businessHours: businesses.businessHours,
+        views: businesses.views,
+        latitude: businesses.latitude,
+        longitude: businesses.longitude,
+        createdAt: businesses.createdAt,
+        avgRating: reviewAgg.avgRating,
+        reviewCount: sql<number>`coalesce(${reviewAgg.total}, 0)`,
+      })
+      .from(businessFavorites)
+      .innerJoin(businesses, eq(businesses.id, businessFavorites.businessId))
+      .leftJoin(reviewAgg, eq(reviewAgg.businessId, businesses.id))
+      .where(eq(businessFavorites.userId, ctx.userId))
+      .orderBy(desc(businessFavorites.createdAt));
+
+    return rows.map((r) => ({
+      ...r,
+      avgRating: r.avgRating != null ? Number(r.avgRating) : null,
+      reviewCount: Number(r.reviewCount),
+    }));
+  }),
 });

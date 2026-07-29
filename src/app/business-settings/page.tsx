@@ -8,6 +8,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { BusinessSocialLinksManager } from '@/components/business-directory/business-social-links-manager';
 import { BusinessCaseStudiesManager } from '@/components/business-directory/business-case-studies-manager';
 import { BusinessAboutManager } from '@/components/business-directory/business-about-manager';
+import { BusinessHoursAmenitiesManager } from '@/components/business-directory/business-hours-amenities-manager';
 
 export const metadata: Metadata = { title: 'Business Settings | Abu Dhabi Malayalees' };
 
@@ -68,6 +69,18 @@ export default async function BusinessSettingsPage() {
             </p>
           </div>
           <BusinessAboutManager />
+
+          {/* Advanced Business Directory Listing Page -- owner-facing
+              form for the new `amenities`/`structuredHours` columns, same
+              inline-on-this-page placement as the About section above
+              (not a dedicated sub-route -- comparable size). */}
+          <div>
+            <h2 className="font-heading text-xl font-semibold text-foreground">Hours & Amenities</h2>
+            <p className="mt-1 text-sm text-text-secondary">
+              Set your real opening hours and amenities — powers the &quot;Open now&quot; filter and amenity chips on the business directory.
+            </p>
+          </div>
+          <BusinessHoursAmenitiesManager />
 
           <div>
             <h2 className="font-heading text-xl font-semibold text-foreground">Case Studies</h2>

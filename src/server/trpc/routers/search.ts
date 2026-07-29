@@ -3,8 +3,21 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, products, productCategories, businessReviews, savedSearches, searchQueryLog, featuredBusinesses } from '@/server/db/schema';
-import { UAE_EMIRATE_VALUES, SUPPLIER_TYPE_VALUES } from '@/server/db/schema/enums';
+import { businesses, products, productCategories, businessReviews, savedSearches, searchQueryLog, featuredBusinesses, businessFavorites } from '@/server/db/schema';
+import { UAE_EMIRATE_VALUES, SUPPLIER_TYPE_VALUES, BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
+import { AMENITY_VALUES } from '@/lib/business-amenities';
+import { nowInUae, computeHoursStatus } from '@/lib/business-hours';
+import { parseBusinessSearchQuery } from '@/lib/ai/business-search-parser';
+
+// Advanced Business Directory Listing Page — task's own literal price
+// bucket labels ($/$$/$$$/$$$$), bucketed off the cheapest active
+// product's price (same "derive from products.unitPrice, no stored
+// per-business price field" reasoning comparison.ts's own price-range
+// display already established). Boundaries are a reasonable AED split
+// for this app's own real product prices, not a brief-specified value.
+const PRICE_RANGE_BUCKETS = { $: [0, 50], $$: [50, 150], $$$: [150, 400], $$$$: [400, Number.MAX_SAFE_INTEGER] } as const;
+const PRICE_RANGE_VALUES = Object.keys(PRICE_RANGE_BUCKETS) as (keyof typeof PRICE_RANGE_BUCKETS)[];
+const RATING_THRESHOLDS = [4.5, 4.0, 3.5] as const;
 
 // Business Directory Phase 10.3 -- a genuinely new dedicated router,
 // same "no existing namespace fits" precedent as `categories`/`quotes`/
@@ -28,8 +41,17 @@ import { UAE_EMIRATE_VALUES, SUPPLIER_TYPE_VALUES } from '@/server/db/schema/enu
 // `search` filter and `businesses.getProducts`'s own `categoryIds`
 // filter already established.
 const PAGE_SIZE = 12;
+// Same flat cap as classifieds-map.tsx's own `MAP_LISTINGS_LIMIT` -- a
+// map view renders every matching pin at once rather than paginating.
+const MAP_LISTINGS_LIMIT = 500;
 
-const SORT_VALUES = ['relevance', 'rating', 'newest', 'distance'] as const;
+// Advanced Business Directory Listing Page — task's own literal sort
+// list adds 'trending'/'mostReviewed' to the pre-existing 4. "Closest"
+// (task's own label) is the existing 'distance' sort, unchanged; "Most
+// booked" is deliberately NOT added — no reservation/booking data
+// exists for a general business the way service-bookings.ts's own
+// data does for bookable services specifically, see BLOCKERS.md.
+const SORT_VALUES = ['relevance', 'rating', 'newest', 'distance', 'trending', 'mostReviewed'] as const;
 
 const advancedSearchInputSchema = z.object({
   page: z.number().int().min(1).default(1),
@@ -46,6 +68,25 @@ const advancedSearchInputSchema = z.object({
   // Places key.
   lat: z.number().min(-90).max(90).optional(),
   lng: z.number().min(-180).max(180).optional(),
+  // Advanced Business Directory Listing Page additions:
+  // Separate from `categorySlugs` above -- that's the product taxonomy
+  // (Business Directory Phase 10.2), this is `businesses.category`
+  // itself (the "single, unrelated top-level enum" this file's own
+  // header comment already distinguishes). Added specifically so
+  // `parseNaturalLanguageQuery`'s AI-parsed category (which only ever
+  // sees this fixed, stable enum, not the product-category tree) has a
+  // real column to filter against.
+  category: z.enum(BUSINESS_CATEGORY_VALUES).optional(),
+  minRating: z.union([z.literal(4.5), z.literal(4.0), z.literal(3.5)]).optional(),
+  priceRange: z.enum(PRICE_RANGE_VALUES as [string, ...string[]]).optional(),
+  amenities: z.array(z.enum(AMENITY_VALUES)).max(AMENITY_VALUES.length).optional(),
+  openNow: z.boolean().optional(),
+  verifiedOnly: z.boolean().optional(),
+  // Bounding-box radius filter (task's own "Draw radius tool ...
+  // within 5km/10km") -- a plain lat/lng + km radius the client already
+  // has from `lat`/`lng` above; degrades the same way distance sort
+  // does when coordinates are unavailable.
+  radiusKm: z.union([z.literal(5), z.literal(10), z.literal(20)]).optional(),
 });
 type AdvancedSearchInput = z.infer<typeof advancedSearchInputSchema>;
 
@@ -55,6 +96,12 @@ const advancedSearchFiltersSchema = z.object({
   emirate: z.enum(UAE_EMIRATE_VALUES).optional(),
   supplierTypes: z.array(z.enum(SUPPLIER_TYPE_VALUES)).optional(),
   sortBy: z.enum(SORT_VALUES).optional(),
+  category: z.string().optional(),
+  minRating: z.number().optional(),
+  priceRange: z.string().optional(),
+  amenities: z.array(z.string()).optional(),
+  openNow: z.boolean().optional(),
+  verifiedOnly: z.boolean().optional(),
 });
 
 const MAX_SAVED_SEARCHES_PER_USER = 20;
@@ -106,15 +153,93 @@ function buildDescendantIndex(rows: Awaited<ReturnType<typeof fetchCategoryTree>
 // drops exactly one dimension so a facet can answer "how many results
 // if every *other* current filter still applied, plus this option,"
 // standard faceted-search semantics.
+function ratingAtLeastCondition(dbClient: typeof db, threshold: number) {
+  return exists(
+    dbClient
+      .select({ businessId: businessReviews.businessId })
+      .from(businessReviews)
+      .where(eq(businessReviews.businessId, businesses.id))
+      .groupBy(businessReviews.businessId)
+      .having(sql`avg(${businessReviews.rating}) >= ${threshold}`)
+  );
+}
+
+// Task's own card-level "Price range indicator." Same bucket boundaries
+// as `PRICE_RANGE_BUCKETS`/`priceRangeCondition` above -- one source of
+// truth for what "$$" means, whether it's the filter or the card badge.
+function bucketForPrice(min: number | null): (typeof PRICE_RANGE_VALUES)[number] | null {
+  if (min == null) return null;
+  for (const range of PRICE_RANGE_VALUES) {
+    const [lo, hi] = PRICE_RANGE_BUCKETS[range];
+    if (min >= lo && min <= hi) return range;
+  }
+  return null;
+}
+
+function priceRangeCondition(dbClient: typeof db, range: string) {
+  const bucket = PRICE_RANGE_BUCKETS[range as keyof typeof PRICE_RANGE_BUCKETS];
+  if (!bucket) return undefined;
+  const [min, max] = bucket;
+  return exists(
+    dbClient
+      .select({ id: products.id })
+      .from(products)
+      .where(and(eq(products.businessId, businesses.id), eq(products.isActive, true), gte(products.unitPrice, String(min)), lte(products.unitPrice, String(max))))
+  );
+}
+
+// Same "compute UAE-local wall-clock time once in JS, never diff two
+// stored timestamps" reasoning as business-hours.ts's own comment (this
+// VPS's Postgres session runs in a non-UTC timezone against timezone-
+// naive columns elsewhere, a real documented bug class — see
+// BLOCKERS.md #229/#231). `nowInUae()` is computed once per request and
+// passed in as plain bound literals, not re-derived from `now()`
+// inside SQL.
+function openNowCondition(dayKey: string, minutes: number) {
+  return sql`exists (
+    select 1 from jsonb_array_elements(coalesce(${businesses.structuredHours}->${dayKey}, '[]'::jsonb)) as r
+    where (split_part(r->>'open', ':', 1)::int * 60 + split_part(r->>'open', ':', 2)::int) <= ${minutes}
+      and (split_part(r->>'close', ':', 1)::int * 60 + split_part(r->>'close', ':', 2)::int) > ${minutes}
+  )`;
+}
+
 function buildConditions(
   dbClient: typeof db,
   input: AdvancedSearchInput,
-  opts: { skipEmirate?: boolean; skipSupplierTypes?: boolean; skipSearch?: boolean } = {}
+  opts: { skipEmirate?: boolean; skipSupplierTypes?: boolean; skipSearch?: boolean; skipAmenities?: boolean; skipMinRating?: boolean; skipPriceRange?: boolean; skipOpenNow?: boolean; skipVerifiedOnly?: boolean; skipCategory?: boolean } = {}
 ) {
   const conditions = [eq(businesses.status, 'published')];
+  if (!opts.skipCategory && input.category) conditions.push(eq(businesses.category, input.category));
   if (!opts.skipEmirate && input.emirate) conditions.push(ilike(businesses.emirate, input.emirate));
   if (!opts.skipSupplierTypes && input.supplierTypes && input.supplierTypes.length > 0) {
     conditions.push(or(...input.supplierTypes.map((t) => sql`${businesses.supplierTypes} @> ${JSON.stringify([t])}::jsonb`))!);
+  }
+  if (!opts.skipAmenities && input.amenities && input.amenities.length > 0) {
+    conditions.push(and(...input.amenities.map((a) => sql`${businesses.amenities} @> ${JSON.stringify([a])}::jsonb`))!);
+  }
+  if (!opts.skipMinRating && input.minRating != null) conditions.push(ratingAtLeastCondition(dbClient, input.minRating));
+  if (!opts.skipPriceRange && input.priceRange) {
+    const cond = priceRangeCondition(dbClient, input.priceRange);
+    if (cond) conditions.push(cond);
+  }
+  if (!opts.skipOpenNow && input.openNow) {
+    const { dayKey, minutes } = nowInUae();
+    conditions.push(openNowCondition(dayKey, minutes));
+  }
+  if (!opts.skipVerifiedOnly && input.verifiedOnly) {
+    conditions.push(sql`${businesses.verificationLevel} != 'unverified'`);
+  }
+  if (input.radiusKm != null && input.lat != null && input.lng != null) {
+    // Same simple squared-distance approximation this file's own
+    // distance *sort* already uses (not true haversine) -- fine at this
+    // app's real geography (a handful of UAE emirates, not global
+    // scale) and consistent rather than introducing a second, more
+    // "correct" formula only for the radius filter. ~1 degree of lat/lng
+    // in the UAE is roughly 111km/101km respectively; converted to a
+    // squared-degree threshold for the km radius requested.
+    const kmPerDegree = 105;
+    const degreeRadius = input.radiusKm / kmPerDegree;
+    conditions.push(sql`((${businesses.latitude} - ${input.lat}) * (${businesses.latitude} - ${input.lat}) + (${businesses.longitude} - ${input.lng}) * (${businesses.longitude} - ${input.lng})) <= ${degreeRadius * degreeRadius}`);
   }
   if (!opts.skipSearch && input.searchQuery) {
     const term = `%${input.searchQuery}%`;
@@ -211,6 +336,13 @@ export const searchRouter = createTRPCRouter({
       .groupBy(products.businessId)
       .as('product_agg');
 
+    const priceAgg = ctx.db
+      .select({ businessId: products.businessId, minPrice: sql<string | null>`min(${products.unitPrice})`.as('min_price') })
+      .from(products)
+      .where(eq(products.isActive, true))
+      .groupBy(products.businessId)
+      .as('price_agg');
+
     const distanceSql =
       input.sortBy === 'distance' && input.lat != null && input.lng != null
         ? sql`((${businesses.latitude} - ${input.lat}) * (${businesses.latitude} - ${input.lat}) + (${businesses.longitude} - ${input.lng}) * (${businesses.longitude} - ${input.lng}))`
@@ -228,7 +360,17 @@ export const searchRouter = createTRPCRouter({
         ? [desc(businesses.createdAt)]
         : input.sortBy === 'rating'
           ? [desc(sql`coalesce(${reviewAgg.avgRating}, 0)`), desc(businesses.isFeatured)]
-          : distanceSql
+          : input.sortBy === 'mostReviewed'
+            ? [desc(sql`coalesce(${reviewAgg.total}, 0)`), desc(businesses.isFeatured)]
+            : input.sortBy === 'trending'
+              ? // No time-windowed "views this week"/trending-score
+                // cron exists (deferred, see BLOCKERS.md) -- `views`
+                // (the only real popularity signal on this table) is
+                // the closest available proxy, same substitution class
+                // as discovery.getPopularProfiles' own all-time-views
+                // "most-viewed" sort for members.
+                [desc(businesses.views), desc(businesses.isFeatured)]
+              : distanceSql
             ? [sql`(case when ${businesses.latitude} is null then 1 else 0 end)`, asc(distanceSql)]
             : [
                 ...(featuredFirstSql ? [asc(featuredFirstSql)] : []),
@@ -255,10 +397,23 @@ export const searchRouter = createTRPCRouter({
           productCount: sql<number>`coalesce(${productAgg.total}, 0)`,
           avgRating: reviewAgg.avgRating,
           reviewCount: sql<number>`coalesce(${reviewAgg.total}, 0)`,
+          // Advanced Business Directory Listing Page additions -- rich
+          // card badges (hours status, amenities chips), the map view
+          // (lat/lng), and the "New" badge (createdAt).
+          amenities: businesses.amenities,
+          structuredHours: businesses.structuredHours,
+          businessHours: businesses.businessHours,
+          views: businesses.views,
+          latitude: businesses.latitude,
+          longitude: businesses.longitude,
+          createdAt: businesses.createdAt,
+          description: businesses.description,
+          minPrice: priceAgg.minPrice,
         })
         .from(businesses)
         .leftJoin(productAgg, eq(productAgg.businessId, businesses.id))
         .leftJoin(reviewAgg, eq(reviewAgg.businessId, businesses.id))
+        .leftJoin(priceAgg, eq(priceAgg.businessId, businesses.id))
         .where(where)
         .orderBy(...orderBy)
         .limit(PAGE_SIZE)
@@ -301,6 +456,55 @@ export const searchRouter = createTRPCRouter({
       })
     );
 
+    const amenityFacets = await Promise.all(
+      AMENITY_VALUES.map(async (a) => {
+        const [row] = await ctx.db
+          .select({ total: count() })
+          .from(businesses)
+          .where(and(...buildConditions(ctx.db, input, { skipAmenities: true }), sql`${businesses.amenities} @> ${JSON.stringify([a])}::jsonb`));
+        return { value: a, count: row?.total ?? 0 };
+      })
+    );
+
+    const ratingFacets = await Promise.all(
+      RATING_THRESHOLDS.map(async (threshold) => {
+        const [row] = await ctx.db
+          .select({ total: count() })
+          .from(businesses)
+          .where(and(...buildConditions(ctx.db, input, { skipMinRating: true }), ratingAtLeastCondition(ctx.db, threshold)));
+        return { value: threshold, count: row?.total ?? 0 };
+      })
+    );
+
+    const priceRangeFacets = await Promise.all(
+      PRICE_RANGE_VALUES.map(async (range) => {
+        const cond = priceRangeCondition(ctx.db, range);
+        const [row] = await ctx.db
+          .select({ total: count() })
+          .from(businesses)
+          .where(and(...buildConditions(ctx.db, input, { skipPriceRange: true }), ...(cond ? [cond] : [])));
+        return { value: range, count: row?.total ?? 0 };
+      })
+    );
+
+    const [openNowCount, verifiedOnlyCount] = await Promise.all([
+      (async () => {
+        const { dayKey, minutes } = nowInUae();
+        const [row] = await ctx.db
+          .select({ total: count() })
+          .from(businesses)
+          .where(and(...buildConditions(ctx.db, input, { skipOpenNow: true }), openNowCondition(dayKey, minutes)));
+        return row?.total ?? 0;
+      })(),
+      (async () => {
+        const [row] = await ctx.db
+          .select({ total: count() })
+          .from(businesses)
+          .where(and(...buildConditions(ctx.db, input, { skipVerifiedOnly: true }), sql`${businesses.verificationLevel} != 'unverified'`));
+        return row?.total ?? 0;
+      })(),
+    ]);
+
     const allCategoryRows = categoryRows.length > 0 ? categoryRows : await fetchCategoryTree(ctx.db);
     const allDescendants = categoryRows.length > 0 ? descendants : buildDescendantIndex(allCategoryRows);
     const level1Categories = allCategoryRows.filter((c) => c.level === 1);
@@ -327,20 +531,141 @@ export const searchRouter = createTRPCRouter({
       });
     }
 
+    const NEW_BADGE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+
+    // Task's own card-level "Save to favorites" heart -- only queried
+    // for a signed-in visitor, and only against this page's own result
+    // ids (not every favorite the visitor has), same "one extra cheap
+    // query per page, not per card" posture as reviewAgg/productAgg
+    // above.
+    const favoritedIds = ctx.userId
+      ? new Set(
+          (
+            await ctx.db
+              .select({ businessId: businessFavorites.businessId })
+              .from(businessFavorites)
+              .where(and(eq(businessFavorites.userId, ctx.userId), inArray(businessFavorites.businessId, rows.map((r) => r.id))))
+          ).map((f) => f.businessId)
+        )
+      : null;
+
     return {
       items: rows.map((r) => ({
         ...r,
         productCount: Number(r.productCount),
         avgRating: r.avgRating != null ? Number(r.avgRating) : null,
         reviewCount: Number(r.reviewCount),
+        isNew: nowMs - r.createdAt.getTime() < NEW_BADGE_WINDOW_MS,
+        // Same "views is the only real popularity signal" disclosed
+        // proxy as the 'trending' sort above -- not a real time-windowed
+        // score.
+        isTrending: r.views > 0 && r.views >= 20,
+        hoursStatus: computeHoursStatus(r.structuredHours),
+        isFavorited: favoritedIds?.has(r.id) ?? false,
+        priceRangeLabel: bucketForPrice(r.minPrice != null ? Number(r.minPrice) : null),
       })),
       page: input.page,
       pageSize: PAGE_SIZE,
       total,
       totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
-      facets: { emirates: emirateFacets, supplierTypes: supplierTypeFacets, categories: categoryFacets },
+      facets: {
+        emirates: emirateFacets,
+        supplierTypes: supplierTypeFacets,
+        categories: categoryFacets,
+        amenities: amenityFacets,
+        ratings: ratingFacets,
+        priceRanges: priceRangeFacets,
+        openNowCount,
+        verifiedOnlyCount,
+      },
     };
   }),
+
+  // Advanced Business Directory Listing Page -- task's own "Real-time
+  // map integration... clustering for dense areas." Same shape as
+  // classifieds-map.tsx's own `getMapListings` (lightweight fields only,
+  // a flat cap instead of pagination -- a map renders every matching pin
+  // at once, not one page at a time), reusing this file's own
+  // `buildConditions`/`categoryExistsCondition` rather than a second
+  // copy of the filter logic. Unlike classifieds' own listings (no real
+  // coordinates -- see that file's `getListingCoordinates` fallback),
+  // `businesses.latitude`/`longitude` are real nullable columns, so rows
+  // with neither set are filtered out here rather than faked onto a
+  // per-area centroid -- a business with no address on file has no pin
+  // to show, full stop.
+  getMapListings: publicProcedure.input(advancedSearchInputSchema.omit({ page: true, sortBy: true })).query(async ({ ctx, input }) => {
+    const hasCategoryFilter = !!input.categorySlugs && input.categorySlugs.length > 0;
+    const categoryRows = hasCategoryFilter ? await fetchCategoryTree(ctx.db) : [];
+    const descendants = buildDescendantIndex(categoryRows);
+    const matchedCategoryIds = hasCategoryFilter ? categoryRows.filter((c) => input.categorySlugs!.includes(c.slug)).map((c) => c.id) : [];
+    const expandedCategoryIds = matchedCategoryIds.length > 0 ? [...new Set(matchedCategoryIds.flatMap((id) => descendants(id)))] : [];
+
+    const conditions = buildConditions(ctx.db, { ...input, page: 1, sortBy: 'relevance' });
+    conditions.push(isNotNull(businesses.latitude), isNotNull(businesses.longitude));
+    if (expandedCategoryIds.length > 0) conditions.push(categoryExistsCondition(ctx.db, expandedCategoryIds));
+
+    const reviewAgg = ctx.db
+      .select({ businessId: businessReviews.businessId, avgRating: sql<number | null>`avg(${businessReviews.rating})`.as('avg_rating') })
+      .from(businessReviews)
+      .where(eq(businessReviews.moderationStatus, 'approved'))
+      .groupBy(businessReviews.businessId)
+      .as('review_agg');
+
+    const rows = await ctx.db
+      .select({
+        id: businesses.id,
+        name: businesses.name,
+        logoUrl: businesses.logoUrl,
+        category: businesses.category,
+        area: businesses.area,
+        emirate: businesses.emirate,
+        isFeatured: businesses.isFeatured,
+        verificationLevel: businesses.verificationLevel,
+        latitude: businesses.latitude,
+        longitude: businesses.longitude,
+        avgRating: reviewAgg.avgRating,
+      })
+      .from(businesses)
+      .leftJoin(reviewAgg, eq(reviewAgg.businessId, businesses.id))
+      .where(and(...conditions))
+      .limit(MAP_LISTINGS_LIMIT);
+
+    return rows.map((r) => ({ ...r, avgRating: r.avgRating != null ? Number(r.avgRating) : null }));
+  }),
+
+  // Advanced Business Directory Listing Page -- task's own "AI-Powered
+  // Smart Filtering... AI understands intent, location, category, time."
+  // Parses free text into the same filter shape `advancedSearch` above
+  // already accepts (amenities/openNow/minRating/category), so the
+  // client's flow is: call this once when the AI search bar is
+  // submitted, then feed the result straight into `advancedSearch`'s own
+  // input -- no separate AI-only results path to keep in sync. The
+  // parser's `category` is already one of BUSINESS_CATEGORY_VALUES (see
+  // business-search-parser.ts's own schema), the same enum
+  // `advancedSearch`'s `category` input filters `businesses.category`
+  // by directly -- deliberately NOT resolved against `categorySlugs`
+  // (the separate, DB-driven product-taxonomy filter this file's own
+  // header comment already distinguishes from `businesses.category`; an
+  // AI prompt can't enumerate that tree reliably). Returns `null`
+  // wholesale (never a partial guess) whenever the AI call itself
+  // degrades -- same contract as every other AI feature in this app;
+  // the client's own fallback is to run `searchQuery` as a plain
+  // keyword search unchanged.
+  parseNaturalLanguageQuery: publicProcedure
+    .input(z.object({ query: z.string().trim().min(1).max(300) }))
+    .mutation(async ({ input }) => {
+      const parsed = await parseBusinessSearchQuery(input.query);
+      if (!parsed) return null;
+
+      return {
+        searchQuery: parsed.keywords || null,
+        category: parsed.category,
+        openNow: parsed.openNow,
+        amenities: parsed.amenities,
+        minRating: parsed.minRating,
+      };
+    }),
 
   // Task 3 -- "'Building Materials in Dubai' auto-suggests category +
   // emirate combo based on popular searches." With a `query`, matches

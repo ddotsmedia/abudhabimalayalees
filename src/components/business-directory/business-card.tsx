@@ -25,7 +25,7 @@ import { ReviewBadgeIcons } from '@/components/business-directory/review-badges'
 import { CredentialsBadgesCompact, type PartialCredentialsSummaryData } from '@/components/business-directory/credentials-badges';
 import type { ReviewBadge } from '@/server/db/schema/businesses';
 
-const CATEGORY_ICONS: Record<string, LucideIcon> = {
+export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   restaurant: Utensils,
   grocery: ShoppingBasket,
   medical: Stethoscope,

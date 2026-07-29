@@ -129,6 +129,24 @@ export const businesses = pgTable(
   // `business_hours` compliance check has real data to check against;
   // nothing else in this phase's brief needed it. See BLOCKERS.md.
   businessHours: text('business_hours'),
+  // Advanced Business Directory Listing Page — task's own "Opening hours
+  // status: Open now / Closes 11:00 PM" needs real per-day open/close
+  // times, which `businessHours` (free text, Registration Phase 4.3
+  // above) structurally can't provide "is open right now" from. Additive,
+  // optional per-day array (empty/absent = closed that day) — the free-
+  // text field stays as the fallback display for every business that
+  // hasn't set this yet (which, at ship time, is all of them; see
+  // BLOCKERS.md). `open`/`close` are "HH:mm" 24h strings.
+  structuredHours: jsonb('structured_hours').$type<Partial<Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun', { open: string; close: string }[]>>>(),
+  // Task's own faceted "Amenities (WiFi, Parking, Delivery, Dine-in,
+  // Takeout, Outdoor seating, Alcohol)" filter — no such data exists
+  // anywhere in this schema. A plain string array (validated against
+  // `AMENITY_VALUES`, src/lib/business-amenities.ts) rather than a new
+  // enum/junction table: this is a small, fixed, display-only checklist,
+  // not a normalized many-to-many relationship anything else joins
+  // against. Empty/absent for every existing business until an owner
+  // sets it via business settings.
+  amenities: jsonb('amenities').$type<string[]>(),
   // Registration Phase 6.2 — hero banner on /business-directory/[id],
   // same shape/fallback as members.coverImageUrl above.
   coverImageUrl: text('cover_image_url'),

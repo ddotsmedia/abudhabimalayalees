@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { BookmarkPlus, Search, Settings, Sparkles, Store, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
+import { BookmarkPlus, Layers, List, Map as MapIcon, Scale, Search, Settings, Sparkles, Store, Trash2, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { authClient } from '@/lib/auth-client';
 import { Input } from '@/components/ui/input';
@@ -12,19 +12,28 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { BusinessCard } from '@/components/business-directory/business-card';
+import { AdvancedBusinessCard, TEAL, type AdvancedBusinessCardData } from '@/components/business-directory/advanced-business-card';
+import { BusinessDirectoryMap } from '@/components/business-directory/business-directory-map';
 import { SUPPLIER_TYPE_ICONS, SUPPLIER_TYPE_LABELS } from '@/components/business-directory/supplier-type-badges';
-import { UAE_EMIRATE_VALUES, SUPPLIER_TYPE_VALUES, type UaeEmirate, type SupplierType } from '@/server/db/schema/enums';
+import { AMENITY_LABELS, AMENITY_VALUES, type Amenity } from '@/lib/business-amenities';
+import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
+import { UAE_EMIRATE_VALUES, SUPPLIER_TYPE_VALUES, type UaeEmirate, type SupplierType, type BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
 import { emirateToSlug, slugToEmirate } from '@/lib/emirate-slug';
 
-const SORT_VALUES = ['relevance', 'rating', 'newest', 'distance'] as const;
+const SORT_VALUES = ['relevance', 'rating', 'newest', 'distance', 'trending', 'mostReviewed'] as const;
 type SortBy = (typeof SORT_VALUES)[number];
 const SORT_LABELS: Record<SortBy, string> = {
   relevance: 'Relevance',
   rating: 'Highest rated',
   newest: 'Newest',
   distance: 'Nearest to me',
+  trending: 'Trending',
+  mostReviewed: 'Most reviewed',
 };
+
+const MIN_RATING_VALUES = [4.5, 4.0, 3.5] as const;
+const PRICE_RANGE_VALUES = ['$', '$$', '$$$', '$$$$'] as const;
+const MAX_COMPARE = 3;
 
 function parseListParam(value: string | null): string[] {
   return value ? value.split(',').map((s) => s.trim()).filter(Boolean) : [];
@@ -40,17 +49,24 @@ type SavedSearchFilters = {
   emirate?: UaeEmirate;
   supplierTypes?: SupplierType[];
   sortBy?: SortBy;
+  category?: (typeof BUSINESS_CATEGORY_VALUES)[number];
+  minRating?: number;
+  priceRange?: string;
+  amenities?: string[];
+  openNow?: boolean;
+  verifiedOnly?: boolean;
 };
 
-// Business Directory Phase 10.3 -- the dedicated `/business-directory/
-// search` page task 2/5 describe: category multi-select, emirate,
-// supplier type multi-select, free-text search, and a sort mode, every
-// one of them synced two-way into the URL (`?category=steel&emirate=
-// dubai&supplier_type=distributor`, task 5's own literal example) --
-// unlike `business-directory-browser.tsx`'s own main-directory filters,
-// where only emirate/city get that treatment (see that component's own
-// comment), this page's whole reason to exist is a shareable search
-// link, so every dimension here writes back to the URL.
+// Advanced Business Directory Listing Page -- rebuild of Business
+// Directory Phase 10.3's `/business-directory/search` page. Keeps that
+// page's own URL-sync/saved-search/suggestions machinery (a shareable
+// search link is still this page's whole reason to exist) and layers on
+// the approved "prioritized core set": rich cards, faceted filters incl.
+// amenities/hours/rating/price/verified, infinite scroll, save/compare,
+// a map view (mapbox-gl), and an AI natural-language search bar --
+// see BLOCKERS.md for the exact scope-down this session's own
+// AskUserQuestion resolved (no voice search / PDF export / trending cron
+// / heat map / radius-draw tool / cross-device history sync).
 export function AdvancedSearchBrowser() {
   const router = useRouter();
   const pathname = usePathname();
@@ -64,16 +80,42 @@ export function AdvancedSearchBrowser() {
   const [emirate, setEmirate] = useState<UaeEmirate | undefined>(() => slugToEmirate(searchParams.get('emirate')));
   const [supplierTypes, setSupplierTypes] = useState<string[]>(() => parseListParam(searchParams.get('supplier_type')));
   const [sortBy, setSortBy] = useState<SortBy>(() => parseSortParam(searchParams.get('sort')));
+
+  // Advanced Business Directory Listing Page's own new filter dimensions
+  // -- deliberately NOT synced into the URL (unlike the 4 above, which
+  // predate this phase's own shareable-link contract) to keep this
+  // phase additive rather than redefining that contract's existing
+  // shape; every one of them still round-trips through save-search.
+  const [minRating, setMinRating] = useState<(typeof MIN_RATING_VALUES)[number] | undefined>();
+  const [priceRange, setPriceRange] = useState<string | undefined>();
+  const [amenities, setAmenities] = useState<Amenity[]>([]);
+  const [openNow, setOpenNow] = useState(false);
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  // Set only by the AI search bar below (`businesses.category`, distinct
+  // from `categorySlugs`'s own product taxonomy -- see search.ts's own
+  // header comment) -- no sidebar facet of its own in this phase, same
+  // "AI-only for now" scope this session's own BLOCKERS.md documents.
+  const [aiCategory, setAiCategory] = useState<(typeof BUSINESS_CATEGORY_VALUES)[number] | undefined>();
+
   const [page, setPage] = useState(1);
-  // Task 2's "sorting ... distance" needs the *visitor's* own
-  // coordinates -- requested lazily (only once "Nearest to me" is
-  // actually picked, never on page load) and only ever degrades
-  // gracefully server-side if denied/unavailable (see search.ts's own
-  // comment on `sortBy:'distance'` with no lat/lng).
+  const [items, setItems] = useState<AdvancedBusinessCardData[]>([]);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [saveTitle, setSaveTitle] = useState('');
   const [manageOpen, setManageOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  const [compareMode, setCompareMode] = useState(false);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  // Client-side-only overlay -- see advancedSearch's own server-computed
+  // `isFavorited`, which only reflects whatever page most recently
+  // loaded. Toggling a favorite while 2+ pages are already accumulated
+  // (infinite scroll) must not silently go stale on the earlier pages,
+  // so the toggle mutation's own result is tracked here instead of
+  // relying on a re-fetch to reconcile every accumulated page.
+  const [favoriteOverrides, setFavoriteOverrides] = useState<Record<string, boolean>>({});
+  const [aiQuery, setAiQuery] = useState('');
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -102,10 +144,16 @@ export function AdvancedSearchBrowser() {
     if (sortBy !== 'relevance') params.set('sort', sortBy);
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately keyed on the filter state only, not searchParams/router/pathname's own identity, to avoid a replace-triggered re-run loop (same pattern business-directory-browser.tsx's own emirate/city sync effect already uses)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately keyed on the filter state only, not searchParams/router/pathname's own identity, to avoid a replace-triggered re-run loop
   }, [q, categorySlugs, emirate, supplierTypes, sortBy]);
 
-  const { data, isLoading, isFetching } = trpc.search.advancedSearch.useQuery({
+  // Every filter dimension resets to page 1 -- infinite scroll only ever
+  // accumulates forward from a fresh page 1, never mid-stream.
+  useEffect(() => {
+    setPage(1);
+  }, [q, categorySlugs, emirate, supplierTypes, sortBy, minRating, priceRange, amenities, openNow, verifiedOnly, aiCategory]);
+
+  const queryInput = {
     page,
     searchQuery: q || undefined,
     categorySlugs: categorySlugs.length > 0 ? categorySlugs : undefined,
@@ -114,10 +162,38 @@ export function AdvancedSearchBrowser() {
     sortBy,
     lat: coords?.lat,
     lng: coords?.lng,
-  });
+    category: aiCategory,
+    minRating,
+    priceRange,
+    amenities: amenities.length > 0 ? amenities : undefined,
+    openNow: openNow || undefined,
+    verifiedOnly: verifiedOnly || undefined,
+  };
+
+  const { data, isLoading, isFetching } = trpc.search.advancedSearch.useQuery(queryInput);
+
+  useEffect(() => {
+    if (!data) return;
+    setItems((prev) => (data.page === 1 ? data.items : [...prev, ...data.items.filter((it) => !prev.some((p) => p.id === it.id))]));
+  }, [data]);
+
+  useEffect(() => {
+    if (viewMode !== 'list' || !data || page >= data.totalPages) return;
+    const node = sentinelRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !isFetching) setPage((p) => p + 1);
+      },
+      { rootMargin: '400px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [viewMode, data, page, isFetching]);
 
   const suggestions = trpc.search.getSuggestions.useQuery({ query: qInput.trim() || undefined });
   const savedSearches = trpc.search.getSavedSearches.useQuery(undefined, { enabled: !!session?.user });
+  const favoriteIds = trpc.businesses.getMyFavoriteIds.useQuery(undefined, { enabled: !!session?.user });
 
   const saveSearch = trpc.search.saveSearch.useMutation({
     onSuccess: () => {
@@ -129,12 +205,18 @@ export function AdvancedSearchBrowser() {
   const deleteSavedSearch = trpc.search.deleteSavedSearch.useMutation({
     onSuccess: () => utils.search.getSavedSearches.invalidate(),
   });
+  const toggleFavorite = trpc.businesses.toggleFavorite.useMutation({
+    onSuccess: (result, variables) => {
+      setFavoriteOverrides((prev) => ({ ...prev, [variables.businessId]: result.favorited }));
+      utils.businesses.getMyFavoriteIds.invalidate();
+    },
+  });
+  const parseQuery = trpc.search.parseNaturalLanguageQuery.useMutation();
 
   function applySuggestion(s: { categorySlug: string; emirate: string }) {
     setCategorySlugs([s.categorySlug]);
     const matched = UAE_EMIRATE_VALUES.find((e) => e.toLowerCase() === s.emirate.toLowerCase());
     setEmirate(matched);
-    setPage(1);
   }
 
   function applySavedSearch(filters: unknown) {
@@ -145,7 +227,12 @@ export function AdvancedSearchBrowser() {
     setEmirate(f.emirate);
     setSupplierTypes(f.supplierTypes ?? []);
     setSortBy(f.sortBy ?? 'relevance');
-    setPage(1);
+    setAiCategory(f.category);
+    setMinRating(f.minRating as (typeof MIN_RATING_VALUES)[number] | undefined);
+    setPriceRange(f.priceRange);
+    setAmenities((f.amenities as Amenity[]) ?? []);
+    setOpenNow(!!f.openNow);
+    setVerifiedOnly(!!f.verifiedOnly);
   }
 
   function onSaveSubmit(e: FormEvent) {
@@ -159,17 +246,94 @@ export function AdvancedSearchBrowser() {
         emirate,
         supplierTypes: supplierTypes.length > 0 ? (supplierTypes as SupplierType[]) : undefined,
         sortBy,
+        category: aiCategory,
+        minRating,
+        priceRange,
+        amenities: amenities.length > 0 ? amenities : undefined,
+        openNow: openNow || undefined,
+        verifiedOnly: verifiedOnly || undefined,
       },
     });
   }
 
+  // Task's own "AI understands intent, location, category, time" search
+  // bar. Degrades to a plain keyword search (same as typing directly
+  // into the main box) whenever the AI call itself returns `null` --
+  // see search.ts's own parseNaturalLanguageQuery comment.
+  async function onAiSearchSubmit(e: FormEvent) {
+    e.preventDefault();
+    const query = aiQuery.trim();
+    if (!query) return;
+    setAiNotice(null);
+    const parsed = await parseQuery.mutateAsync({ query });
+    if (!parsed) {
+      setQInput(query);
+      setQ(query);
+      setAiNotice('AI search isn’t configured right now -- searched as plain keywords instead.');
+      return;
+    }
+    setQInput(parsed.searchQuery ?? '');
+    setQ(parsed.searchQuery ?? '');
+    if (parsed.category) setAiCategory(parsed.category);
+    if (parsed.openNow) setOpenNow(true);
+    if (parsed.amenities.length > 0) setAmenities((prev) => [...new Set([...prev, ...(parsed.amenities as Amenity[])])]);
+    if (parsed.minRating != null) {
+      const nearest = MIN_RATING_VALUES.reduce((best, v) => (Math.abs(v - parsed.minRating!) < Math.abs(best - parsed.minRating!) ? v : best));
+      setMinRating(nearest);
+    }
+    setAiNotice(
+      `Searched for "${query}"${parsed.category ? ` in ${CATEGORY_LABELS[parsed.category] ?? parsed.category}` : ''}${parsed.openNow ? ', open now' : ''}${parsed.amenities.length > 0 ? `, with ${parsed.amenities.map((a) => AMENITY_LABELS[a as Amenity]).join(', ')}` : ''}.`
+    );
+  }
+
+  function toggleCompare(id: string) {
+    setCompareIds((prev) => (prev.includes(id) ? prev.filter((i) => i !== id) : prev.length >= MAX_COMPARE ? prev : [...prev, id]));
+  }
+
+  const decoratedItems: AdvancedBusinessCardData[] = useMemo(
+    () => items.map((it) => ({ ...it, isFavorited: favoriteOverrides[it.id] ?? favoriteIds.data?.includes(it.id) ?? it.isFavorited })),
+    [items, favoriteOverrides, favoriteIds.data]
+  );
+
   const categoryFacets = data?.facets.categories;
   const emirateFacets = data?.facets.emirates;
   const supplierTypeFacets = data?.facets.supplierTypes;
+  const amenityFacets = data?.facets.amenities;
+  const ratingFacets = data?.facets.ratings;
+  const priceRangeFacets = data?.facets.priceRanges;
+
+  const activeFilterChips: { key: string; label: string; onRemove: () => void }[] = [
+    ...(aiCategory ? [{ key: 'aiCategory', label: CATEGORY_LABELS[aiCategory] ?? aiCategory, onRemove: () => setAiCategory(undefined) }] : []),
+    ...(minRating ? [{ key: 'rating', label: `${minRating}+ stars`, onRemove: () => setMinRating(undefined) }] : []),
+    ...(priceRange ? [{ key: 'price', label: priceRange, onRemove: () => setPriceRange(undefined) }] : []),
+    ...(openNow ? [{ key: 'openNow', label: 'Open now', onRemove: () => setOpenNow(false) }] : []),
+    ...(verifiedOnly ? [{ key: 'verified', label: 'Verified only', onRemove: () => setVerifiedOnly(false) }] : []),
+    ...amenities.map((a) => ({ key: `amenity-${a}`, label: AMENITY_LABELS[a], onRemove: () => setAmenities((prev) => prev.filter((x) => x !== a)) })),
+  ];
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 lg:flex-row">
       <div className="flex-1">
+        {/* AI natural-language search bar -- task's own "AI-Powered Smart
+            Filtering." Separate from the plain keyword box below so a
+            visitor can still type a literal keyword search without
+            invoking the AI parse round-trip. */}
+        <form onSubmit={onAiSearchSubmit} className="mb-3 flex items-center gap-2 rounded-lg border p-1.5" style={{ borderColor: `${TEAL}55` }}>
+          <Sparkles className="ml-2 size-4 shrink-0" style={{ color: TEAL }} />
+          <Input
+            value={aiQuery}
+            onChange={(e) => setAiQuery(e.target.value)}
+            placeholder='Try "cozy cafes open now in Dubai with WiFi"'
+            className="h-9 flex-1 border-0 bg-transparent shadow-none focus-visible:ring-0"
+          />
+          <Button type="submit" disabled={parseQuery.isPending || !aiQuery.trim()} className="text-white hover:opacity-90" style={{ backgroundColor: TEAL }}>
+            {parseQuery.isPending ? 'Thinking...' : 'AI Search'}
+          </Button>
+        </form>
+        {aiNotice && (
+          <p className="mb-4 rounded-md bg-muted px-3 py-2 text-xs text-text-secondary">{aiNotice}</p>
+        )}
+
         <div className="relative mb-3">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-secondary" />
           <Input
@@ -181,11 +345,6 @@ export function AdvancedSearchBrowser() {
           />
         </div>
 
-        {/* Task 3 -- smart suggestions, e.g. "Building Materials in
-            Dubai." Shown as clickable chips whenever any real
-            suggestion exists (query-matched while typing, popular
-            combos otherwise) -- see search.ts's own getSuggestions
-            comment for the ranking logic. */}
         {!!suggestions.data?.length && (
           <div className="mb-6 flex flex-wrap items-center gap-2">
             <span className="flex items-center gap-1 text-xs text-text-secondary">
@@ -197,9 +356,27 @@ export function AdvancedSearchBrowser() {
                 key={`${s.categoryId}-${s.emirate}`}
                 type="button"
                 onClick={() => applySuggestion(s)}
-                className="rounded-full border border-border bg-card px-3 py-1 text-xs text-foreground hover:border-gold hover:text-gold"
+                className="rounded-full border px-3 py-1 text-xs text-foreground hover:opacity-80"
+                style={{ borderColor: `${TEAL}55` }}
               >
                 {s.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {activeFilterChips.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center gap-1.5">
+            {activeFilterChips.map((chip) => (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={chip.onRemove}
+                className="flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-white hover:opacity-90"
+                style={{ backgroundColor: TEAL }}
+              >
+                {chip.label}
+                <X className="size-3" />
               </button>
             ))}
           </div>
@@ -211,7 +388,6 @@ export function AdvancedSearchBrowser() {
             onValueChange={(v) => {
               if (!v) return;
               setSortBy(v as SortBy);
-              setPage(1);
             }}
           >
             <SelectTrigger className="h-10 w-full rounded-lg bg-card sm:w-56">
@@ -225,6 +401,42 @@ export function AdvancedSearchBrowser() {
               ))}
             </SelectContent>
           </Select>
+
+          <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium"
+              style={viewMode === 'list' ? { backgroundColor: TEAL, color: 'white' } : undefined}
+            >
+              <List className="size-3.5" />
+              List
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('map')}
+              className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium"
+              style={viewMode === 'map' ? { backgroundColor: TEAL, color: 'white' } : undefined}
+            >
+              <MapIcon className="size-3.5" />
+              Map
+            </button>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setCompareMode((v) => !v);
+              setCompareIds([]);
+            }}
+            className="gap-1.5"
+            style={compareMode ? { borderColor: TEAL, color: TEAL } : undefined}
+          >
+            <Scale className="size-3.5" />
+            {compareMode ? 'Cancel compare' : 'Compare'}
+          </Button>
 
           {session?.user && (
             <Button type="button" variant="outline" size="sm" onClick={() => setSaveDialogOpen(true)}>
@@ -240,47 +452,66 @@ export function AdvancedSearchBrowser() {
           )}
         </div>
 
-        {isLoading ? (
+        {viewMode === 'map' ? (
+          <BusinessDirectoryMap
+            filters={{
+              searchQuery: q || undefined,
+              categorySlugs: categorySlugs.length > 0 ? categorySlugs : undefined,
+              emirate,
+              supplierTypes: supplierTypes.length > 0 ? (supplierTypes as SupplierType[]) : undefined,
+              category: aiCategory,
+              minRating,
+              priceRange,
+              amenities: amenities.length > 0 ? amenities : undefined,
+              openNow: openNow || undefined,
+              verifiedOnly: verifiedOnly || undefined,
+            }}
+          />
+        ) : isLoading && page === 1 ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
             {Array.from({ length: 8 }).map((_, i) => (
-              <Skeleton key={i} className="h-44 rounded-lg" />
+              <Skeleton key={i} className="h-52 rounded-lg" />
             ))}
           </div>
-        ) : !data || data.items.length === 0 ? (
+        ) : decoratedItems.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-20 text-center">
             <Store className="size-10 text-text-secondary" strokeWidth={1.5} />
             <p className="text-text-secondary">No businesses match your search.</p>
           </div>
         ) : (
           <>
-            <p className="mb-3 text-sm text-text-secondary">{data.total} business{data.total === 1 ? '' : 'es'} found</p>
-            <div className={`grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 ${isFetching ? 'opacity-60' : ''}`}>
-              {data.items.map((business) => (
-                <BusinessCard key={business.id} business={business} />
+            <p className="mb-3 text-sm text-text-secondary">{data?.total ?? 0} business{data?.total === 1 ? '' : 'es'} found</p>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+              {decoratedItems.map((business) => (
+                <AdvancedBusinessCard
+                  key={business.id}
+                  business={business}
+                  onToggleFavorite={session?.user ? (id) => toggleFavorite.mutate({ businessId: id }) : undefined}
+                  favoritePending={toggleFavorite.isPending}
+                  compareMode={compareMode}
+                  isSelected={compareIds.includes(business.id)}
+                  onToggleCompare={toggleCompare}
+                  compareDisabled={compareIds.length >= MAX_COMPARE}
+                />
               ))}
             </div>
-
-            {data.totalPages > 1 && (
-              <div className="mt-8 flex items-center justify-center gap-3">
-                <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-                  Previous
-                </Button>
-                <span className="text-sm text-text-secondary">
-                  Page {data.page} of {data.totalPages}
-                </span>
-                <Button variant="outline" disabled={page >= data.totalPages} onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}>
-                  Next
-                </Button>
+            <div ref={sentinelRef} className="h-4" />
+            {isFetching && page > 1 && (
+              <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <Skeleton key={i} className="h-52 rounded-lg" />
+                ))}
               </div>
+            )}
+            {data && page >= data.totalPages && (
+              <p className="mt-8 text-center text-sm text-text-secondary">You&apos;ve reached the end of the results.</p>
             )}
           </>
         )}
       </div>
 
-      {/* Facet sidebar -- category/emirate/supplier-type, each option's
-          count reflecting every *other* current filter (see search.ts's
-          own buildConditions comment), so picking one narrows the next
-          option's own numbers live rather than showing static totals. */}
+      {/* Facet sidebar -- every option's count reflects every *other*
+          current filter (see search.ts's own buildConditions comment). */}
       <aside className="flex w-full flex-col gap-6 sm:w-64">
         <div>
           <h2 className="mb-2 text-sm font-semibold text-foreground">Category</h2>
@@ -298,7 +529,6 @@ export function AdvancedSearchBrowser() {
                     checked={categorySlugs.includes(c.slug)}
                     onCheckedChange={(checked) => {
                       setCategorySlugs((prev) => (checked === true ? [...prev, c.slug] : prev.filter((s) => s !== c.slug)));
-                      setPage(1);
                     }}
                   />
                   {c.name}
@@ -314,11 +544,9 @@ export function AdvancedSearchBrowser() {
           <div className="flex flex-col gap-1.5">
             <button
               type="button"
-              onClick={() => {
-                setEmirate(undefined);
-                setPage(1);
-              }}
-              className={`w-fit rounded-lg px-2 py-1 text-left text-sm ${!emirate ? 'bg-gold/10 text-gold' : 'text-text-secondary hover:text-foreground'}`}
+              onClick={() => setEmirate(undefined)}
+              className="w-fit rounded-lg px-2 py-1 text-left text-sm"
+              style={!emirate ? { backgroundColor: `${TEAL}1A`, color: TEAL } : undefined}
             >
               All emirates
             </button>
@@ -328,15 +556,81 @@ export function AdvancedSearchBrowser() {
                 <button
                   key={e}
                   type="button"
-                  onClick={() => {
-                    setEmirate(e);
-                    setPage(1);
-                  }}
-                  className={`w-fit rounded-lg px-2 py-1 text-left text-sm ${emirate === e ? 'bg-gold/10 text-gold' : 'text-text-secondary hover:text-foreground'}`}
+                  onClick={() => setEmirate(e)}
+                  className="w-fit rounded-lg px-2 py-1 text-left text-sm"
+                  style={emirate === e ? { backgroundColor: `${TEAL}1A`, color: TEAL } : undefined}
                 >
                   {e}
                   {facetCount != null && <span className="ml-1 text-xs opacity-70">({facetCount})</span>}
                 </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <h2 className="mb-2 text-sm font-semibold text-foreground">Rating</h2>
+          <div className="flex flex-col gap-1.5">
+            {MIN_RATING_VALUES.map((threshold) => {
+              const facetCount = ratingFacets?.find((f) => f.value === threshold)?.count;
+              return (
+                <Label key={threshold} className="flex w-fit cursor-pointer items-center gap-2 text-sm text-text-secondary">
+                  <Checkbox checked={minRating === threshold} onCheckedChange={(checked) => setMinRating(checked === true ? threshold : undefined)} />
+                  {threshold}+ stars
+                  {facetCount != null && <span className="text-xs opacity-70">({facetCount})</span>}
+                </Label>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <h2 className="mb-2 text-sm font-semibold text-foreground">Price range</h2>
+          <div className="flex flex-wrap gap-1.5">
+            {PRICE_RANGE_VALUES.map((range) => {
+              const facetCount = priceRangeFacets?.find((f) => f.value === range)?.count;
+              const active = priceRange === range;
+              return (
+                <button
+                  key={range}
+                  type="button"
+                  onClick={() => setPriceRange(active ? undefined : range)}
+                  className="rounded-lg border px-2.5 py-1 text-sm font-medium"
+                  style={active ? { backgroundColor: TEAL, borderColor: TEAL, color: 'white' } : { borderColor: 'var(--border)' }}
+                >
+                  {range}
+                  {facetCount != null && <span className="ml-1 text-xs opacity-70">({facetCount})</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2.5">
+          <Label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-text-secondary">
+            <Checkbox checked={openNow} onCheckedChange={(checked) => setOpenNow(checked === true)} />
+            Open now
+          </Label>
+          <Label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-text-secondary">
+            <Checkbox checked={verifiedOnly} onCheckedChange={(checked) => setVerifiedOnly(checked === true)} />
+            Verified businesses only
+          </Label>
+        </div>
+
+        <div>
+          <h2 className="mb-2 text-sm font-semibold text-foreground">Amenities</h2>
+          <div className="flex flex-col gap-1.5">
+            {AMENITY_VALUES.map((a) => {
+              const facetCount = amenityFacets?.find((f) => f.value === a)?.count;
+              return (
+                <Label key={a} className="flex w-fit cursor-pointer items-center gap-2 text-sm text-text-secondary">
+                  <Checkbox
+                    checked={amenities.includes(a)}
+                    onCheckedChange={(checked) => setAmenities((prev) => (checked === true ? [...prev, a] : prev.filter((x) => x !== a)))}
+                  />
+                  {AMENITY_LABELS[a]}
+                  {facetCount != null && <span className="text-xs opacity-70">({facetCount})</span>}
+                </Label>
               );
             })}
           </div>
@@ -352,10 +646,7 @@ export function AdvancedSearchBrowser() {
                 <Label key={type} className="flex w-fit cursor-pointer items-center gap-1.5 text-sm text-text-secondary">
                   <Checkbox
                     checked={supplierTypes.includes(type)}
-                    onCheckedChange={(checked) => {
-                      setSupplierTypes((prev) => (checked === true ? [...prev, type] : prev.filter((t) => t !== type)));
-                      setPage(1);
-                    }}
+                    onCheckedChange={(checked) => setSupplierTypes((prev) => (checked === true ? [...prev, type] : prev.filter((t) => t !== type)))}
                   />
                   <Icon className="size-3.5" strokeWidth={1.75} />
                   {SUPPLIER_TYPE_LABELS[type]}
@@ -366,6 +657,31 @@ export function AdvancedSearchBrowser() {
           </div>
         </div>
       </aside>
+
+      {/* Compare mode's own floating bar -- reuses the existing
+          `comparison.compareBusinesses` (min 2/max 3) and its
+          `/business-directory/compare?businesses=` route wholesale
+          (Business Directory Phase 13.1) rather than a second comparison
+          backend; this bar is purely a different *entry point* into
+          that same feature -- select while browsing, instead of
+          picking from a single business's own "Compare" dialog. */}
+      {compareMode && compareIds.length > 0 && (
+        <div className="fixed inset-x-4 bottom-4 z-20 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border bg-card p-3 shadow-lg sm:inset-x-auto sm:right-6" style={{ borderColor: TEAL }}>
+          <div className="flex items-center gap-1.5 text-sm text-foreground">
+            <Layers className="size-4" style={{ color: TEAL }} />
+            {compareIds.length} selected
+          </div>
+          <Button
+            type="button"
+            disabled={compareIds.length < 2}
+            onClick={() => router.push(`/business-directory/compare?businesses=${compareIds.join(',')}`)}
+            className="text-white hover:opacity-90"
+            style={{ backgroundColor: TEAL }}
+          >
+            Compare ({compareIds.length})
+          </Button>
+        </div>
+      )}
 
       <Dialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
         <DialogContent className="w-[92vw] max-w-sm rounded-xl bg-card p-6">
@@ -383,7 +699,7 @@ export function AdvancedSearchBrowser() {
               />
             </div>
             {saveSearch.error && <p className="text-sm text-error">{saveSearch.error.message}</p>}
-            <Button type="submit" disabled={saveSearch.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+            <Button type="submit" disabled={saveSearch.isPending} className="text-white hover:opacity-90" style={{ backgroundColor: TEAL }}>
               {saveSearch.isPending ? 'Saving...' : 'Save search'}
             </Button>
           </form>
@@ -403,7 +719,7 @@ export function AdvancedSearchBrowser() {
                     applySavedSearch(s.queryFilters);
                     setManageOpen(false);
                   }}
-                  className="min-w-0 flex-1 truncate text-left text-sm font-medium text-foreground hover:text-gold"
+                  className="min-w-0 flex-1 truncate text-left text-sm font-medium text-foreground hover:opacity-80"
                 >
                   {s.title}
                 </button>
