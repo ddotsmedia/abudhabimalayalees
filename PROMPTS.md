@@ -10967,3 +10967,100 @@ adm-web` came back online with no crash-loop; no other PM2 process on
 this shared VPS was touched.
 
 Commits: `20060c8`, `6499574`, `1b31675`.
+
+## Advanced Professional Registration Form (2026-07-29/30)
+
+A ~450-line prompt asking to rebuild `register-form.tsx` (161 lines,
+plain name/email/password) into a 6-step AI onboarding wizard with its
+own literal schema (`member_skills`/`member_experience`/
+`member_education`/`member_certifications` tables, a `registration_step`
+column, etc). Flagged via `AskUserQuestion` before starting: this app's
+own multi-phase history already had most of it built under different
+routes — skills (`skills`/`memberSkills` + `profile.getSkillRecommendations`,
+a live deterministic peer/job-posting correlation), experience/
+education/certifications (all one `career_timeline` table, type enum
+job/education/certification/award/volunteer, full CRUD in `profile.ts`),
+LinkedIn import (`members.importFromLinkedIn`, Claude Haiku, URL-based —
+disclosed as inference from current profile data, not a real scrape),
+and two separate profile-completion-percentage systems
+(`profile-strength.ts` and `profile-completeness.ts`, the latter backing
+`/complete-profile`). Resolved: build the reconciled version — wire a
+new wizard into all of the above rather than duplicating them, adding
+only what was genuinely missing.
+
+Genuinely new: `professional_role`/`freelance_service_type`/
+`relocation_preference`/`notice_period` enums; resume upload + AI
+extraction (`auth.parseResume` — pdf-parse/mammoth for text extraction,
+the existing Tesseract OCR pipeline for an image resume, then the same
+raw-fetch-to-Claude-Haiku pattern every AI lib in this app already uses,
+degrading to `null` extraction — but a still-uploaded file — when
+`ANTHROPIC_API_KEY` is unset, same as every other AI feature here);
+structured job-seeker employment preferences on `members`
+(employment-type/job-category/work-arrangement interests, salary
+expectation min/max/flexible, notice period, `open_to_work` — the
+posting-side equivalents already existed on `jobs`, nothing existed for
+the seeker side); a `registration_step` resume-tracker column; and the
+wizard shell itself (this app's first zustand use, step-navigation state
+only — no second copy of committed profile data; resuming after
+abandoning mid-wizard is driven by re-reading `registrationStep` from
+the server, not local storage).
+
+Reused as-is, not rebuilt: `skills`/`memberSkills`/`addSkill`/
+`removeSkill`/`getProfileSkills`/`listSkillsCatalog`,
+`profile.getSkillRecommendations`, `career_timeline`/
+`addTimelineEntry`/`updateTimelineEntry`/`deleteTimelineEntry`/
+`getTimeline`, `members.importFromLinkedIn`/`getImportSuggestions`/
+`applyImportSuggestion`, `PhotoCropModal`, `profile.generateProfileSummary`
+(the "AI suggests bio" feature), `members.updateVisibility`
+(`profile_visibility`: public/members_only/private — the task's own
+"recruiter_only" value doesn't exist and wasn't added),
+`profile.updateComplianceStatus` (ToS/Privacy agreements), and
+`profileCompletenessScore` (extended `updateCompleteProfile` already
+computes it as a side effect — no third scoring system). `occupation`
+doubles as the task's "professional headline" (no separate column —
+this schema had no prior distinct headline concept). `/complete-profile`
+itself is untouched, still the entry point Better Auth's
+`newUserCallbackURL` sends OAuth signups to and the page anyone
+revisits later to edit — retiring/redirecting it was scoped out as a
+larger, separate change.
+
+Step 1 folds this form's original account-creation fields (name/email/
+password/hCaptcha, unchanged `authClient.signUp.email` flow) in
+alongside the task's own new role-selection cards, since the task's own
+step list never re-addresses where those fields go and every later step
+needs a real session to save anything.
+
+**A real cross-step data-loss bug was caught by this session's own
+`createCaller` verification script before deploy, not after**:
+`updateCompleteProfile`'s four pre-existing fields (`careerLevel`/
+`professionalSummary`/`lookingFor`/`interestsAreas`) use "omitted from
+the request means clear this field" semantics, correct for
+`/complete-profile`'s single page (which always resends its whole local
+state) but wrong for a wizard calling the same mutation once per step
+with only that step's own fields — a later step's own omission was
+silently nulling out an earlier step's save. Fixed two ways: steps 3/6
+(which do have other fields of their own to save) now explicitly resend
+the already-known value for any of those 4 legacy fields they don't
+themselves render, and steps 4/5 (which only need to bump the step
+counter, nothing else) get a new dedicated `members.updateRegistrationStep`
+instead of routing a bare step-bump through the full mutation at all.
+
+Single additive migration `0084_wise_smiling_tiger.sql` (4 new enums, 13
+new columns, all nullable/defaulted). Verified live via a `createCaller`
+script (27/27 checks, one throwaway test user cleaned up in a `finally`
+block — confirmed zero leftover rows afterward) covering the full
+step-1-through-6 save sequence including the cross-step-preservation fix
+above, the skills/timeline CRUD, visibility/compliance saves, the
+resume-upload graceful-degrade contract, and the `protectedProcedure`
+gate on an anonymous caller. `pnpm tsc --noEmit`/`pnpm lint`/`pnpm build`
+all clean after fixing `pdf-parse` v2's breaking API change from v1
+(`new PDFParse({data}).getText()`, not a plain function call — the
+version that actually resolved via `pnpm add`), a missing `Linkedin`
+icon in `lucide-react` (swapped for `react-icons/fa`'s `FaLinkedin`,
+same existing brand-icon convention as `export-profile-dropdown.tsx`),
+an `<a>` tag ESLint wants as `next/link`, and an unused import. `pm2
+restart adm-web` came back online with no crash-loop; no other PM2
+process on this shared VPS was touched.
+
+Commits: `78e19d5`, `eb360a3`, `411fe35`, `d699cd6`, `e96413b` (includes
+migration 0084 + the cross-step data-loss fix), `4b50eff`.
