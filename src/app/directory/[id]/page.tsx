@@ -23,6 +23,8 @@ import { TimelineSection } from '@/components/directory/timeline-section';
 import { EarnedBadges } from '@/components/directory/earned-badges';
 import { SimilarProfilesSection } from '@/components/directory/similar-profiles-section';
 import { TrustScoreCard } from '@/components/directory/trust-score-card';
+import { EndorsedSkillsSection } from '@/components/directory/endorsed-skills-section';
+import { AchievementsSection } from '@/components/directory/achievements-section';
 import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata;
@@ -250,6 +252,12 @@ export default async function MemberDetailPage({
 
             <ShareProfileButton url={shareUrl} />
             <SocialLinksDisplay links={socialLinks} />
+
+            {!member.restricted && skills.length > 0 && (
+              <EndorsedSkillsSection memberId={member.id} isOwnProfile={session?.user?.id === member.userId} memberSkillNames={skills.map((s) => s.name)} />
+            )}
+
+            {!member.restricted && <AchievementsSection memberId={member.id} limit={5} showViewAll />}
 
             <div className="w-full border-t border-border pt-4">
               {member.restricted ? (

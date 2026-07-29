@@ -2174,8 +2174,13 @@ export const membersRouter = createTRPCRouter({
       bySkill.get(r.skill)!.push({ name: r.endorserName, photo: r.endorserPhoto, link: `/directory/${r.endorserId}` });
     }
 
+    // Task's own "show count + avatars of top 3 endorsers" is a UI
+    // concern (the client slices to 3 for the avatar stack) — the full
+    // list is also needed for the endorsement detail modal's own "list
+    // of endorsers" (task's own separate spec for that modal), so it's
+    // not truncated here.
     const endorsedSkills = [...bySkill.entries()]
-      .map(([skill, endorsers]) => ({ skill, endorserCount: endorsers.length, endorsers: endorsers.slice(0, 3) }))
+      .map(([skill, endorsers]) => ({ skill, endorserCount: endorsers.length, endorsers }))
       .sort((a, b) => b.endorserCount - a.endorserCount);
 
     return { endorsedSkills };

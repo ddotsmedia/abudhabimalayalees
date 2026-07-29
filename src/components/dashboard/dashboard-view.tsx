@@ -17,6 +17,9 @@ import { ExportProfileDropdown } from '@/components/dashboard/export-profile-dro
 import { MessagesSection } from '@/components/dashboard/messages-section';
 import { RecommendationsSection } from '@/components/dashboard/recommendations-section';
 import { TransactionHistory } from '@/components/classifieds/transaction-history';
+import { ProfileAnalyticsWidget } from '@/components/dashboard/profile-analytics-widget';
+import { FeaturedAchievementsWidget } from '@/components/dashboard/featured-achievements-widget';
+import { AchievementConfetti } from '@/components/dashboard/achievement-confetti';
 
 // Optimization Phase 5 task 2 — this was already conditionally *rendered*
 // only when the "Seller Analytics" tab is active, but it was still
@@ -46,6 +49,7 @@ export function DashboardView() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+      <AchievementConfetti />
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">My Dashboard</h1>
@@ -84,7 +88,12 @@ export function DashboardView() {
         <CompletionProgressSection />
       </div>
 
-      <div className="flex gap-1 overflow-x-auto border-b border-border">
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <ProfileAnalyticsWidget />
+        <FeaturedAchievementsWidget />
+      </div>
+
+      <div className="mt-6 flex gap-1 overflow-x-auto border-b border-border">
         {SECTIONS.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
