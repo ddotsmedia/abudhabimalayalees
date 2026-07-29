@@ -83,7 +83,9 @@ export function TrustLeaderboard() {
                     <tr key={row.memberId} className={cn('border-t border-border', isYou && 'bg-gold/10')}>
                       <td className="px-4 py-3 font-medium text-foreground">{RANK_MEDALS[row.rank] ?? row.rank}</td>
                       <td className="px-4 py-3 text-foreground">
-                        {row.memberName}
+                        <Link href={`/directory/${row.memberId}`} className="hover:underline">
+                          {row.memberName}
+                        </Link>
                         {isYou && <span className="ml-2 text-xs text-gold">You are here</span>}
                       </td>
                       <td className="px-4 py-3 text-foreground">{row.score}</td>

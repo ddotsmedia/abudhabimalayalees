@@ -35,7 +35,7 @@ export const refereeRouter = createTRPCRouter({
 
     if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'This reference link is invalid.' });
     if (row.status === 'submitted') throw new TRPCError({ code: 'CONFLICT', message: 'A reference has already been submitted for this request.' });
-    if (row.status === 'expired' || row.expiresAt < new Date()) throw new TRPCError({ code: 'GONE', message: 'This reference link has expired.' });
+    if (row.status === 'expired' || row.expiresAt < new Date()) throw new TRPCError({ code: 'NOT_FOUND', message: 'This reference link has expired.' });
 
     return { memberName: row.memberName, memberPhoto: row.memberPhoto };
   }),
@@ -52,7 +52,7 @@ export const refereeRouter = createTRPCRouter({
       const [row] = await ctx.db.select().from(referenceRequests).where(eq(referenceRequests.token, input.token)).limit(1);
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'This reference link is invalid.' });
       if (row.status === 'submitted') throw new TRPCError({ code: 'CONFLICT', message: 'A reference has already been submitted for this request.' });
-      if (row.status === 'expired' || row.expiresAt < new Date()) throw new TRPCError({ code: 'GONE', message: 'This reference link has expired.' });
+      if (row.status === 'expired' || row.expiresAt < new Date()) throw new TRPCError({ code: 'NOT_FOUND', message: 'This reference link has expired.' });
 
       const submittedAt = new Date();
       await ctx.db

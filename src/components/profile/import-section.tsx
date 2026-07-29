@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Linkedin, Loader2, Sparkles, PlusCircle, AlertCircle } from 'lucide-react';
+import { Loader2, Sparkles, PlusCircle, AlertCircle } from 'lucide-react';
+import { FaLinkedin } from 'react-icons/fa';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -60,7 +61,7 @@ export function ImportSection() {
     <div className="flex flex-col gap-6">
       <div className="rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
         <h1 className="flex items-center gap-2 font-heading text-xl font-semibold text-foreground sm:text-2xl">
-          <Linkedin className="size-6 text-gold" /> Import from LinkedIn
+          <FaLinkedin className="size-6 text-gold" /> Import from LinkedIn
         </h1>
         <p className="mt-1 text-sm text-text-secondary">Paste your LinkedIn profile URL to get AI-powered suggestions for your community profile.</p>
 

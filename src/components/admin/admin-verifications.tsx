@@ -97,6 +97,7 @@ export function AdminVerifications() {
         <Select
           value={typeFilter}
           onValueChange={(v) => {
+            if (!v) return;
             setTypeFilter(v);
             setPage(1);
           }}
@@ -201,10 +202,10 @@ function ReviewDialogContent({ item, onDone }: { item: PendingItem; onDone: () =
         {item.documentUrl && (
           <div className="flex flex-col gap-2">
             {isImageUrl(item.documentUrl) ? (
-              // eslint-disable-next-line @next/next/no-img-element -- an
-              // admin-only review lightbox for an arbitrary uploaded
+              // An admin-only review lightbox for an arbitrary uploaded
               // file path; next/image's own domain allowlist doesn't fit
               // a user-uploaded, storage-adapter-relative URL here.
+              // eslint-disable-next-line @next/next/no-img-element
               <img src={item.documentUrl} alt="Submitted document" className="max-h-96 w-full rounded-lg border border-border object-contain" />
             ) : (
               <iframe src={item.documentUrl} title="Submitted document" className="h-96 w-full rounded-lg border border-border" />
