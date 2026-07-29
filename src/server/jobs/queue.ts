@@ -140,3 +140,28 @@ export const recommendationsQueue = new Queue(RECOMMENDATIONS_QUEUE, { connectio
 export const FEED_QUEUE = 'feed';
 
 export const feedQueue = new Queue(FEED_QUEUE, { connection: parseConnectionOptions() });
+
+// Advanced Security Phase 4, re-prompted — Feature 1's "verification
+// expires after 1 year" daily sweep. Own queue, same "distinct domain/
+// failure surface" reasoning as every other queue above.
+export const VERIFICATION_EXPIRY_QUEUE = 'verification-expiry';
+
+export const verificationExpiryQueue = new Queue(VERIFICATION_EXPIRY_QUEUE, { connection: parseConnectionOptions() });
+
+// Advanced Security Phase 4, re-prompted — Feature 3's 30-day reference-
+// request-window daily sweep. Own queue, same reasoning.
+export const REFERENCE_EXPIRY_QUEUE = 'reference-expiry';
+
+export const referenceExpiryQueue = new Queue(REFERENCE_EXPIRY_QUEUE, { connection: parseConnectionOptions() });
+
+// Advanced Security Phase 4, re-prompted — Feature 4's "daily cron 6am
+// (recalc activity_bonus for all members)." Own queue, same reasoning —
+// the other 4 trust-score bonuses are recomputed live on every read/
+// trigger call site (verification approval, reference submit, skill
+// add/remove, profile update), so this sweep exists specifically to
+// refresh the one bonus (activity) that decays purely with the passage
+// of time and would otherwise go stale for an inactive member with no
+// other trigger firing.
+export const TRUST_SCORE_QUEUE = 'trust-score';
+
+export const trustScoreQueue = new Queue(TRUST_SCORE_QUEUE, { connection: parseConnectionOptions() });

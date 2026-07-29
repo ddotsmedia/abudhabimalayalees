@@ -29,9 +29,17 @@ export const verificationRequests = pgTable(
     reviewedBy: text('reviewed_by').references(() => user.id, { onDelete: 'set null' }),
     reviewedAt: timestamp('reviewed_at'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
+    // Advanced Security Phase 4, re-prompted — task's own "verification
+    // expires after 1 year." Set only on approval (admin.reviewVerification),
+    // only for document/professional (the only types this table's own
+    // submit flow ever creates a row for — see IDENTITY_VERIFICATION_TYPE_VALUES'
+    // own comment on why email/phone never reach this table at all).
+    expiresAt: timestamp('expires_at'),
   },
   (table) => [
     index('verification_requests_member_id_idx').on(table.memberId),
     index('verification_requests_status_idx').on(table.status),
+    index('verification_requests_created_at_idx').on(table.createdAt),
+    index('verification_requests_expires_at_idx').on(table.expiresAt),
   ]
 );

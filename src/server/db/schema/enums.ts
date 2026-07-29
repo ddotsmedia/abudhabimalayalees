@@ -473,5 +473,24 @@ export const feedItemTypeEnum = pgEnum('feed_item_type', FEED_ITEM_TYPE_VALUES);
 // as admin.verifyBadge only handling license/business.
 export const IDENTITY_VERIFICATION_TYPE_VALUES = ['email', 'phone', 'document', 'professional'] as const;
 export const identityVerificationTypeEnum = pgEnum('identity_verification_type', IDENTITY_VERIFICATION_TYPE_VALUES);
-export const IDENTITY_VERIFICATION_STATUS_VALUES = ['pending', 'approved', 'rejected'] as const;
+// Advanced Security Phase 4, re-prompted — 'expired' added (task's own
+// "verification expires after 1 year" + testing checklist's "cron marks
+// expired, level downgrades"). Postgres enum additions are additive
+// (ALTER TYPE ... ADD VALUE), safe alongside the "additive migrations
+// only" rule.
+export const IDENTITY_VERIFICATION_STATUS_VALUES = ['pending', 'approved', 'rejected', 'expired'] as const;
 export const identityVerificationStatusEnum = pgEnum('identity_verification_status', IDENTITY_VERIFICATION_STATUS_VALUES);
+
+// Advanced Security Phase 4, re-prompted — Feature 2 (LinkedIn/platform
+// import).
+export const PROFILE_IMPORT_STATUS_VALUES = ['pending', 'completed', 'failed'] as const;
+export const profileImportStatusEnum = pgEnum('profile_import_status', PROFILE_IMPORT_STATUS_VALUES);
+
+// Advanced Security Phase 4, re-prompted — Feature 3 (professional
+// references).
+export const REFERENCE_REQUEST_STATUS_VALUES = ['pending', 'submitted', 'expired'] as const;
+export const referenceRequestStatusEnum = pgEnum('reference_request_status', REFERENCE_REQUEST_STATUS_VALUES);
+
+// Advanced Security Phase 4, re-prompted — Feature 4 (trust score tiers).
+export const TRUST_TIER_VALUES = ['Newcomer', 'Active', 'Trusted', 'Established', 'Ambassador'] as const;
+export const trustTierEnum = pgEnum('trust_tier', TRUST_TIER_VALUES);

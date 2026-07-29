@@ -89,4 +89,20 @@ export const verificationRouter = createTRPCRouter({
 
     return { verificationLevel, requests };
   }),
+
+  // Advanced Security Phase 4, re-prompted — task's own "only member can
+  // cancel own pending request." A pending row is simply deleted (not
+  // marked 'rejected', which would misleadingly imply admin action) so
+  // the same-type resubmit path immediately re-opens.
+  cancelRequest: protectedProcedure
+    .input(z.object({ requestId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const memberId = await resolveOwnMemberId(ctx.db, ctx.userId);
+      const [deleted] = await ctx.db
+        .delete(verificationRequests)
+        .where(and(eq(verificationRequests.id, input.requestId), eq(verificationRequests.memberId, memberId), eq(verificationRequests.status, 'pending')))
+        .returning({ id: verificationRequests.id });
+      if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'No pending request found to cancel' });
+      return { success: true };
+    }),
 });

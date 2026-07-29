@@ -28,6 +28,11 @@
 // Hyper-Personalization Phase 3.3 — eleventh worker, the daily 6am feed
 // sweep (same all-members-recompute/per-save-in-process split as the
 // tenth worker above — see src/server/jobs/feed-worker.ts).
+// Advanced Security Phase 4, re-prompted — twelfth/thirteenth/fourteenth
+// workers: verification-expiry (2:30am, marks year-old approved
+// verifications expired), reference-expiry (2:45am, marks lapsed 30-day
+// reference requests expired), trust-score (6:15am, the daily
+// activity_bonus recompute for all members).
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { startEmailCampaignWorker } = await import('@/server/jobs/email-campaigns-worker');
@@ -52,5 +57,11 @@ export async function register() {
     startRecommendationsWorker();
     const { startFeedWorker } = await import('@/server/jobs/feed-worker');
     startFeedWorker();
+    const { startVerificationExpiryWorker } = await import('@/server/jobs/verification-expiry-worker');
+    startVerificationExpiryWorker();
+    const { startReferenceExpiryWorker } = await import('@/server/jobs/reference-expiry-worker');
+    startReferenceExpiryWorker();
+    const { startTrustScoreWorker } = await import('@/server/jobs/trust-score-worker');
+    startTrustScoreWorker();
   }
 }

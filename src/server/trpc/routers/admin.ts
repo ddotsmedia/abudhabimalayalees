@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, count, eq, desc, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, count, eq, desc, asc, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, adminProcedure } from '@/server/trpc/trpc';
 import { getCacheStats } from '@/lib/cache';
 import {
@@ -35,10 +35,13 @@ import {
   BUSINESS_CATEGORY_VALUES,
   REVIEW_FLAGGED_REASON_VALUES,
   FEATURED_TYPE_VALUES,
+  IDENTITY_VERIFICATION_TYPE_VALUES,
+  IDENTITY_VERIFICATION_STATUS_VALUES,
 } from '@/server/db/schema/enums';
 import { setBusinessBadge } from '@/lib/badges';
 import { recomputeVerificationLevel } from '@/lib/verification-level';
 import { recomputeMemberVerificationLevel } from '@/lib/member-verification-level';
+import { recomputeTrustScore } from '@/lib/trust-score';
 import { sendEmail } from '@/lib/email';
 import { NAP_PHONE_REGEX } from '@/lib/nap-validation';
 import { auditAllPages } from '@/lib/heading-audit';
@@ -164,6 +167,7 @@ export const adminRouter = createTRPCRouter({
       [newsTotal],
       [pendingReviewsTotal],
       [pendingCaseStudiesTotal],
+      [pendingVerificationsTotal],
     ] = await Promise.all([
       ctx.db.select({ total: count() }).from(members),
       ctx.db.select({ total: count() }).from(businesses),
@@ -179,6 +183,9 @@ export const adminRouter = createTRPCRouter({
       // Business Directory Phase 1.4 — same reasoning, case studies
       // awaiting admin approval.
       ctx.db.select({ total: count() }).from(caseStudies).where(eq(caseStudies.isPublished, false)),
+      // Advanced Security Phase 4, re-prompted — task's own literal
+      // "Dashboard widget: Pending Verifications: 23 (count)."
+      ctx.db.select({ total: count() }).from(verificationRequests).where(eq(verificationRequests.status, 'pending')),
     ]);
 
     return {
@@ -192,6 +199,7 @@ export const adminRouter = createTRPCRouter({
       newsPosts: newsTotal?.total ?? 0,
       pendingReviews: pendingReviewsTotal?.total ?? 0,
       pendingCaseStudies: pendingCaseStudiesTotal?.total ?? 0,
+      pendingVerifications: pendingVerificationsTotal?.total ?? 0,
     };
   }),
 
@@ -342,10 +350,27 @@ export const adminRouter = createTRPCRouter({
   // Joined against `members` for display; a member row can't be missing
   // (verificationRequests.memberId is a NOT NULL FK), so this is a plain
   // inner join, not left-joined defensively.
+  // Advanced Security Phase 4, re-prompted — extended with task's own
+  // "filter: type, sort (oldest, newest)." Default sort flipped to
+  // oldest-first (task's own literal "sort by oldest first" for the
+  // queue itself) from this procedure's original newest-first — an
+  // admin queue is meant to be worked off the back, not have its newest
+  // arrival jump the line. `status` defaults to 'pending' (the queue)
+  // but accepts any value so the same procedure serves task 5's
+  // "Approved requests move to archive tab" without a second,
+  // near-duplicate query.
   getPendingVerifications: adminProcedure
-    .input(z.object({ page: z.number().int().min(1).default(1) }))
+    .input(
+      z.object({
+        page: z.number().int().min(1).default(1),
+        type: z.enum(IDENTITY_VERIFICATION_TYPE_VALUES).optional(),
+        status: z.enum(IDENTITY_VERIFICATION_STATUS_VALUES).default('pending'),
+        sort: z.enum(['oldest', 'newest']).default('oldest'),
+      })
+    )
     .query(async ({ ctx, input }) => {
-      const where = eq(verificationRequests.status, 'pending');
+      const where = input.type ? and(eq(verificationRequests.status, input.status), eq(verificationRequests.verificationType, input.type)) : eq(verificationRequests.status, input.status);
+      const orderBy = input.sort === 'oldest' ? asc(verificationRequests.createdAt) : desc(verificationRequests.createdAt);
       const [rows, totalRows] = await Promise.all([
         ctx.db
           .select({
@@ -354,13 +379,17 @@ export const adminRouter = createTRPCRouter({
             memberName: members.name,
             memberPhoto: members.photo,
             verificationType: verificationRequests.verificationType,
+            status: verificationRequests.status,
             documentUrl: verificationRequests.documentUrl,
+            adminNotes: verificationRequests.adminNotes,
             createdAt: verificationRequests.createdAt,
+            reviewedAt: verificationRequests.reviewedAt,
+            expiresAt: verificationRequests.expiresAt,
           })
           .from(verificationRequests)
           .innerJoin(members, eq(members.id, verificationRequests.memberId))
           .where(where)
-          .orderBy(desc(verificationRequests.createdAt))
+          .orderBy(orderBy)
           .limit(ADMIN_PAGE_SIZE)
           .offset((input.page - 1) * ADMIN_PAGE_SIZE),
         ctx.db.select({ total: count() }).from(verificationRequests).where(where),
@@ -389,13 +418,18 @@ export const adminRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const now = new Date();
+      // Task's own "verification expires after 1 year" — set only on
+      // approval; a rejected row has nothing to expire.
+      const oneYearFromNow = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
       const [result] = await ctx.db
         .update(verificationRequests)
         .set({
           status: input.approved ? 'approved' : 'rejected',
           adminNotes: input.notes ?? null,
           reviewedBy: ctx.userId,
-          reviewedAt: new Date(),
+          reviewedAt: now,
+          expiresAt: input.approved ? oneYearFromNow : null,
         })
         .where(eq(verificationRequests.id, input.requestId))
         .returning();
@@ -403,6 +437,7 @@ export const adminRouter = createTRPCRouter({
       if (!result) throw new TRPCError({ code: 'NOT_FOUND', message: 'Verification request not found' });
 
       const verificationLevel = await recomputeMemberVerificationLevel(ctx.db, result.memberId);
+      await recomputeTrustScore(ctx.db, result.memberId);
 
       const [member] = await ctx.db.select({ userId: members.userId }).from(members).where(eq(members.id, result.memberId)).limit(1);
       if (member?.userId) {

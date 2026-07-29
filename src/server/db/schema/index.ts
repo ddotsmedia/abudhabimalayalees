@@ -58,3 +58,6 @@ export * from './recommendations';
 export * from './feed-items';
 export * from './career-suggestions';
 export * from './verification-requests';
+export * from './profile-imports';
+export * from './reference-requests';
+export * from './profile-trust-scores';

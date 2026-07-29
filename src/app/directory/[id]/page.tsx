@@ -22,6 +22,7 @@ import { PersonalityBadge } from '@/components/directory/personality-badge';
 import { TimelineSection } from '@/components/directory/timeline-section';
 import { EarnedBadges } from '@/components/directory/earned-badges';
 import { SimilarProfilesSection } from '@/components/directory/similar-profiles-section';
+import { TrustScoreCard } from '@/components/directory/trust-score-card';
 import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata;
@@ -195,6 +196,7 @@ export default async function MemberDetailPage({
                   <EarnedBadges badges={earnedBadges} />
                 </div>
               )}
+              <TrustScoreCard memberId={member.id} />
             </div>
 
             {!member.restricted && (

@@ -1,12 +1,12 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, ilike, inArray, not, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, jobs, events, user, memberViewLog, profileEmbeddings, recommendations, personalityProfiles, socialLinks, savedSearches, careerSuggestions } from '@/server/db/schema';
+import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, jobs, events, user, memberViewLog, profileEmbeddings, recommendations, personalityProfiles, socialLinks, savedSearches, careerSuggestions, profileImports, referenceRequests, profileTrustScores, careerTimeline } from '@/server/db/schema';
 import { SLOT_MINUTES, timeToMinutes, minutesToTime, dayOfWeekFromDateString } from '@/lib/service-scheduling';
-import { sendEmail } from '@/lib/email';
+import { sendEmail, isEmailConfigured } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { scheduleBookingReminders } from '@/server/jobs/booking-reminders';
 import { buildGoogleCalendarUrl, buildIcsContent } from '@/lib/calendar-links';
@@ -25,6 +25,8 @@ import { cosineSimilarity } from '@/lib/profile-embeddings/tfidf';
 import { generateRecommendationsForMember } from '@/lib/recommendations/generate';
 import { generateFeedForMember } from '@/lib/feed/generate';
 import { generateCareerSuggestions as generateCareerSuggestionsFromAi, isAiConfigured as isCareerAiConfigured } from '@/lib/ai/career-path';
+import { generateLinkedInImportSuggestions, isAiConfigured as isImportAiConfigured } from '@/lib/ai/linkedin-import';
+import { recomputeTrustScore, tierForScore } from '@/lib/trust-score';
 
 // Registration Phase 8.4 task 1 — "profile.addPhotos (10 per day per
 // user)" doesn't literally exist anywhere in this router (checked via a
@@ -859,6 +861,9 @@ export const membersRouter = createTRPCRouter({
       // when profile updates," same in-process (no BullMQ hop) call
       // shape as generateRecommendationsForMember right above.
       await generateFeedForMember(ctx.db, result.id);
+      // Advanced Security Phase 4, re-prompted — task's own "Profile
+      // update (engagement_bonus += 1)" trigger.
+      await recomputeTrustScore(ctx.db, result.id, { bumpEngagement: true });
       return result;
     }),
 
@@ -969,6 +974,9 @@ export const membersRouter = createTRPCRouter({
       await generateRecommendationsForMember(ctx.db, result.id);
       // Hyper-Personalization Phase 3.3 task 4 — same on-demand trigger.
       await generateFeedForMember(ctx.db, result.id);
+      // Advanced Security Phase 4, re-prompted — same engagement_bonus
+      // trigger as updateOwnProfile above.
+      await recomputeTrustScore(ctx.db, result.id, { bumpEngagement: true });
       return result;
     }),
 
@@ -1044,6 +1052,9 @@ export const membersRouter = createTRPCRouter({
       // Hyper-Personalization Phase 3.3 task 4 — same reasoning, for feed
       // scoring.
       await generateFeedForMember(ctx.db, member.id);
+      // Advanced Security Phase 4, re-prompted — skill count is this
+      // app's disclosed endorsement_bonus proxy (see trust-score.ts).
+      await recomputeTrustScore(ctx.db, member.id);
       return { skillId: skill.id, name: skill.name, slug: skill.slug, proficiencyLevel: input.proficiencyLevel ?? null };
     }),
 
@@ -1073,6 +1084,9 @@ export const membersRouter = createTRPCRouter({
       // Hyper-Personalization Phase 3.3 task 4 — same reasoning, for feed
       // scoring.
       await generateFeedForMember(ctx.db, member.id);
+      // Advanced Security Phase 4, re-prompted — same endorsement_bonus
+      // proxy reasoning as addSkill above.
+      await recomputeTrustScore(ctx.db, member.id);
       return { skillId: input.skillId };
     }),
 
@@ -1644,4 +1658,256 @@ export const membersRouter = createTRPCRouter({
 
     return { id: existing.id };
   }),
+
+  // Advanced Security Phase 4, re-prompted — Feature 2. Claude cannot
+  // actually browse the LinkedIn URL itself (no tool access in this raw-
+  // fetch integration, same posture as every other AI lib in this app) —
+  // see src/lib/ai/linkedin-import.ts's own comment for the disclosed
+  // "suggestions based on current profile data, not a real scrape" gap.
+  importFromLinkedIn: protectedProcedure
+    .input(z.object({ linkedinUrl: z.string().trim().url() }))
+    .mutation(async ({ ctx, input }) => {
+      if (!/^https?:\/\/([a-z]{2,3}\.)?linkedin\.com\/(in|company)\//i.test(input.linkedinUrl)) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Enter a linkedin.com/in/... or linkedin.com/company/... URL.' });
+      }
+
+      const [member] = await ctx.db
+        .insert(members)
+        .values({ userId: ctx.userId, name: ctx.session.user.name })
+        .onConflictDoUpdate({ target: members.userId, set: { updatedAt: new Date() } })
+        .returning({ id: members.id });
+
+      // Task's own "3 imports per day per member."
+      const rateLimit = await checkRateLimit(`linkedin-import:member:${member.id}`, 3, 24 * 60 * 60);
+      if (!rateLimit.allowed) {
+        throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: `You can only run 3 LinkedIn imports per day. Try again in ${formatRetryAfter(rateLimit.retryAfterSeconds)}.` });
+      }
+
+      if (!isImportAiConfigured()) {
+        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: "LinkedIn import isn't available yet — this feature needs an Anthropic API key that hasn't been configured." });
+      }
+
+      const [memberRow] = await ctx.db
+        .select({ occupation: members.occupation, company: members.company, professionalSummary: members.professionalSummary })
+        .from(members)
+        .where(eq(members.id, member.id))
+        .limit(1);
+      const skillRows = await ctx.db.select({ name: skills.name }).from(memberSkills).innerJoin(skills, eq(memberSkills.skillId, skills.id)).where(eq(memberSkills.memberId, member.id));
+
+      const suggestions = await generateLinkedInImportSuggestions({
+        linkedinUrl: input.linkedinUrl,
+        occupation: memberRow?.occupation ?? null,
+        company: memberRow?.company ?? null,
+        professionalSummary: memberRow?.professionalSummary ?? null,
+        skillNames: skillRows.map((r) => r.name),
+      });
+
+      const [row] = await ctx.db
+        .insert(profileImports)
+        .values({
+          memberId: member.id,
+          platform: 'LinkedIn',
+          importUrl: input.linkedinUrl,
+          importedData: suggestions,
+          status: suggestions ? 'completed' : 'failed',
+        })
+        .onConflictDoUpdate({
+          target: [profileImports.memberId, profileImports.platform],
+          set: { importUrl: input.linkedinUrl, importedData: suggestions, status: suggestions ? 'completed' : 'failed', createdAt: new Date() },
+        })
+        .returning();
+
+      if (!suggestions) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Could not generate import suggestions right now.' });
+
+      return { id: row.id, status: row.status, suggestions };
+    }),
+
+  // Unbriefed but necessary — /profile/import needs a way to re-show a
+  // previously-generated result on load without spending the daily
+  // rate-limit budget, same "read-only companion query" pattern as
+  // getCareerSuggestions/getProfileOptimizationSuggestions.
+  getImportSuggestions: protectedProcedure.input(z.object({ importId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!member) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+    const [row] = await ctx.db.select().from(profileImports).where(and(eq(profileImports.id, input.importId), eq(profileImports.memberId, member.id))).limit(1);
+    if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Import not found' });
+
+    return { data: row.importedData, createdAt: row.createdAt };
+  }),
+
+  applyImportSuggestion: protectedProcedure
+    .input(
+      z.object({
+        importId: z.string().uuid(),
+        field: z.enum(['summary', 'skills', 'timeline']),
+        value: z.union([z.string(), z.array(z.string()), z.object({ title: z.string(), company: z.string().optional(), description: z.string().optional() })]),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!member) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+      const [importRow] = await ctx.db.select({ id: profileImports.id }).from(profileImports).where(and(eq(profileImports.id, input.importId), eq(profileImports.memberId, member.id))).limit(1);
+      if (!importRow) throw new TRPCError({ code: 'NOT_FOUND', message: 'Import not found' });
+
+      if (input.field === 'summary') {
+        if (typeof input.value !== 'string') throw new TRPCError({ code: 'BAD_REQUEST', message: 'summary requires a string value' });
+        await ctx.db.update(members).set({ professionalSummary: input.value, updatedAt: new Date() }).where(eq(members.id, member.id));
+      } else if (input.field === 'skills') {
+        if (!Array.isArray(input.value)) throw new TRPCError({ code: 'BAD_REQUEST', message: 'skills requires an array of names' });
+        for (const name of input.value as string[]) {
+          const slug = slugify(name);
+          if (!slug) continue;
+          const [insertedSkill] = await ctx.db.insert(skills).values({ name: name.trim(), slug }).onConflictDoNothing({ target: skills.slug }).returning();
+          const skill = insertedSkill ?? (await ctx.db.select().from(skills).where(eq(skills.slug, slug)).limit(1))[0];
+          if (!skill) continue;
+          await ctx.db.insert(memberSkills).values({ memberId: member.id, skillId: skill.id }).onConflictDoNothing({ target: [memberSkills.memberId, memberSkills.skillId] });
+        }
+      } else {
+        const timelineValue = input.value as { title: string; company?: string; description?: string };
+        if (!timelineValue?.title) throw new TRPCError({ code: 'BAD_REQUEST', message: 'timeline requires at least a title' });
+        // Task's own suggestion shape (title/company/description) has no
+        // dates/type — defaults to 'job'/today/ongoing, same "reasonable
+        // default for AI-suggested data with no literal date" posture as
+        // every other AI-suggestion-apply path in this app.
+        await ctx.db.insert(careerTimeline).values({
+          memberId: member.id,
+          title: timelineValue.title,
+          company: timelineValue.company ?? null,
+          description: timelineValue.description ?? null,
+          startDate: new Date().toISOString().slice(0, 10),
+          isCurrent: true,
+          type: 'job',
+        });
+      }
+
+      await recomputeTrustScore(ctx.db, member.id, { bumpEngagement: true });
+      return { success: true };
+    }),
+
+  // Advanced Security Phase 4, re-prompted — Feature 3.
+  requestReference: protectedProcedure
+    .input(z.object({ refereeEmail: z.string().trim().email(), refereeName: z.string().trim().max(255).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const [member] = await ctx.db
+        .insert(members)
+        .values({ userId: ctx.userId, name: ctx.session.user.name })
+        .onConflictDoUpdate({ target: members.userId, set: { updatedAt: new Date() } })
+        .returning({ id: members.id, name: members.name });
+
+      const token = randomBytes(16).toString('hex');
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+      // Upsert on the (member, referee) unique pair — task's own literal
+      // constraint would otherwise permanently block a member from ever
+      // re-requesting from the same referee after a revoke/expiry;
+      // upserting resets a stale row to a fresh pending request instead
+      // of leaving that a dead end.
+      const [row] = await ctx.db
+        .insert(referenceRequests)
+        .values({ memberId: member.id, refereeEmail: input.refereeEmail, refereeName: input.refereeName ?? null, token, expiresAt })
+        .onConflictDoUpdate({
+          target: [referenceRequests.memberId, referenceRequests.refereeEmail],
+          set: { refereeName: input.refereeName ?? null, status: 'pending', token, submittedAt: null, referenceText: null, rating: null, createdAt: now, expiresAt },
+        })
+        .returning();
+
+      let emailSent = false;
+      if (isEmailConfigured()) {
+        const url = `${process.env.NEXT_PUBLIC_APP_URL ?? 'https://abudhabimalayalees.com'}/reference/${row.token}`;
+        await sendEmail({
+          to: input.refereeEmail,
+          subject: `${member.name} is requesting a professional reference`,
+          html: `<p>${member.name} has asked you to write them a short professional reference on Abu Dhabi Malayalees.</p><p><a href="${url}">Write a reference &rarr;</a></p>`,
+        });
+        emailSent = true;
+      }
+
+      return { id: row.id, status: row.status, emailSent };
+    }),
+
+  getMyReferences: protectedProcedure.query(async ({ ctx }) => {
+    const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!member) return { submitted: [], pending: [] };
+
+    const rows = await ctx.db.select().from(referenceRequests).where(eq(referenceRequests.memberId, member.id)).orderBy(desc(referenceRequests.createdAt));
+
+    const now = Date.now();
+    return {
+      submitted: rows
+        .filter((r) => r.status === 'submitted')
+        .map((r) => ({ id: r.id, refereeName: r.refereeName, referenceText: r.referenceText, rating: r.rating ? Number(r.rating) : null, submittedAt: r.submittedAt })),
+      pending: rows
+        .filter((r) => r.status === 'pending')
+        .map((r) => ({ id: r.id, refereeEmail: r.refereeEmail, requestedAt: r.createdAt, expiresInDays: Math.max(0, Math.ceil((r.expiresAt.getTime() - now) / 86_400_000)) })),
+    };
+  }),
+
+  revokeReferenceRequest: protectedProcedure
+    .input(z.object({ requestId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!member) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+      const [row] = await ctx.db
+        .update(referenceRequests)
+        .set({ status: 'expired', token: randomBytes(16).toString('hex') })
+        .where(and(eq(referenceRequests.id, input.requestId), eq(referenceRequests.memberId, member.id), eq(referenceRequests.status, 'pending')))
+        .returning();
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'No pending request found to cancel' });
+
+      if (isEmailConfigured()) {
+        await sendEmail({
+          to: row.refereeEmail,
+          subject: 'A reference request has been cancelled',
+          html: `<p>The reference request you received has been cancelled by the member — no action is needed.</p>`,
+        });
+      }
+
+      return { success: true };
+    }),
+
+  // Advanced Security Phase 4, re-prompted — Feature 4.
+  getTrustScore: publicProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const [row] = await ctx.db.select().from(profileTrustScores).where(eq(profileTrustScores.memberId, input.memberId)).limit(1);
+    if (!row) return { score: 0, tier: tierForScore(0), breakdown: null, lastUpdated: null };
+    return {
+      score: row.finalScore,
+      tier: row.tier,
+      breakdown: {
+        verification: row.verificationLevelBonus,
+        endorsements: row.endorsementBonus,
+        references: row.referenceBonus,
+        activity: row.activityBonus,
+        engagement: row.engagementBonus,
+        total: row.finalScore,
+      },
+      lastUpdated: row.lastUpdated,
+    };
+  }),
+
+  // `timeframe` is accepted (task's own literal input) but every window
+  // sorts the same live `final_score` snapshot — this table has no
+  // historical/point-in-time snapshot, only "current standing" (same
+  // "one row per member, overwritten" shape as career_suggestions), so
+  // there's no real week/month/year-old score to diff against for a
+  // genuine growth arrow. `growth` is disclosed as always 'steady'
+  // rather than fabricated. See BLOCKERS.md.
+  getTrustLeaderboard: publicProcedure
+    .input(z.object({ timeframe: z.enum(['week', 'month', 'year']).default('month'), limit: z.number().int().min(1).max(100).default(100) }))
+    .query(async ({ ctx, input }) => {
+      const rows = await ctx.db
+        .select({ memberId: profileTrustScores.memberId, memberName: members.name, score: profileTrustScores.finalScore, tier: profileTrustScores.tier })
+        .from(profileTrustScores)
+        .innerJoin(members, eq(members.id, profileTrustScores.memberId))
+        .where(and(eq(members.showOnDirectory, true), eq(members.isPubliclyVisible, true)))
+        .orderBy(desc(profileTrustScores.finalScore))
+        .limit(input.limit);
+
+      return {
+        leaderboard: rows.map((r, i) => ({ rank: i + 1, memberId: r.memberId, memberName: r.memberName, score: r.score, tier: r.tier, growth: 'steady' as const })),
+      };
+    }),
 });

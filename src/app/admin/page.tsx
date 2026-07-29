@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, MessageSquareWarning, BookOpen } from 'lucide-react';
+import { Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, MessageSquareWarning, BookOpen, ShieldCheck } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { getServerCaller } from '@/lib/trpc/server';
 import { AdminComplianceSummary } from '@/components/admin/admin-compliance-summary';
@@ -20,6 +20,9 @@ const TILES = [
   { key: 'pendingReviews' as const, label: 'Pending Reviews', icon: MessageSquareWarning, href: '/admin/reviews' },
   // Business Directory Phase 1.4 — same reasoning.
   { key: 'pendingCaseStudies' as const, label: 'Pending Case Studies', icon: BookOpen, href: '/admin/case-studies' },
+  // Advanced Security Phase 4, re-prompted — task's own literal
+  // "Dashboard widget: Pending Verifications: 23 (count)."
+  { key: 'pendingVerifications' as const, label: 'Pending Verifications', icon: ShieldCheck, href: '/admin/verifications' },
 ];
 
 export default async function AdminDashboardPage() {

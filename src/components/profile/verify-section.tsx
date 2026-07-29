@@ -23,7 +23,12 @@ const STATUS_STYLE: Record<string, { icon: typeof Clock; className: string }> = 
   pending: { icon: Clock, className: 'text-text-secondary' },
   approved: { icon: CheckCircle2, className: 'text-success' },
   rejected: { icon: XCircle, className: 'text-error' },
+  expired: { icon: ShieldAlert, className: 'text-text-secondary' },
 };
+
+function daysUntil(date: string | Date): number {
+  return Math.ceil((new Date(date).getTime() - Date.now()) / 86_400_000);
+}
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -43,6 +48,9 @@ export function VerifySection() {
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.verification.getMyRequests.useQuery();
   const submitRequest = trpc.verification.submitRequest.useMutation({
+    onSuccess: () => utils.verification.getMyRequests.invalidate(),
+  });
+  const cancelRequest = trpc.verification.cancelRequest.useMutation({
     onSuccess: () => utils.verification.getMyRequests.invalidate(),
   });
 
@@ -168,7 +176,24 @@ export function VerifySection() {
                       {req.adminNotes}
                     </p>
                   )}
+                  {req.status === 'approved' && req.expiresAt && (
+                    <p className="mt-1 text-xs text-text-secondary">
+                      {daysUntil(req.expiresAt) > 0 ? `Expires in ${daysUntil(req.expiresAt)} day${daysUntil(req.expiresAt) === 1 ? '' : 's'}` : 'Expired — resubmit to renew'}
+                    </p>
+                  )}
                 </div>
+                {req.status === 'pending' && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={cancelRequest.isPending}
+                    onClick={() => cancelRequest.mutate({ requestId: req.id })}
+                    className="shrink-0 text-text-secondary hover:text-error"
+                  >
+                    Cancel
+                  </Button>
+                )}
               </div>
             );
           })}

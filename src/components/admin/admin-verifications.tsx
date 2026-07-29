@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const TYPE_LABELS: Record<string, string> = {
   email: 'Email',
@@ -16,31 +17,113 @@ const TYPE_LABELS: Record<string, string> = {
   professional: 'Professional (Employment)',
 };
 
+const TABS = [
+  { key: 'pending' as const, label: 'Verification Queue' },
+  { key: 'archive' as const, label: 'Archive' },
+];
+
 type PendingItem = {
   id: string;
   memberId: string;
   memberName: string;
   memberPhoto: string | null;
   verificationType: string;
+  status: string;
   documentUrl: string | null;
+  adminNotes: string | null;
   createdAt: Date | string;
+  reviewedAt: Date | string | null;
+  expiresAt: Date | string | null;
 };
+
+function isImageUrl(url: string): boolean {
+  return /\.(jpe?g|png|webp)$/i.test(url);
+}
 
 // Advanced Security Phase 4.1 task 5 — the admin queue for member
 // identity verification, same list-page + review-dialog shape as
 // AdminVaultAudit (Registration Phase 4.4) and VerificationReviewPanel
 // (Registration Phase 4.2), but for this phase's own `verification_requests`
 // rather than either of those.
+//
+// Re-prompted extension: a "Verification Queue"/"Archive" tab (task's
+// own "Approved requests move to archive tab"), a type filter, a sort
+// toggle (default oldest-first, matching the task's own "sort by oldest
+// first"), and an inline image/PDF preview in the review dialog instead
+// of a plain external link.
 export function AdminVerifications() {
   const utils = trpc.useUtils();
+  const [tab, setTab] = useState<'pending' | 'archive'>('pending');
+  const [typeFilter, setTypeFilter] = useState<string>('all');
+  const [sort, setSort] = useState<'oldest' | 'newest'>('oldest');
   const [page, setPage] = useState(1);
   const [reviewing, setReviewing] = useState<PendingItem | null>(null);
-  const { data, isLoading } = trpc.admin.getPendingVerifications.useQuery({ page });
+
+  // Archive has no single "status" value — 'approved' is the archive's
+  // own default view; a member can still switch type without leaving
+  // the tab. Rejected/expired requests are reachable by combining the
+  // type filter with a status the query itself defaults to per-tab.
+  const status = tab === 'pending' ? 'pending' : 'approved';
+  const { data, isLoading } = trpc.admin.getPendingVerifications.useQuery({
+    page,
+    status,
+    type: typeFilter === 'all' ? undefined : (typeFilter as 'email' | 'phone' | 'document' | 'professional'),
+    sort,
+  });
 
   return (
     <div className="px-4 py-8 sm:px-6 sm:py-10">
       <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Identity Verifications</h1>
-      <p className="mt-1 text-sm text-text-secondary">{data ? `${data.total} pending request(s)` : 'Loading...'}</p>
+      <p className="mt-1 text-sm text-text-secondary">{data ? `${data.total} ${tab === 'pending' ? 'pending' : 'archived'} request(s)` : 'Loading...'}</p>
+
+      <div className="mt-4 flex gap-1 border-b border-border">
+        {TABS.map(({ key, label }) => (
+          <button
+            key={key}
+            onClick={() => {
+              setTab(key);
+              setPage(1);
+            }}
+            className={`border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+              tab === key ? 'border-gold text-foreground' : 'border-transparent text-text-secondary hover:text-foreground'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-3">
+        <Select
+          value={typeFilter}
+          onValueChange={(v) => {
+            setTypeFilter(v);
+            setPage(1);
+          }}
+        >
+          <SelectTrigger className="w-44">
+            <SelectValue placeholder="All types" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All types</SelectItem>
+            {Object.entries(TYPE_LABELS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select value={sort} onValueChange={(v) => setSort(v as 'oldest' | 'newest')}>
+          <SelectTrigger className="w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="oldest">Oldest first</SelectItem>
+            <SelectItem value="newest">Newest first</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
 
       {isLoading ? (
         <div className="mt-6 flex flex-col gap-2">
@@ -51,27 +134,27 @@ export function AdminVerifications() {
       ) : !data || data.items.length === 0 ? (
         <div className="mt-16 flex flex-col items-center gap-3 text-center">
           <BadgeCheck className="size-10 text-text-secondary" strokeWidth={1.5} />
-          <p className="text-text-secondary">No pending verification requests.</p>
+          <p className="text-text-secondary">No {tab === 'pending' ? 'pending' : 'archived'} verification requests.</p>
         </div>
       ) : (
         <div className="mt-6 flex flex-col gap-2">
           {data.items.map((item) => (
-            <div
-              key={item.id}
-              className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
-            >
+            <div key={item.id} className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-center gap-3">
                 <FileText className="size-5 shrink-0 text-text-secondary" />
                 <div className="min-w-0">
                   <p className="truncate font-medium text-foreground">{item.memberName}</p>
                   <p className="truncate text-sm text-text-secondary">
                     {TYPE_LABELS[item.verificationType] ?? item.verificationType} · Submitted {new Date(item.createdAt).toLocaleDateString()}
+                    {tab === 'archive' && ` · ${item.status[0].toUpperCase() + item.status.slice(1)}`}
                   </p>
                 </div>
               </div>
-              <Button variant="outline" size="sm" onClick={() => setReviewing(item)} className="shrink-0">
-                Review
-              </Button>
+              {tab === 'pending' && (
+                <Button variant="outline" size="sm" onClick={() => setReviewing(item)} className="shrink-0">
+                  Review
+                </Button>
+              )}
             </div>
           ))}
         </div>
@@ -116,15 +199,21 @@ function ReviewDialogContent({ item, onDone }: { item: PendingItem; onDone: () =
       <div className="mt-4 flex flex-col gap-4">
         <p className="text-sm text-text-secondary">{TYPE_LABELS[item.verificationType] ?? item.verificationType}</p>
         {item.documentUrl && (
-          <a
-            href={item.documentUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-2 rounded-lg border border-border p-3 text-sm text-gold underline underline-offset-2 hover:text-gold/80"
-          >
-            <FileText className="size-4" />
-            View submitted document
-          </a>
+          <div className="flex flex-col gap-2">
+            {isImageUrl(item.documentUrl) ? (
+              // eslint-disable-next-line @next/next/no-img-element -- an
+              // admin-only review lightbox for an arbitrary uploaded
+              // file path; next/image's own domain allowlist doesn't fit
+              // a user-uploaded, storage-adapter-relative URL here.
+              <img src={item.documentUrl} alt="Submitted document" className="max-h-96 w-full rounded-lg border border-border object-contain" />
+            ) : (
+              <iframe src={item.documentUrl} title="Submitted document" className="h-96 w-full rounded-lg border border-border" />
+            )}
+            <a href={item.documentUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-sm text-gold underline underline-offset-2 hover:text-gold/80">
+              <FileText className="size-4" />
+              Open in a new tab
+            </a>
+          </div>
         )}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="review-notes">Notes (shown to the member)</Label>
