@@ -1045,7 +1045,7 @@ export const membersRouter = createTRPCRouter({
       const skillsCount = existing ? await countMemberSkills(ctx.db, existing.id) : 0;
       const score = computeCompletenessScore({
         photo: photoUrl ?? existing?.photo ?? null,
-        uaeArea: 'uaeArea' in patch ? patch.uaeArea : (existing?.uaeArea ?? null),
+        uaeArea: 'uaeArea' in patch ? (patch.uaeArea ?? null) : (existing?.uaeArea ?? null),
         careerLevel: patch.careerLevel,
         professionalSummary: patch.professionalSummary,
         interestsAreas: patch.interestsAreas,

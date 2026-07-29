@@ -1,7 +1,11 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { CheckCircle2, FileText, Linkedin, Loader2, Upload } from 'lucide-react';
+import { CheckCircle2, FileText, Loader2, Upload } from 'lucide-react';
+// lucide-react ships zero brand icons (see export-profile-dropdown.tsx's
+// own comment) — reused here rather than a second brand-icon import for
+// the same platform.
+import { FaLinkedin } from 'react-icons/fa';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -94,7 +98,7 @@ export function ProfileImportStep({ onNext }: StepProps) {
           Resume/CV
         </Button>
         <Button type="button" variant={mode === 'linkedin' ? 'default' : 'outline'} className="flex-1 gap-1.5" onClick={() => setMode('linkedin')}>
-          <Linkedin className="size-4" />
+          <FaLinkedin className="size-4" />
           LinkedIn
         </Button>
       </div>
