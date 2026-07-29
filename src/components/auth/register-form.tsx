@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardDescription } from '@/components/ui/card';
 import { authClient } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc/client';
@@ -66,9 +67,9 @@ export function RegisterForm() {
           <CardDescription>Your profile is already set up.</CardDescription>
         </CardHeader>
         <CardContent>
-          <a href="/dashboard" className="font-medium text-gold-text hover:underline">
+          <Link href="/dashboard" className="font-medium text-gold-text hover:underline">
             Go to your dashboard
-          </a>
+          </Link>
         </CardContent>
       </Card>
     );
