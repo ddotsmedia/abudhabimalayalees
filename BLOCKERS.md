@@ -11747,3 +11747,92 @@ instruction and may need revisiting.
      recommendation/feed/saved-search/career-suggestion row they
      produced) was deleted at the end of the script and confirmed back
      to 0 via `psql`.
+
+230. **Advanced Security Phase 4 (2026-07-29)** — first prompt under this
+     numbering track, 4 real new features: (1) an additive delta on
+     Advanced Security Phase 4.1's already-live identity-verification
+     system (`expires_at` + a new `expired` status-enum value, a daily
+     cron that marks year-old approved verifications expired and
+     downgrades the member's level, `verification.cancelRequest`, and
+     admin-queue type/sort filters + an image/PDF preview instead of a
+     plain link); (2) LinkedIn/platform import (`profile_imports` table,
+     `src/lib/ai/linkedin-import.ts`, `member.importFromLinkedIn`/
+     `getImportSuggestions`/`applyImportSuggestion`); (3) a professional
+     reference system (`reference_requests` table, a new top-level
+     `referee` router for the public unauthenticated `/reference/
+     {token}` page); (4) a profile trust score (`profile_trust_scores`
+     table, `src/lib/trust-score.ts`, a trust-score card on
+     `/directory/[id]`, `/leaderboard/trust`). Migration `0080_furry_
+     molecule_man.sql` (drizzle-generated from schema, not hand-written —
+     entirely additive: 3 new enums, 3 new tables, 1 `ALTER TYPE ADD
+     VALUE`, 1 `ALTER TABLE ADD COLUMN`, indexes). The task's own literal
+     "single migration `0076_phase_4_security.sql`" wasn't used —
+     `0076` is already a real, unrelated migration (recommendations,
+     Hyper-Personalization Phase 3.1) and the task's path
+     (`/opt/abudhabimilayalees`, "mil" not "mal") is the same recurring
+     typo as the LLH phases, this project's real path unaffected.
+
+     Three disclosed, deliberate divergences from the task's literal
+     spec, same "substitute the closest real signal, don't invent a
+     feature that wasn't asked for" posture this codebase has used
+     throughout: (a) **no peer-endorsement system exists anywhere in
+     this app** (no "endorse this skill" UI action exists, and this
+     task's own UI section never asked for one either — only a trust-
+     score *display*) — `endorsement_bonus` uses the member's own
+     listed-skill count as the closest existing proxy, same substitution
+     class as Hyper-Personalization Phase 3.1's "mutual connections"
+     drop; (b) the task's own testing-checklist worked example ("5
+     endorsements -> +5", "1 reference -> +2") doesn't arithmetically
+     match the task's own DB-schema-section formula ("endorsement_bonus
+     = count/10", "reference_bonus = count/5") — implemented the literal
+     schema formula (floored integer division, so 5 skills/10 = 0 and 1
+     reference/5 = 0), not the checklist's own inconsistent example,
+     same "trust the schema over a checklist's own arithmetic" call as
+     the daily-vs-monthly cron mismatch in BLOCKERS.md #229; (c) the
+     task's own UI spec for "Request Reference" names an optional
+     "Message" textarea, but neither `requestReference`'s own literal
+     signature (`referee_email`, `referee_name` only) nor the
+     `reference_requests` DB schema has anywhere to store one — the
+     field renders disabled with a visible "not sent yet" note rather
+     than silently accepting and dropping member input.
+
+     `verification_requests.reviewedBy` still references `user.id` (not
+     `members.id` as this task's own literal spec says) — deliberately
+     left as Phase 4.1 originally built it (mirrors `businesses.
+     verifiedByAdminId`'s own shape) rather than changed, since an admin
+     is a `user` row and isn't guaranteed to have a `members` row at
+     all; switching the FK to `members.id` would make every existing
+     admin-without-a-profile unable to review anything. `requestReference`
+     upserts on the `(member_id, referee_email)` unique pair (task's own
+     literal constraint) rather than a plain insert — a plain insert
+     would permanently block re-requesting from the same referee after a
+     revoke/expiry, since the row from the first request would still
+     exist; upserting resets it to a fresh pending request instead.
+
+     Verified live via a `createCaller` script (31/31 checks) covering
+     all 4 features end-to-end: submit-review-approve-expire for
+     verification (including a genuine cron-driven level downgrade,
+     backdating `expiresAt` and running the real sweep function, not a
+     mocked date); the rate limit, apply-summary/apply-skills/apply-
+     timeline pipeline for import (the real Claude call itself is
+     untestable — `ANTHROPIC_API_KEY` is still absent, same disclosed
+     gap as Phase 3.4/#221 — verified via a manually-inserted,
+     realistically-shaped import row instead); the full public-token
+     lifecycle for references (lookup, submit, double-submit rejected,
+     expired-token rejected with a real error not a raw 500); and the
+     trust-score formula/tier boundaries/leaderboard ordering, plus the
+     documented endorsement/reference formula-vs-checklist mismatch
+     confirmed as intentional, not a bug. All synthetic data (2 users,
+     1 member, 2 skills, 1 career_timeline row, verification/import/
+     reference/trust-score rows) cleaned up and confirmed back to 0 via
+     `psql`. `pnpm tsc --noEmit`/`pnpm lint`/`pnpm build` all clean, `pm2
+     restart adm-web` came back online with no crash-loop and all 3 new
+     BullMQ schedulers (verification-expiry 2:30am, reference-expiry
+     2:45am, trust-score 6:15am) registered on boot per the PM2 logs; no
+     other PM2 process on this shared VPS was touched. One incidental
+     note: the deploy commit on the VPS was made with `git add -A` and
+     picked up two pre-existing untracked operational files
+     (`.prompts-progress`, `manage-prompts.sh`, a prompt-counter and its
+     shell script — not created by this session, harmless, no secrets)
+     that should have been added deliberately rather than swept in;
+     flagged here rather than silently left unmentioned.

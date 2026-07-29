@@ -10741,3 +10741,45 @@ restart adm-web` came back online with no crash-loop; no other PM2
 process on this shared VPS was touched. See BLOCKERS.md #229.
 
 Commits: `cd08e34`, `ddbd3af`, `ae27b2b`.
+
+**Advanced Security Phase 4 (2026-07-29)** — 4 new verification/trust
+features. (1) Extended the already-live Phase 4.1 identity-verification
+system: `expires_at` + a real daily expiry cron (year-old approved
+verifications flip to a new `expired` status and the member's level
+downgrades automatically), a member-facing `cancelRequest`, and
+admin-queue type/sort filters + an inline document preview. (2)
+LinkedIn/platform import — `profile_imports` table,
+`src/lib/ai/linkedin-import.ts` (same Claude Haiku pattern as every
+other AI feature in this app), `/profile/import` (URL input, Suggested
+Summary/Skills/Timeline/Missing Info sections, a real 3/day rate
+limit). (3) Professional references — `reference_requests` table, a
+new public `referee` router for the unauthenticated `/reference/
+{token}` page (star rating + 50-500 char text, real token-expiry/
+double-submit handling), `/profile/references` (submitted/pending
+lists, request modal, cancel). (4) Trust score — `profile_trust_scores`
+table, `src/lib/trust-score.ts` (verification/endorsement/reference/
+activity/engagement bonuses -> tier), a circular-progress trust card on
+`/directory/[id]`, `/leaderboard/trust`. Single drizzle-generated
+migration `0080_furry_molecule_man.sql` (3 enums, 3 tables, 1 enum
+value, 1 column, indexes — entirely additive). **No peer-endorsement
+system exists anywhere in this app and this task's own UI section never
+asked for an "endorse" action either** — `endorsement_bonus` uses the
+member's own skill count as the closest existing proxy, same
+substitution class as prior phases dropping "mutual connections."
+**The testing checklist's own worked example doesn't match the task's
+own DB-schema formula** (`count/10`/`count/5`) — implemented the
+literal schema formula (floored), not the checklist's inconsistent
+example numbers; disclosed, not silently "fixed" either way. Verified
+live via a `createCaller` script (31/31 checks): the full verification
+submit-approve-expire-downgrade lifecycle including a real cron-driven
+downgrade; import's rate limit + apply-suggestion pipeline (the actual
+Claude call remains untestable — no `ANTHROPIC_API_KEY` on this VPS,
+same gap as Phase 3.4); the full public reference-token lifecycle
+including double-submit and expired-token rejection; and the trust-score
+formula/tiers/leaderboard, with the endorsement/reference formula
+discrepancy confirmed intentional. `pnpm tsc --noEmit`/`pnpm lint`/`pnpm
+build` all clean, `pm2 restart adm-web` came back online with all 3 new
+daily BullMQ schedulers registered on boot; no other PM2 process
+touched. See BLOCKERS.md #230.
+
+Commit: `ce43ab8`.
