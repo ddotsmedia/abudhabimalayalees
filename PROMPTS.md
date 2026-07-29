@@ -10893,3 +10893,77 @@ no crash-loop; no other PM2 process on this shared VPS was touched.
 
 Commits: `6c23a2f`, `0354c77` (includes the migration 0082 + journal
 fix), `7186d94`.
+
+## Advanced Business Directory: deferred-items follow-up (2026-07-29)
+
+Same ~300-line prompt resent verbatim in a later session; the prior
+session's own PROMPTS.md entry above (and BLOCKERS.md #232) already
+documented that most of it was live — flagged the duplication via
+`AskUserQuestion` before starting. Resolved: build just the six items
+that entry's own header comment had explicitly scoped out (voice
+search, PDF export, trending cron, heat map, radius-draw tool,
+cross-device search history), leaving the existing route/schema/AI-
+search/compare backend untouched.
+
+Voice search: Web Speech API (`SpeechRecognition`/
+`webkitSpeechRecognition`, feature-detected — no npm package, nothing
+else in this repo has vendor-prefixed browser API typings, so a new
+`src/types/speech-recognition.d.ts` ambient declaration was added) feeds
+a recognized transcript through the exact same `parseNaturalLanguageQuery`
+path the typed AI search bar already used (`onAiSearchSubmit` extracted
+into a shared `runAiSearch` in `advanced-search-browser.tsx`).
+
+PDF export: `comparison.exportComparisonPdf`, reusing
+`compareBusinesses`' own batched-query logic (extracted into
+`buildComparisonRows`) via `@react-pdf/renderer` (already a dependency,
+same pattern `profile-export.ts`'s existing resume PDF already
+established) — a new `ComparisonPdfDocument`, contact info deliberately
+omitted from the file (a download persists after the page's own
+`contactInfoVisible` gate no longer applies), a `ComparisonPdfButton`
+client component on `/business-directory/compare`.
+
+Trending cron: `businesses.trendingScore` (new column) recomputed
+hourly by a new BullMQ worker (`trending-score-worker.ts`, the app's
+first hourly — not nightly/weekly — repeatable schedule) from
+`src/lib/trending-score.ts`, which diffs `views` against a new
+`business_view_snapshots` rolling window (pruned past 48h) since
+`views` itself has no timestamp trail of its own. Replaces the prior
+session's disclosed lifetime-views proxy for both the `'trending'` sort
+and the `isTrending` card badge (now `trendingScore >= 5`).
+
+Heat map + radius-draw: both added to the existing
+`BusinessDirectoryMap` (mapbox-gl). Heat map is a 4th layer on the same
+`directory-businesses` source, toggled via layout visibility against
+the pin/cluster layers. Radius-draw is a "click the map to set center"
+control + 5/10/20km chips, drawing a circle overlay via a plain
+haversine destination-point formula (no turf.js in this project) and
+bubbling the picked center/radius up to `AdvancedSearchBrowser`, which
+folds it into the `filters` prop — wiring a real UI onto the
+`radiusKm`/`lat`/`lng` server-side plumbing the prior session had
+already built but left with no control.
+
+Cross-device search history: new `search_history` table (distinct from
+the pre-existing `saved_searches` — an automatic per-search log, not an
+explicit named bookmark), `search.logSearch`/`getSearchHistory`/
+`clearSearchHistory` (protected, server-stored so it syncs across
+devices unlike a localStorage list), capped at 20 rows/user, skips an
+exact-duplicate consecutive entry. Logged client-side once a fresh
+(page 1) filtered search actually returns a result set.
+
+Single additive migration `0083_worried_shiva.sql` (2 new tables, 1
+column, 3 indexes). Verified live via a `createCaller` script (21/21
+checks, transient seeded businesses cleaned up in a `finally` block —
+confirmed zero leftover rows afterward) covering the trending-score
+delta math across two simulated hourly runs, the trending sort/badge
+threshold, the PDF's own magic-byte/size sanity check, the search-
+history dedup/cap/clear lifecycle plus its `protectedProcedure` gate,
+and `getMapListings`' radius filter. `pnpm tsc --noEmit`/`pnpm lint`/
+`pnpm build` all clean after fixing a `Style | undefined` array (react-
+pdf's typings, unlike React Native's, reject `undefined` array
+entries), a `set-state-in-effect` violation on the voice-search feature
+detection (switched to a lazy `useState` initializer), and a
+use-before-declare on the new `logSearch` mutation. `pm2 restart
+adm-web` came back online with no crash-loop; no other PM2 process on
+this shared VPS was touched.
+
+Commits: `20060c8`, `6499574`, `1b31675`.
