@@ -48,7 +48,7 @@ function priceRangeFor(business: ComparisonBusiness): { label: string; sortValue
   return { label, sortValue: min };
 }
 
-function MetricRow({ label, businesses, values, winners, render }: { label: string; businesses: ComparisonBusiness[]; values: (number | null)[]; winners: Set<number>; render: (b: ComparisonBusiness, i: number) => string }) {
+function MetricRow({ label, businesses, winners, render }: { label: string; businesses: ComparisonBusiness[]; winners: Set<number>; render: (b: ComparisonBusiness, i: number) => string }) {
   return (
     <View style={styles.row}>
       <Text style={styles.labelCell}>{label}</Text>
@@ -99,11 +99,10 @@ export function ComparisonPdfDocument({ businesses }: { businesses: ComparisonBu
           ))}
         </View>
 
-        <MetricRow label="Rating" businesses={businesses} values={businesses.map((b) => b.avgRating)} winners={ratingWinners} render={(b) => (b.avgRating != null ? `${b.avgRating.toFixed(1)} (${b.reviewCount} reviews)` : 'No reviews')} />
+        <MetricRow label="Rating" businesses={businesses} winners={ratingWinners} render={(b) => (b.avgRating != null ? `${b.avgRating.toFixed(1)} (${b.reviewCount} reviews)` : 'No reviews')} />
         <MetricRow
           label="Years in business"
           businesses={businesses}
-          values={businesses.map((b) => b.yearsInBusiness)}
           winners={yearsWinners}
           render={(b) => (b.yearsInBusiness != null ? `${b.yearsInBusiness} yr${b.yearsInBusiness === 1 ? '' : 's'}` : '—')}
         />
@@ -148,7 +147,7 @@ export function ComparisonPdfDocument({ businesses }: { businesses: ComparisonBu
             </View>
           ))}
         </View>
-        <MetricRow label="Price range" businesses={businesses} values={prices.map((p) => p.sortValue)} winners={priceWinners} render={(_b, i) => prices[i].label} />
+        <MetricRow label="Price range" businesses={businesses} winners={priceWinners} render={(_b, i) => prices[i].label} />
         <View style={styles.row}>
           <Text style={styles.labelCell}>Website</Text>
           {businesses.map((b) => (

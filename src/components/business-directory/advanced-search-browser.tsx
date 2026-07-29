@@ -135,10 +135,12 @@ export function AdvancedSearchBrowser() {
   // no server-render equivalent at all, so the mic button is simply
   // absent rather than shown-then-broken when unsupported.
   const speechRecognitionRef = useRef<SpeechRecognitionInstance | null>(null);
-  const [voiceSupported, setVoiceSupported] = useState(false);
-  useEffect(() => {
-    setVoiceSupported(typeof window !== 'undefined' && !!(window.SpeechRecognition || window.webkitSpeechRecognition));
-  }, []);
+  // Lazy initializer (not an effect) -- this repo's own
+  // `react-hooks/set-state-in-effect` rule rejects a synchronous
+  // setState in an effect body; feature detection has nothing to
+  // "synchronize with an external system" over time, it just needs to
+  // run once before first render.
+  const [voiceSupported] = useState(() => typeof window !== 'undefined' && !!(window.SpeechRecognition || window.webkitSpeechRecognition));
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -227,6 +229,28 @@ export function AdvancedSearchBrowser() {
     return () => observer.disconnect();
   }, [viewMode, data, page, isFetching]);
 
+  const suggestions = trpc.search.getSuggestions.useQuery({ query: qInput.trim() || undefined });
+  const savedSearches = trpc.search.getSavedSearches.useQuery(undefined, { enabled: !!session?.user });
+  const favoriteIds = trpc.businesses.getMyFavoriteIds.useQuery(undefined, { enabled: !!session?.user });
+  const searchHistory = trpc.search.getSearchHistory.useQuery(undefined, { enabled: !!session?.user });
+
+  const saveSearch = trpc.search.saveSearch.useMutation({
+    onSuccess: () => {
+      utils.search.getSavedSearches.invalidate();
+      setSaveDialogOpen(false);
+      setSaveTitle('');
+    },
+  });
+  const deleteSavedSearch = trpc.search.deleteSavedSearch.useMutation({
+    onSuccess: () => utils.search.getSavedSearches.invalidate(),
+  });
+  const logSearch = trpc.search.logSearch.useMutation({
+    onSuccess: () => utils.search.getSearchHistory.invalidate(),
+  });
+  const clearSearchHistory = trpc.search.clearSearchHistory.useMutation({
+    onSuccess: () => utils.search.getSearchHistory.invalidate(),
+  });
+
   // Deferred-items follow-up -- "cross-device search history sync."
   // Logs a real, fresh (page 1) search once results land, never a
   // per-keystroke debounce tick -- same "log the search, not every
@@ -257,28 +281,6 @@ export function AdvancedSearchBrowser() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on `data` landing, not on `logSearch`'s own per-render mutation object identity
   }, [data, session?.user]);
-
-  const suggestions = trpc.search.getSuggestions.useQuery({ query: qInput.trim() || undefined });
-  const savedSearches = trpc.search.getSavedSearches.useQuery(undefined, { enabled: !!session?.user });
-  const favoriteIds = trpc.businesses.getMyFavoriteIds.useQuery(undefined, { enabled: !!session?.user });
-  const searchHistory = trpc.search.getSearchHistory.useQuery(undefined, { enabled: !!session?.user });
-
-  const saveSearch = trpc.search.saveSearch.useMutation({
-    onSuccess: () => {
-      utils.search.getSavedSearches.invalidate();
-      setSaveDialogOpen(false);
-      setSaveTitle('');
-    },
-  });
-  const deleteSavedSearch = trpc.search.deleteSavedSearch.useMutation({
-    onSuccess: () => utils.search.getSavedSearches.invalidate(),
-  });
-  const logSearch = trpc.search.logSearch.useMutation({
-    onSuccess: () => utils.search.getSearchHistory.invalidate(),
-  });
-  const clearSearchHistory = trpc.search.clearSearchHistory.useMutation({
-    onSuccess: () => utils.search.getSearchHistory.invalidate(),
-  });
   const toggleFavorite = trpc.businesses.toggleFavorite.useMutation({
     onSuccess: (result, variables) => {
       setFavoriteOverrides((prev) => ({ ...prev, [variables.businessId]: result.favorited }));
