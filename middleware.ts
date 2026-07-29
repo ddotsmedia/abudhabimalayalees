@@ -8,7 +8,7 @@ import { getSessionCookie } from 'better-auth/cookies';
 // is an optimistic redirect for signed-out users; the real role check for
 // /admin/* lives in src/app/admin/layout.tsx, a genuine Server Component
 // where the normal Drizzle adapter works correctly.
-const PROTECTED_PREFIXES = ['/dashboard', '/admin', '/jobs/new', '/classifieds/new', '/classifieds/bulk', '/profile', '/account'];
+const PROTECTED_PREFIXES = ['/dashboard', '/admin', '/jobs/new', '/classifieds/new', '/classifieds/bulk', '/profile', '/account', '/notifications', '/settings'];
 
 function matchesPrefix(pathname: string, prefixes: string[]) {
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));

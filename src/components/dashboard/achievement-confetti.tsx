@@ -46,7 +46,7 @@ function fireConfettiBurst() {
 }
 
 export function AchievementConfetti() {
-  const { data } = trpc.members.getAchievementCount.useQuery();
+  const { data } = trpc.members.getAchievementCount.useQuery({});
 
   useEffect(() => {
     if (!data) return;
