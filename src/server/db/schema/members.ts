@@ -1,7 +1,7 @@
 import { pgTable, uuid, varchar, text, timestamp, integer, boolean, jsonb, check, index } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { user } from './auth';
-import { membershipTypeEnum, membershipStatusEnum, uaeAreaEnum, profileVisibilityEnum, careerLevelEnum } from './enums';
+import { membershipTypeEnum, membershipStatusEnum, uaeAreaEnum, profileVisibilityEnum, careerLevelEnum, professionalRoleEnum, freelanceServiceTypeEnum, relocationPreferenceEnum, noticePeriodEnum } from './enums';
 import type { VisibilityRules } from '@/lib/profile-visibility';
 
 export const members = pgTable('members', {
@@ -101,6 +101,53 @@ export const members = pgTable('members', {
   // which is the unrelated admin-toggled "Verified Seller" classifieds
   // flag (Classifieds Phase 1), not a rename of it.
   verificationLevel: integer('verification_level').notNull().default(0),
+  // Advanced Professional Registration Form — Step 1's role selection.
+  // `occupation` above already serves as the free-text "headline" the
+  // task also asks for (both describe "what this member does/is" and
+  // this schema had no prior distinct "headline" concept — see
+  // BLOCKERS.md); no separate `professionalHeadline` column was added.
+  professionalRole: professionalRoleEnum('professional_role'),
+  freelanceServiceType: freelanceServiceTypeEnum('freelance_service_type'),
+  relocationPreference: relocationPreferenceEnum('relocation_preference'),
+  // Step 2/resume import. The extracted structured data itself is never
+  // persisted server-side beyond what the member confirms into real
+  // columns (occupation/skills/etc, same "generate, don't auto-apply"
+  // contract as profile.generateProfileSummary) — only the uploaded file
+  // itself and when it was last parsed.
+  resumeUrl: text('resume_url'),
+  resumeParsedAt: timestamp('resume_parsed_at'),
+  // Step 6 employment preferences. `employmentTypesInterested` validates
+  // against the pre-existing `JOB_TYPE_VALUES` (jobs.ts's own posting-
+  // side enum) at the Zod layer in members.updateCompleteProfile, same
+  // "plain jsonb array, no dedicated Postgres enum" modeling choice
+  // businesses.ts's own `amenities`/`supplierTypes` already established
+  // — this is the job-*seeker* side of that same enum, not a posting.
+  employmentTypesInterested: jsonb('employment_types_interested').$type<string[]>(),
+  // Validated against JOB_CATEGORY_VALUES (src/lib/job-categories.ts) —
+  // a small fixed checklist, not a real taxonomy table (same reasoning
+  // as `businesses.amenities`'s own comment on why a fixed list beats a
+  // new enum/junction table here).
+  jobCategoriesInterested: jsonb('job_categories_interested').$type<string[]>(),
+  // 'onsite' | 'hybrid' | 'remote' — task's own literal 3-value
+  // checklist, validated at the Zod layer only (same posture as the two
+  // jsonb columns above).
+  workArrangementsInterested: jsonb('work_arrangements_interested').$type<string[]>(),
+  salaryExpectationMin: integer('salary_expectation_min'),
+  salaryExpectationMax: integer('salary_expectation_max'),
+  salaryExpectationFlexible: boolean('salary_expectation_flexible').notNull().default(false),
+  noticePeriod: noticePeriodEnum('notice_period'),
+  // Task's own "Show in job matches"/"Receive job recommendations"
+  // toggles collapsed into one boolean — same "single combined toggle,
+  // no real behavioral difference" precedent updateOwnProfile's own
+  // `showOnDirectory`/`isPubliclyVisible` comment already established
+  // for this table, rather than two booleans nothing actually reads
+  // differently.
+  openToWork: boolean('open_to_work').notNull().default(true),
+  // Wizard resume/draft-continuation. 1-6 while in progress; left at 6
+  // (not cleared to null) once finished — a completed wizard has no
+  // "step to resume from" left to track, and keeping the last real value
+  // is simpler than introducing a second null-means-done state.
+  registrationStep: integer('registration_step').notNull().default(1),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 }, (table) => [

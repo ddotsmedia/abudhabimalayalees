@@ -517,3 +517,29 @@ export const achievementTypeEnum = pgEnum('achievement_type', ACHIEVEMENT_TYPE_V
 // notification type list.
 export const NOTIFICATION_TYPE_VALUES = ['endorsement', 'profile_view', 'recommendation', 'message', 'job_match', 'event', 'achievement'] as const;
 export const notificationTypeEnum = pgEnum('notification_type', NOTIFICATION_TYPE_VALUES);
+
+// Advanced Professional Registration Form — task's own Step 1 role
+// selection. Genuinely new; nothing on `members` categorized this
+// before (the closest existing concept, `careerLevel`, is a seniority
+// tier within a role, not the role itself — both are kept, not merged).
+export const PROFESSIONAL_ROLE_VALUES = ['job_seeker', 'freelancer', 'business_owner', 'educator', 'recruiter'] as const;
+export const professionalRoleEnum = pgEnum('professional_role', PROFESSIONAL_ROLE_VALUES);
+
+// Same task, Step 1's freelancer-only sub-role ("Service type"). Only
+// meaningful when professionalRole = 'freelancer' — nullable for every
+// other role, not enforced by a CHECK constraint (same "conditional
+// field, no DB-level gate" posture as businesses.ts's own
+// `bulkOrderMinQuantity` next to `bulkOrderCapable`).
+export const FREELANCE_SERVICE_TYPE_VALUES = ['coding', 'design', 'writing', 'consulting', 'other'] as const;
+export const freelanceServiceTypeEnum = pgEnum('freelance_service_type', FREELANCE_SERVICE_TYPE_VALUES);
+
+// Same task, Step 3's "Current status" radio. Distinct from the
+// existing `uaeArea` (which area a member is actually in) — this is
+// whether they'd consider relocating/remote work, a job-matching signal
+// `uaeArea` alone can't express.
+export const RELOCATION_PREFERENCE_VALUES = ['local', 'open_to_relocate', 'remote_only'] as const;
+export const relocationPreferenceEnum = pgEnum('relocation_preference', RELOCATION_PREFERENCE_VALUES);
+
+// Same task, Step 6's "Notice period" dropdown.
+export const NOTICE_PERIOD_VALUES = ['immediately', 'two_weeks', 'one_month', 'three_months'] as const;
+export const noticePeriodEnum = pgEnum('notice_period', NOTICE_PERIOD_VALUES);

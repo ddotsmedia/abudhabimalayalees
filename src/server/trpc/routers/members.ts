@@ -10,7 +10,8 @@ import { sendEmail, isEmailConfigured } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { scheduleBookingReminders } from '@/server/jobs/booking-reminders';
 import { buildGoogleCalendarUrl, buildIcsContent } from '@/lib/calendar-links';
-import { UAE_AREA_VALUES, KERALA_DISTRICT_VALUES, membershipTypeEnum, membershipStatusEnum, PROFILE_VISIBILITY_VALUES, CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES, RECOMMENDATION_TYPE_VALUES, WORK_STYLE_VALUES } from '@/server/db/schema/enums';
+import { UAE_AREA_VALUES, KERALA_DISTRICT_VALUES, membershipTypeEnum, membershipStatusEnum, PROFILE_VISIBILITY_VALUES, CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES, RECOMMENDATION_TYPE_VALUES, WORK_STYLE_VALUES, PROFESSIONAL_ROLE_VALUES, FREELANCE_SERVICE_TYPE_VALUES, RELOCATION_PREFERENCE_VALUES, NOTICE_PERIOD_VALUES, JOB_TYPE_VALUES } from '@/server/db/schema/enums';
+import { JOB_CATEGORY_VALUES, WORK_ARRANGEMENT_VALUES } from '@/lib/job-categories';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { getRelationship, canView, effectiveFieldTier, type VisibilityField } from '@/lib/profile-visibility';
 import { computeCompletenessScore } from '@/lib/profile-completeness';
@@ -954,11 +955,35 @@ export const membersRouter = createTRPCRouter({
           })
           .optional(),
         photoAltText: z.string().trim().min(1).max(300).optional(),
+        // Advanced Professional Registration Form — wizard fields folded
+        // into this same upsert-on-save mutation rather than a second
+        // one, so the wizard's progressive per-step saves (steps 1, 3,
+        // 6) all go through the one procedure that already does the
+        // create-on-save/badges/embeddings/recommendations/feed/trust
+        // side-effect cascade this table's onboarding writes need.
+        professionalRole: z.enum(PROFESSIONAL_ROLE_VALUES).optional(),
+        freelanceServiceType: z.enum(FREELANCE_SERVICE_TYPE_VALUES).optional(),
+        occupation: z.string().trim().max(500).optional(),
+        phone: z.string().trim().max(30).optional(),
+        uaeArea: z.enum(UAE_AREA_VALUES).optional(),
+        relocationPreference: z.enum(RELOCATION_PREFERENCE_VALUES).optional(),
+        employmentTypesInterested: z.array(z.enum(JOB_TYPE_VALUES)).max(JOB_TYPE_VALUES.length).optional(),
+        jobCategoriesInterested: z.array(z.enum(JOB_CATEGORY_VALUES)).max(JOB_CATEGORY_VALUES.length).optional(),
+        workArrangementsInterested: z.array(z.enum(WORK_ARRANGEMENT_VALUES)).max(WORK_ARRANGEMENT_VALUES.length).optional(),
+        salaryExpectationMin: z.number().int().min(0).optional(),
+        salaryExpectationMax: z.number().int().min(0).optional(),
+        salaryExpectationFlexible: z.boolean().optional(),
+        noticePeriod: z.enum(NOTICE_PERIOD_VALUES).optional(),
+        openToWork: z.boolean().optional(),
+        registrationStep: z.number().int().min(1).max(6).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       if (input.photo && !input.photoAltText) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Add alt text for your photo.' });
+      }
+      if (input.salaryExpectationMin != null && input.salaryExpectationMax != null && input.salaryExpectationMin > input.salaryExpectationMax) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Minimum salary expectation must not exceed the maximum.' });
       }
 
       const [existing] = await ctx.db
@@ -991,11 +1016,36 @@ export const membersRouter = createTRPCRouter({
         lookingFor: input.lookingFor || null,
         interestsAreas: input.interestsAreas || null,
         ...(photoUrl ? { photo: photoUrl, photoAltText: input.photoAltText! } : {}),
+        // Advanced Professional Registration Form — unlike the 4 fields
+        // above (this mutation's pre-existing contract: /complete-profile
+        // is one page that always resends its whole local form state, so
+        // an absent field really does mean "cleared"), the wizard calls
+        // this same mutation once per step with only THAT step's own
+        // fields. `?? null` on these would silently wipe out whatever an
+        // earlier step already saved (e.g. step 3's save has no
+        // `professionalRole` field at all, and would null out what step
+        // 1 just set). Conditional spread instead — only touch a column
+        // when its field was actually present in this call.
+        ...(input.professionalRole !== undefined ? { professionalRole: input.professionalRole } : {}),
+        ...(input.freelanceServiceType !== undefined ? { freelanceServiceType: input.freelanceServiceType } : {}),
+        ...(input.occupation !== undefined ? { occupation: input.occupation || null } : {}),
+        ...(input.phone !== undefined ? { phone: input.phone || null } : {}),
+        ...(input.uaeArea !== undefined ? { uaeArea: input.uaeArea } : {}),
+        ...(input.relocationPreference !== undefined ? { relocationPreference: input.relocationPreference } : {}),
+        ...(input.employmentTypesInterested !== undefined ? { employmentTypesInterested: input.employmentTypesInterested } : {}),
+        ...(input.jobCategoriesInterested !== undefined ? { jobCategoriesInterested: input.jobCategoriesInterested } : {}),
+        ...(input.workArrangementsInterested !== undefined ? { workArrangementsInterested: input.workArrangementsInterested } : {}),
+        ...(input.salaryExpectationMin !== undefined ? { salaryExpectationMin: input.salaryExpectationMin } : {}),
+        ...(input.salaryExpectationMax !== undefined ? { salaryExpectationMax: input.salaryExpectationMax } : {}),
+        ...(input.salaryExpectationFlexible !== undefined ? { salaryExpectationFlexible: input.salaryExpectationFlexible } : {}),
+        ...(input.noticePeriod !== undefined ? { noticePeriod: input.noticePeriod } : {}),
+        ...(input.openToWork !== undefined ? { openToWork: input.openToWork } : {}),
+        ...(input.registrationStep !== undefined ? { registrationStep: input.registrationStep } : {}),
       };
       const skillsCount = existing ? await countMemberSkills(ctx.db, existing.id) : 0;
       const score = computeCompletenessScore({
         photo: photoUrl ?? existing?.photo ?? null,
-        uaeArea: existing?.uaeArea ?? null,
+        uaeArea: 'uaeArea' in patch ? patch.uaeArea : (existing?.uaeArea ?? null),
         careerLevel: patch.careerLevel,
         professionalSummary: patch.professionalSummary,
         interestsAreas: patch.interestsAreas,
