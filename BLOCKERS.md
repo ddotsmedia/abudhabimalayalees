@@ -11836,3 +11836,129 @@ instruction and may need revisiting.
      shell script — not created by this session, harmless, no secrets)
      that should have been added deliberately rather than swept in;
      flagged here rather than silently left unmentioned.
+
+231. **Engagement Phase 5 (2026-07-29)** — 4 new engagement features.
+     (1) Profile analytics — a new `profile_views` table (real viewer
+     identity, distinct from Profile Enhancement Phase 1.5's pre-
+     existing anonymous `member_view_log`, left untouched), `/profile/
+     analytics` (Overview/Views/Occupations tabs, a `recharts` line +
+     bar chart, CSV export), a dashboard widget. (2) Skill endorsements
+     — `skill_endorsements` (soft-deleted, partial-unique per
+     endorser+endorsed+skill), `member.endorseSkill`/`revokeEndorsement`/
+     `getSkillEndorsements`/`getMemberEndorsements`, an Endorsed Skills
+     section on `/directory/[id]`. (3) Achievements — a new, deliberately
+     *separate* `achievement_milestones` table + 12-value enum
+     (distinct from Profile Enhancement Phase 2.6's pre-existing
+     criteria-driven `badges`/`member_badges` catalog — several of this
+     task's own milestone types, verification levels/trust-score
+     thresholds/endorsements, postdate that catalog and have no badge
+     equivalent at all; the two systems coexist rather than one
+     replacing the other), a timeline on `/directory/[id]` (+ full
+     `/directory/[id]/achievements` with filter tabs + share) and a
+     dashboard community feed + confetti. (4) Smart notifications —
+     `notification_preferences`/`notifications`, a `notification`
+     router, a navbar bell (desktop AND mobile — kept outside the
+     collapsed hamburger menu on mobile since a badge a member can't see
+     until they open the menu defeats the point), `/notifications`,
+     `/settings/notifications`. Single drizzle-generated migration
+     `0081_unusual_groot.sql` (2 enums, 5 tables, indexes — entirely
+     additive).
+
+     **No connections/follow system exists in this app** (confirmed,
+     same recurring gap as Hyper-Personalization 3.1/the pre-existing
+     "Connector" badge) — `first_connection`/`connections_100` reuse
+     that exact same established proxy (distinct classifieds-messaging
+     conversation partners), triggered from `messages.ts`'s own new-
+     conversation path, not a fabricated new signal. **`event_attended`
+     is real in the schema/enum but deliberately never triggered** —
+     this app has no event RSVP/attendance system at all (`events.ts`
+     only has organizer-side create/admin CRUD), and wiring it to event
+     *creation* would misrepresent "organized" as "attended"; left
+     honestly inert rather than forced onto the wrong signal, same
+     "some triggers can't fire because the feature doesn't exist" class
+     as `base_score`/`response_time_hours` elsewhere in this codebase.
+     **Task's own UI spec for the achievements timeline is internally
+     inconsistent about who sees a skill's "remove" action** (its own
+     "If owner" bullet list includes a hover-X revoke, but an owner can
+     never endorse their own skill — `endorseSkill`'s own CHECK
+     constraint forbids it, so an owner never has an endorsement of
+     their own to revoke) — built against the backend's actual
+     consistent semantics instead: only the visitor who gave an
+     endorsement can revoke it, surfaced by the "Endorse a Skill" picker
+     itself flipping to "Remove endorsement" once the mutation reports
+     it's already endorsed, not a per-row button every visitor would see
+     regardless of whether they endorsed anything. **This phase's own
+     "Community feed... Like button/celebration reactions" has no
+     backing likes/reactions table anywhere in the task's own DB
+     section** — implemented as local-only UI state (not persisted),
+     same "presentational only" scope as career-path-section.tsx's
+     action-plan checklist; a real persisted reaction system would be a
+     genuinely new feature beyond this task's literal ask.
+     **Daily/weekly digest send TIMES are a fixed global 6am/Monday-6am
+     cron, not a per-member setting** — the task's own DB schema for
+     `notification_preferences` has only two boolean opt-in flags, no
+     time-of-day column for either digest, so `/settings/notifications`
+     shows a static "(sent daily at 6:00 AM)" label next to each toggle
+     rather than a picker that would silently do nothing. **The task's
+     own literal `respect-quiet-hours: every 5 min` polling sweep was
+     replaced with a precise one-off BullMQ delayed job per deferred
+     notification** (queued for the exact end-of-quiet-hours moment,
+     scheduled from `sendNotification` itself) — the same "use BullMQ's
+     own native delay mechanism instead of a polling sweep" reasoning
+     this app already applied to booking reminders; a 5-minute sweep
+     would just rediscover jobs this queue already knows about, with
+     added latency, not less.
+
+     **A real bug was found and fixed during this phase's own
+     verification**: `getProfileViews`' 30-day chart query and
+     `getProfileAnalytics`' unique-viewer count both used a raw
+     `ctx.db.execute(sql\`...\`)` template interpolating a JS `Date`
+     object directly — this hits a genuine postgres-js parameter-
+     binding error (`ERR_INVALID_ARG_TYPE`, confirmed live, not a typo)
+     that a plain `tsc`/lint pass can't catch, since the raw-SQL
+     template compiles fine and only fails at actual query execution.
+     Rewritten using the query builder (`gte()`/`eq()`), the same
+     binding path every other date-filtered query in this router
+     already uses successfully — worth remembering for any future raw
+     `.execute()` call in this codebase that interpolates a `Date`
+     rather than a plain string/number. Also cast `count(distinct ...)`
+     to `::int`, since Postgres `count()` is `bigint` and postgres-js
+     hands that back as a JS string without an explicit cast (same
+     class of gap this codebase's own `award-engine.ts` already
+     disclosed once before).
+
+     **A separate, unrelated slip**: the notification-bell wiring into
+     `site-header.tsx` was made locally but never staged into any of
+     this phase's commits — it sat as an uncommitted local edit through
+     several build/verify cycles (the backend and every other UI file
+     deployed correctly in the meantime; only this one file's header
+     integration was missing) until caught by a `git status`/`git diff`
+     check against origin before the final documentation pass, then
+     committed and deployed for real. Flagged plainly rather than left
+     unmentioned — a reminder to diff local-vs-origin before declaring
+     a multi-file phase done, not just check that the build succeeds.
+
+     Verified live via a `createCaller` script (22/22 checks): viewing a
+     profile records a real `profile_views` row with viewer identity and
+     feeds analytics/chart/CSV correctly; a self-view records but never
+     notifies; endorse/self-endorse-rejected/duplicate-reports-already-
+     endorsed/no-duplicate-row/revoke all confirmed; driving a synthetic
+     member's completeness to a genuine 100% (via the real `updateOwnProfile`/
+     `updateCompleteProfile`/`addSkill` mutations, not a direct insert)
+     creates exactly one `profile_complete` achievement row, not a
+     duplicate on re-save; endorsement notifications fire, respect the
+     per-type preference toggle (off then back on), and a live quiet-
+     hours window genuinely defers a notification to a real scheduled
+     BullMQ delayed job instead of creating it immediately; the daily
+     digest sweep sends a real email (logged, `RESEND_API_KEY` unset) to
+     an opted-in member with unread notifications. All synthetic data
+     (3 users/members, 2 skills, achievement/endorsement/notification/
+     preference rows, the 1 delayed BullMQ job) cleaned up and confirmed
+     back to 0. `pnpm tsc --noEmit`/`pnpm lint`/`pnpm build` all clean,
+     `pm2 restart adm-web` came back online with no crash-loop and both
+     new workers (notification-delivery, notification-digest) registered
+     on boot; middleware.ts's separate `PROTECTED_PREFIXES` array (not
+     just its `matcher` config — same two-places-to-update gap Phase
+     4.4 hit for `/profile/vault`) needed `/notifications`/`/settings`
+     added too, caught via a live anonymous-curl check before this was
+     called done. No other PM2 process on this shared VPS was touched.

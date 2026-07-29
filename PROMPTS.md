@@ -10783,3 +10783,56 @@ daily BullMQ schedulers registered on boot; no other PM2 process
 touched. See BLOCKERS.md #230.
 
 Commit: `ce43ab8`.
+
+**Engagement Phase 5 (2026-07-29)** — 4 new engagement features. (1)
+Profile analytics — new `profile_views` table (real viewer identity,
+distinct from the pre-existing anonymous `member_view_log`),
+`/profile/analytics` (Overview/Views/Occupations tabs, recharts line +
+bar chart, CSV export), a dashboard widget. (2) Skill endorsements —
+`skill_endorsements` (soft-deleted, one active per endorser+endorsed+
+skill), `member.endorseSkill`/`revokeEndorsement`/`getSkillEndorsements`/
+`getMemberEndorsements`, an Endorsed Skills section on `/directory/[id]`.
+(3) Achievements — a new, deliberately *separate* `achievement_milestones`
+table (12-value enum) alongside the pre-existing criteria-driven
+`badges` catalog (several of this task's own milestone types postdate
+that catalog and have no badge equivalent), a timeline on `/directory/
+[id]` + full `/directory/[id]/achievements` (filter tabs, share) +
+dashboard community feed + confetti. (4) Smart notifications —
+`notification_preferences`/`notifications`, a navbar bell (kept visible
+on mobile too, outside the collapsed menu), `/notifications`,
+`/settings/notifications`. Single migration `0081_unusual_groot.sql`
+(2 enums, 5 tables — entirely additive). **No connections/follow system
+exists in this app** — `first_connection`/`connections_100` reuse the
+same distinct-conversation-partners proxy this app already established
+elsewhere. **`event_attended` is real but deliberately never
+triggered** — no event RSVP/attendance system exists, and wiring it to
+event *creation* would misrepresent "organized" as "attended."
+**Quiet hours use a precise one-off BullMQ delayed job per deferred
+notification, not the task's own literal 5-minute polling sweep** —
+same "use BullMQ's native delay, not a poll" reasoning this app already
+applied to booking reminders. **Daily/weekly digest send times are a
+fixed global cron (6am/Monday-6am), not a per-member setting** — the
+task's own DB schema has no time-of-day column for either digest, so
+the settings page shows a static time label, not a picker that would
+silently do nothing. **A real bug was found and fixed during this
+phase's own verification**: two raw `ctx.db.execute(sql\`...\`)`
+queries interpolating a JS `Date` directly hit a genuine postgres-js
+binding error (`ERR_INVALID_ARG_TYPE`) — rewritten with the query
+builder, the same binding path this router's other date-filtered
+queries already use successfully. **A separate slip**: the notification-
+bell wiring into `site-header.tsx` was made locally but never staged
+into any commit — caught via a local-vs-origin diff check before
+declaring this phase done, then committed and deployed for real.
+Verified live via a `createCaller` script (22/22 checks) covering all 4
+features end-to-end, including driving a synthetic member's
+completeness to a genuine 100% via the real profile mutations (not a
+direct insert) to confirm the achievement fires exactly once, a live
+quiet-hours window genuinely deferring a notification to a real
+scheduled BullMQ job, and a real digest email send. `pnpm tsc --noEmit`/
+`pnpm lint`/`pnpm build` all clean; `middleware.ts`'s separate
+`PROTECTED_PREFIXES` array (not just its `matcher`) needed
+`/notifications`/`/settings` added too, caught via a live anonymous-curl
+check. `pm2 restart adm-web` came back online with both new workers
+registered; no other PM2 process touched. See BLOCKERS.md #231.
+
+Commits: `6bcf1a3`, `3aa33de`, `0020a83`, `615e283`.
