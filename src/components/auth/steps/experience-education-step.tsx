@@ -109,10 +109,10 @@ export function ExperienceEducationStep({ onNext, onBack }: StepProps) {
   const deleteEntry = trpc.profile.deleteTimelineEntry.useMutation({
     onSuccess: () => utils.profile.getTimeline.invalidate({ memberId }),
   });
-  const updateProfile = trpc.members.updateCompleteProfile.useMutation();
+  const updateStep = trpc.members.updateRegistrationStep.useMutation();
 
   async function onContinue() {
-    await updateProfile.mutateAsync({ registrationStep: 5 });
+    await updateStep.mutateAsync({ step: 5 });
     onNext();
   }
 

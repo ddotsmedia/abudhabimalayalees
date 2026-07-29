@@ -78,6 +78,18 @@ export function PersonalDetailsStep({ onNext, onBack }: StepProps) {
       uaeArea,
       relocationPreference: relocation,
       professionalSummary: bio.trim() || undefined,
+      // `careerLevel`/`lookingFor`/`interestsAreas` predate this wizard
+      // and use "omitted = clear the field" semantics for
+      // /complete-profile's own single-page form (which always resends
+      // its whole local state). This step doesn't render those 3
+      // fields at all, so it must explicitly resend step 1's already-
+      // saved `careerLevel` here — otherwise this call's own omission
+      // would silently null it back out. See updateCompleteProfile's
+      // own comment on why the *new* wizard fields use different
+      // (leave-untouched-if-absent) semantics instead.
+      careerLevel: profile.data?.careerLevel ?? undefined,
+      lookingFor: profile.data?.lookingFor ?? undefined,
+      interestsAreas: profile.data?.interestsAreas ?? undefined,
       ...(croppedPhoto ? { photo: croppedPhoto, photoAltText: photoAltText.trim() } : {}),
       registrationStep: 3,
     });

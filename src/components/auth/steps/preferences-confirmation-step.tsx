@@ -91,6 +91,16 @@ export function PreferencesConfirmationStep({ onBack }: StepProps) {
       salaryExpectationFlexible: salaryFlexible,
       noticePeriod: noticePeriod ?? undefined,
       openToWork,
+      // Same "resend it or this call's own omission clears it" gap as
+      // personal-details-step.tsx's own comment -- this is the final
+      // wizard step's save, so every one of updateCompleteProfile's
+      // pre-existing clear-if-omitted fields that an earlier step set
+      // (careerLevel in step 1, professionalSummary in step 3) has to
+      // be resent here too.
+      careerLevel: profile.data?.careerLevel ?? undefined,
+      professionalSummary: profile.data?.professionalSummary ?? undefined,
+      lookingFor: profile.data?.lookingFor ?? undefined,
+      interestsAreas: profile.data?.interestsAreas ?? undefined,
       registrationStep: 6,
     });
     await updateVisibility.mutateAsync({ profileVisibility: visibility });

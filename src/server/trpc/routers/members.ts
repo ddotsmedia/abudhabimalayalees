@@ -798,6 +798,26 @@ export const membersRouter = createTRPCRouter({
   // gets `null` here, not a 404; the form treats that as "create on
   // save" rather than an error. Scoped by ctx.userId alone, no id input,
   // so there's no id-guessing surface at all for this one.
+  // Advanced Professional Registration Form — a bare "advance to the
+  // next wizard step" save (steps 4/5, which have nothing else of their
+  // own to persist here since skills/career_timeline entries already
+  // save immediately via their own dedicated mutations). Deliberately
+  // NOT routed through `updateCompleteProfile` -- that mutation's
+  // pre-existing careerLevel/professionalSummary/lookingFor/
+  // interestsAreas fields are "omitted means clear" (needed by
+  // /complete-profile's own single-page-resend form), so a bare
+  // `{registrationStep: N}` call through it would silently null out
+  // whatever an earlier wizard step already saved into those columns.
+  // A dedicated single-column update sidesteps that conflict entirely
+  // rather than forcing every call site to resend the other 4 fields.
+  updateRegistrationStep: protectedProcedure
+    .input(z.object({ step: z.number().int().min(1).max(6) }))
+    .mutation(async ({ ctx, input }) => {
+      const [result] = await ctx.db.update(members).set({ registrationStep: input.step, updatedAt: new Date() }).where(eq(members.userId, ctx.userId)).returning({ id: members.id, registrationStep: members.registrationStep });
+      if (!result) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+      return result;
+    }),
+
   getOwnProfile: protectedProcedure.query(async ({ ctx }) => {
     const [row] = await ctx.db.select().from(members).where(eq(members.userId, ctx.userId)).limit(1);
     return row ?? null;

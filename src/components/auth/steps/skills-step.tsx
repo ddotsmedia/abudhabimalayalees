@@ -39,7 +39,7 @@ export function SkillsStep({ onNext, onBack }: StepProps) {
   const removeSkill = trpc.members.removeSkill.useMutation({
     onSuccess: () => utils.members.getProfileSkills.invalidate({ memberId }),
   });
-  const updateProfile = trpc.members.updateCompleteProfile.useMutation();
+  const updateStep = trpc.members.updateRegistrationStep.useMutation();
 
   const currentSkills = mySkills.data ?? [];
   const currentNames = new Set(currentSkills.map((s) => s.name.toLowerCase()));
@@ -66,7 +66,7 @@ export function SkillsStep({ onNext, onBack }: StepProps) {
   }
 
   async function onContinue() {
-    await updateProfile.mutateAsync({ registrationStep: 4 });
+    await updateStep.mutateAsync({ step: 4 });
     onNext();
   }
 
