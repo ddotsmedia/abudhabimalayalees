@@ -12,6 +12,7 @@ import {
   jobStatusEnum,
 } from '@/server/db/schema/enums';
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
+import { checkFirstJobApplicationAchievement } from '@/lib/achievements';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -346,6 +347,11 @@ export const jobsRouter = createTRPCRouter({
       if (!memberRow) return { tracked: false as const };
 
       await ctx.db.insert(jobApplicationClicks).values({ memberId: memberRow.id, jobId: input.jobId });
+      // Engagement Phase 5, re-prompted — task's own "First job
+      // application" trigger, substituted onto this app's own real
+      // "clicked Apply" signal (see jobApplicationClicks' own schema
+      // comment on why there's no confirmed-application concept here).
+      await checkFirstJobApplicationAchievement(ctx.db, memberRow.id);
       return { tracked: true as const };
     }),
 });

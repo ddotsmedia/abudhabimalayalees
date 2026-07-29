@@ -494,3 +494,26 @@ export const referenceRequestStatusEnum = pgEnum('reference_request_status', REF
 // Advanced Security Phase 4, re-prompted — Feature 4 (trust score tiers).
 export const TRUST_TIER_VALUES = ['Newcomer', 'Active', 'Trusted', 'Established', 'Ambassador'] as const;
 export const trustTierEnum = pgEnum('trust_tier', TRUST_TIER_VALUES);
+
+// Engagement Phase 5, re-prompted — Feature 3's own literal 12-value
+// milestone list.
+export const ACHIEVEMENT_TYPE_VALUES = [
+  'profile_complete',
+  'first_job_application',
+  'first_endorsement',
+  'first_connection',
+  'connections_100',
+  'verification_level_2',
+  'verification_level_3',
+  'trust_score_50',
+  'trust_score_75',
+  'trust_score_100',
+  'event_attended',
+  'business_listed',
+] as const;
+export const achievementTypeEnum = pgEnum('achievement_type', ACHIEVEMENT_TYPE_VALUES);
+
+// Engagement Phase 5, re-prompted — Feature 4's own literal 7-value
+// notification type list.
+export const NOTIFICATION_TYPE_VALUES = ['endorsement', 'profile_view', 'recommendation', 'message', 'job_match', 'event', 'achievement'] as const;
+export const notificationTypeEnum = pgEnum('notification_type', NOTIFICATION_TYPE_VALUES);

@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import { createTRPCRouter, protectedProcedure } from '@/server/trpc/trpc';
+import { createTRPCRouter, protectedProcedure, publicProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { members, feedItems, jobs, businesses, events, posts, classifieds } from '@/server/db/schema';
+import { members, feedItems, jobs, businesses, events, posts, classifieds, achievementMilestones } from '@/server/db/schema';
 import { FEED_ITEM_TYPE_VALUES } from '@/server/db/schema/enums';
 
 // Hyper-Personalization Phase 3.3 — task 5's own literal "infinite
@@ -133,4 +133,21 @@ export const feedRouter = createTRPCRouter({
         .where(and(inArray(feedItems.id, input.ids), eq(feedItems.memberId, memberId)));
       return { ids: input.ids };
     }),
+
+  // Engagement Phase 5, re-prompted — Feature 3's community-feed
+  // surface for celebrated milestones. Public (task's own dashboard
+  // widget mockup shows this to any signed-in visitor browsing the
+  // feed, not gated to the achieving member only) — admin-curated via
+  // `admin.markAchievementFeatured`, not every achievement automatically.
+  getFeaturedAchievements: publicProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db
+      .select({ memberName: members.name, achievement: achievementMilestones.title, icon: achievementMilestones.icon, timestamp: achievementMilestones.createdAt })
+      .from(achievementMilestones)
+      .innerJoin(members, eq(members.id, achievementMilestones.memberId))
+      .where(eq(achievementMilestones.isFeatured, true))
+      .orderBy(desc(achievementMilestones.createdAt))
+      .limit(20);
+
+    return { achievements: rows };
+  }),
 });

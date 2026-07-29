@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { db as Db } from '@/server/db';
 import { members, user, verificationRequests } from '@/server/db/schema';
+import { checkVerificationLevelAchievements } from '@/lib/achievements';
 
 export type MemberVerificationLevel = 0 | 1 | 2 | 3 | 4;
 
@@ -64,6 +65,10 @@ export async function recomputeMemberVerificationLevel(db: typeof Db, memberId: 
   }
 
   await db.update(members).set({ verificationLevel: level }).where(eq(members.id, memberId));
+
+  // Engagement Phase 5, re-prompted — task's own "Verification level 2"/
+  // "Verification level 3" triggers.
+  await checkVerificationLevelAchievements(db, memberId, level);
 
   return level;
 }

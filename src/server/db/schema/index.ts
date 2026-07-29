@@ -61,3 +61,7 @@ export * from './verification-requests';
 export * from './profile-imports';
 export * from './reference-requests';
 export * from './profile-trust-scores';
+export * from './profile-views';
+export * from './skill-endorsements';
+export * from './achievement-milestones';
+export * from './notifications';

@@ -18,6 +18,7 @@ import { enqueueAutoApprove } from '@/server/jobs/review-moderation';
 import { sendEmail } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { isValidNapPhone } from '@/lib/nap-validation';
+import { checkBusinessListedAchievement } from '@/lib/achievements';
 import { isGmbEnabled, buildGmbAuthorizationUrl } from '@/lib/google-business-profile';
 import { performGmbSync, enqueueGmbSync } from '@/server/jobs/gmb-sync';
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
@@ -857,6 +858,10 @@ export const businessesRouter = createTRPCRouter({
         .returning();
       // Profile Enhancement Phase 2.6 — "Business Owner".
       await awardBadgesForUser(ctx.db, ctx.userId);
+      // Engagement Phase 5, re-prompted — task's own "Business listing
+      // created" trigger.
+      const [ownerMember] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (ownerMember) await checkBusinessListedAchievement(ctx.db, ownerMember.id);
       return result;
     }),
 

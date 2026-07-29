@@ -1,10 +1,10 @@
 import { randomUUID, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, asc, count, desc, eq, exists, ilike, inArray, not, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, ilike, inArray, not, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, jobs, events, user, memberViewLog, profileEmbeddings, recommendations, personalityProfiles, socialLinks, savedSearches, careerSuggestions, profileImports, referenceRequests, profileTrustScores, careerTimeline } from '@/server/db/schema';
+import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, jobs, events, user, memberViewLog, profileEmbeddings, recommendations, personalityProfiles, socialLinks, savedSearches, careerSuggestions, profileImports, referenceRequests, profileTrustScores, careerTimeline, profileViews, skillEndorsements, achievementMilestones } from '@/server/db/schema';
 import { SLOT_MINUTES, timeToMinutes, minutesToTime, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { sendEmail, isEmailConfigured } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
@@ -27,6 +27,8 @@ import { generateFeedForMember } from '@/lib/feed/generate';
 import { generateCareerSuggestions as generateCareerSuggestionsFromAi, isAiConfigured as isCareerAiConfigured } from '@/lib/ai/career-path';
 import { generateLinkedInImportSuggestions, isAiConfigured as isImportAiConfigured } from '@/lib/ai/linkedin-import';
 import { recomputeTrustScore, tierForScore } from '@/lib/trust-score';
+import { sendNotification } from '@/lib/notifications';
+import { checkFirstEndorsementAchievement, checkProfileCompleteAchievement } from '@/lib/achievements';
 
 // Registration Phase 8.4 task 1 — "profile.addPhotos (10 per day per
 // user)" doesn't literally exist anywhere in this router (checked via a
@@ -569,6 +571,56 @@ export const membersRouter = createTRPCRouter({
       // introducing a second, differently-defined notion of "a view."
       await ctx.db.insert(memberViewLog).values({ memberId: input.id });
 
+      // Engagement Phase 5, re-prompted — Feature 1's own richer "who
+      // viewed you" table, capturing viewer identity where available.
+      // Same unconditional "every getById call counts" semantics as
+      // memberViewLog right above (task's own testing checklist expects
+      // a self-view to count too — "view own profile... '1 view' shows
+      // in card"). No profile_view notification fires for a self-view
+      // (a member doesn't need to be told they viewed themselves).
+      if (input.id !== ctx.userId) {
+        let viewerMemberId: string | null = null;
+        let viewerName: string | null = null;
+        let viewerOccupation: string | null = null;
+        let viewerPhotoUrl: string | null = null;
+        let viewerVerificationLevel: number | null = null;
+
+        if (ctx.userId) {
+          const [viewer] = await ctx.db
+            .select({ id: members.id, name: members.name, occupation: members.occupation, photo: members.photo, verificationLevel: members.verificationLevel })
+            .from(members)
+            .where(eq(members.userId, ctx.userId))
+            .limit(1);
+          if (viewer) {
+            viewerMemberId = viewer.id;
+            viewerName = viewer.name;
+            viewerOccupation = viewer.occupation;
+            viewerPhotoUrl = viewer.photo;
+            viewerVerificationLevel = viewer.verificationLevel;
+          }
+        }
+
+        await ctx.db.insert(profileViews).values({
+          viewerMemberId,
+          viewedMemberId: input.id,
+          viewerName,
+          viewerOccupation,
+          viewerPhotoUrl,
+          viewerVerificationLevel,
+        });
+
+        if (viewerMemberId && viewerName && row.userId !== ctx.userId) {
+          await sendNotification(ctx.db, {
+            memberId: input.id,
+            type: 'profile_view',
+            actorId: viewerMemberId,
+            actorName: viewerName,
+            title: `${viewerName} viewed your profile`,
+            link: `/directory/${viewerMemberId}`,
+          });
+        }
+      }
+
       return applyVisibility(row, ctx.userId);
     }),
 
@@ -977,6 +1029,9 @@ export const membersRouter = createTRPCRouter({
       // Advanced Security Phase 4, re-prompted — same engagement_bonus
       // trigger as updateOwnProfile above.
       await recomputeTrustScore(ctx.db, result.id, { bumpEngagement: true });
+      // Engagement Phase 5, re-prompted — task 3's own "Profile 100%
+      // complete" trigger.
+      await checkProfileCompleteAchievement(ctx.db, result.id, score);
       return result;
     }),
 
@@ -1055,6 +1110,10 @@ export const membersRouter = createTRPCRouter({
       // Advanced Security Phase 4, re-prompted — skill count is this
       // app's disclosed endorsement_bonus proxy (see trust-score.ts).
       await recomputeTrustScore(ctx.db, member.id);
+      // Engagement Phase 5, re-prompted — adding a skill can be the
+      // action that newly pushes completeness to 100% (removeSkill
+      // below never can, so it's not checked there).
+      await checkProfileCompleteAchievement(ctx.db, member.id, score);
       return { skillId: skill.id, name: skill.name, slug: skill.slug, proficiencyLevel: input.proficiencyLevel ?? null };
     }),
 
@@ -1910,4 +1969,267 @@ export const membersRouter = createTRPCRouter({
         leaderboard: rows.map((r, i) => ({ rank: i + 1, memberId: r.memberId, memberName: r.memberName, score: r.score, tier: r.tier, growth: 'steady' as const })),
       };
     }),
+
+  // ---------------------------------------------------------------
+  // Engagement Phase 5, re-prompted — Feature 1 (Profile Analytics).
+  // ---------------------------------------------------------------
+  getProfileViews: protectedProcedure
+    .input(z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30), limit: z.number().int().min(1).max(100).default(20), offset: z.number().int().min(0).default(0) }))
+    .query(async ({ ctx, input }) => {
+      const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!member) return { views: [], total: 0, chartData: [] };
+
+      const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
+      const where = and(eq(profileViews.viewedMemberId, member.id), gte(profileViews.viewedAt, since));
+
+      const [rows, [{ total }]] = await Promise.all([
+        ctx.db
+          .select({
+            id: profileViews.id,
+            viewerMemberId: profileViews.viewerMemberId,
+            viewerName: profileViews.viewerName,
+            viewerOccupation: profileViews.viewerOccupation,
+            viewerPhotoUrl: profileViews.viewerPhotoUrl,
+            viewerVerificationLevel: profileViews.viewerVerificationLevel,
+            viewedAt: profileViews.viewedAt,
+          })
+          .from(profileViews)
+          .where(where)
+          .orderBy(desc(profileViews.viewedAt))
+          .limit(input.limit)
+          .offset(input.offset),
+        ctx.db.select({ total: count() }).from(profileViews).where(where),
+      ]);
+
+      // Task's own "GROUP BY DATE(viewed_at)" — 30 data points regardless
+      // of `days` (task's own literal "for line chart (30 data points)"),
+      // zero-filled so the chart has no gaps for a day with no views.
+      const chartRows = await ctx.db.execute<{ day: string; total: string }>(
+        sql`select date(${profileViews.viewedAt}) as day, count(*) as total from ${profileViews} where ${profileViews.viewedMemberId} = ${member.id} and ${profileViews.viewedAt} >= ${since} group by date(${profileViews.viewedAt}) order by day`
+      );
+      const countsByDay = new Map((chartRows as unknown as { day: string; total: string }[]).map((r) => [r.day, Number(r.total)]));
+      const chartData: { date: string; count: number }[] = [];
+      for (let i = 29; i >= 0; i--) {
+        const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
+        const key = d.toISOString().slice(0, 10);
+        chartData.push({ date: key, count: countsByDay.get(key) ?? 0 });
+      }
+
+      return {
+        views: rows.map((r) => ({ ...r, viewerProfileLink: r.viewerMemberId ? `/directory/${r.viewerMemberId}` : null })),
+        total,
+        chartData,
+      };
+    }),
+
+  getProfileAnalytics: protectedProcedure
+    .input(z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30) }))
+    .query(async ({ ctx, input }) => {
+      const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!member) return { totalViews: 0, uniqueViewers: 0, avgViewsPerDay: 0, topVisitorOccupations: [] };
+
+      const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
+      const where = and(eq(profileViews.viewedMemberId, member.id), gte(profileViews.viewedAt, since));
+
+      const [[{ total }], occupationRows] = await Promise.all([
+        ctx.db.select({ total: count() }).from(profileViews).where(where),
+        ctx.db
+          .select({ occupation: profileViews.viewerOccupation, total: count() })
+          .from(profileViews)
+          .where(and(where, sql`${profileViews.viewerOccupation} is not null`))
+          .groupBy(profileViews.viewerOccupation)
+          .orderBy(desc(count()))
+          .limit(10),
+      ]);
+
+      const uniqueViewerRows = await ctx.db.execute<{ total: string }>(
+        sql`select count(distinct ${profileViews.viewerMemberId}) as total from ${profileViews} where ${profileViews.viewedMemberId} = ${member.id} and ${profileViews.viewedAt} >= ${since} and ${profileViews.viewerMemberId} is not null`
+      );
+      const uniqueViewers = Number((uniqueViewerRows as unknown as { total: string }[])[0]?.total ?? 0);
+
+      return {
+        totalViews: total,
+        uniqueViewers,
+        avgViewsPerDay: Math.round((total / input.days) * 10) / 10,
+        topVisitorOccupations: occupationRows.map((r) => ({ occupation: r.occupation!, count: r.total })),
+      };
+    }),
+
+  exportProfileViewsCSV: protectedProcedure
+    .input(z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30) }))
+    .query(async ({ ctx, input }) => {
+      const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!member) return { csv: 'Date,Viewer Name,Viewer Occupation,Viewed At\n' };
+
+      const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
+      const rows = await ctx.db
+        .select({ viewedAt: profileViews.viewedAt, viewerName: profileViews.viewerName, viewerOccupation: profileViews.viewerOccupation })
+        .from(profileViews)
+        .where(and(eq(profileViews.viewedMemberId, member.id), gte(profileViews.viewedAt, since)))
+        .orderBy(desc(profileViews.viewedAt));
+
+      const escapeCsv = (v: string) => `"${v.replace(/"/g, '""')}"`;
+      const lines = ['Date,Viewer Name,Viewer Occupation,Viewed At'];
+      for (const r of rows) {
+        lines.push([escapeCsv(r.viewedAt.toISOString().slice(0, 10)), escapeCsv(r.viewerName ?? 'Anonymous'), escapeCsv(r.viewerOccupation ?? ''), escapeCsv(r.viewedAt.toISOString())].join(','));
+      }
+      return { csv: lines.join('\n') };
+    }),
+
+  // ---------------------------------------------------------------
+  // Engagement Phase 5, re-prompted — Feature 2 (Skill Endorsements).
+  // ---------------------------------------------------------------
+  endorseSkill: protectedProcedure
+    .input(z.object({ endorsedMemberId: z.string().uuid(), skill: z.string().trim().min(1).max(255) }))
+    .mutation(async ({ ctx, input }) => {
+      const [endorser] = await ctx.db.select({ id: members.id, name: members.name }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!endorser) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile before endorsing others.' });
+      if (endorser.id === input.endorsedMemberId) throw new TRPCError({ code: 'BAD_REQUEST', message: "You can't endorse your own skill." });
+
+      const [hasSkill] = await ctx.db
+        .select({ id: memberSkills.id })
+        .from(memberSkills)
+        .innerJoin(skills, eq(memberSkills.skillId, skills.id))
+        .where(and(eq(memberSkills.memberId, input.endorsedMemberId), eq(skills.name, input.skill)))
+        .limit(1);
+      if (!hasSkill) throw new TRPCError({ code: 'BAD_REQUEST', message: 'This member has not listed that skill.' });
+
+      const [existing] = await ctx.db
+        .select({ id: skillEndorsements.id, deletedAt: skillEndorsements.deletedAt })
+        .from(skillEndorsements)
+        .where(and(eq(skillEndorsements.endorserMemberId, endorser.id), eq(skillEndorsements.endorsedMemberId, input.endorsedMemberId), eq(skillEndorsements.skill, input.skill)))
+        .limit(1);
+
+      if (existing && !existing.deletedAt) {
+        return { success: false, message: 'Already endorsed' };
+      }
+
+      if (existing) {
+        await ctx.db.update(skillEndorsements).set({ deletedAt: null }).where(eq(skillEndorsements.id, existing.id));
+      } else {
+        await ctx.db.insert(skillEndorsements).values({ endorserMemberId: endorser.id, endorsedMemberId: input.endorsedMemberId, skill: input.skill });
+      }
+
+      await sendNotification(ctx.db, {
+        memberId: input.endorsedMemberId,
+        type: 'endorsement',
+        actorId: endorser.id,
+        actorName: endorser.name,
+        title: `${endorser.name} endorsed your skill: ${input.skill}`,
+        link: `/directory/${input.endorsedMemberId}`,
+      });
+      await checkFirstEndorsementAchievement(ctx.db, input.endorsedMemberId);
+
+      return { success: true, message: 'Endorsed' };
+    }),
+
+  revokeEndorsement: protectedProcedure
+    .input(z.object({ skill: z.string().trim().min(1).max(255), endorsedMemberId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [endorser] = await ctx.db.select({ id: members.id, name: members.name }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!endorser) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
+
+      const [updated] = await ctx.db
+        .update(skillEndorsements)
+        .set({ deletedAt: new Date() })
+        .where(
+          and(
+            eq(skillEndorsements.endorserMemberId, endorser.id),
+            eq(skillEndorsements.endorsedMemberId, input.endorsedMemberId),
+            eq(skillEndorsements.skill, input.skill),
+            sql`${skillEndorsements.deletedAt} is null`
+          )
+        )
+        .returning({ id: skillEndorsements.id });
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'No active endorsement found to remove.' });
+
+      await sendNotification(ctx.db, {
+        memberId: input.endorsedMemberId,
+        type: 'endorsement',
+        actorId: endorser.id,
+        actorName: endorser.name,
+        title: `${endorser.name} removed endorsement: ${input.skill}`,
+        link: `/directory/${input.endorsedMemberId}`,
+      });
+
+      return { success: true };
+    }),
+
+  getSkillEndorsements: publicProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const rows = await ctx.db
+      .select({
+        skill: skillEndorsements.skill,
+        endorserId: skillEndorsements.endorserMemberId,
+        endorserName: members.name,
+        endorserPhoto: members.photo,
+      })
+      .from(skillEndorsements)
+      .innerJoin(members, eq(members.id, skillEndorsements.endorserMemberId))
+      .where(and(eq(skillEndorsements.endorsedMemberId, input.memberId), sql`${skillEndorsements.deletedAt} is null`))
+      .orderBy(desc(skillEndorsements.createdAt));
+
+    const bySkill = new Map<string, { name: string; photo: string | null; link: string }[]>();
+    for (const r of rows) {
+      if (!bySkill.has(r.skill)) bySkill.set(r.skill, []);
+      bySkill.get(r.skill)!.push({ name: r.endorserName, photo: r.endorserPhoto, link: `/directory/${r.endorserId}` });
+    }
+
+    const endorsedSkills = [...bySkill.entries()]
+      .map(([skill, endorsers]) => ({ skill, endorserCount: endorsers.length, endorsers: endorsers.slice(0, 3) }))
+      .sort((a, b) => b.endorserCount - a.endorserCount);
+
+    return { endorsedSkills };
+  }),
+
+  // Task's own literal 4th procedure — "endorsers who endorsed current
+  // user's skills," i.e. every endorsement this member has RECEIVED,
+  // flattened (not grouped by skill like getSkillEndorsements above,
+  // which serves the profile-page display; this one is closer to an
+  // activity feed of who's endorsed you).
+  getMemberEndorsements: protectedProcedure.query(async ({ ctx }) => {
+    const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!member) return { endorsements: [] };
+
+    const rows = await ctx.db
+      .select({ skill: skillEndorsements.skill, endorserId: skillEndorsements.endorserMemberId, endorserName: members.name, endorserPhoto: members.photo, createdAt: skillEndorsements.createdAt })
+      .from(skillEndorsements)
+      .innerJoin(members, eq(members.id, skillEndorsements.endorserMemberId))
+      .where(and(eq(skillEndorsements.endorsedMemberId, member.id), sql`${skillEndorsements.deletedAt} is null`))
+      .orderBy(desc(skillEndorsements.createdAt));
+
+    return { endorsements: rows.map((r) => ({ ...r, endorserLink: `/directory/${r.endorserId}` })) };
+  }),
+
+  // ---------------------------------------------------------------
+  // Engagement Phase 5, re-prompted — Feature 3 (Achievements).
+  // ---------------------------------------------------------------
+  getAchievements: publicProcedure.input(z.object({ memberId: z.string().uuid().optional() })).query(async ({ ctx, input }) => {
+    let memberId = input.memberId;
+    if (!memberId) {
+      if (!ctx.userId) return { achievements: [] };
+      const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!member) return { achievements: [] };
+      memberId = member.id;
+    }
+
+    const rows = await ctx.db
+      .select({ title: achievementMilestones.title, description: achievementMilestones.description, icon: achievementMilestones.icon, date: achievementMilestones.achievementDate, type: achievementMilestones.type })
+      .from(achievementMilestones)
+      .where(eq(achievementMilestones.memberId, memberId))
+      .orderBy(desc(achievementMilestones.achievementDate));
+
+    return { achievements: rows };
+  }),
+
+  getAchievementCount: publicProcedure.input(z.object({ memberId: z.string().uuid().optional() })).query(async ({ ctx, input }) => {
+    let memberId = input.memberId;
+    if (!memberId) {
+      if (!ctx.userId) return { total: 0 };
+      const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!member) return { total: 0 };
+      memberId = member.id;
+    }
+    const [{ total }] = await ctx.db.select({ total: count() }).from(achievementMilestones).where(eq(achievementMilestones.memberId, memberId));
+    return { total };
+  }),
 });

@@ -2,6 +2,7 @@ import { and, count, eq } from 'drizzle-orm';
 import type { db as Db } from '@/server/db';
 import { members, memberSkills, referenceRequests, profileTrustScores, user } from '@/server/db/schema';
 import type { TRUST_TIER_VALUES } from '@/server/db/schema/enums';
+import { checkTrustScoreAchievements } from '@/lib/achievements';
 
 export type TrustTier = (typeof TRUST_TIER_VALUES)[number];
 
@@ -105,6 +106,10 @@ export async function recomputeTrustScore(db: typeof Db, memberId: string, opts:
       target: profileTrustScores.memberId,
       set: { baseScore, verificationLevelBonus, endorsementBonus, referenceBonus, activityBonus, engagementBonus, finalScore, tier, lastUpdated: now },
     });
+
+  // Engagement Phase 5, re-prompted — task's own "Trust score 50/75/100"
+  // triggers.
+  await checkTrustScoreAchievements(db, memberId, finalScore);
 
   return { finalScore, tier };
 }

@@ -165,3 +165,24 @@ export const referenceExpiryQueue = new Queue(REFERENCE_EXPIRY_QUEUE, { connecti
 export const TRUST_SCORE_QUEUE = 'trust-score';
 
 export const trustScoreQueue = new Queue(TRUST_SCORE_QUEUE, { connection: parseConnectionOptions() });
+
+// Engagement Phase 5, re-prompted — Feature 4's own quiet-hours
+// deferral. Task's own literal plan is a `respect-quiet-hours: every 5
+// min` polling sweep, but a per-notification delayed job (BullMQ's own
+// native mechanism, already this app's established tool for "fire once
+// at a precise future time" — see booking-reminders-worker.ts) delivers
+// the exact same "queued during quiet hours, sent right at the end of
+// the window" behavior with no polling latency and no extra recurring
+// job; a 5-minute sweep would also just rediscover jobs this queue
+// already knows about. See BLOCKERS.md.
+export const NOTIFICATION_DELIVERY_QUEUE = 'notification-delivery';
+
+export const notificationDeliveryQueue = new Queue(NOTIFICATION_DELIVERY_QUEUE, { connection: parseConnectionOptions() });
+
+// Engagement Phase 5, re-prompted — Feature 4's daily/weekly digest
+// emails. One queue for both repeatable schedules (not two) — they're
+// the same domain/failure surface (a digest email), just a different
+// cadence and lookback window.
+export const NOTIFICATION_DIGEST_QUEUE = 'notification-digest';
+
+export const notificationDigestQueue = new Queue(NOTIFICATION_DIGEST_QUEUE, { connection: parseConnectionOptions() });

@@ -4,8 +4,9 @@ import { and, count, desc, eq, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { db as dbInstance } from '@/server/db';
 import { createTRPCRouter, protectedProcedure } from '@/server/trpc/trpc';
-import { classifieds, conversations, messages, user } from '@/server/db/schema';
+import { classifieds, conversations, messages, user, members } from '@/server/db/schema';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+import { checkConnectionsAchievements } from '@/lib/achievements';
 
 const CONVERSATIONS_PAGE_SIZE = 20;
 const MESSAGES_PAGE_SIZE = 30;
@@ -92,14 +93,27 @@ export const messagesRouter = createTRPCRouter({
           .from(conversations)
           .where(and(eq(conversations.listingId, listing.id), eq(conversations.buyerId, ctx.userId)))
           .limit(1);
-        conversation =
-          existing ??
-          (
+        if (existing) {
+          conversation = existing;
+        } else {
+          conversation = (
             await ctx.db
               .insert(conversations)
               .values({ listingId: listing.id, buyerId: ctx.userId, sellerId: listing.posterId })
               .returning()
           )[0];
+
+          // Engagement Phase 5, re-prompted — "connections" substitution
+          // (see achievements.ts's own comment): a genuinely NEW
+          // conversation is this app's closest real proxy for "made a
+          // connection," for both participants.
+          const [buyerMember, sellerMember] = await Promise.all([
+            ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1),
+            ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, listing.posterId)).limit(1),
+          ]);
+          if (buyerMember[0]) await checkConnectionsAchievements(ctx.db, buyerMember[0].id);
+          if (sellerMember[0]) await checkConnectionsAchievements(ctx.db, sellerMember[0].id);
+        }
       }
 
       const receiverId = conversation.buyerId === ctx.userId ? conversation.sellerId : conversation.buyerId;

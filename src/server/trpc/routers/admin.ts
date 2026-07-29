@@ -27,6 +27,7 @@ import {
   businessQa,
   profileEngagementMetrics,
   verificationRequests,
+  achievementMilestones,
 } from '@/server/db/schema';
 import {
   COMPLIANCE_CHECK_TYPE_VALUES,
@@ -1319,4 +1320,16 @@ export const adminRouter = createTRPCRouter({
 
     return rows;
   }),
+
+  // Engagement Phase 5, re-prompted — the curation lever for
+  // feed.getFeaturedAchievements. Re-decidable regardless of current
+  // state (same "no separate undo action" posture as reviewVerification/
+  // verifyBusiness elsewhere in this router).
+  markAchievementFeatured: adminProcedure
+    .input(z.object({ achievementId: z.string().uuid(), featured: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const [row] = await ctx.db.update(achievementMilestones).set({ isFeatured: input.featured }).where(eq(achievementMilestones.id, input.achievementId)).returning({ id: achievementMilestones.id });
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Achievement not found' });
+      return { success: true };
+    }),
 });

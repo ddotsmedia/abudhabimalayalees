@@ -33,6 +33,10 @@
 // verifications expired), reference-expiry (2:45am, marks lapsed 30-day
 // reference requests expired), trust-score (6:15am, the daily
 // activity_bonus recompute for all members).
+// Engagement Phase 5, re-prompted — fifteenth/sixteenth workers:
+// notification-delivery (one-off delayed jobs for quiet-hours-deferred
+// notifications, no repeat schedule of its own) and notification-digest
+// (daily 6am + weekly Monday 6am digest emails).
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { startEmailCampaignWorker } = await import('@/server/jobs/email-campaigns-worker');
@@ -63,5 +67,9 @@ export async function register() {
     startReferenceExpiryWorker();
     const { startTrustScoreWorker } = await import('@/server/jobs/trust-score-worker');
     startTrustScoreWorker();
+    const { startNotificationDeliveryWorker } = await import('@/server/jobs/notification-delivery-worker');
+    startNotificationDeliveryWorker();
+    const { startNotificationDigestWorker } = await import('@/server/jobs/notification-digest-worker');
+    startNotificationDigestWorker();
   }
 }
