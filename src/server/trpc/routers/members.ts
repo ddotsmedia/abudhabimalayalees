@@ -2004,10 +2004,20 @@ export const membersRouter = createTRPCRouter({
       // Task's own "GROUP BY DATE(viewed_at)" — 30 data points regardless
       // of `days` (task's own literal "for line chart (30 data points)"),
       // zero-filled so the chart has no gaps for a day with no views.
-      const chartRows = await ctx.db.execute<{ day: string; total: string }>(
-        sql`select date(${profileViews.viewedAt}) as day, count(*) as total from ${profileViews} where ${profileViews.viewedMemberId} = ${member.id} and ${profileViews.viewedAt} >= ${since} group by date(${profileViews.viewedAt}) order by day`
-      );
-      const countsByDay = new Map((chartRows as unknown as { day: string; total: string }[]).map((r) => [r.day, Number(r.total)]));
+      // Uses the query builder (not a raw `ctx.db.execute` template) so
+      // `since` binds as a real parameter the same way `gte()` above
+      // does — a raw `.execute()` call interpolating a JS `Date`
+      // directly hits a real postgres-js binding bug (`ERR_INVALID_ARG_
+      // TYPE`, confirmed live during this phase's own verification), not
+      // just a style preference. See BLOCKERS.md.
+      const dayExpr = sql<string>`date(${profileViews.viewedAt})`;
+      const chartRows = await ctx.db
+        .select({ day: dayExpr, total: count() })
+        .from(profileViews)
+        .where(and(eq(profileViews.viewedMemberId, member.id), gte(profileViews.viewedAt, since)))
+        .groupBy(dayExpr)
+        .orderBy(dayExpr);
+      const countsByDay = new Map(chartRows.map((r) => [r.day, r.total]));
       const chartData: { date: string; count: number }[] = [];
       for (let i = 29; i >= 0; i--) {
         const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
@@ -2042,10 +2052,19 @@ export const membersRouter = createTRPCRouter({
           .limit(10),
       ]);
 
-      const uniqueViewerRows = await ctx.db.execute<{ total: string }>(
-        sql`select count(distinct ${profileViews.viewerMemberId}) as total from ${profileViews} where ${profileViews.viewedMemberId} = ${member.id} and ${profileViews.viewedAt} >= ${since} and ${profileViews.viewerMemberId} is not null`
-      );
-      const uniqueViewers = Number((uniqueViewerRows as unknown as { total: string }[])[0]?.total ?? 0);
+      // Same "query builder, not a raw .execute() template" fix as
+      // getProfileViews' own chart query right above — a raw template
+      // interpolating `since` (a JS Date) hits a real postgres-js
+      // binding bug.
+      const [{ total: uniqueViewers }] = await ctx.db
+        // `::int`, not bare `count(distinct ...)` — Postgres `count()`
+        // is `bigint`, which postgres-js hands back as a JS string
+        // without an explicit cast (confirmed live during this phase's
+        // verification), not the `number` this procedure's return type
+        // promises.
+        .select({ total: sql<number>`count(distinct ${profileViews.viewerMemberId})::int` })
+        .from(profileViews)
+        .where(and(where, sql`${profileViews.viewerMemberId} is not null`));
 
       return {
         totalViews: total,
