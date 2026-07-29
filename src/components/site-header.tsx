@@ -7,6 +7,7 @@ import { Logo } from '@/components/logo';
 import { UserMenu } from '@/components/auth/user-menu';
 import { LanguageSelector } from '@/components/language-selector';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { NotificationBell } from '@/components/notifications/notification-bell';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -73,23 +74,32 @@ export function SiteHeader() {
           >
             <Search className="size-4.5" />
           </button>
+          <NotificationBell />
           <ThemeToggle />
           <LanguageSelector />
           <UserMenu />
         </div>
 
-        <button
-          type="button"
-          aria-label={open ? 'Close menu' : 'Open menu'}
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-          // SEO Phase 6.2 task 4 -- was size-9 (36px); this is the
-          // mobile menu toggle (md:hidden), a real always-visible-on-
-          // mobile touch target on every single page.
-          className="flex size-12 items-center justify-center rounded-lg text-foreground/80 hover:bg-muted md:hidden"
-        >
-          {open ? <X className="size-5" /> : <Menu className="size-5" />}
-        </button>
+        {/* Engagement Phase 5, re-prompted — kept visible on mobile
+            (outside the collapsed hamburger menu) rather than buried
+            inside it, unlike search/theme/language: a red unread dot a
+            member can't see until they open the menu defeats the
+            point of a bell icon. Session rule "mobile-first". */}
+        <div className="flex items-center gap-1 md:hidden">
+          <NotificationBell />
+          <button
+            type="button"
+            aria-label={open ? 'Close menu' : 'Open menu'}
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+            // SEO Phase 6.2 task 4 -- was size-9 (36px); this is the
+            // mobile menu toggle (md:hidden), a real always-visible-on-
+            // mobile touch target on every single page.
+            className="flex size-12 items-center justify-center rounded-lg text-foreground/80 hover:bg-muted"
+          >
+            {open ? <X className="size-5" /> : <Menu className="size-5" />}
+          </button>
+        </div>
       </div>
 
       {open && (
