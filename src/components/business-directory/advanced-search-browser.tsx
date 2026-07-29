@@ -148,10 +148,18 @@ export function AdvancedSearchBrowser() {
   }, [q, categorySlugs, emirate, supplierTypes, sortBy]);
 
   // Every filter dimension resets to page 1 -- infinite scroll only ever
-  // accumulates forward from a fresh page 1, never mid-stream.
-  useEffect(() => {
+  // accumulates forward from a fresh page 1, never mid-stream. Adjusted
+  // during render (React's own sanctioned "adjusting state when a value
+  // changes" pattern -- react.dev/learn/you-might-not-need-an-effect#adjusting-state-when-a-prop-changes),
+  // not inside a useEffect body -- this repo's `react-hooks/set-state-in-effect`
+  // lint rule rejects the latter (hit repeatedly this session, see
+  // BLOCKERS.md's established fixes).
+  const filtersKey = JSON.stringify([q, categorySlugs, emirate, supplierTypes, sortBy, minRating, priceRange, amenities, openNow, verifiedOnly, aiCategory]);
+  const [prevFiltersKey, setPrevFiltersKey] = useState(filtersKey);
+  if (filtersKey !== prevFiltersKey) {
+    setPrevFiltersKey(filtersKey);
     setPage(1);
-  }, [q, categorySlugs, emirate, supplierTypes, sortBy, minRating, priceRange, amenities, openNow, verifiedOnly, aiCategory]);
+  }
 
   const queryInput = {
     page,
@@ -172,10 +180,15 @@ export function AdvancedSearchBrowser() {
 
   const { data, isLoading, isFetching } = trpc.search.advancedSearch.useQuery(queryInput);
 
-  useEffect(() => {
-    if (!data) return;
+  // Same render-phase adjustment pattern as the page-reset above --
+  // `data` changing identity means a fresh page landed from the query
+  // cache, and the accumulator should merge (or reset for page 1)
+  // synchronously rather than via a useEffect body.
+  const [prevData, setPrevData] = useState(data);
+  if (data && data !== prevData) {
+    setPrevData(data);
     setItems((prev) => (data.page === 1 ? data.items : [...prev, ...data.items.filter((it) => !prev.some((p) => p.id === it.id))]));
-  }, [data]);
+  }
 
   useEffect(() => {
     if (viewMode !== 'list' || !data || page >= data.totalPages) return;

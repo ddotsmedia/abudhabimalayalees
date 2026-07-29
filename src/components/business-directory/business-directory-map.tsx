@@ -36,8 +36,14 @@ type MapBusiness = {
   emirate: string;
   isFeatured: boolean;
   verificationLevel: string;
-  latitude: number;
-  longitude: number;
+  // Nullable at the type level since `businesses.latitude`/`longitude`
+  // are nullable columns -- `getMapListings`'s own `isNotNull` filter
+  // guarantees non-null at runtime for every row this query actually
+  // returns, but drizzle's row type can't reflect a WHERE-clause
+  // guarantee, so `toFeatureCollection` below asserts it at the one call
+  // site instead of loosening every other read of these fields.
+  latitude: number | null;
+  longitude: number | null;
   avgRating: number | null;
 };
 
@@ -54,7 +60,7 @@ function toFeatureCollection(items: MapBusiness[]) {
     type: 'FeatureCollection' as const,
     features: items.map((item) => ({
       type: 'Feature' as const,
-      geometry: { type: 'Point' as const, coordinates: [item.longitude, item.latitude] },
+      geometry: { type: 'Point' as const, coordinates: [item.longitude!, item.latitude!] },
       properties: { id: item.id },
     })),
   };
