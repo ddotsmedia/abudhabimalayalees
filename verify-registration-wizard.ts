@@ -25,8 +25,8 @@ async function main() {
   const testEmail = `verify-wizard-${Date.now()}@example.com`;
   await db.insert(user).values({ id: testUserId, name: 'Verify Wizard', email: testEmail, emailVerified: true });
 
-  const caller = createCaller({ db, session: { user: { id: testUserId, name: 'Verify Wizard' } } as any, userId: testUserId, headers: undefined, clientIp: null });
-  const anonCaller = createCaller({ db, session: null, userId: null, headers: undefined, clientIp: null });
+  const caller = createCaller({ db, session: { user: { id: testUserId, name: 'Verify Wizard' } } as never, userId: testUserId, headers: undefined, clientIp: 'test' });
+  const anonCaller = createCaller({ db, session: null, userId: null, headers: undefined, clientIp: 'test' });
 
   try {
     // --- Step 1 equivalent: checkEmailAvailability + role save ---
