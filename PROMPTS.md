@@ -10836,3 +10836,60 @@ check. `pm2 restart adm-web` came back online with both new workers
 registered; no other PM2 process touched. See BLOCKERS.md #231.
 
 Commits: `6bcf1a3`, `3aa33de`, `0020a83`, `615e283`.
+
+## Advanced Business Directory Listing Page (2026-07-29)
+
+An ~300-line prompt for a redesigned `/business-directory/search` page
+across 10 feature areas, with a proposed tech stack (Framer Motion,
+Zustand, Elasticsearch, teal `#0EA5A5` brand color) that didn't match
+this app's real stack or its one-feature-per-prompt convention —
+flagged via `AskUserQuestion` before starting. Resolved: teal scoped to
+this one new page only (rest of the site keeps its real gold); Postgres
+ILIKE/full-text, no Elasticsearch; a prioritized core set built this
+session (rich cards, faceted filters incl. amenities/hours/rating/
+price/verified, infinite scroll, save/compare, a mapbox-gl map view, AI
+natural-language search via Claude Haiku with graceful `null` degrade —
+no `ANTHROPIC_API_KEY` configured). Deferred: voice search, PDF export
+for comparison, an hourly trending-score cron (`sortBy:'trending'` uses
+the existing `businesses.views` counter as a disclosed proxy), heat map,
+an interactive radius-draw map tool (a plain `radiusKm` filter is wired
+server-side, no UI control built for it), and cross-device search-
+history sync.
+
+Schema: `businesses.amenities`/`structuredHours` (jsonb) + a new
+`business_favorites` table. Router: `search.advancedSearch` extended
+with amenities/openNow/minRating/priceRange/verifiedOnly/category
+filters + matching facets; new `search.getMapListings` and
+`search.parseNaturalLanguageQuery` endpoints; `businesses.updateMyBusiness`
+accepts the two new columns; new `businesses.toggleFavorite`/
+`getMyFavoriteIds`/`getMyFavorites`. Compare mode reuses Business
+Directory Phase 13.1's existing `comparison.compareBusinesses`
+(min 2/max 3) and its `/business-directory/compare` route wholesale —
+this phase's floating "Compare (N)" bar is just a second entry point
+into that same feature, not a new comparison backend. UI: a teal
+`AdvancedBusinessCard`, a mapbox-gl `BusinessDirectoryMap` (clustering,
+click-to-preview, same graceful list-view fallback as classifieds' own
+map when unconfigured), a rebuilt `AdvancedSearchBrowser` (AI search
+bar, active-filter chips, list/map toggle, compare bar), an owner-facing
+hours/amenities settings form, and a Saved Businesses section on the
+dashboard's existing My Favorites tab.
+
+**A pre-existing migration bookkeeping bug from Engagement Phase 5 was
+found and repaired**: that phase's own migration commit never staged
+its `meta/_journal.json` entry, so this session's `drizzle-kit generate`
+silently reused migration number 81 for new, unrelated changes even
+though `0081_unusual_groot.sql` had already been applied to the real
+database. Repaired by restoring the git-committed Phase-5 snapshot,
+renumbering this session's migration to 0082, and rebuilding the
+journal with two correct sequential entries before migrating for real —
+see BLOCKERS.md #232 for the full timeline. Verified live via a
+`createCaller` script (30/30 checks) covering every new filter/facet,
+the map endpoint, the AI parser's graceful degrade, and the full
+favorite toggle/list round-trip. `pnpm tsc --noEmit`/`pnpm lint`/
+`pnpm build` all clean after fixing a nullable-column type mismatch and
+two more `react-hooks/set-state-in-effect` violations (same recurring
+fix class as prior phases). `pm2 restart adm-web` came back online with
+no crash-loop; no other PM2 process on this shared VPS was touched.
+
+Commits: `6c23a2f`, `0354c77` (includes the migration 0082 + journal
+fix), `7186d94`.

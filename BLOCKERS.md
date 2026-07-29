@@ -11962,3 +11962,103 @@ instruction and may need revisiting.
      4.4 hit for `/profile/vault`) needed `/notifications`/`/settings`
      added too, caught via a live anonymous-curl check before this was
      called done. No other PM2 process on this shared VPS was touched.
+
+232. **Advanced Business Directory Listing Page (2026-07-29)** — an
+     ~300-line prompt covering 10 feature areas (AI-powered smart
+     filtering incl. voice search, real-time map with heat map/
+     clustering/radius-draw, faceted filtering, advanced sorting, rich
+     cards, infinite scroll, comparison mode with PDF export, saved
+     searches/history, reviews/social proof, advanced search UX), a full
+     proposed tech stack (Framer Motion, Zustand, Elasticsearch,
+     Mapbox/Google Maps), and a teal (`#0EA5A5`) brand color for the new
+     page — none of which match this app's real, deployed stack (Base UI
+     "base-nova," no Zustand/Framer Motion, gold `#D4AF37`) or its
+     one-feature-per-prompt convention. Flagged before starting via
+     `AskUserQuestion`; the user's own answers, preserved verbatim:
+     "Use the teal/gold from this prompt" (teal scoped to this one new
+     page only, rest of the site keeps its real gold), "Use Postgres
+     (existing ILIKE/full-text), no Elasticsearch," and "Build a
+     prioritized core set now" — my own proposed scope-down for this
+     session: rich cards, faceted filters/sort, infinite scroll, save/
+     compare, a map view (`mapbox-gl`, already installed — confirmed via
+     `package.json` before assuming it needed adding), and AI natural-
+     language search (Claude Haiku, graceful `null` degrade — no
+     `ANTHROPIC_API_KEY` configured, confirmed via `grep -c` before
+     building, same posture as every other AI feature in this app).
+     Deferred to a follow-up session: voice search, PDF export for
+     comparison mode, an hourly trending-score cron (this phase's own
+     `sortBy:'trending'` uses `businesses.views` — the only real
+     popularity signal on this table — as a disclosed proxy, same
+     substitution class as `discovery.getPopularProfiles`' own all-time-
+     views "most-viewed" sort), heat map visualization, an interactive
+     radius-draw map tool (a plain `radiusKm`/`lat`/`lng` filter is
+     wired server-side, unused by any UI control this session), and
+     cross-device search-history sync.
+
+     Schema: `businesses.amenities`/`structuredHours` (new jsonb
+     columns) + a new `business_favorites` table (mirrors Classifieds
+     Phase 2's own `favorites` table shape, scoped to businesses since
+     that table has no business column at all). Compare mode
+     deliberately reuses Business Directory Phase 13.1's own existing
+     `comparison.compareBusinesses` (min 2/max 3) and its
+     `/business-directory/compare?businesses=` route wholesale — this
+     phase's own floating "Compare (N)" bar is purely a different *entry
+     point* into that same feature (multi-select while browsing, instead
+     of a single business's own "Compare" dialog picker), not a second
+     comparison backend. The AI search parser's `category` field targets
+     `businesses.category` (a small, stable enum) — genuinely distinct
+     from the existing `categorySlugs` filter (the DB-driven product-
+     taxonomy tree an AI prompt can't reliably enumerate); a new,
+     separate `category` filter dimension was added to `advancedSearch`
+     specifically to give the AI-parsed value a real column to bind to,
+     rather than silently mismatching it against the wrong taxonomy (an
+     issue I found and corrected during this same build, before it ever
+     ran against a live user).
+
+     **Migration bookkeeping bug found from a *prior* phase**: Engagement
+     Phase 5's own migration commit (`615e283`) staged the new SQL file
+     and its `meta/0081_snapshot.json`, but never staged the matching
+     `meta/_journal.json` entry — so `drizzle-kit generate` for *this*
+     phase silently reused idx/number 81 for a brand-new, unrelated
+     migration, even though `0081_unusual_groot.sql` had already been
+     applied to the real database days earlier (confirmed via
+     `drizzle.__drizzle_migrations`' own `created_at` timestamps, which
+     didn't line up with anything in the checked-out journal at all).
+     Repaired surgically rather than blindly re-running or discarding
+     anything: restored the git-committed (Phase-5-only) `0081_snapshot.json`
+     via `git show`, renumbered the new migration and its own snapshot to
+     0082, and rebuilt `_journal.json` with two correct, sequential
+     entries (`0081_unusual_groot` at the real applied timestamp,
+     `0082_...` after it) before running `pnpm db:migrate` for real. This
+     is the same "migration files/bookkeeping generated but not fully
+     committed" gap class as #15 in this file's own history — worth
+     remembering to always diff `meta/_journal.json` specifically (not
+     just the `.sql` file) when reviewing what a migration commit staged.
+
+     Verified live via a `createCaller` script (30/30 checks): a real
+     business's `amenities`/`structuredHours` round-trip through
+     `updateMyBusiness`; `advancedSearch`'s new amenities/openNow/
+     minRating/priceRange/category filters each correctly include a
+     matching business and exclude a non-matching one; the new facet
+     counts (amenities/ratings/priceRanges/openNowCount/verifiedOnlyCount)
+     are present and well-typed; `getMapListings` returns a business with
+     its real lat/lng; `parseNaturalLanguageQuery` returns `null` end-to-
+     end with no key configured; `toggleFavorite`/`getMyFavoriteIds`/
+     `getMyFavorites` correctly add, list, and remove a favorite, and
+     `advancedSearch` itself reports the right `isFavorited` value for
+     both the favoriter and an anonymous viewer. All synthetic data (1
+     user, 1 business, 1 review, 1 product, the favorite row) cleaned up
+     and confirmed back to 0 via the app's own real `DATABASE_URL`
+     connection, not `docker exec`. `pnpm tsc --noEmit`/`pnpm lint`/
+     `pnpm build` all clean after two rounds of fixes: (1) `getMapListings`
+     assigning a nullable `businesses.latitude`/`longitude` column into a
+     locally-declared non-null type (the runtime `isNotNull` filter
+     guarantees it, but drizzle's row type can't reflect a WHERE-clause
+     guarantee), and (2) two more `react-hooks/set-state-in-effect`
+     violations (page-reset-on-filter-change, infinite-scroll page
+     accumulation) — fixed with React's own sanctioned render-phase
+     "adjusting state when a value changes" pattern instead of a
+     `useEffect` body, the same fix class this app has hit repeatedly
+     (career-path, dark-mode, notification-preferences). `pm2 restart
+     adm-web` came back online with no crash-loop; no other PM2 process
+     on this shared VPS was touched.
