@@ -45,7 +45,12 @@ import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { BUSINESS_TYPE_LABELS, type BusinessType } from '@/lib/business-type';
 import { CATEGORIES_REQUIRING_LICENSE_VERIFICATION } from '@/lib/business-category-license-requirement';
 
-const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'application/pdf'] as const;
+const ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
+// Advanced Business Registration Form — trade-license uploads only (see
+// LicenseUploadSection); LogoUploadSection above keeps the narrower
+// `ACCEPTED_TYPES` (its own `uploadLogo` mutation has never accepted
+// PDF and this phase has no reason to widen it).
+const LICENSE_ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'application/pdf'] as const;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 const BUSINESS_TYPE_ICONS: Record<BusinessType, typeof Briefcase> = {
@@ -868,7 +873,7 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
     setUploadError(null);
     setSaved(false);
     if (!file) return;
-    if (!(ACCEPTED_TYPES as readonly string[]).includes(file.type)) {
+    if (!(LICENSE_ACCEPTED_TYPES as readonly string[]).includes(file.type)) {
       setUploadError(t('businessRegister.errors.licenseType'));
       return;
     }
@@ -976,7 +981,7 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
         <input
           ref={fileInputRef}
           type="file"
-          accept={ACCEPTED_TYPES.join(',')}
+          accept={LICENSE_ACCEPTED_TYPES.join(',')}
           className="hidden"
           onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
         />
