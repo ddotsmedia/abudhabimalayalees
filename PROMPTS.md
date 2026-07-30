@@ -11064,3 +11064,122 @@ process on this shared VPS was touched.
 
 Commits: `78e19d5`, `eb360a3`, `411fe35`, `d699cd6`, `e96413b` (includes
 migration 0084 + the cross-step data-loss fix), `4b50eff`.
+
+## Admin Panel Upgrade (2026-07-30)
+
+A ~150-line brief describing a full admin dashboard (analytics,
+moderation, verification, reporting, settings) as if none of it
+existed. It mostly already did: 19 pages / 18 manager components / a
+1300+ line `admin.ts` already covered members, businesses, business
+verification, jobs, gallery, events, classifieds, news, review/case-
+study moderation, compliance audits, bulk CSV import, vault audit,
+churn-risk, and SEO/mobile/heading audits. Flagged via `AskUserQuestion`
+before starting (same reconciliation posture as the Advanced
+Professional Registration Form prompt above); the user chose "build
+only genuinely missing pieces," so this phase reuses every existing
+page as-is and adds five things that were actually absent: real
+growth/engagement analytics, an audit log, a newsletter/broadcast
+system, a report builder, and admin-editable settings.
+
+Additive migration `0086_swift_edwin_jarvis.sql`: `admin_audit_logs`,
+`newsletter_subscribers`, `newsletter_campaigns`, `site_settings` (a
+generic key/value store, get-or-default — see `src/lib/settings.ts` —
+so it starts and stays empty until an admin changes something, no seed
+migration). New dependency: `exceljs` (Excel export — `@react-pdf/
+renderer` and `papaparse` already covered PDF/CSV from prior phases).
+
+**Audit log is automatic, not hand-instrumented.** `adminProcedure`
+itself (`src/server/trpc/trpc.ts`) now logs every successful *mutation*
+that passes through it — `src/lib/admin-audit.ts` derives `entityType`
+from the tRPC path's router segment, best-effort `entityId` from common
+id-shaped input keys, and redacts/caps anything that looks like an
+inline file payload (photo/license/video/resume uploads routed through
+a mutation). This gives blanket coverage of `admin.ts`'s ~80 existing
+procedures plus every new one added this phase, for free, rather than
+instrumenting each call site by hand. Failed mutations (a thrown
+`TRPCError`) are never logged — this is "admin did X," not a request
+log. `/admin/audit-log` also surfaces Better Auth's own `session` table
+as "Active sessions." **Deliberately not built**: failed-login tracking,
+IP blocking, API rate-limit counters — Better Auth doesn't expose a
+failed-login hook this app listens to, and building one is a
+materially bigger, riskier change than this task's own scope; disclosed
+here rather than silently dropped.
+
+**Analytics** relabels two of the brief's own metrics rather than
+faking them: "Revenue" is reported as marketplace transaction volume
+(Classifieds' own completed peer-to-peer sales — this app has no
+subscription/payment system, so nothing here is honestly "revenue"),
+and "Connections" is reported as business favorites (no follow/
+connection system exists anywhere in this app, confirmed by grep before
+building — same gap Registration Phase 7.4's discovery engine already
+disclosed).
+
+**Newsletter** (`adminNewsletter` router) is a real subscriber list +
+campaign builder — deliberately distinct from the pre-existing
+`emailCampaigns` router, which is a 2-button manual trigger for the
+automated welcome/incomplete-profile-reminder lifecycle emails
+(Registration Phase 8.5). Reuses that phase's `signUnsubscribeToken`/
+`verifyUnsubscribeToken` HMAC helpers as-is (they're id-agnostic) for a
+dedicated `/api/newsletter/unsubscribe` route keyed to a subscriber's
+own row id, not `user.id`. Open tracking is a 1x1-pixel route
+incrementing an aggregate `open_count` — best-effort, not a per-
+recipient ledger, same disclosed-limitation shape as `businesses.views`.
+Sends synchronously in chunks of 10 (`Promise.allSettled`), reasonable
+at this app's real subscriber-list scale, same posture as
+`admin.runComplianceAudit`'s own full-sweep design.
+
+**Reports** (`adminReports` router) covers members/businesses/jobs/
+marketplace-transactions with a date-range filter, a capped on-screen
+preview, and full CSV/PDF/Excel export of the filtered set. PDF reuses
+the existing `@react-pdf/renderer` pattern from `comparison.ts`'s own
+PDF export (`renderToBuffer` → base64 → client `Blob` download).
+
+**Settings** (`adminSettings` router + `SETTINGS_MANIFEST`) is a fixed
+list of editable keys, not an arbitrary key/value editor — each one is
+wired into the real code path that already read a hardcoded value, not
+decorative: the footer tagline/contact email/phone
+(`site-footer.tsx`, now an async Server Component), one feature flag
+(Google Places autocomplete in `geo.ts`, additive admin opt-*out* — a
+missing `GOOGLE_PLACES_API_KEY` still wins regardless of the flag), two
+of this app's 24 `checkRateLimit` call sites made configurable
+(registration, profile photo upload — the other 22, plus Better Auth's
+own separate built-in login rate limiter, stay hardcoded; retrofitting
+all of them was materially more scope than this pass covers), and the
+welcome/incomplete-profile-reminder email subject/body
+(`email-campaigns.ts`, `{{name}}`/`{{url}}`/`{{score}}` placeholder
+substitution). Settings reads are Redis-cached 60s
+(`src/lib/settings.ts`) so the rate-limit path — which runs on every
+request it guards — doesn't add a Postgres round trip per request;
+writes invalidate immediately.
+
+**Scoped out and disclosed, not half-built**: scheduled/recurring
+report delivery and scheduled/recurring newsletter sends (the brief's
+own "Scheduled emails" item under both Reporting and Email Campaigns) —
+this app has BullMQ wired for delayed per-user jobs but no admin-facing
+job-scheduler UI, and building one is a separate, larger feature.
+
+Verified live via a `createCaller` script (33/33 checks, real admin
+user from the live DB, one throwaway subscriber + one throwaway
+campaign + one setting override, all cleaned up and confirmed removed
+afterward) covering every new procedure: all 5 analytics queries;
+settings get/update/reset plus rejecting an unknown key; subscriber
+add/duplicate-reject/list/remove; campaign create/edit/send/edit-after-
+send-reject; CSV/PDF/Excel export content shape; audit log actually
+recording the newsletter and settings mutations just performed, with
+the right entity types; active-sessions query; and `FORBIDDEN` for a
+non-admin caller on two of the new routers. Plus real HTTP checks: the
+tracking-pixel route returns a real `image/gif`, the unsubscribe route
+redirects correctly on a bad token, and `/admin/analytics` redirects an
+unauthenticated request — same standing admin-browser-session sandbox
+gap as every prior phase (see the admin-verification-gap memory note),
+closed here the same `createCaller` way Phase 4.4 established.
+`pnpm tsc --noEmit`/`pnpm lint` clean; `pnpm build` clean on the VPS
+against the real database (a local build in this sandbox isn't
+possible at all for this app — confirmed by building the pristine,
+unmodified `main` branch in the same sandbox and hitting an unrelated,
+pre-existing failure requiring a live Postgres connection during static
+generation, e.g. `/sitemap.xml`). `pm2 restart adm-web` came back
+online with no crash-loop; no other PM2 process on this shared VPS was
+touched.
+
+Commit: `98d721d`.

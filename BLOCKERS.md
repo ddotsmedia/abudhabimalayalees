@@ -12062,3 +12062,62 @@ instruction and may need revisiting.
      (career-path, dark-mode, notification-preferences). `pm2 restart
      adm-web` came back online with no crash-loop; no other PM2 process
      on this shared VPS was touched.
+
+233. **Admin Panel Upgrade (2026-07-30)** — a ~150-line brief describing
+     a full admin dashboard (9 sections: analytics, user/business/job
+     management, content moderation, reporting, audit log, email
+     campaigns, settings) with its own database-table list, page list,
+     and tRPC procedure list, written as if no admin panel existed at
+     all. It didn't match reality: this app already had 19 admin pages
+     and a 1300+ line `admin.ts` covering members/businesses/business-
+     verification/jobs/gallery/events/classifieds/news/review-and-case-
+     study moderation/compliance-audits/bulk-CSV-import/vault-audit/
+     churn-risk/SEO-audits. Flagged via `AskUserQuestion` before writing
+     any code (same reconciliation posture as the Advanced Professional
+     Registration Form phase just above) — options offered were
+     "build only genuinely missing pieces," "rebuild the whole /admin
+     area from scratch to match the brief's literal page list," or "a
+     narrower hand-picked subset." User chose the first. Full write-up
+     in PROMPTS.md; summarized here: automatic audit logging via
+     `adminProcedure`'s own middleware (not per-procedure instrumentation),
+     real growth/engagement charts with two metrics honestly relabeled
+     rather than faked ("revenue" → marketplace transaction volume,
+     "connections" → business favorites, since neither a payment system
+     nor a connections/follow system exists anywhere in this app), a new
+     newsletter/broadcast system distinct from the pre-existing automated-
+     lifecycle-email router, a CSV/PDF/Excel report builder, and
+     admin-editable settings wired into real code paths (footer copy,
+     one feature flag, two of 24 rate-limit call sites, two email
+     templates) rather than a decorative settings screen.
+
+     **Local `pnpm build` cannot complete in this sandbox for this app
+     at all, regardless of what changed** — confirmed by building the
+     untouched `main` branch with no code changes: it fails prerendering
+     `/sitemap.xml` (a real Postgres query, `ECONNRESET` against a
+     placeholder `DATABASE_URL` with nothing listening) exactly the same
+     way this phase's own changes first appeared to fail prerendering
+     `/opengraph-image` (a `sharp`/libvips Windows quirk in this sandbox,
+     unrelated to `next/og`, which this file doesn't even import).
+     Worth remembering for any future session that tries a local build
+     here before pushing: `pnpm tsc --noEmit` + `pnpm lint` are the real
+     local signal for this app; the actual `pnpm build` has to happen on
+     the VPS against the live database, same as `pnpm db:migrate` always
+     has.
+
+     Deployed via a temporary VPS-side git branch
+     (`admin-panel-upgrade`) rather than pushing straight to the VPS
+     repo's checked-out `main` — this session's local clone's own
+     `origin` *was* the VPS working copy (not GitHub), and pushing
+     directly to a non-bare repo's checked-out branch is refused by git
+     by default. Pushed to a new branch instead, fast-forward-merged
+     into `main` over SSH on the VPS, then `git push origin main` from
+     there (the VPS's own `origin` is the real GitHub remote) — no
+     destructive git operation anywhere in the chain, and no other VPS
+     project touched.
+
+     Verified live via a `createCaller` script (33/33 checks, real admin
+     user from the live DB, throwaway subscriber/campaign/setting-
+     override, all confirmed cleaned up) — see PROMPTS.md for the full
+     checklist. `pm2 restart adm-web` came back online with no
+     crash-loop; no other PM2 process on this shared VPS was touched.
+     Commit: `98d721d`.
