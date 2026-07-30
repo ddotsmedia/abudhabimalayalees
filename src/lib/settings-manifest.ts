@@ -1,0 +1,100 @@
+// Admin Panel Upgrade — the fixed list of settings /admin/settings can
+// edit. Plain data, no server-only imports, so both the settings router
+// (server) and the settings page (client) can import it. A setting only
+// gets a real effect on the app if some other file's own `getSetting`/
+// `getBooleanSetting` call actually reads its key (see src/lib/settings.ts
+// callers) — this manifest is the UI's registry of what's wired up, not
+// a generic arbitrary-key editor.
+export type SettingType = 'text' | 'textarea' | 'boolean' | 'rate_limit';
+
+export type SettingDefinition = {
+  key: string;
+  category: 'site_config' | 'feature_flag' | 'rate_limit' | 'email_template';
+  label: string;
+  description: string;
+  type: SettingType;
+  default: string;
+};
+
+export const SETTINGS_MANIFEST: SettingDefinition[] = [
+  {
+    key: 'site_config:tagline',
+    category: 'site_config',
+    label: 'Site tagline',
+    description: 'Shown under the logo in the site footer, on every page.',
+    type: 'text',
+    default: 'A trusted directory and community hub for Malayalees living in Abu Dhabi.',
+  },
+  {
+    key: 'site_config:contact_email',
+    category: 'site_config',
+    label: 'Contact email',
+    description: 'Shown in the site footer when set. Left blank by default (no contact email was previously shown anywhere).',
+    type: 'text',
+    default: '',
+  },
+  {
+    key: 'site_config:contact_phone',
+    category: 'site_config',
+    label: 'Contact phone',
+    description: 'Shown in the site footer when set. Left blank by default.',
+    type: 'text',
+    default: '',
+  },
+  {
+    key: 'feature_flag:google_places',
+    category: 'feature_flag',
+    label: 'Google Places autocomplete',
+    description: 'Location autocomplete on /business-register and the homepage "near you" section. Has no effect unless GOOGLE_PLACES_API_KEY is also set on the server.',
+    type: 'boolean',
+    default: 'true',
+  },
+  {
+    key: 'rate_limit:register',
+    category: 'rate_limit',
+    label: 'Registration attempts',
+    description: 'How many sign-ups a single IP can attempt before being throttled.',
+    type: 'rate_limit',
+    default: JSON.stringify({ limit: 3, windowSeconds: 3600 }),
+  },
+  {
+    key: 'rate_limit:photo_upload',
+    category: 'rate_limit',
+    label: 'Profile photo uploads',
+    description: 'How many profile photo uploads a single member can make per window.',
+    type: 'rate_limit',
+    default: JSON.stringify({ limit: 10, windowSeconds: 86400 }),
+  },
+  {
+    key: 'email_template:welcome_subject',
+    category: 'email_template',
+    label: 'Welcome email — subject',
+    description: 'Sent ~1 second after signup. Placeholders: {{name}}, {{url}}.',
+    type: 'text',
+    default: 'Welcome to Abu Dhabi Malayalees!',
+  },
+  {
+    key: 'email_template:welcome_body',
+    category: 'email_template',
+    label: 'Welcome email — body (HTML)',
+    description: 'Placeholders: {{name}}, {{url}}.',
+    type: 'textarea',
+    default: `<p>Hi {{name}},</p><p>Welcome to the Abu Dhabi Malayalees community! Let's get your profile set up so other members can find and connect with you.</p><p><a href="{{url}}">Complete your profile &rarr;</a></p>`,
+  },
+  {
+    key: 'email_template:profile_incomplete_subject',
+    category: 'email_template',
+    label: 'Incomplete-profile reminder — subject',
+    description: 'Sent 3 days after signup if the profile is still under 50% complete. Placeholders: {{name}}, {{url}}, {{score}}.',
+    type: 'text',
+    default: 'Your profile is {{score}}% complete — finish it to get discovered',
+  },
+  {
+    key: 'email_template:profile_incomplete_body',
+    category: 'email_template',
+    label: 'Incomplete-profile reminder — body (HTML)',
+    description: 'Placeholders: {{name}}, {{url}}, {{score}}.',
+    type: 'textarea',
+    default: `<p>Hi {{name}},</p><p>Your Abu Dhabi Malayalees profile is only {{score}}% complete. Members with a complete profile get discovered more often in the directory.</p><p><a href="{{url}}">Finish your profile &rarr;</a></p>`,
+  },
+];

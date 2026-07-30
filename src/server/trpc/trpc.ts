@@ -4,6 +4,7 @@ import { ZodError } from 'zod';
 import { auth } from '@/lib/auth';
 import { db } from '@/server/db';
 import { getClientIp } from '@/lib/get-client-ip';
+import { logAdminAction } from '@/lib/admin-audit';
 
 export async function createTRPCContext(opts?: { headers?: Headers }) {
   const session = opts?.headers
@@ -71,9 +72,26 @@ export const protectedProcedure = publicProcedure.use(({ ctx, next }) => {
 // enforcement. Layered on protectedProcedure so an unauthenticated caller
 // still gets UNAUTHORIZED rather than FORBIDDEN (doesn't leak whether
 // admin-only resources exist to signed-out callers).
-export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
+//
+// Admin Panel Upgrade — also the single choke point every admin mutation
+// already passes through, so it's where automatic audit logging lives
+// (src/lib/admin-audit.ts) rather than instrumenting each of admin.ts's
+// ~80 procedures by hand. Only `type === 'mutation'` is logged (queries
+// are reads, not admin "actions"), and only once `next()` has resolved
+// without throwing — a rejected/thrown mutation never reaches the log
+// call, so this is an "admin did X" log, not a request log. Logging
+// itself is fire-and-forget (not awaited) so a slow/failed audit write
+// can never add latency to, or fail, the real admin action.
+export const adminProcedure = protectedProcedure.use(async ({ ctx, next, path, type, getRawInput }) => {
   if (ctx.session.user.role !== 'admin') {
     throw new TRPCError({ code: 'FORBIDDEN' });
   }
-  return next({ ctx });
+  const result = await next({ ctx });
+  if (type === 'mutation') {
+    void (async () => {
+      const input = await getRawInput().catch(() => undefined);
+      await logAdminAction({ adminId: ctx.userId, path, input, ipAddress: ctx.clientIp ?? null });
+    })();
+  }
+  return result;
 });

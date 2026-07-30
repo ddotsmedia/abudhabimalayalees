@@ -1,4 +1,5 @@
 import { redis } from '@/lib/redis';
+import { getSetting } from '@/lib/settings';
 
 // Atomic fixed-window counter: INCRBY then (only on the first hit in the
 // window) EXPIRE, as a single Lua script so a crash between the two
@@ -27,6 +28,33 @@ export async function checkRateLimit(key: string, limit: number, windowSeconds: 
   }
   const ttl = await redis.ttl(key);
   return { allowed: false, retryAfterSeconds: ttl > 0 ? ttl : windowSeconds };
+}
+
+// Admin Panel Upgrade — a curated subset of this app's 24 checkRateLimit
+// call sites made admin-configurable via /admin/settings (`name` is the
+// settings key suffix, e.g. "register" -> rate_limit:register). Every
+// other call site stays hardcoded — retrofitting all 24 was materially
+// more scope than this task's "genuinely missing pieces" framing
+// covers, and most of them (per-IP geo/OCR/upload limits) are abuse
+// guards an admin has no real reason to tune. Falls back to the
+// caller's own hardcoded default whenever no override exists or the
+// stored override fails to parse.
+export async function checkConfigurableRateLimit(name: string, key: string, fallbackLimit: number, fallbackWindowSeconds: number): Promise<RateLimitResult> {
+  let limit = fallbackLimit;
+  let windowSeconds = fallbackWindowSeconds;
+
+  const override = await getSetting(`rate_limit:${name}`);
+  if (override) {
+    try {
+      const parsed = JSON.parse(override) as { limit?: number; windowSeconds?: number };
+      if (typeof parsed.limit === 'number' && parsed.limit > 0) limit = parsed.limit;
+      if (typeof parsed.windowSeconds === 'number' && parsed.windowSeconds > 0) windowSeconds = parsed.windowSeconds;
+    } catch {
+      // Malformed override — ignore and use the hardcoded fallback.
+    }
+  }
+
+  return checkRateLimit(key, limit, windowSeconds);
 }
 
 export function formatRetryAfter(seconds: number): string {

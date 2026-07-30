@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, publicProcedure } from '@/server/trpc/trpc';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+import { getBooleanSetting } from '@/lib/settings';
 import { UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
 
 // Registration Phase 7.2 — no session/business context needed for either
@@ -23,8 +24,14 @@ type PlaceDetails = { address: string; latitude: number | null; longitude: numbe
 // `businesses.searchByLocation` without a second reconciliation step.
 type ReverseGeocodeResult = { configured: boolean; city: string | null; emirate: (typeof UAE_EMIRATE_VALUES)[number] | null };
 
-function isConfigured(): boolean {
-  return !!process.env.GOOGLE_PLACES_API_KEY;
+// Admin Panel Upgrade — `feature_flag:google_places` is an additive
+// admin opt-OUT, not an alternative to the env var: with no key set
+// this already returns false regardless of the flag, and with a key
+// set the flag defaults to enabled (true) so this is a no-op change
+// for every environment until an admin explicitly disables it.
+async function isConfigured(): Promise<boolean> {
+  if (!process.env.GOOGLE_PLACES_API_KEY) return false;
+  return getBooleanSetting('feature_flag:google_places', true);
 }
 
 export const geoRouter = createTRPCRouter({
@@ -39,7 +46,7 @@ export const geoRouter = createTRPCRouter({
   autocompletePlaces: publicProcedure
     .input(z.object({ query: z.string().trim().min(2).max(200) }))
     .query(async ({ ctx, input }): Promise<{ configured: boolean; suggestions: PlaceSuggestion[] }> => {
-      if (!isConfigured()) return { configured: false, suggestions: [] };
+      if (!(await isConfigured())) return { configured: false, suggestions: [] };
 
       const rateLimit = await checkRateLimit(`geo:autocomplete:ip:${ctx.clientIp}`, AUTOCOMPLETE_LIMIT, AUTOCOMPLETE_WINDOW_SECONDS);
       if (!rateLimit.allowed) {
@@ -83,7 +90,7 @@ export const geoRouter = createTRPCRouter({
   getPlaceDetails: publicProcedure
     .input(z.object({ placeId: z.string().trim().min(1).max(300) }))
     .mutation(async ({ ctx, input }): Promise<PlaceDetails> => {
-      if (!isConfigured()) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Places autocomplete is not configured.' });
+      if (!(await isConfigured())) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Places autocomplete is not configured.' });
 
       const rateLimit = await checkRateLimit(`geo:details:ip:${ctx.clientIp}`, AUTOCOMPLETE_LIMIT, AUTOCOMPLETE_WINDOW_SECONDS);
       if (!rateLimit.allowed) {
@@ -126,7 +133,7 @@ export const geoRouter = createTRPCRouter({
   reverseGeocode: publicProcedure
     .input(z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }))
     .query(async ({ ctx, input }): Promise<ReverseGeocodeResult> => {
-      if (!isConfigured()) return { configured: false, city: null, emirate: null };
+      if (!(await isConfigured())) return { configured: false, city: null, emirate: null };
 
       const rateLimit = await checkRateLimit(`geo:reverse:ip:${ctx.clientIp}`, AUTOCOMPLETE_LIMIT, AUTOCOMPLETE_WINDOW_SECONDS);
       if (!rateLimit.allowed) {

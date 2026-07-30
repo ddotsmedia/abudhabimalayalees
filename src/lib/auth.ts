@@ -8,7 +8,7 @@ import { db } from '@/server/db';
 import { user, session, account, verification, members, twoFactor as twoFactorTable } from '@/server/db/schema';
 import { sendMessage, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { sendSms, isSmsConfigured } from '@/lib/sms';
-import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+import { checkConfigurableRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { getClientIp } from '@/lib/get-client-ip';
 import { enqueueSignupCampaigns } from '@/server/jobs/email-campaigns';
 
@@ -240,7 +240,7 @@ export const auth = betterAuth({
       const rawHeaders = ctx.request?.headers ?? ctx.headers;
       const headers = rawHeaders instanceof Headers ? rawHeaders : new Headers(rawHeaders as HeadersInit | undefined);
       const ip = getClientIp(headers);
-      const { allowed, retryAfterSeconds } = await checkRateLimit(`register:${ip}`, 3, 60 * 60);
+      const { allowed, retryAfterSeconds } = await checkConfigurableRateLimit('register', `register:${ip}`, 3, 60 * 60);
       if (!allowed) {
         throw new APIError('TOO_MANY_REQUESTS', {
           message: `Too many registration attempts from this network. Try again in ${formatRetryAfter(retryAfterSeconds)}.`,

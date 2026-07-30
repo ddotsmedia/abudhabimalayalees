@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck } from 'lucide-react';
+import { LayoutDashboard, Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, BarChart3, ScrollText, Mail, FileBarChart, Settings } from 'lucide-react';
 
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/admin', icon: LayoutDashboard },
+  { label: 'Analytics', href: '/admin/analytics', icon: BarChart3 },
   { label: 'Members', href: '/admin/members', icon: Users },
   { label: 'Businesses', href: '/admin/businesses', icon: Building2 },
   { label: 'Featured Businesses', href: '/admin/featured-businesses', icon: Sparkles },
@@ -24,6 +25,10 @@ const NAV_ITEMS = [
   // SEO Phase 4.1 task 2 — NAP consistency audit.
   { label: 'SEO Audit', href: '/admin/seo-audit', icon: SearchCheck },
   { label: 'Bulk Import', href: '/admin/import', icon: Upload },
+  { label: 'Audit Log', href: '/admin/audit-log', icon: ScrollText },
+  { label: 'Email Campaigns', href: '/admin/email', icon: Mail },
+  { label: 'Reports', href: '/admin/reports', icon: FileBarChart },
+  { label: 'Settings', href: '/admin/settings', icon: Settings },
 ];
 
 export function AdminSidebar() {

@@ -6,6 +6,26 @@ import { sendEmail } from '@/lib/email';
 import { computeCompletenessScore } from '@/lib/profile-completeness';
 import { appUrl, unsubscribeFooter } from '@/lib/email-footer';
 import { emailCampaignQueue } from '@/server/jobs/queue';
+import { getSetting } from '@/lib/settings';
+
+// Admin Panel Upgrade — resolves an admin-editable override for one of
+// this file's own hardcoded email templates (/admin/settings' "Email
+// Templates" section), falling back to the literal hardcoded
+// subject/html when no override exists. `{{name}}`/`{{url}}`/`{{score}}`
+// are the only placeholders substituted — deliberately simple
+// string-replace, not a real template engine, since these two emails
+// are the only consumers.
+function applyPlaceholders(template: string, vars: Record<string, string>): string {
+  return Object.entries(vars).reduce((text, [key, value]) => text.replaceAll(`{{${key}}}`, value), template);
+}
+
+async function resolveTemplate(key: string, fallbackSubject: string, fallbackHtml: string, vars: Record<string, string>): Promise<{ subject: string; html: string }> {
+  const [subjectOverride, bodyOverride] = await Promise.all([getSetting(`email_template:${key}_subject`), getSetting(`email_template:${key}_body`)]);
+  return {
+    subject: applyPlaceholders(subjectOverride ?? fallbackSubject, vars),
+    html: applyPlaceholders(bodyOverride ?? fallbackHtml, vars),
+  };
+}
 
 const WELCOME_DELAY_MS = 1000;
 const REMINDER_DELAY_MS = 3 * 24 * 60 * 60 * 1000;
@@ -43,11 +63,13 @@ export async function sendWelcomeEmail(userId: string): Promise<{ sent: boolean 
   if (!u || !u.emailNotifications) return { sent: false };
 
   const completeProfileUrl = `${appUrl()}/complete-profile`;
-  await sendEmail({
-    to: u.email,
-    subject: `Welcome to Abu Dhabi Malayalees, ${u.name}!`,
-    html: `<p>Hi ${u.name},</p><p>Welcome to the Abu Dhabi Malayalees community! Let's get your profile set up so other members can find and connect with you.</p><p><a href="${completeProfileUrl}">Complete your profile &rarr;</a></p>${unsubscribeFooter(userId)}`,
-  });
+  const { subject, html } = await resolveTemplate(
+    'welcome',
+    `Welcome to Abu Dhabi Malayalees, ${u.name}!`,
+    `<p>Hi {{name}},</p><p>Welcome to the Abu Dhabi Malayalees community! Let's get your profile set up so other members can find and connect with you.</p><p><a href="{{url}}">Complete your profile &rarr;</a></p>`,
+    { name: u.name, url: completeProfileUrl }
+  );
+  await sendEmail({ to: u.email, subject, html: `${html}${unsubscribeFooter(userId)}` });
   await logSend(userId, 'welcome');
   return { sent: true };
 }
@@ -82,11 +104,13 @@ export async function sendIncompleteProfileReminder(userId: string): Promise<{ s
   if (score >= REMINDER_THRESHOLD) return { sent: false, score };
 
   const completeProfileUrl = `${appUrl()}/complete-profile`;
-  await sendEmail({
-    to: u.email,
-    subject: `Your profile is ${score}% complete — finish it to get discovered`,
-    html: `<p>Hi ${u.name},</p><p>Your Abu Dhabi Malayalees profile is only ${score}% complete. Members with a complete profile get discovered more often in the directory.</p><p><a href="${completeProfileUrl}">Finish your profile &rarr;</a></p>${unsubscribeFooter(userId)}`,
-  });
+  const { subject, html } = await resolveTemplate(
+    'profile_incomplete',
+    `Your profile is ${score}% complete — finish it to get discovered`,
+    `<p>Hi {{name}},</p><p>Your Abu Dhabi Malayalees profile is only {{score}}% complete. Members with a complete profile get discovered more often in the directory.</p><p><a href="{{url}}">Finish your profile &rarr;</a></p>`,
+    { name: u.name, url: completeProfileUrl, score: String(score) }
+  );
+  await sendEmail({ to: u.email, subject, html: `${html}${unsubscribeFooter(userId)}` });
   await logSend(userId, 'profile_incomplete');
   return { sent: true, score };
 }

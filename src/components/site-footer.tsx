@@ -1,6 +1,9 @@
 import Link from 'next/link';
 import { Camera, MessageCircle, Share2, Video } from 'lucide-react';
 import { Logo } from '@/components/logo';
+import { getSetting } from '@/lib/settings';
+
+const DEFAULT_TAGLINE = 'A trusted directory and community hub for Malayalees living in Abu Dhabi.';
 
 const COLUMNS = [
   {
@@ -37,16 +40,31 @@ const SOCIALS = [
   { label: 'YouTube', icon: Video, href: '#' },
 ];
 
-export function SiteFooter() {
+// Admin Panel Upgrade — tagline/contact email/contact phone are now
+// admin-editable (/admin/settings' "Site Config" section) rather than
+// hardcoded here. Falls back to this file's own pre-existing copy when
+// no override has been set, so every page using this component today
+// renders identically until an admin actually changes something.
+export async function SiteFooter() {
+  const [tagline, contactEmail, contactPhone] = await Promise.all([
+    getSetting('site_config:tagline'),
+    getSetting('site_config:contact_email'),
+    getSetting('site_config:contact_phone'),
+  ]);
+
   return (
     <footer className="bg-card px-4 pt-12 sm:px-6">
       <div className="mx-auto max-w-6xl">
         <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 md:grid-cols-4">
           <div className="flex flex-col gap-3">
             <Logo />
-            <p className="max-w-xs text-sm text-text-secondary">
-              A trusted directory and community hub for Malayalees living in Abu Dhabi.
-            </p>
+            <p className="max-w-xs text-sm text-text-secondary">{tagline ?? DEFAULT_TAGLINE}</p>
+            {(contactEmail || contactPhone) && (
+              <div className="flex flex-col gap-1 text-sm text-text-secondary">
+                {contactEmail && <a href={`mailto:${contactEmail}`} className="hover:text-gold">{contactEmail}</a>}
+                {contactPhone && <a href={`tel:${contactPhone}`} className="hover:text-gold">{contactPhone}</a>}
+              </div>
+            )}
           </div>
 
           {COLUMNS.map((col) => (

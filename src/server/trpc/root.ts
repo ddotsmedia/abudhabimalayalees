@@ -30,6 +30,11 @@ import { feedRouter } from '@/server/trpc/routers/feed';
 import { verificationRouter } from '@/server/trpc/routers/verification';
 import { refereeRouter } from '@/server/trpc/routers/reference';
 import { notificationRouter } from '@/server/trpc/routers/notification';
+import { adminAnalyticsRouter } from '@/server/trpc/routers/admin-analytics';
+import { adminAuditRouter } from '@/server/trpc/routers/admin-audit';
+import { adminNewsletterRouter } from '@/server/trpc/routers/admin-newsletter';
+import { adminReportsRouter } from '@/server/trpc/routers/admin-reports';
+import { adminSettingsRouter } from '@/server/trpc/routers/admin-settings';
 
 export const appRouter = createTRPCRouter({
   auth: authRouter,
@@ -63,6 +68,11 @@ export const appRouter = createTRPCRouter({
   verification: verificationRouter,
   referee: refereeRouter,
   notification: notificationRouter,
+  adminAnalytics: adminAnalyticsRouter,
+  adminAudit: adminAuditRouter,
+  adminNewsletter: adminNewsletterRouter,
+  adminReports: adminReportsRouter,
+  adminSettings: adminSettingsRouter,
 });
 
 export type AppRouter = typeof appRouter;

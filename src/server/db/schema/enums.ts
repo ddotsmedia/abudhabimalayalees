@@ -552,3 +552,18 @@ export const relocationPreferenceEnum = pgEnum('relocation_preference', RELOCATI
 // Same task, Step 6's "Notice period" dropdown.
 export const NOTICE_PERIOD_VALUES = ['immediately', 'two_weeks', 'one_month', 'three_months'] as const;
 export const noticePeriodEnum = pgEnum('notice_period', NOTICE_PERIOD_VALUES);
+
+// Admin Panel Upgrade — newsletter/broadcast campaigns, distinct from the
+// existing `email_campaign_type` enum (Registration Phase 8.5), which
+// tags automated per-user lifecycle emails (welcome/reminder/milestone).
+// A newsletter campaign is a one-off admin-authored broadcast to the
+// `newsletter_subscribers` list, not a triggered lifecycle email — no
+// value overlap with the existing enum is intended.
+export const NEWSLETTER_CAMPAIGN_STATUS_VALUES = ['draft', 'sending', 'sent'] as const;
+export const newsletterCampaignStatusEnum = pgEnum('newsletter_campaign_status', NEWSLETTER_CAMPAIGN_STATUS_VALUES);
+
+// Admin Panel Upgrade — generic settings groupings for /admin/settings,
+// used only for UI sectioning (no per-category validation at the DB
+// layer — each setting's own reader validates/parses its value).
+export const SETTING_CATEGORY_VALUES = ['site_config', 'feature_flag', 'rate_limit', 'email_template'] as const;
+export const settingCategoryEnum = pgEnum('setting_category', SETTING_CATEGORY_VALUES);

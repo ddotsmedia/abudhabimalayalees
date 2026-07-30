@@ -18,7 +18,7 @@ import { computeCompletenessScore } from '@/lib/profile-completeness';
 import { BIO_MIN_LENGTH, MIN_SKILLS, MIN_SOCIAL_LINKS } from '@/lib/profile-strength';
 import { slugify } from '@/lib/slugify';
 import { isValidHandleFormat, isReservedHandle, suggestHandleBase, suggestHandleFallback } from '@/lib/handle';
-import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+import { checkRateLimit, checkConfigurableRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { computeAndPersistEngagementMetrics } from '@/lib/engagement-metrics';
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
 import { recomputeAllProfileEmbeddings } from '@/lib/profile-embeddings/recompute';
@@ -45,7 +45,7 @@ import { checkFirstEndorsementAchievement, checkProfileCompleteAchievement } fro
 // BLOCKERS.md.
 const PHOTO_UPLOAD_DAILY_LIMIT = 10;
 async function checkPhotoUploadRateLimit(userId: string) {
-  const { allowed, retryAfterSeconds } = await checkRateLimit(`photo-upload:${userId}`, PHOTO_UPLOAD_DAILY_LIMIT, 24 * 60 * 60);
+  const { allowed, retryAfterSeconds } = await checkConfigurableRateLimit('photo_upload', `photo-upload:${userId}`, PHOTO_UPLOAD_DAILY_LIMIT, 24 * 60 * 60);
   if (!allowed) {
     throw new TRPCError({
       code: 'TOO_MANY_REQUESTS',
