@@ -6,10 +6,11 @@ import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure }
 import { db } from '@/server/db';
 import { businesses, businessDocuments, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
-import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
+import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_TYPE_VALUES, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
 import { AMENITY_VALUES } from '@/lib/business-amenities';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
+import { suggestBusinessCategory } from '@/lib/ai/business-category-suggester';
 import { setBusinessBadge } from '@/lib/badges';
 import { recomputeVerificationLevel } from '@/lib/verification-level';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
@@ -777,6 +778,10 @@ export const businessesRouter = createTRPCRouter({
       z.object({
         name: z.string().trim().min(1).max(200),
         category: z.enum(BUSINESS_CATEGORY_VALUES),
+        // Advanced Business Registration Form — Step 1's business-type
+        // cards. Optional: this is genuinely new, so no pre-existing
+        // registration flow depends on it being set.
+        businessType: z.enum(BUSINESS_TYPE_VALUES).optional(),
         description: z.string().trim().max(4000).optional(),
         // SEO Phase 4.1 task 3 — NAP phone-format enforcement on this
         // genuinely NEW write only (see src/lib/nap-validation.ts for
@@ -857,6 +862,7 @@ export const businessesRouter = createTRPCRouter({
           ownerId: ctx.userId,
           name: input.name,
           category: input.category,
+          businessType: input.businessType ?? null,
           description: input.description ?? null,
           phone: input.phone ?? null,
           whatsapp: input.whatsapp ?? null,
@@ -883,6 +889,61 @@ export const businessesRouter = createTRPCRouter({
       if (ownerMember) await checkBusinessListedAchievement(ctx.db, ownerMember.id);
       return result;
     }),
+
+  // Advanced Business Registration Form — Step 1's "AI suggests category
+  // based on business name." Public: called while filling the pre-
+  // account registration form the same way `search.parseNaturalLanguageQuery`
+  // is public, and there's nothing per-caller-sensitive about classifying
+  // a plain business name string.
+  suggestCategory: publicProcedure.input(z.object({ name: z.string().trim().min(1).max(200) })).query(async ({ input }) => {
+    return suggestBusinessCategory(input.name);
+  }),
+
+  // Advanced Business Registration Form — Step 1's "37 available sub-
+  // categories" / "most popular first" ask, reconciled against this
+  // schema's real shape: `businesses.category` is a flat 14-value enum
+  // (see BUSINESS_CATEGORY_VALUES's own comment), not a tree with sub-
+  // categories, so this returns real per-category counts across
+  // published businesses for a "most popular first" ordering instead of
+  // a fabricated sub-category count. Public — same "just a count,
+  // nothing sensitive" posture as any other facet query in this app.
+  getCategoryCounts: publicProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db
+      .select({ category: businesses.category, total: count() })
+      .from(businesses)
+      .where(eq(businesses.status, 'published'))
+      .groupBy(businesses.category);
+    const countByCategory = new Map(rows.map((r) => [r.category, Number(r.total)]));
+    return BUSINESS_CATEGORY_VALUES.map((c) => ({ category: c, count: countByCategory.get(c) ?? 0 })).sort((a, b) => b.count - a.count);
+  }),
+
+  // Advanced Business Registration Form — Step 2's "real-time uniqueness
+  // check... suggestions if taken." A debounced UX hint only, same
+  // posture as auth.checkEmailAvailability's own comment (Better Auth's
+  // own signUp already enforces the real email-uniqueness constraint
+  // server-side) — `businesses.name` has NO unique constraint at all
+  // (confirmed: two businesses can legitimately share a name today, and
+  // this doesn't change that), so "already exists" here just means
+  // "another published business already uses this exact name," not a
+  // hard collision this mutation would ever reject. Suggestions append
+  // a real UAE emirate name to the typed name, matching the task's own
+  // worked example ("Try 'YourName Cafe Abu Dhabi'"), filtered down to
+  // ones that don't themselves collide.
+  checkNameAvailability: publicProcedure.input(z.object({ name: z.string().trim().min(1).max(200) })).query(async ({ ctx, input }) => {
+    const trimmed = input.name.trim();
+    const matches = await ctx.db
+      .select({ name: businesses.name })
+      .from(businesses)
+      .where(and(ilike(businesses.name, trimmed), eq(businesses.status, 'published')));
+    const available = matches.length === 0;
+    if (available) return { available, suggestions: [] as string[] };
+
+    const takenLower = new Set(matches.map((m) => m.name.toLowerCase()));
+    const suggestions = UAE_EMIRATE_VALUES.map((emirate) => `${trimmed} ${emirate}`)
+      .filter((candidate) => !takenLower.has(candidate.toLowerCase()))
+      .slice(0, 2);
+    return { available, suggestions };
+  }),
 
   getMyBusinesses: protectedProcedure.query(async ({ ctx }) => {
     return ctx.db.select().from(businesses).where(eq(businesses.ownerId, ctx.userId)).orderBy(desc(businesses.createdAt));
@@ -1288,50 +1349,18 @@ export const businessesRouter = createTRPCRouter({
       return ctx.db.select().from(licenses).where(eq(licenses.businessId, input.businessId)).orderBy(desc(licenses.createdAt));
     }),
 
-  // Task 2 — accepts JPEG/PNG up to 10MB, stores via the existing local
-  // storage adapter (same `uploadBuffer` every other photo upload in this
-  // app already uses), then runs Tesseract.js OCR against the raw buffer
-  // and regex-extracts business_name/license_number/issuer/expiry_date
-  // (src/lib/ocr.ts) into `ocrExtractedData`. Deliberately does NOT also
-  // write to `licenses` here — task 3's "OCR-extracted fields (editable)"
-  // means a human reviews/corrects this raw extraction first; the
-  // separate saveLicenseDetails mutation below is what actually commits
-  // reviewed fields to the structured `licenses` table.
-  uploadLicense: protectedProcedure
-    .input(
-      z.object({
-        businessId: z.string().uuid(),
-        file: z.object({
-          filename: z.string().trim().min(1).max(255),
-          contentType: z.enum(['image/jpeg', 'image/png']),
-          dataBase64: z.string().min(1),
-        }),
-      })
-    )
-    .mutation(async ({ ctx, input }) => {
-      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
-      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
-      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
-
-      const buffer = Buffer.from(input.file.dataBase64, 'base64');
-      if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'File is empty' });
-      if (buffer.length > MAX_LICENSE_UPLOAD_BYTES) {
-        throw new TRPCError({ code: 'PAYLOAD_TOO_LARGE', message: 'File must be 10MB or smaller' });
-      }
-
-      const ext = input.file.contentType === 'image/png' ? 'png' : 'jpg';
-      const key = `business-documents/${randomUUID()}.${ext}`;
-      const fileUrl = await uploadBuffer(buffer, key, input.file.contentType);
-
-      const { fields } = await runOcr(buffer);
-
-      const [document] = await ctx.db
-        .insert(businessDocuments)
-        .values({ businessId: input.businessId, documentType: 'license', fileUrl, ocrExtractedData: fields })
-        .returning();
-
-      return document;
-    }),
+  // Task 2's trade-license upload (JPEG/PNG/PDF, OCR extraction into
+  // `ocrExtractedData`) used to be a tRPC mutation here
+  // (`uploadLicense`, base64 in/out). Advanced Business Registration
+  // Form's own "upload progress bar with percentage" needs real byte-
+  // level progress events, which a fetch-based tRPC call can't provide
+  // — moved to a dedicated raw `multipart/form-data` route,
+  // `src/app/api/businesses/upload-license/route.ts`, same "raw route
+  // for a real progress bar" pattern `business-video-upload.tsx`'s own
+  // XHR upload already established for video. That route owns the
+  // ownership check/OCR/`businessDocuments` insert that used to live
+  // here; nothing else called this mutation (confirmed via grep), so it
+  // was removed rather than kept as a second, now-dead upload path.
 
   // Commits the (possibly hand-corrected) OCR fields to `licenses`.
   // Updates the business's existing unverified draft in place rather than

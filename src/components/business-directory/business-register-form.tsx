@@ -1,9 +1,27 @@
 'use client';
 
-import { useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { Award, CheckCircle2, ChevronDown, ChevronUp, Loader2, Percent, Plus, Trash2, UploadCloud } from 'lucide-react';
+import {
+  Award,
+  Briefcase,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  Factory,
+  Globe,
+  Loader2,
+  Percent,
+  Plus,
+  Rocket,
+  Sparkles,
+  Store,
+  Trash2,
+  Handshake,
+  UploadCloud,
+} from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -11,7 +29,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { BUSINESS_CATEGORY_VALUES, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES } from '@/server/db/schema/enums';
+import { BUSINESS_CATEGORY_VALUES, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, BUSINESS_TYPE_VALUES } from '@/server/db/schema/enums';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   SUPPLIER_TYPE_ICONS,
@@ -23,9 +41,23 @@ import { BusinessVideoUpload } from '@/components/business-directory/business-vi
 import { CERTIFICATE_CATEGORY_STYLES } from '@/components/business-directory/certifications-grid';
 import { PlacesAutocompleteInput } from '@/components/ui/places-autocomplete-input';
 import { useTranslations } from '@/lib/i18n/context';
+import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
+import { BUSINESS_TYPE_LABELS, type BusinessType } from '@/lib/business-type';
+import { CATEGORIES_REQUIRING_LICENSE_VERIFICATION } from '@/lib/business-category-license-requirement';
 
-const ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
+const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'application/pdf'] as const;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+const BUSINESS_TYPE_ICONS: Record<BusinessType, typeof Briefcase> = {
+  sole_proprietor: Briefcase,
+  llc: Store,
+  retail: Store,
+  manufacturing: Factory,
+  partnership: Handshake,
+  online: Globe,
+  startup: Rocket,
+  other: Store,
+};
 
 // Registration Phase 8.4 task 3 — same "inert until the user provisions
 // a real hCaptcha site" posture as register-form.tsx.
@@ -94,7 +126,10 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
   });
 
   const [name, setName] = useState('');
+  const [businessType, setBusinessType] = useState<BusinessType | null>(null);
   const [category, setCategory] = useState<(typeof BUSINESS_CATEGORY_VALUES)[number]>('other');
+  const [categorySearch, setCategorySearch] = useState('');
+  const [categoryTouched, setCategoryTouched] = useState(false);
   const [description, setDescription] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -116,6 +151,25 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
   // `react-hooks/refs` flagging a ref read inside an async submit
   // handler.
   const [captchaKey, setCaptchaKey] = useState(0);
+
+  // Advanced Business Registration Form -- debounced name -> feeds both
+  // the AI category suggestion and the "name available?" hint below,
+  // same 300ms debounce this app's own advanced-search-browser.tsx
+  // already established for a live-as-you-type query.
+  const [debouncedName, setDebouncedName] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedName(name.trim()), 300);
+    return () => clearTimeout(id);
+  }, [name]);
+
+  const categoryCounts = trpc.businesses.getCategoryCounts.useQuery();
+  const nameAvailability = trpc.businesses.checkNameAvailability.useQuery({ name: debouncedName }, { enabled: debouncedName.length >= 2 });
+  const categorySuggestion = trpc.businesses.suggestCategory.useQuery({ name: debouncedName }, { enabled: debouncedName.length >= 3 && !categoryTouched });
+
+  const popularityRank = new Map((categoryCounts.data ?? []).map((c, i) => [c.category, i]));
+  const filteredCategories = BUSINESS_CATEGORY_VALUES.filter((c) => !categorySearch.trim() || (CATEGORY_LABELS[c] ?? c).toLowerCase().includes(categorySearch.trim().toLowerCase())).sort(
+    (a, b) => (popularityRank.get(a) ?? 99) - (popularityRank.get(b) ?? 99)
+  );
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -139,6 +193,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
       await registerBusiness.mutateAsync({
         name: name.trim(),
         category,
+        businessType: businessType ?? undefined,
         description: description.trim() || undefined,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
@@ -149,6 +204,8 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
         captchaToken: captchaToken ?? undefined,
       });
       setName('');
+      setBusinessType(null);
+      setCategoryTouched(false);
       setDescription('');
       setPhone('');
       setEmail('');
@@ -232,25 +289,126 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             {myBusinesses.length > 0 ? t('businessRegister.registerAnotherBusiness') : t('businessRegister.businessDetails')}
           </h2>
 
+          {/* Advanced Business Registration Form -- Step 1's visual
+              business-type cards. Distinct from `category` below (see
+              BUSINESS_TYPE_VALUES's own schema comment) -- this is the
+              entity's legal structure, optional, not required to submit. */}
+          <div className="flex flex-col gap-1.5">
+            <Label>{t('businessRegister.businessType')}</Label>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {BUSINESS_TYPE_VALUES.map((type) => {
+                const Icon = BUSINESS_TYPE_ICONS[type];
+                const selected = businessType === type;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => setBusinessType(selected ? null : type)}
+                    className="flex flex-col items-center gap-1.5 rounded-lg border p-3 text-center text-xs font-medium transition"
+                    style={selected ? { borderColor: 'var(--gold)', backgroundColor: 'color-mix(in srgb, var(--gold) 10%, transparent)' } : { borderColor: 'var(--border)' }}
+                  >
+                    <Icon className="size-5" strokeWidth={1.75} />
+                    {BUSINESS_TYPE_LABELS[type]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="bizName">{t('businessRegister.businessName')}</Label>
             <Input id="bizName" value={name} onChange={(e) => setName(e.target.value)} required />
+            {/* Advanced Business Registration Form -- Step 2's real-time
+                uniqueness hint. Debounced (see `debouncedName` above),
+                soft only -- see checkNameAvailability's own comment on
+                why this is a UX nicety, not a hard constraint. */}
+            {debouncedName.length >= 2 && nameAvailability.data && (
+              <div className="flex flex-col gap-1 text-xs">
+                {nameAvailability.data.available ? (
+                  <span className="flex items-center gap-1 text-success">
+                    <CheckCircle2 className="size-3.5" />
+                    {t('businessRegister.nameAvailable')}
+                  </span>
+                ) : (
+                  <>
+                    <span className="text-error">{t('businessRegister.nameTaken')}</span>
+                    {nameAvailability.data.suggestions.length > 0 && (
+                      <span className="flex flex-wrap items-center gap-1.5 text-text-secondary">
+                        {t('businessRegister.tryInstead')}
+                        {nameAvailability.data.suggestions.map((s) => (
+                          <button key={s} type="button" onClick={() => setName(s)} className="rounded-full border border-border px-2 py-0.5 font-medium text-foreground hover:opacity-80">
+                            {s}
+                          </button>
+                        ))}
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="bizCategory">{t('businessRegister.category')}</Label>
-            <Select value={category} onValueChange={(v) => setCategory(v as typeof category)}>
-              <SelectTrigger id="bizCategory" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {BUSINESS_CATEGORY_VALUES.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+
+            {/* Advanced Business Registration Form -- Step 1's "AI
+                category suggestion." Only offered while the visitor
+                hasn't touched the category picker themselves
+                (`categoryTouched`) -- a confirmed manual pick is never
+                second-guessed by a later AI response landing. */}
+            {categorySuggestion.data && categorySuggestion.data.category !== category && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--gold)' }}>
+                <Sparkles className="size-3.5 shrink-0" style={{ color: 'var(--gold)' }} />
+                <span className="text-text-secondary">
+                  {t('businessRegister.categoryDetected', { category: CATEGORY_LABELS[categorySuggestion.data.category] ?? categorySuggestion.data.category })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategory(categorySuggestion.data!.category);
+                    setCategoryTouched(true);
+                  }}
+                  className="ml-auto rounded-full px-2.5 py-1 font-medium text-white"
+                  style={{ backgroundColor: 'var(--gold)' }}
+                >
+                  {t('businessRegister.confirmCategory')}
+                </button>
+              </div>
+            )}
+
+            <Input
+              placeholder={t('businessRegister.searchCategories')}
+              value={categorySearch}
+              onChange={(e) => setCategorySearch(e.target.value)}
+              aria-controls="bizCategoryList"
+            />
+            <p className="text-xs text-text-secondary">{t('businessRegister.categoriesAvailable', { count: filteredCategories.length })}</p>
+            <div id="bizCategoryList" className="flex max-h-48 flex-col gap-1 overflow-y-auto rounded-lg border border-border p-1.5">
+              {filteredCategories.map((c) => {
+                const selected = category === c;
+                const facetCount = categoryCounts.data?.find((f) => f.category === c)?.count;
+                return (
+                  <button
+                    key={c}
+                    id={`bizCategory-${c}`}
+                    type="button"
+                    onClick={() => {
+                      setCategory(c);
+                      setCategoryTouched(true);
+                    }}
+                    className="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm"
+                    style={selected ? { backgroundColor: 'color-mix(in srgb, var(--gold) 12%, transparent)', color: 'var(--gold-text)' } : undefined}
+                  >
+                    {CATEGORY_LABELS[c] ?? c}
+                    {facetCount != null && facetCount > 0 && <span className="text-xs opacity-70">{facetCount}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-text-secondary">{t('businessRegister.categoryHelp')}</p>
+            {CATEGORIES_REQUIRING_LICENSE_VERIFICATION.has(category) && (
+              <p className="rounded-md bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-600">{t('businessRegister.categoryRequiresLicense')}</p>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -627,11 +785,65 @@ function QuestionsSection({ businessId }: { businessId: string }) {
 
 type LicenseRow = { id: string; licenseNumber: string; issuer: string | null; expiryDate: Date | null; isVerified: boolean };
 
+type LicenseDocument = { id: string; businessId: string; ocrExtractedData: { businessName: string | null; licenseNumber: string | null; issuer: string | null; expiryDate: string | null } | null };
+
+const MAX_IMAGE_DIMENSION = 2000;
+const COMPRESSED_JPEG_QUALITY = 0.85;
+
+// Advanced Business Registration Form -- "auto-compress images before
+// upload." No image library exists anywhere in this codebase (see
+// PhotoCropModal's own comment) -- plain <canvas> downscale+re-encode,
+// same posture. PDFs are left untouched -- compressing a PDF needs a
+// real PDF library, not a canvas trick, and this app has none (same
+// disclosed gap as PDF thumbnailing below).
+async function compressImageFile(file: File): Promise<File> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(bitmap.width, bitmap.height));
+  if (scale >= 1) return file;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return file;
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+  const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', COMPRESSED_JPEG_QUALITY));
+  if (!blob) return file;
+  return new File([blob], file.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg' });
+}
+
+// XHR, not fetch -- the only reasonably simple way to get real upload
+// progress events in the browser, same reasoning as business-video-
+// upload.tsx's own `uploadVideoWithProgress`.
+function uploadLicenseWithProgress(file: File, businessId: string, onProgress: (pct: number) => void): Promise<LicenseDocument> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/businesses/upload-license');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () => {
+      try {
+        const body = JSON.parse(xhr.responseText);
+        if (xhr.status >= 200 && xhr.status < 300) resolve(body);
+        else reject(new Error(body?.error ?? 'License upload failed.'));
+      } catch {
+        reject(new Error('License upload failed.'));
+      }
+    };
+    xhr.onerror = () => reject(new Error('License upload failed.'));
+    const form = new FormData();
+    form.append('license', file);
+    form.append('businessId', businessId);
+    xhr.send(form);
+  });
+}
+
 function LicenseUploadSection({ businessId, businessName }: { businessId: string; businessName: string }) {
   const { t } = useTranslations();
   const utils = trpc.useUtils();
   const licenses = trpc.businesses.getLicenses.useQuery({ businessId });
-  const uploadLicense = trpc.businesses.uploadLicense.useMutation();
   const saveLicenseDetails = trpc.businesses.saveLicenseDetails.useMutation({
     onSuccess: () => utils.businesses.getLicenses.invalidate({ businessId }),
   });
@@ -641,7 +853,10 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
 
   const [dragOver, setDragOver] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [isPdf, setIsPdf] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [extractedName, setExtractedName] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
   const [issuer, setIssuer] = useState('');
@@ -661,13 +876,14 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
       setUploadError(t('businessRegister.errors.licenseSize'));
       return;
     }
-    setPreviewUrl(URL.createObjectURL(file));
+    const pdf = file.type === 'application/pdf';
+    setIsPdf(pdf);
+    setPreviewUrl(pdf ? null : URL.createObjectURL(file));
+    setIsUploading(true);
+    setUploadProgress(0);
     try {
-      const dataBase64 = await fileToBase64(file);
-      const document = await uploadLicense.mutateAsync({
-        businessId,
-        file: { filename: file.name, contentType: file.type as (typeof ACCEPTED_TYPES)[number], dataBase64 },
-      });
+      const uploadFile = pdf ? file : await compressImageFile(file);
+      const document = await uploadLicenseWithProgress(uploadFile, businessId, setUploadProgress);
       const fields = document.ocrExtractedData;
       setExtractedName(fields?.businessName ?? businessName);
       setLicenseNumber(fields?.licenseNumber ?? '');
@@ -675,6 +891,8 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
       setExpiryDate(fields?.expiryDate ?? '');
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : t('businessRegister.errors.licenseProcessFailed'));
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -707,13 +925,16 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
   };
 
   const latestLicense: LicenseRow | undefined = licenses.data?.[0];
-  const isExtracting = uploadLicense.isPending;
+  // A PDF upload clears `previewUrl` (no thumbnail-rendering capability
+  // for PDFs -- see compressImageFile's own comment on why this app has
+  // no PDF library either) but still counts as "a file was selected."
+  const hasFile = previewUrl != null || isPdf;
 
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm font-medium text-foreground">{t('businessRegister.tradeLicense')}</p>
 
-      {latestLicense && !previewUrl && (
+      {latestLicense && !hasFile && (
         <p className="text-sm text-text-secondary">
           On file: {latestLicense.licenseNumber} —{' '}
           <span className={latestLicense.isVerified ? 'text-success font-medium' : ''}>
@@ -746,6 +967,8 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
         {previewUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- local blob preview, no configured image domain to optimize against
           <img src={previewUrl} alt="License preview" className="max-h-40 rounded object-contain" />
+        ) : isPdf ? (
+          <FileText className="size-8 text-text-secondary" strokeWidth={1.5} />
         ) : (
           <UploadCloud className="size-8 text-text-secondary" strokeWidth={1.5} />
         )}
@@ -758,38 +981,64 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
           onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
         />
       </div>
+
+      {isUploading && (
+        <div className="flex flex-col gap-1">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+            <div className="h-full rounded-full bg-gold transition-all duration-150" style={{ width: `${uploadProgress}%` }} />
+          </div>
+          <p aria-live="polite" className="flex items-center gap-1.5 text-sm text-text-secondary">
+            <Loader2 className="size-4 animate-spin" />
+            {uploadProgress < 100 ? `${t('businessRegister.licenseUploading')} ${uploadProgress}%` : t('businessRegister.licenseReading')}
+          </p>
+        </div>
+      )}
+
       {uploadError && (
         <p role="alert" className="text-sm text-error">
           {uploadError}
         </p>
       )}
 
-      {isExtracting && (
-        <p aria-live="polite" className="flex items-center gap-1.5 text-sm text-text-secondary">
-          <Loader2 className="size-4 animate-spin" />
-          {t('businessRegister.licenseReading')}
-        </p>
-      )}
-
-      {!isExtracting && previewUrl && (
+      {!isUploading && hasFile && (
         <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-4">
-          <p className="text-xs text-text-secondary">Confirm or correct what we read off your license:</p>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="extractedName">Business name</Label>
-            <Input id="extractedName" value={extractedName} onChange={(e) => setExtractedName(e.target.value)} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="licenseNumber">License number</Label>
-            <Input id="licenseNumber" value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="issuer">Issuing authority</Label>
-              <Input id="issuer" value={issuer} onChange={(e) => setIssuer(e.target.value)} />
+          <p className="text-xs text-text-secondary">{t('businessRegister.licenseConfirmHint')}</p>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="flex items-start gap-2 rounded-lg border border-border bg-card p-2.5">
+              <Store className="mt-1.5 size-4 shrink-0 text-text-secondary" strokeWidth={1.75} />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <Label htmlFor="extractedName" className="text-xs text-text-secondary">
+                  Business name
+                </Label>
+                <Input id="extractedName" value={extractedName} onChange={(e) => setExtractedName(e.target.value)} />
+              </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="expiryDate">Expiry date</Label>
-              <Input id="expiryDate" type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+            <div className="flex items-start gap-2 rounded-lg border border-border bg-card p-2.5">
+              <FileText className="mt-1.5 size-4 shrink-0 text-text-secondary" strokeWidth={1.75} />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <Label htmlFor="licenseNumber" className="text-xs text-text-secondary">
+                  License number
+                </Label>
+                <Input id="licenseNumber" value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
+              </div>
+            </div>
+            <div className="flex items-start gap-2 rounded-lg border border-border bg-card p-2.5">
+              <Award className="mt-1.5 size-4 shrink-0 text-text-secondary" strokeWidth={1.75} />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <Label htmlFor="issuer" className="text-xs text-text-secondary">
+                  Issuing authority
+                </Label>
+                <Input id="issuer" value={issuer} onChange={(e) => setIssuer(e.target.value)} />
+              </div>
+            </div>
+            <div className="flex items-start gap-2 rounded-lg border border-border bg-card p-2.5">
+              <CheckCircle2 className="mt-1.5 size-4 shrink-0 text-text-secondary" strokeWidth={1.75} />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <Label htmlFor="expiryDate" className="text-xs text-text-secondary">
+                  Expiry date
+                </Label>
+                <Input id="expiryDate" type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+              </div>
             </div>
           </div>
           {saved && (

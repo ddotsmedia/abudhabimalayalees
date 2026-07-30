@@ -87,6 +87,15 @@ export const BUSINESS_CATEGORY_VALUES = [
 export const businessCategoryEnum = pgEnum('business_category', BUSINESS_CATEGORY_VALUES);
 export const businessStatusEnum = pgEnum('business_status', ['draft', 'published']);
 
+// Advanced Business Registration Form — Step 1's own literal 8-value
+// legal/structural type list. Distinct from `businessCategoryEnum`
+// above (an industry classification — restaurant/retail/medical/etc)
+// -- this is the entity's legal structure, an axis nothing on this
+// table captured before. Nullable: every business registered before
+// this phase has none.
+export const BUSINESS_TYPE_VALUES = ['sole_proprietor', 'llc', 'retail', 'manufacturing', 'partnership', 'online', 'startup', 'other'] as const;
+export const businessTypeEnum = pgEnum('business_entity_type', BUSINESS_TYPE_VALUES);
+
 // Registration Phase 3.1 — business license/document uploads.
 // 'vat_certificate' added Business Directory Phase 8.1 (additive enum
 // value) — the phase's own brief literally names 'trade license, VAT

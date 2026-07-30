@@ -3,6 +3,7 @@ import { user } from './auth';
 import {
   businessCategoryEnum,
   businessStatusEnum,
+  businessTypeEnum,
   businessVerificationStatusEnum,
   businessVerificationLevelEnum,
   type SupplierType,
@@ -44,6 +45,10 @@ export const businesses = pgTable(
   ownerId: text('owner_id').references(() => user.id, { onDelete: 'set null' }),
   name: varchar('name', { length: 200 }).notNull(),
   category: businessCategoryEnum('category').notNull().default('other'),
+  // Advanced Business Registration Form — Step 1's legal/structural
+  // type (see BUSINESS_TYPE_VALUES's own comment for why this is a
+  // separate axis from `category` above, not a replacement for it).
+  businessType: businessTypeEnum('business_type'),
   description: text('description'),
   logoUrl: text('logo_url'),
   // SEO Phase 5.2 -- required alt text whenever a NEW logo is uploaded via

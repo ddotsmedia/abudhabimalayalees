@@ -44,3 +44,28 @@ export async function runOcr(buffer: Buffer): Promise<{ rawText: string; fields:
     await worker.terminate();
   }
 }
+
+export type LicenseFileContentType = 'image/jpeg' | 'image/png' | 'application/pdf';
+
+// Advanced Business Registration Form — Step 2's PDF support for trade-
+// license uploads (previously JPEG/PNG only). A UAE DED e-license PDF
+// is typically digitally generated (a real text layer), not a scanned
+// image, so `pdf-parse` (already a dependency, added for resume parsing
+// last phase) extracts its text directly — no OCR needed, and no new
+// image-rendering dependency to turn a PDF page into a bitmap Tesseract
+// could read. A genuinely scanned/image-only PDF (no text layer) will
+// extract empty text and `extractFields` will simply find nothing —
+// same "best-effort first pass, human reviews it" contract this file's
+// own header comment already establishes, not a new gap. Kept as a
+// separate function rather than widening `runOcr` itself: that
+// function's own two existing call sites (businesses.ts's
+// uploadDocuments/uploadLicense) are image-only and this keeps their
+// behavior/signature completely unchanged.
+export async function runLicenseOcr(buffer: Buffer, contentType: LicenseFileContentType): Promise<{ rawText: string; fields: OcrExtractedFields }> {
+  if (contentType !== 'application/pdf') return runOcr(buffer);
+
+  const { PDFParse } = await import('pdf-parse');
+  const parser = new PDFParse({ data: buffer });
+  const result = await parser.getText();
+  return { rawText: result.text, fields: extractFields(result.text) };
+}
