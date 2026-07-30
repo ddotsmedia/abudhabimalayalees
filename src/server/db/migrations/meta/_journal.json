@@ -596,6 +596,13 @@
       "when": 1785361280322,
       "tag": "0084_wise_smiling_tiger",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1785408834645,
+      "tag": "0085_magical_karnak",
+      "breakpoints": true
     }
   ]
 }
