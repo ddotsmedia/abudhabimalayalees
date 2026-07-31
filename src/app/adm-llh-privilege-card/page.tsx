@@ -4,6 +4,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { LlhRegistrationForm } from '@/components/llh/llh-registration-form';
 import { LlhFaq } from '@/components/llh/llh-faq';
+import { RegisterNowButton } from '@/components/llh/register-now-button';
 
 export const metadata: Metadata = {
   title: 'Abudhabi Malayalees - LLH Privilege Card Registration',
@@ -55,12 +56,10 @@ export default function LlhRegistrationPage() {
             <span className="rounded-full bg-success px-4 py-1.5 text-sm font-medium text-success-foreground shadow-sm">
               Discounts as per hospital policy
             </span>
-            <a
-              href="#register"
+            <RegisterNowButton
+              targetId="register"
               className="mt-2 rounded-lg bg-success px-5 py-2.5 text-sm font-medium text-success-foreground shadow-sm transition-colors hover:bg-success/90"
-            >
-              Register now
-            </a>
+            />
 
             <div className="mt-6 grid w-full grid-cols-1 gap-4 text-left sm:grid-cols-2">
               <div className="flex gap-3 rounded-2xl border border-border bg-card p-5 shadow-sm">
