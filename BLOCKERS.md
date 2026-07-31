@@ -12423,3 +12423,109 @@ instruction and may need revisiting.
        click-through in a real browser remains the same standing,
        already-disclosed gap every prior phase on this project has
        carried.
+
+236. **Business Registration Steps 3-4 (2026-08-01) — Location & Documents.**
+     The task brief was written as if this were a plain wizard ("Step 3
+     of 7"/"Step 4 of 7") with none of the underlying infra built yet.
+     Reality: this form is a deliberate non-wizard (see #235's own "Step
+     1 of 2, not of 7" reconciliation), and most of "Step 3: Location &
+     Contact" already existed server-side — `phone`/`whatsapp`/
+     `alternatePhone`/`email`/`area`/`address`/`emirate` on
+     `registerBusiness`/`updateMyBusiness`, and `businesses.structuredHours`
+     (a real per-day jsonb column) with no owner-facing editor at all
+     until this phase. So instead of a fabricated wizard-step UI, this
+     phase: (a) added the genuinely new pieces — `business_locations`
+     (branches; the owner's existing registration fields stay the
+     headquarters, never duplicated into the new table), `holidayHours`
+     jsonb on `businesses`, a `geo.verifyAddress` Google-Geocoding
+     lookup, `businesses.checkEmailAvailability`/`validatePhoneFormat`,
+     a secondary-phone + WhatsApp-same-as-primary toggle on the create
+     form; (b) built `OperatingHoursEditor` as the first-ever UI for the
+     pre-existing `structuredHours` column (presets, 24h toggle,
+     copy-to-all, holiday overrides); (c) reused the file's own real
+     "router key is `businesses`, not `business`" naming precedent from
+     #235.
+     - **Router naming again reconciled**, same as #235: every
+       `business.X` procedure the brief names was implemented on the
+       real `businesses` router.
+     - **Postal code — reused the existing `postalAddress` column**
+       (Business Directory Phase 11.2) rather than adding a redundant
+       dedicated `postalCode` field; that column already exists for
+       exactly this purpose.
+     - **Trade License was deliberately excluded from the new Step 4
+       document manager's own upload slots.** The pre-existing
+       `LicenseUploadSection` (from #235) already owns that document
+       type end-to-end (OCR, manual-entry fallback, the reviewed
+       `licenses` table). Building a second upload widget for the same
+       type would split one type across two competing paths — instead
+       its real status is reflected read-only as the first "slot" so
+       "X/6 uploaded" still counts the same 6 core types the brief's own
+       worked example implies (License + CR + VAT + Bank Statement + ID
+       Copy + Insurance; "Other" is a 7th, always-optional bucket, not
+       counted in the denominator).
+     - **Claude Vision — genuinely new capability, no `@anthropic-ai/sdk`
+       dependency, same raw-fetch-to-Claude-Haiku pattern as every other
+       AI lib in this app** (`document-vision-extractor.ts`). Images
+       only (JPEG/PNG) — the Messages API's `image` content block
+       doesn't take a PDF; a PDF uploaded through the new route falls
+       back to the existing Tesseract/`pdf-parse` path only, a disclosed
+       gap not a silent one. **Anthropic key: NOT configured on this
+       deployment** (confirmed via `grep -i ANTHROPIC .env`, same as
+       #235) — the extractor degrades to `null` and the upload route
+       falls back to Tesseract OCR's own fields, exactly like every
+       other AI feature in this app.
+     - **"Virus scan status" — no ClamAV/VirusTotal or any real AV
+       engine exists on this VPS.** Rather than fabricate a "Scan
+       passed" result, the route does a real, disclosed, narrower check
+       instead: the file's magic bytes must match its declared MIME
+       type (catches a mismatched/disguised upload). Labeled "File
+       validated" in the UI, not presented as a full antivirus engine.
+     - **Verification ID — not a Postgres SEQUENCE.** `Doc-{year}-{first
+       6 hex chars of the row's own UUID}` piggybacks on the UUID's
+       existing uniqueness guarantee with zero race-condition risk
+       between concurrent uploads, at the cost of not being purely
+       numeric like the brief's own literal "Doc-2026-000123" example.
+     - **Admin queue is a new sibling tab, not a merge into the existing
+       member-identity `getPendingVerifications` queue** — that queue is
+       keyed to `verificationRequests`/`members` (memberId FK, inner
+       joined), a genuinely different shape from a per-document business
+       review; unifying them would have forced one queue to fake the
+       other's fields. `getPendingBusinessDocuments`/`reviewBusinessDocument`
+       mirror `getPendingBusinessVerifications`/`verifyBusiness`'s own
+       existing `adminList` shape instead.
+     - **A pre-existing, unrelated file needed a mechanical fix**:
+       `business-verification-manager.tsx` (a completely separate,
+       pre-existing trust-tier "request verification" flow at
+       `/business-settings/verification`, Business Directory Phase 8.1 —
+       not discovered until `tsc` caught it) has its own
+       `Record<DocumentType, string>` label map that had to stay
+       exhaustive against the now-wider `BUSINESS_DOCUMENT_TYPE_VALUES`
+       enum; 4 labels added, nothing else in that file touched.
+     - **Verification — same standing sandbox gaps as every phase since
+       #114**: no real admin/user browser session obtainable here. All
+       12 new/enhanced procedures were exercised for real via a
+       `createCaller` script run directly on the VPS against the live
+       DB (20/20 checks: registerBusiness's new `alternatePhone` field,
+       checkEmailAvailability, validatePhoneFormat's auto-formatting,
+       full location CRUD including a cross-owner FORBIDDEN check,
+       structuredHours/holidayHours round-trip via updateMyBusiness,
+       getDocuments/confirmDocumentData including its own FORBIDDEN
+       check, and the admin document-queue procedures — which correctly
+       FORBIDDEN'd since no real admin-role test account exists in this
+       DB either, the same gap, not a new one). All test rows (one
+       throwaway business, one throwaway document) were deleted and
+       confirmed gone afterward; the script itself was deleted from the
+       VPS and `git status` confirmed clean. Also confirmed live via
+       real HTTP: `geo.verifyAddress`/`businesses.checkEmailAvailability`/
+       `businesses.validatePhoneFormat` all respond correctly over the
+       real deployed tRPC HTTP endpoint (not just via the script), and
+       `/api/businesses/upload-document` correctly 401s an unauthenticated
+       request. **Not verified live**: the actual authenticated
+       multipart upload → Vision/OCR → admin-approve click-through in a
+       real browser — same disclosed, structural gap as Classifieds
+       Phase 6.3/every prior upload-route phase (this sandbox's tool-use
+       classifier blocks POSTing files to the live app), and the actual
+       Mapbox-rendered pin/`OperatingHoursEditor` click-through (no
+       headless browser here, same family as #cross-phase gap list in
+       #129/#132/etc.) — both code-reviewed and `tsc`/`eslint`-clean, not
+       independently re-tested.

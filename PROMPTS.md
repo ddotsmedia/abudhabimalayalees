@@ -11496,3 +11496,118 @@ with the same cleanup-and-confirm-empty steps; the script itself was
 deleted from the VPS afterward and `git status` confirmed clean.
 
 Commit: `354bbd4`.
+
+## Business Registration Steps 3-4 — Location & Documents (2026-08-01)
+
+Task named "Steps 3-4 of a 7-step wizard"; this form is a deliberate
+non-wizard (BLOCKERS.md #235), so the deliverable was reframed as the
+underlying capabilities the brief actually wanted, not a fabricated step
+count — see BLOCKERS.md #236 for the full reconciliation.
+
+**Additive migration** (`0089_last_alice.sql`): extends
+`business_document_type` with `bank_statement`/`id_copy`/`insurance`/
+`other` (License/CR/VAT already existed as `license`/`registration`/
+`vat_certificate`); new `business_document_review_status` enum
+(queued/approved/rejected); `businesses.holiday_hours` jsonb; new
+`business_locations` table (branch/office rows — the owner's existing
+registration fields stay the headquarters); `business_documents` gains
+`verification_id` (unique), `review_status`, `owner_confirmed`,
+`ai_detected_type`, `ai_confidence`, `reviewed_by_admin_id`,
+`reviewed_at`, `review_notes`.
+
+**New/enhanced `businesses` router procedures**: `checkEmailAvailability`,
+`validatePhoneFormat` (auto-formats common UAE phone shapes into
+`+971XXXXXXXXX`, reuses `src/lib/nap-validation.ts`'s existing regex —
+new `formatUaePhone` export there), `getLocations`/`addLocation`/
+`updateLocation`/`removeLocation`, `getDocuments`/`confirmDocumentData`.
+`registerBusiness` gained `alternatePhone` (Step 3's "secondary phone").
+`updateMyBusiness` gained `holidayHours` (structuredHours already
+existed on this mutation but had no owner-facing editor until now).
+`geo.ts` gained `verifyAddress` (reuses that file's existing Google
+Geocoding wiring/rate-limit — degrades to `configured: false` with no
+key, same contract as `autocompletePlaces`/`reverseGeocode`).
+`admin.ts` gained `getPendingBusinessDocuments`/`reviewBusinessDocument`
+(new sibling queue to the existing member-identity one — different
+shape, see BLOCKERS.md #236).
+
+**New lib**: `src/lib/ai/document-vision-extractor.ts` — Claude Vision
+document-type detection + field extraction, images only (PDF has no
+Messages-API image-block support; falls back to the existing Tesseract
+path). Same `isAiConfigured()`/`AI_MODEL` reuse as every other AI lib;
+**Anthropic key confirmed absent on this deployment**, degrades to
+`null` exactly like `generateBusinessDescription`/`suggestBusinessCategory`.
+
+**New route** `/api/businesses/upload-document` — generalizes the
+existing license-only upload route to all 7 document types. Runs the
+existing `runLicenseOcr` (Tesseract/pdf-parse) as the baseline for every
+upload, layers Claude Vision on top for image uploads when configured.
+Real (if narrower-than-full-AV) file-signature check: magic bytes must
+match declared MIME type. `verificationId` derived from the row's own
+UUID (`Doc-{year}-{6 hex chars}`), no SEQUENCE, zero race risk.
+Pre-existing `/api/businesses/upload-license` route is untouched — still
+used by `LicenseUploadSection`.
+
+**New components**: `LocationsManager` (headquarters + branches list,
+add/edit/remove form with `PlacesAutocompleteInput` + "Verify address"),
+`LocationMapPreview` (lightweight standalone Mapbox pin plotter — not a
+reuse of the full `business-directory-map.tsx`, which owns its own
+search/filter UI and tRPC fetch), `OperatingHoursEditor` (per-day time
+pickers, 24h toggle, copy-to-all, 3 presets, holiday-date overrides —
+the first-ever owner-facing UI for the pre-existing `structuredHours`
+column), `DocumentsVerificationSection` (drag-drop per-type upload,
+"X/6 uploaded" progress, AI/OCR-extracted data cards with name/expiry/
+type-mismatch warnings, "I confirm this data is correct," verification
+ID display — Trade License shown read-only, not a duplicate upload
+slot). All wired into `business-register-form.tsx`'s existing
+per-business settings-card section, alongside `BusinessHoursEditor`/
+`LicenseUploadSection`/etc. — same location, no new page.
+
+**Admin UI**: `admin-verifications.tsx` gained a third "Business
+Documents" tab (sibling to the existing Verification Queue/Archive
+tabs, own `BusinessDocumentsQueue` component/data source) rather than
+merging into the existing member-identity queue.
+
+**A pre-existing, unrelated file needed a mechanical fix**: found via
+`tsc`, not by search — `business-verification-manager.tsx` (a separate,
+pre-existing trust-tier request flow, Business Directory Phase 8.1) has
+its own document-type label `Record` that had to stay exhaustive against
+the now-wider enum. 4 labels added, nothing else touched.
+
+**Verified**: `pnpm tsc --noEmit` and `pnpm lint` (targeted file list)
+both clean. `pnpm db:migrate` ran for real on the live VPS DB (idempotent
+NOTICEs only, "Migrations applied"). `rm -rf .next && pnpm build`
+succeeded; `/business-register`, `/api/businesses/upload-document`, and
+the pre-existing `/business-settings/verification` all present in the
+route manifest. `pm2 restart adm-web` — online, restart count moved by
+exactly this session's 2 restarts; all 16 other PM2 processes on this
+shared VPS untouched at their pre-existing restart counts.
+
+Live-verified via a `createCaller` script run directly on the VPS
+against the real DB (this DB currently has 2 users, 0 businesses — a
+pre-existing state from the native-Postgres migration, not caused by
+this phase): **20/20 checks passed** — `registerBusiness`'s new
+`alternatePhone`, `checkEmailAvailability`, `validatePhoneFormat`'s
+auto-formatting (`0501234567` → `+971501234567`) and rejection of
+garbage input, full location CRUD (add/update/remove + a real
+cross-owner `FORBIDDEN`), `structuredHours`/`holidayHours` round-tripped
+through `updateMyBusiness` byte-for-byte, `getDocuments`/
+`confirmDocumentData` (+ its own cross-owner `FORBIDDEN`), and the new
+admin document-queue procedures (correctly `FORBIDDEN` since no real
+admin-role test account exists in this DB — the same standing gap as
+every prior phase since #114, not a new one). The one throwaway business
+and one throwaway document row were deleted and confirmed gone
+afterward; the script was deleted from the VPS, `git status` confirmed
+clean. Also confirmed via real HTTP against the live deployed app (not
+just the script): `geo.verifyAddress` returns `configured: false` (no
+Google key, graceful degrade confirmed), `businesses.checkEmailAvailability`/
+`validatePhoneFormat` both respond correctly over the real tRPC HTTP
+endpoint, and `/api/businesses/upload-document` correctly 401s an
+unauthenticated request. **Not verified live** (same disclosed,
+structural gaps as prior phases): the actual authenticated multipart
+upload → Vision/OCR → admin-approve click-through in a real browser
+(this sandbox can't POST files to the live app), and the rendered
+Mapbox pin / `OperatingHoursEditor` UI click-through (no headless
+browser here) — both `tsc`/`eslint`-clean and code-reviewed, not
+independently re-tested. See BLOCKERS.md #236 for the full write-up.
+
+Commit: `2b1b857`.
