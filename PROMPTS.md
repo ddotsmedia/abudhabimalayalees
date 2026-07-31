@@ -11471,9 +11471,28 @@ own `pnpm db:migrate` runs again). A baseline `curl -I
 https://abudhabimalayalees.com/business-register` before the real
 deploy returned a real `307` (the existing auth-gate redirect, old
 build still running) — confirms the live site itself was healthy going
-into the deploy step below. Final `pnpm build`/`pm2 restart` and a
-post-deploy HTTP + `createCaller` re-check against the actually-
-restarted app are recorded in this same entry, appended after the real
-deploy ran.
+into the deploy step below. After pushing, the official deploy ran on the VPS: `git pull` (fast-
+forward), `pnpm db:migrate` (idempotent no-op — already applied during
+the pre-commit verification pass above, confirmed by the same "NOTICE,
+already exists, skipping" output), `rm -rf .next && pnpm build` (clean,
+`/business-register` present in the route list), `pm2 restart adm-web`
+(came back `online`, restart count exactly 1, no crash loop; no other
+PM2 process on this shared VPS was touched — 16 other apps on this box
+all stayed at their pre-existing restart counts). Post-deploy, real
+HTTP checks against the actually-restarted app: `curl -I
+https://abudhabimalayalees.com/business-register` returns the same
+`307` auth-gate redirect as the pre-deploy baseline (page compiles and
+serves); a raw `curl` against the live tRPC HTTP endpoint,
+`/api/trpc/businesses.getCategoryTree`, returned the real 19-node tree
+as JSON; `/api/trpc/businesses.checkNameAvailability` returned
+`{available:true,status:"available",...}` for an unrelated name; and
+`/api/trpc/businesses.validateLicenseNumber` correctly rejected a
+too-short number with the expected reason string — all three exercised
+through the real deployed Next.js server over HTTPS, not just via
+`tsx`. The full 22-check `createCaller` script was then re-run once
+more directly against the now-official checkout (no overlay needed —
+`git pull` already put the real code there) and passed 22/22 again,
+with the same cleanup-and-confirm-empty steps; the script itself was
+deleted from the VPS afterward and `git status` confirmed clean.
 
-Commit: `<filled in after commit>`.
+Commit: `354bbd4`.
