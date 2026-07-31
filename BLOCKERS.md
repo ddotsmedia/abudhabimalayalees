@@ -12210,3 +12210,216 @@ instruction and may need revisiting.
        directly (not requiring a full `pnpm build`) so the DB-dependent
        checks could run before the build/restart step too. See
        PROMPTS.md for the full checklist and result.
+
+235. **Advanced Business Registration Form, round 2 (2026-07-31) —
+     enhancing Steps 1-2 again, one phase after "Advanced Business
+     Registration Form: Steps 1-2 enhancements" already shipped a
+     scoped-down version of nearly this same brief; several judgment
+     calls, the two biggest being the category-hierarchy schema
+     decision the prior phase explicitly declined to make, and the
+     teal-vs-gold color call.**
+     - **This is not a fresh feature — it's a second pass over ground
+       the immediately-prior phase (commit `7b3a561`) already covered.**
+       That phase already shipped: `businessType` visual cards (8
+       values, not the task's 6), a searchable popularity-ordered flat
+       category list (deliberately NOT a tree — see its own comment on
+       `businesses.getCategoryCounts`), `businesses.suggestCategory`
+       (flat-enum AI suggestion), `businesses.checkNameAvailability`
+       (binary available/taken), PDF+JPEG+PNG license upload with a real
+       progress bar, canvas image compression, and OCR-fields-as-
+       editable-inputs. Read the real `business-register-form.tsx`
+       (1598 lines) and `businesses.ts` (3158 lines) end to end before
+       writing anything, per this task's own instruction — confirmed
+       via the prior commit's own message and diff stat rather than
+       assuming from the brief alone. Everything below is additive on
+       top of that prior work, not a rebuild.
+     - **The category-hierarchy schema decision — the one thing the
+       prior phase explicitly declined to do.** That phase's own comment
+       reads: "`businessCategory` is a flat 14-value enum... not a tree
+       with sub-categories," and shipped a flat list instead. This
+       task's brief gives an explicit 3-level worked tree (Food &
+       Beverage > Restaurant > Italian/Arabic/Asian, plus Healthcare/
+       Salon & Spa/Real Estate), which a flat enum structurally cannot
+       express — so this phase makes the call the prior one declined.
+       New `business_categories` table, modeled exactly on the existing
+       `product_categories` self-referencing Level 1/2/3 pattern
+       (Business Directory Phase 10.2) — same `parentId` self-reference,
+       same `CHECK (level BETWEEN 1 AND 3)`, same "seeded reference
+       data, `ON DELETE CASCADE` on `parentId` since there's no owner-
+       facing delete UI" reasoning. New nullable `businesses.categoryId`
+       FK, `ON DELETE SET NULL` (a real business row must never vanish
+       because a category got reorganized — same distinction
+       `product_categories` already draws against `products.categoryId`).
+       The existing flat `businesses.category` enum stays required and
+       untouched — every pre-existing reader (`list`/filter/search/
+       `CATEGORY_LABELS`) is unaffected — and is now auto-derived
+       server-side from whichever tree leaf is picked, via a small
+       static `LEVEL_1_SLUG_TO_LEGACY_CATEGORY` map
+       (`business-category-tree-legacy-map.ts`): Food & Beverage ->
+       'restaurant', Healthcare -> 'medical', Salon & Spa -> 'salon',
+       Real Estate -> 'realestate'. `registerBusiness`'s `category`
+       input became optional (previously required) precisely so a
+       caller can supply either the flat value directly or the new
+       `categoryId` — fully backward compatible, not a breaking schema
+       change to an existing mutation. Seed data (4 Level 1, 12 Level 2,
+       3 Level 3 under Restaurant only — the brief gives no Level 3
+       breakdown for the other 11 Level 2 nodes, which stay leaf-
+       selectable at Level 2) is colocated directly in the new migration
+       via `INSERT ... ON CONFLICT (slug) DO NOTHING`, same precedent as
+       `product_categories`' own migration 0056 (BLOCKERS.md #157 —
+       reference/taxonomy data via migration INSERT is not what the
+       standing "no `pnpm db:seed`" rule is about).
+     - **Teal vs. gold — same call Phase 6.2 already made, reapplied.**
+       The task's brief specifies a new primary teal (`#0EA5A5`) with
+       gold demoted to a secondary success color. No `--teal` token
+       exists anywhere in `globals.css`; Registration Phase 6.2 already
+       hit this exact "brief says gold/teal, this app is gold-only"
+       mismatch and explicitly declined to invent an unreviewed third
+       brand color (see that entry, BLOCKERS.md #119). That precedent
+       applies even more strongly here: every element already on this
+       exact page/file — the pre-existing business-type cards, category
+       highlight, name-availability badges, every "Save" button — uses
+       `var(--gold)`/`bg-gold` as its accent, so introducing teal for
+       only the NEW Step 1-2 elements would split one scrollable page
+       into two visually inconsistent halves, not just add an
+       unreviewed color. All new UI in this phase reuses `--gold`/
+       `--gold-secondary` for accents/highlights and the pre-existing
+       `--success`/`--error` tokens plus the ad-hoc `amber-500`/
+       `amber-600` Tailwind utilities this same file already used for
+       its "requires license verification" hint (a real, if informal,
+       existing precedent for the "yellow/moderate" tier) for the 3-tier
+       green/yellow/red badges — no new global token added.
+     - **Draft persistence — no existing mechanism covered this.**
+       Grepped the whole schema/router tree for "draft"/"resume
+       registration" before writing anything; `businesses.status`'s own
+       `'draft'` enum value describes an already-INSERTED business row
+       pending publish, not an unsaved in-progress Step 1-2 form (there
+       is no row yet to attach draft data to before submit). New
+       `business_registration_drafts` table: one row per signed-in user
+       (unique `ownerId`, cascade-delete with the user — unlike
+       `businesses.ownerId`'s own `SET NULL`, an orphaned draft with no
+       owner to resume it is meaningless), a single `jsonb` blob (same
+       "colocate a small form-shaped value, don't force a column-per-
+       field migration on every future field" reasoning this schema
+       already applies to `businesses.amenities`/`companyValues`). Since
+       `/business-register` is server-side auth-gated (the page itself
+       `redirect()`s to `/login` before ever rendering the form — see
+       that page's own code), `saveRegistrationDraft`/
+       `getRegistrationDraft`/`clearRegistrationDraft` needed no extra
+       "is this caller signed in" branching beyond `protectedProcedure`
+       itself. localStorage is written on every save too (task's own
+       literal "AND the database") — what actually survives a page
+       reload in the seconds before the first 30s DB save fires.
+     - **`validateLicenseNumber` — format-only, honestly disclosed, no
+       live DED/municipality registry integration exists or was faked.**
+       This app has no government license-registry API access, same
+       class of gap as Google Places (Registration Phase 7.2)/hCaptcha
+       (Registration Phase 8.4). `valid` answers "is this a real
+       15-digit UAE trade-license format" (the one thing genuinely
+       checkable). `expiry_date`/`business_name` are populated only when
+       this app's own `licenses` table already has a matching row (from
+       an earlier OCR upload or another registration) — the response's
+       `matched` field discloses which case happened, rather than a
+       null expiry silently reading as "checked a real registry, found
+       nothing" when no real registry was ever consulted. `emirate` is
+       accepted per the task's own literal signature but not yet cross-
+       checked against anything (this app's license data has no
+       per-emirate issuing-authority breakdown) — a disclosed limitation
+       stated in the procedure's own comment, not a silent no-op.
+     - **OCR per-field confidence — one real number, not a fabricated
+       per-field score.** Tesseract.js's `recognize()` returns one real
+       overall-document confidence (0-100, `data.confidence`), no
+       per-field granularity. `LicenseOCRDisplay`'s confidence badges
+       apply that one real number to every field the current pass
+       actually extracted (a field OCR found nothing for gets no
+       confidence chip at all, not a fabricated 0%); a field a person
+       has since edited shows "Manually entered" instead; the PDF real-
+       text-layer path (`runLicenseOcr`'s non-Tesseract branch, no OCR
+       confidence concept at all since it's reading a real embedded text
+       layer, not recognizing pixels) reads as "high confidence" for any
+       field it actually extracted. `ocr.ts`'s `OcrExtractedFields` type
+       gained one new optional-shaped field (`confidence: number |
+       null`) — additive, and every existing caller that destructures
+       only the fields it already knew about is unaffected.
+     - **`FormProgress`/"Step X of Y" — honestly scoped to the 2 real
+       sections that exist, not a fabricated 7-step wizard.** The task
+       brief assumes a 7-step wizard ("Step 2 of 7 — 28% complete"); the
+       real `business-register-form.tsx` has no step/wizard machinery at
+       all, and the immediately-prior phase already explicitly declined
+       to retrofit fake navigation for undefined steps (see that
+       phase's own commit message, quoted in this entry's second bullet
+       above). Same reconciliation reapplied: `FormProgress` is a real,
+       generic N-step component, but this form only ever passes it the
+       2 sections that genuinely exist ("Business Type & Category" /
+       "Business Details & License") — "Step 1 of 2" / "Step 2 of 2,"
+       never "of 7." For the same reason, no real paginated Next/Back-
+       per-step gating was built (there are no discrete pages to gate
+       between) — a single "Save & Continue Later" button was added
+       instead, which does what the brief's literal button label says
+       (explicitly persists the draft) without fabricating step
+       boundaries around it.
+     - **Anthropic API key — not configured on this deployment, verified
+       by direct inspection, not assumed.** `grep -i ANTHROPIC
+       /opt/abudhabimalayalees/.env` on the VPS returns nothing; no
+       `ANTHROPIC_API_KEY` anywhere in the real env file. Per this
+       task's own instruction (same posture as Google Places/hCaptcha),
+       both new AI features (`suggestBusinessCategory`,
+       `generateBusinessDescription`) are built fully real and correct
+       — real prompts, real Anthropic Messages API calls, real zod
+       response validation — and degrade to a graceful `null`
+       (`{category: null, ...}` / `{description: null}`) rather than
+       throwing when the key is absent, exactly like every other AI
+       feature already in this app (`isAiConfigured()`,
+       `AI_MODEL = 'claude-haiku-4-5-20251001'`, reused from
+       `profile-optimizer.ts` rather than a new hardcoded copy that
+       could drift). The UI's own empty-suggestion copy plainly says "AI
+       may not be configured on this deployment" rather than silently
+       showing nothing. Also confirmed via `package.json`: no
+       `@anthropic-ai/sdk` dependency exists or was needed — this
+       codebase's own established pattern (`resume-parser.ts`,
+       `business-category-suggester.ts`, `profile-optimizer.ts`) is a
+       raw `fetch` against `https://api.anthropic.com/v1/messages`, not
+       the npm SDK, "one endpoint, one call shape, a whole SDK dependency
+       buys nothing a fetch call + zod validation doesn't already
+       cover" (`profile-optimizer.ts`'s own words) — followed exactly,
+       no new dependency added.
+     - **Name-similarity check — a small, bounded, disclosed exception
+       to this codebase's own "no fuzzy-matching engine" precedent (SEO
+       Phase 4.1 task 1, BLOCKERS.md #185), not a reversal of it.** That
+       precedent was about NOT silently auto-flagging admin-audit
+       duplicates with fuzzy logic (a false positive there is a real
+       cost). Here, "similar name exists" is an explicit, disclosed UI
+       hint the user themselves reacts to, and the task's own worked
+       example is specifically a near-miss a plain exact match can't
+       catch — so `string-similarity.ts` adds one small, bounded
+       Levenshtein-ratio check (`distance / maxLength <= 0.25`), run
+       only over a short `ilike`-prefiltered candidate set (first
+       significant word, capped at 50 rows), never a full-table scan.
+     - **i18n — a disclosed scope cut, not a silent gap.** This
+       codebase has full en/ar/ml `t()` coverage for every pre-existing
+       string on this form; every pre-existing key this phase's edits
+       still render through stayed wired to `t()`. Given the size of
+       this phase (new schema, 2 new AI libs, 5 new components, 6+
+       enhanced/new tRPC procedures, a live VPS deploy+verification
+       pass, all in one task), the genuinely NEW copy this phase adds
+       (AI-suggestion cards, the resume-registration banner, the
+       Saving.../Saved-Xm-ago indicator, OCR mismatch warnings, the
+       license-tier hint text, "Save & Continue Later") is English-only,
+       not run through `t()`/added to the 3 locale JSON files. Flagged
+       explicitly rather than silently shipped as if it were fully
+       localized — a follow-up phase should add these keys the same way
+       every prior phase's new copy eventually was.
+     - **Verification — what ran live vs. code-review-only, see
+       PROMPTS.md for the full checklist.** Same recurring sandbox gaps
+       as every prior phase: no real admin/user browser session
+       obtainable here, and no direct network path from this sandbox to
+       the VPS-only Postgres (`adm_postgres`, port 5438). `pnpm tsc
+       --noEmit`/`pnpm lint` both clean locally. The 4 new/enhanced
+       procedures were exercised for real via a `createCaller` script
+       run on the VPS itself against the live database, with all
+       throwaway test rows (a test business, a test license row, a test
+       registration draft) cleaned up and confirmed removed afterward.
+       The actual drag-drop/click-to-edit/AI-suggestion-button
+       click-through in a real browser remains the same standing,
+       already-disclosed gap every prior phase on this project has
+       carried.

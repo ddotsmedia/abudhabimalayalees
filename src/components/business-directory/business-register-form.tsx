@@ -5,22 +5,18 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import {
   Award,
-  Briefcase,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   FileText,
-  Factory,
-  Globe,
   Loader2,
   Percent,
   Plus,
-  Rocket,
   Sparkles,
-  Store,
   Trash2,
-  Handshake,
   UploadCloud,
+  Clock,
+  AlertCircle,
 } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
@@ -29,7 +25,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { BUSINESS_CATEGORY_VALUES, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, BUSINESS_TYPE_VALUES } from '@/server/db/schema/enums';
+import { SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   SUPPLIER_TYPE_ICONS,
@@ -41,9 +37,12 @@ import { BusinessVideoUpload } from '@/components/business-directory/business-vi
 import { CERTIFICATE_CATEGORY_STYLES } from '@/components/business-directory/certifications-grid';
 import { PlacesAutocompleteInput } from '@/components/ui/places-autocomplete-input';
 import { useTranslations } from '@/lib/i18n/context';
-import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
-import { BUSINESS_TYPE_LABELS, type BusinessType } from '@/lib/business-type';
-import { CATEGORIES_REQUIRING_LICENSE_VERIFICATION } from '@/lib/business-category-license-requirement';
+import { type BusinessType } from '@/lib/business-type';
+import { LICENSE_VERIFICATION_TIER_COPY, type LicenseVerificationTier, CATEGORY_TREE_LEVEL1_LICENSE_TIER } from '@/lib/business-category-license-requirement';
+import { BusinessTypeCards } from '@/components/business-directory/BusinessTypeCards';
+import { CategoryTreeSelect, type SelectedCategory } from '@/components/business-directory/CategoryTreeSelect';
+import { FormProgress } from '@/components/business-directory/FormProgress';
+import { ExtractedDataEditor, type LicenseFieldsState } from '@/components/business-directory/ExtractedDataEditor';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
 // Advanced Business Registration Form — trade-license uploads only (see
@@ -52,17 +51,6 @@ const ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
 // PDF and this phase has no reason to widen it).
 const LICENSE_ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'application/pdf'] as const;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-
-const BUSINESS_TYPE_ICONS: Record<BusinessType, typeof Briefcase> = {
-  sole_proprietor: Briefcase,
-  llc: Store,
-  retail: Store,
-  manufacturing: Factory,
-  partnership: Handshake,
-  online: Globe,
-  startup: Rocket,
-  other: Store,
-};
 
 // Registration Phase 8.4 task 3 — same "inert until the user provisions
 // a real hCaptcha site" posture as register-form.tsx.
@@ -103,6 +91,9 @@ type MyBusiness = {
   bulkOrderCapable: boolean;
   bulkOrderMinQuantity: number | null;
   bulkOrderDiscountTiers: { qty: number; discountPercent: number }[];
+  // Advanced Business Registration Form, round 2 -- `LicenseUploadSection`'s
+  // own "license location != selected emirate" mismatch check.
+  emirate: string | null;
 };
 
 export function BusinessRegisterForm() {
@@ -132,13 +123,22 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
 
   const [name, setName] = useState('');
   const [businessType, setBusinessType] = useState<BusinessType | null>(null);
-  const [category, setCategory] = useState<(typeof BUSINESS_CATEGORY_VALUES)[number]>('other');
-  const [categorySearch, setCategorySearch] = useState('');
-  const [categoryTouched, setCategoryTouched] = useState(false);
+  // Advanced Business Registration Form, round 2 — the new hierarchical
+  // tree replaces the prior phase's flat searchable category list. No
+  // client-side default category anymore: `selectedCategory` starts
+  // `null` and a real leaf pick is required before submit (see
+  // `onSubmit`'s own check below).
+  const [selectedCategory, setSelectedCategory] = useState<SelectedCategory | null>(null);
+  const [showAiCategorySuggestion, setShowAiCategorySuggestion] = useState(false);
   const [description, setDescription] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [area, setArea] = useState('');
+  // Advanced Business Registration Form, round 2 — Step 2's "license
+  // location != selected emirate" mismatch check needs a real emirate
+  // selection (see `registerBusiness`'s own new optional `emirate`
+  // input). Also feeds `ExtractedDataEditor`'s own mismatch warning.
+  const [emirate, setEmirate] = useState<(typeof UAE_EMIRATE_VALUES)[number] | ''>('');
   // SEO Phase 4.1 task 3 — `registerBusiness` now requires both `area`
   // and `address` for a NEW registration (NAP address completeness —
   // see businesses.ts's own comment on that schema change). This field
@@ -167,20 +167,125 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
     return () => clearTimeout(id);
   }, [name]);
 
-  const categoryCounts = trpc.businesses.getCategoryCounts.useQuery();
   const nameAvailability = trpc.businesses.checkNameAvailability.useQuery({ name: debouncedName }, { enabled: debouncedName.length >= 2 });
-  const categorySuggestion = trpc.businesses.suggestCategory.useQuery({ name: debouncedName }, { enabled: debouncedName.length >= 3 && !categoryTouched });
-
-  const popularityRank = new Map((categoryCounts.data ?? []).map((c, i) => [c.category, i]));
-  const filteredCategories = BUSINESS_CATEGORY_VALUES.filter((c) => !categorySearch.trim() || (CATEGORY_LABELS[c] ?? c).toLowerCase().includes(categorySearch.trim().toLowerCase())).sort(
-    (a, b) => (popularityRank.get(a) ?? 99) - (popularityRank.get(b) ?? 99)
+  // Advanced Business Registration Form, round 2 — the new tree-based
+  // suggestion. Deliberately NOT automatic on every keystroke (unlike
+  // the prior phase's flat-category auto-suggestion) — this task's own
+  // brief describes an explicit "Get AI suggestion" button the user
+  // clicks, so the query only runs once `showAiCategorySuggestion` is
+  // true (set by that button's own click handler below).
+  const categorySuggestion = trpc.businesses.suggestBusinessCategory.useQuery(
+    { name: debouncedName },
+    { enabled: showAiCategorySuggestion && debouncedName.length >= 3 }
   );
+
+  // Advanced Business Registration Form, round 2 — Step 2's "Get AI
+  // description" button. Same click-triggered pattern as the category
+  // suggestion above, keyed off the current name + selected category so
+  // a stale suggestion for a since-changed name/category is never shown.
+  const [aiDescriptionRequested, setAiDescriptionRequested] = useState(false);
+  const aiDescription = trpc.businesses.generateBusinessDescription.useQuery(
+    { category: selectedCategory?.path ?? 'Other', name: debouncedName },
+    { enabled: aiDescriptionRequested && debouncedName.length >= 2 && !!selectedCategory }
+  );
+
+  // Advanced Business Registration Form, round 2 — task's own
+  // "auto-save every 30s to localStorage AND the database... Resume
+  // registration entry point." This whole page is server-side auth-
+  // gated (see `/business-register/page.tsx`'s own `redirect('/login...')`
+  // above every render of this component), so `saveRegistrationDraft`/
+  // `getRegistrationDraft` (both `protectedProcedure`) never need an
+  // extra "is the user signed in" guard here — localStorage is still
+  // written too (task's own literal "AND"), which is what actually
+  // survives a page reload before the very first 30s DB save fires.
+  const LOCAL_DRAFT_KEY = 'business-register-draft';
+  const draftMutation = trpc.businesses.saveRegistrationDraft.useMutation();
+  const draftQuery = trpc.businesses.getRegistrationDraft.useQuery(undefined, { enabled: showNewForm });
+  const clearDraftMutation = trpc.businesses.clearRegistrationDraft.useMutation();
+  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
+  const [resumeBannerDismissed, setResumeBannerDismissed] = useState(false);
+
+  const buildDraftSnapshot = () => ({
+    name,
+    businessType,
+    selectedCategory,
+    description,
+    phone,
+    email,
+    area,
+    address,
+    emirate,
+  });
+
+  const applyDraftSnapshot = (snapshot: ReturnType<typeof buildDraftSnapshot>) => {
+    if (typeof snapshot.name === 'string') setName(snapshot.name);
+    if (snapshot.businessType) setBusinessType(snapshot.businessType as BusinessType);
+    if (snapshot.selectedCategory) setSelectedCategory(snapshot.selectedCategory as SelectedCategory);
+    if (typeof snapshot.description === 'string') setDescription(snapshot.description);
+    if (typeof snapshot.phone === 'string') setPhone(snapshot.phone);
+    if (typeof snapshot.email === 'string') setEmail(snapshot.email);
+    if (typeof snapshot.area === 'string') setArea(snapshot.area);
+    if (typeof snapshot.address === 'string') setAddress(snapshot.address);
+    if (typeof snapshot.emirate === 'string') setEmirate(snapshot.emirate as typeof emirate);
+  };
+
+  const saveDraftNow = async () => {
+    const snapshot = buildDraftSnapshot();
+    // Nothing worth resuming yet — an all-empty form isn't a draft.
+    if (!snapshot.name && !snapshot.selectedCategory && !snapshot.description) return;
+    setIsSavingDraft(true);
+    try {
+      localStorage.setItem(LOCAL_DRAFT_KEY, JSON.stringify(snapshot));
+      await draftMutation.mutateAsync({ formData: snapshot });
+      setLastSavedAt(Date.now());
+    } catch (err) {
+      console.error('[business-register-form] draft auto-save failed:', err);
+    } finally {
+      setIsSavingDraft(false);
+    }
+  };
+
+  const clearDraft = () => {
+    localStorage.removeItem(LOCAL_DRAFT_KEY);
+    clearDraftMutation.mutate();
+    setLastSavedAt(null);
+  };
+
+  // 30s auto-save interval — task's own literal cadence. The interval
+  // itself is created exactly once per `showNewForm` transition (not
+  // recreated on every keystroke, which would otherwise keep resetting
+  // a 30s timer and starve it during an active typing burst); it always
+  // calls the LATEST `saveDraftNow` via a ref kept current by its own
+  // effect (this repo's React Compiler lint config flags a direct
+  // `ref.current = ...` assignment in the render body itself — "Cannot
+  // access refs during render" — so the ref update runs in a
+  // dependency-free `useEffect`, which fires after every commit, same
+  // "latest callback in a stable interval" pattern, just moved to the
+  // one place ref writes are allowed).
+  const saveDraftNowRef = useRef(saveDraftNow);
+  useEffect(() => {
+    saveDraftNowRef.current = saveDraftNow;
+  });
+  useEffect(() => {
+    if (!showNewForm) return;
+    const id = setInterval(() => saveDraftNowRef.current(), 30_000);
+    return () => clearInterval(id);
+  }, [showNewForm]);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
     if (name.trim().length < 1) {
       setFormError(t('businessRegister.errors.nameRequired'));
+      return;
+    }
+    // Advanced Business Registration Form, round 2 — client-side mirror
+    // of registerBusiness's own "pick a category" requirement (see that
+    // mutation's own comment on why `category`/`categoryId` are both
+    // optional at the schema level but at least one is required).
+    if (!selectedCategory) {
+      setFormError('Please pick a business category.');
       return;
     }
     // SEO Phase 4.1 task 3 — client-side mirror of registerBusiness's
@@ -197,7 +302,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
     try {
       await registerBusiness.mutateAsync({
         name: name.trim(),
-        category,
+        categoryId: selectedCategory.id,
         businessType: businessType ?? undefined,
         description: description.trim() || undefined,
         phone: phone.trim() || undefined,
@@ -206,19 +311,23 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
         address: address.trim(),
         latitude: placeLatitude ?? undefined,
         longitude: placeLongitude ?? undefined,
+        emirate: emirate || undefined,
         captchaToken: captchaToken ?? undefined,
       });
       setName('');
       setBusinessType(null);
-      setCategoryTouched(false);
+      setSelectedCategory(null);
+      setShowAiCategorySuggestion(false);
       setDescription('');
       setPhone('');
       setEmail('');
       setArea('');
       setAddress('');
+      setEmirate('');
       setPlaceLatitude(null);
       setPlaceLongitude(null);
       setCaptchaToken(null);
+      clearDraft();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : t('businessRegister.errors.registerFailed'));
       setCaptchaToken(null);
@@ -271,7 +380,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             videoThumbnailUrl={business.videoThumbnailUrl}
             onSaved={() => utils.businesses.getMyBusinesses.invalidate()}
           />
-          <LicenseUploadSection businessId={business.id} businessName={business.name} />
+          <LicenseUploadSection businessId={business.id} businessName={business.name} emirate={business.emirate} />
           <QuestionsSection businessId={business.id} />
           <SupplierTypesEditor businessId={business.id} supplierTypes={business.supplierTypes} />
         </div>
@@ -294,49 +403,77 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             {myBusinesses.length > 0 ? t('businessRegister.registerAnotherBusiness') : t('businessRegister.businessDetails')}
           </h2>
 
+          {/* Advanced Business Registration Form, round 2 — task's own
+              "Resume registration" entry point. Only shown once the draft
+              query has actually resolved with a real, non-empty saved
+              draft, and dismissible without discarding the draft itself
+              (a user who dismisses can still keep typing a fresh
+              registration; the draft is only ever cleared by explicitly
+              resuming-then-submitting, or by `clearDraft` on a
+              successful new registration). */}
+          {!resumeBannerDismissed && draftQuery.data && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm" style={{ borderColor: 'var(--gold)' }}>
+              <Clock className="size-4 shrink-0" style={{ color: 'var(--gold)' }} />
+              <span className="text-text-secondary">You have a registration in progress. Resume where you left off?</span>
+              <div className="ml-auto flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    applyDraftSnapshot(draftQuery.data!.formData as ReturnType<typeof buildDraftSnapshot>);
+                    setResumeBannerDismissed(true);
+                  }}
+                  className="bg-gold text-foreground hover:bg-gold/85"
+                >
+                  Resume registration
+                </Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => setResumeBannerDismissed(true)}>
+                  Dismiss
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <FormProgress steps={['Business Type & Category', 'Business Details & License']} currentStep={selectedCategory ? 2 : 1} />
+
           {/* Advanced Business Registration Form -- Step 1's visual
-              business-type cards. Distinct from `category` below (see
+              business-type cards. Distinct from category below (see
               BUSINESS_TYPE_VALUES's own schema comment) -- this is the
               entity's legal structure, optional, not required to submit. */}
           <div className="flex flex-col gap-1.5">
             <Label>{t('businessRegister.businessType')}</Label>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {BUSINESS_TYPE_VALUES.map((type) => {
-                const Icon = BUSINESS_TYPE_ICONS[type];
-                const selected = businessType === type;
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => setBusinessType(selected ? null : type)}
-                    className="flex flex-col items-center gap-1.5 rounded-lg border p-3 text-center text-xs font-medium transition"
-                    style={selected ? { borderColor: 'var(--gold)', backgroundColor: 'color-mix(in srgb, var(--gold) 10%, transparent)' } : { borderColor: 'var(--border)' }}
-                  >
-                    <Icon className="size-5" strokeWidth={1.75} />
-                    {BUSINESS_TYPE_LABELS[type]}
-                  </button>
-                );
-              })}
-            </div>
+            <BusinessTypeCards value={businessType} onChange={setBusinessType} />
           </div>
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="bizName">{t('businessRegister.businessName')}</Label>
             <Input id="bizName" value={name} onChange={(e) => setName(e.target.value)} required />
-            {/* Advanced Business Registration Form -- Step 2's real-time
-                uniqueness hint. Debounced (see `debouncedName` above),
-                soft only -- see checkNameAvailability's own comment on
-                why this is a UX nicety, not a hard constraint. */}
+            {/* Advanced Business Registration Form, round 2 -- Step 2's
+                3-tier real-time uniqueness hint (green available / orange
+                similar name exists / red already registered). Debounced
+                (see `debouncedName` above), soft only -- see
+                checkNameAvailability's own comment on why this is a UX
+                nicety, not a hard constraint. */}
             {debouncedName.length >= 2 && nameAvailability.data && (
               <div className="flex flex-col gap-1 text-xs">
-                {nameAvailability.data.available ? (
+                {nameAvailability.data.status === 'available' && (
                   <span className="flex items-center gap-1 text-success">
                     <CheckCircle2 className="size-3.5" />
                     {t('businessRegister.nameAvailable')}
                   </span>
-                ) : (
+                )}
+                {nameAvailability.data.status === 'similar' && (
+                  <span className="flex items-center gap-1 text-amber-600">
+                    <AlertCircle className="size-3.5" />
+                    Similar name exists — &ldquo;{nameAvailability.data.similarTo}&rdquo; is already registered.
+                  </span>
+                )}
+                {nameAvailability.data.status === 'taken' && (
                   <>
-                    <span className="text-error">{t('businessRegister.nameTaken')}</span>
+                    <span className="flex items-center gap-1 text-error">
+                      <AlertCircle className="size-3.5" />
+                      {t('businessRegister.nameTaken')}
+                    </span>
                     {nameAvailability.data.suggestions.length > 0 && (
                       <span className="flex flex-wrap items-center gap-1.5 text-text-secondary">
                         {t('businessRegister.tryInstead')}
@@ -356,69 +493,138 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="bizCategory">{t('businessRegister.category')}</Label>
 
-            {/* Advanced Business Registration Form -- Step 1's "AI
-                category suggestion." Only offered while the visitor
-                hasn't touched the category picker themselves
-                (`categoryTouched`) -- a confirmed manual pick is never
-                second-guessed by a later AI response landing. */}
-            {categorySuggestion.data && categorySuggestion.data.category !== category && (
+            {/* Advanced Business Registration Form, round 2 -- Step 1's
+                "Get AI suggestion" button + result card
+                (Confirm/Browse-manually), against the new hierarchical
+                tree. Deliberately opt-in (button click), not automatic --
+                see `categorySuggestion`'s own comment above. */}
+            {!showAiCategorySuggestion ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={debouncedName.length < 3}
+                onClick={() => setShowAiCategorySuggestion(true)}
+                className="w-fit gap-1.5 min-h-11"
+              >
+                <Sparkles className="size-3.5" />
+                Get AI suggestion
+              </Button>
+            ) : categorySuggestion.isLoading ? (
+              <p className="flex items-center gap-1.5 text-xs text-text-secondary">
+                <Loader2 className="size-3.5 animate-spin" />
+                Analyzing &ldquo;{debouncedName}&rdquo;...
+              </p>
+            ) : categorySuggestion.data ? (
               <div className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--gold)' }}>
                 <Sparkles className="size-3.5 shrink-0" style={{ color: 'var(--gold)' }} />
                 <span className="text-text-secondary">
-                  {t('businessRegister.categoryDetected', { category: CATEGORY_LABELS[categorySuggestion.data.category] ?? categorySuggestion.data.category })}
+                  {categorySuggestion.data.category} detected ({Math.round(categorySuggestion.data.confidence)}% confidence) &rarr; {categorySuggestion.data.path}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCategory(categorySuggestion.data!.category);
-                    setCategoryTouched(true);
-                  }}
-                  className="ml-auto rounded-full px-2.5 py-1 font-medium text-white"
-                  style={{ backgroundColor: 'var(--gold)' }}
-                >
-                  {t('businessRegister.confirmCategory')}
-                </button>
-              </div>
-            )}
-
-            <Input
-              placeholder={t('businessRegister.searchCategories')}
-              value={categorySearch}
-              onChange={(e) => setCategorySearch(e.target.value)}
-              aria-controls="bizCategoryList"
-            />
-            <p className="text-xs text-text-secondary">{t('businessRegister.categoriesAvailable', { count: filteredCategories.length })}</p>
-            <div id="bizCategoryList" className="flex max-h-48 flex-col gap-1 overflow-y-auto rounded-lg border border-border p-1.5">
-              {filteredCategories.map((c) => {
-                const selected = category === c;
-                const facetCount = categoryCounts.data?.find((f) => f.category === c)?.count;
-                return (
+                <div className="ml-auto flex items-center gap-1.5">
                   <button
-                    key={c}
-                    id={`bizCategory-${c}`}
                     type="button"
                     onClick={() => {
-                      setCategory(c);
-                      setCategoryTouched(true);
+                      setSelectedCategory({ id: categorySuggestion.data!.categoryId, name: categorySuggestion.data!.category, path: categorySuggestion.data!.path, level1Slug: categorySuggestion.data!.path.split(' > ')[0] });
+                      setShowAiCategorySuggestion(false);
                     }}
-                    className="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm"
-                    style={selected ? { backgroundColor: 'color-mix(in srgb, var(--gold) 12%, transparent)', color: 'var(--gold-text)' } : undefined}
+                    className="rounded-full px-2.5 py-1 font-medium text-white"
+                    style={{ backgroundColor: 'var(--gold)' }}
                   >
-                    {CATEGORY_LABELS[c] ?? c}
-                    {facetCount != null && facetCount > 0 && <span className="text-xs opacity-70">{facetCount}</span>}
+                    {t('businessRegister.confirmCategory')}
                   </button>
-                );
-              })}
-            </div>
+                  <button type="button" onClick={() => setShowAiCategorySuggestion(false)} className="rounded-full border border-border px-2.5 py-1 font-medium text-foreground">
+                    Browse manually
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-text-secondary">
+                No confident suggestion — Anthropic AI may not be configured on this deployment, or the name was too ambiguous. Browse the tree below instead.
+              </p>
+            )}
+
+            <CategoryTreeSelect value={selectedCategory} onSelect={setSelectedCategory} />
             <p className="text-xs text-text-secondary">{t('businessRegister.categoryHelp')}</p>
-            {CATEGORIES_REQUIRING_LICENSE_VERIFICATION.has(category) && (
-              <p className="rounded-md bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-600">{t('businessRegister.categoryRequiresLicense')}</p>
+            {selectedCategory && CATEGORY_TREE_LEVEL1_LICENSE_TIER[selectedCategory.level1Slug] && (
+              <p
+                className={`rounded-md px-2.5 py-1.5 text-xs font-medium ${
+                  ({ green: 'bg-success/10 text-success', yellow: 'bg-amber-500/10 text-amber-600', red: 'bg-error/10 text-error' } as Record<LicenseVerificationTier, string>)[
+                    CATEGORY_TREE_LEVEL1_LICENSE_TIER[selectedCategory.level1Slug]
+                  ]
+                }`}
+              >
+                {LICENSE_VERIFICATION_TIER_COPY[CATEGORY_TREE_LEVEL1_LICENSE_TIER[selectedCategory.level1Slug]].label}: {LICENSE_VERIFICATION_TIER_COPY[CATEGORY_TREE_LEVEL1_LICENSE_TIER[selectedCategory.level1Slug]].hint}
+              </p>
             )}
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="bizDescription">{t('businessRegister.description')}</Label>
-            <Textarea id="bizDescription" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={4000} />
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="bizDescription">{t('businessRegister.description')}</Label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={debouncedName.length < 2 || !selectedCategory}
+                onClick={() => setAiDescriptionRequested(true)}
+                className="gap-1.5 min-h-9"
+              >
+                <Sparkles className="size-3.5" />
+                {aiDescription.isFetching ? 'Generating...' : 'Get AI description'}
+              </Button>
+            </div>
+            {aiDescriptionRequested && aiDescription.data && (
+              <div className="flex flex-col gap-1.5 rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--gold)' }}>
+                {aiDescription.data.description ? (
+                  <>
+                    <p className="text-text-secondary">{aiDescription.data.description}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDescription(aiDescription.data!.description!);
+                        setAiDescriptionRequested(false);
+                      }}
+                      className="w-fit rounded-full px-2.5 py-1 font-medium text-white"
+                      style={{ backgroundColor: 'var(--gold)' }}
+                    >
+                      Use this description
+                    </button>
+                  </>
+                ) : (
+                  <p className="text-text-secondary">No AI suggestion available — Anthropic AI may not be configured on this deployment. Write your own description below.</p>
+                )}
+              </div>
+            )}
+            {/* Advanced Business Registration Form, round 2 -- task's own
+                "500-char cap with live counter." The server column
+                (`businesses.description`) itself still allows up to
+                4000 chars for backward compatibility with every
+                pre-existing business description already stored past
+                500 -- this is a new, tighter UI-level cap for a NEW
+                registration only, not a retroactive column shrink. */}
+            <Textarea id="bizDescription" value={description} onChange={(e) => setDescription(e.target.value.slice(0, 500))} rows={3} maxLength={500} />
+            <p className="self-end text-xs text-text-secondary">{description.length}/500</p>
+          </div>
+
+          {/* Advanced Business Registration Form, round 2 -- Step 2's
+              "license location != selected emirate" mismatch check needs
+              a real emirate selection; this column already existed
+              (default 'Abu Dhabi') but had no UI on this form before. */}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="bizEmirate">Emirate</Label>
+            <Select value={emirate || undefined} onValueChange={(v) => v && setEmirate(v as typeof emirate)}>
+              <SelectTrigger id="bizEmirate" className="w-full">
+                <SelectValue placeholder="Select emirate" />
+              </SelectTrigger>
+              <SelectContent>
+                {UAE_EMIRATE_VALUES.map((e) => (
+                  <SelectItem key={e} value={e}>
+                    {e}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -479,13 +685,24 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             </p>
           )}
 
-          <Button
-            type="submit"
-            disabled={registerBusiness.isPending || (!!HCAPTCHA_SITE_KEY && !captchaToken)}
-            className="w-full bg-gold text-gold-foreground hover:bg-gold/85 disabled:opacity-50 sm:w-auto sm:self-start"
-          >
-            {registerBusiness.isPending ? t('businessRegister.registering') : t('businessRegister.registerBusiness')}
-          </Button>
+          {/* Advanced Business Registration Form, round 2 -- task's own
+              "Saving.../Saved 2 minutes ago" indicator, reflecting the
+              30s auto-save above plus an explicit manual save via "Save
+              & Continue Later" right below. */}
+          <DraftSaveIndicator isSaving={isSavingDraft} lastSavedAt={lastSavedAt} />
+
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button
+              type="submit"
+              disabled={registerBusiness.isPending || (!!HCAPTCHA_SITE_KEY && !captchaToken)}
+              className="min-h-12 w-full bg-gold text-gold-foreground hover:bg-gold/85 disabled:opacity-50 sm:w-auto"
+            >
+              {registerBusiness.isPending ? t('businessRegister.registering') : t('businessRegister.registerBusiness')}
+            </Button>
+            <Button type="button" variant="outline" disabled={isSavingDraft} onClick={saveDraftNow} className="min-h-12 w-full sm:w-auto">
+              {isSavingDraft ? 'Saving...' : 'Save & Continue Later'}
+            </Button>
+          </div>
         </form>
       ) : (
         <Button type="button" variant="outline" className="self-start" onClick={() => setShowNewForm(true)}>
@@ -493,6 +710,54 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
         </Button>
       )}
     </div>
+  );
+}
+
+// Advanced Business Registration Form, round 2 — task's own "Saving...
+// -> 'Saved 2 minutes ago' indicator." Self-contained: ticks its own
+// 60s interval to keep the relative "X minutes ago" text fresh without
+// forcing the whole (large) parent form to re-render every tick just
+// for this one label.
+function DraftSaveIndicator({ isSaving, lastSavedAt }: { isSaving: boolean; lastSavedAt: number | null }) {
+  // `Date.now()` is an impure call this repo's React Compiler lint
+  // config rejects directly in a render body, and calling `setState`
+  // synchronously inside an effect body (rather than from an external
+  // callback, e.g. a timer firing) is rejected too — so this counts
+  // elapsed 60s ticks instead of diffing wall-clock time. `ticks` only
+  // ever advances from the interval's own callback (a legitimate
+  // "subscribe to an external timer, setState when it fires" effect,
+  // exactly what the lint rule's own guidance describes); resetting it
+  // back to 0 when `lastSavedAt` changes uses this codebase's own
+  // established "track the last-seen prop value, adjust state directly
+  // in the render body when it differs" pattern (same fix class as
+  // `ProfessionModal`'s admin-panel-phase resync) rather than an effect.
+  const [ticks, setTicks] = useState(0);
+  const [seenSavedAt, setSeenSavedAt] = useState(lastSavedAt);
+  if (lastSavedAt !== seenSavedAt) {
+    setSeenSavedAt(lastSavedAt);
+    setTicks(0);
+  }
+  useEffect(() => {
+    const id = setInterval(() => setTicks((t) => t + 1), 60_000);
+    return () => clearInterval(id);
+  }, []);
+
+  if (isSaving) {
+    return (
+      <p aria-live="polite" className="flex items-center gap-1.5 text-xs text-text-secondary">
+        <Loader2 className="size-3.5 animate-spin" />
+        Saving...
+      </p>
+    );
+  }
+  if (lastSavedAt == null) return null;
+
+  const label = ticks < 1 ? 'just now' : `${ticks} minute${ticks === 1 ? '' : 's'} ago`;
+  return (
+    <p aria-live="polite" className="flex items-center gap-1.5 text-xs text-success">
+      <CheckCircle2 className="size-3.5" />
+      Saved {label}
+    </p>
   );
 }
 
@@ -790,7 +1055,11 @@ function QuestionsSection({ businessId }: { businessId: string }) {
 
 type LicenseRow = { id: string; licenseNumber: string; issuer: string | null; expiryDate: Date | null; isVerified: boolean };
 
-type LicenseDocument = { id: string; businessId: string; ocrExtractedData: { businessName: string | null; licenseNumber: string | null; issuer: string | null; expiryDate: string | null } | null };
+type LicenseDocument = {
+  id: string;
+  businessId: string;
+  ocrExtractedData: { businessName: string | null; licenseNumber: string | null; issuer: string | null; expiryDate: string | null; confidence: number | null } | null;
+};
 
 const MAX_IMAGE_DIMENSION = 2000;
 const COMPRESSED_JPEG_QUALITY = 0.85;
@@ -845,7 +1114,7 @@ function uploadLicenseWithProgress(file: File, businessId: string, onProgress: (
   });
 }
 
-function LicenseUploadSection({ businessId, businessName }: { businessId: string; businessName: string }) {
+function LicenseUploadSection({ businessId, businessName, emirate }: { businessId: string; businessName: string; emirate: string | null }) {
   const { t } = useTranslations();
   const utils = trpc.useUtils();
   const licenses = trpc.businesses.getLicenses.useQuery({ businessId });
@@ -862,16 +1131,34 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [extractedName, setExtractedName] = useState('');
-  const [licenseNumber, setLicenseNumber] = useState('');
-  const [issuer, setIssuer] = useState('');
-  const [expiryDate, setExpiryDate] = useState('');
-  const [saved, setSaved] = useState(false);
+  const [ocrResult, setOcrResult] = useState<{ fields: LicenseFieldsState; confidence: number | null } | null>(null);
+  // Advanced Business Registration Form, round 2 -- bumped on every
+  // successful upload so `ExtractedDataEditor` below remounts (fresh
+  // `useState` seeded from the new `initialFields`) instead of trying to
+  // reconcile brand-new OCR data into a component instance that may
+  // still hold a user's in-progress edits from a previous document --
+  // see that component's own header comment.
+  const [uploadCount, setUploadCount] = useState(0);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Advanced Business Registration Form, round 2 -- Step 2's "manual
+  // license number entry (fallback)." Independent of the upload flow
+  // above -- an owner who can't/won't upload a file can still type a
+  // number directly and get a real-time format check.
+  const [manualNumber, setManualNumber] = useState('');
+  const [debouncedManualNumber, setDebouncedManualNumber] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedManualNumber(manualNumber.trim()), 400);
+    return () => clearTimeout(id);
+  }, [manualNumber]);
+  const manualValidation = trpc.businesses.validateLicenseNumber.useQuery(
+    { number: debouncedManualNumber, emirate: (emirate as (typeof UAE_EMIRATE_VALUES)[number]) || undefined },
+    { enabled: debouncedManualNumber.length >= 8 }
+  );
 
   const handleFile = async (file: File | null) => {
     setUploadError(null);
-    setSaved(false);
     if (!file) return;
     if (!(LICENSE_ACCEPTED_TYPES as readonly string[]).includes(file.type)) {
       setUploadError(t('businessRegister.errors.licenseType'));
@@ -890,10 +1177,16 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
       const uploadFile = pdf ? file : await compressImageFile(file);
       const document = await uploadLicenseWithProgress(uploadFile, businessId, setUploadProgress);
       const fields = document.ocrExtractedData;
-      setExtractedName(fields?.businessName ?? businessName);
-      setLicenseNumber(fields?.licenseNumber ?? '');
-      setIssuer(fields?.issuer ?? '');
-      setExpiryDate(fields?.expiryDate ?? '');
+      setOcrResult({
+        fields: {
+          businessName: fields?.businessName ?? businessName,
+          licenseNumber: fields?.licenseNumber ?? '',
+          issuer: fields?.issuer ?? '',
+          expiryDate: fields?.expiryDate ?? '',
+        },
+        confidence: fields?.confidence ?? null,
+      });
+      setUploadCount((n) => n + 1);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : t('businessRegister.errors.licenseProcessFailed'));
     } finally {
@@ -907,25 +1200,23 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
     handleFile(e.dataTransfer.files?.[0] ?? null);
   };
 
-  const onSaveDetails = async () => {
-    setUploadError(null);
-    if (!licenseNumber.trim()) {
-      setUploadError(t('businessRegister.errors.licenseNumberRequired'));
-      return;
-    }
+  const [saved, setSaved] = useState(false);
+  const onSaveDetails = async (fields: LicenseFieldsState) => {
+    setSaveError(null);
+    setSaved(false);
     try {
       await saveLicenseDetails.mutateAsync({
         businessId,
-        licenseNumber: licenseNumber.trim(),
-        issuer: issuer.trim() || undefined,
-        expiryDate: expiryDate.trim() || undefined,
+        licenseNumber: fields.licenseNumber.trim(),
+        issuer: fields.issuer.trim() || undefined,
+        expiryDate: fields.expiryDate.trim() || undefined,
       });
-      if (extractedName.trim() && extractedName.trim() !== businessName) {
-        await updateBusinessName.mutateAsync({ id: businessId, name: extractedName.trim() });
+      if (fields.businessName.trim() && fields.businessName.trim() !== businessName) {
+        await updateBusinessName.mutateAsync({ id: businessId, name: fields.businessName.trim() });
       }
       setSaved(true);
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : t('businessRegister.errors.licenseSaveFailed'));
+      setSaveError(err instanceof Error ? err.message : t('businessRegister.errors.licenseSaveFailed'));
     }
   };
 
@@ -948,6 +1239,8 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
         </p>
       )}
 
+      <p className="text-xs text-text-secondary">Max file size 10MB — JPEG, PNG, or PDF.</p>
+
       <div
         role="button"
         tabIndex={0}
@@ -965,13 +1258,13 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
             fileInputRef.current?.click();
           }
         }}
-        className={`flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed p-6 text-center transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
+        className={`flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed p-6 text-center transition-colors duration-200 ease-out outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
           dragOver ? 'border-gold bg-gold/5' : 'border-border'
         }`}
       >
         {previewUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- local blob preview, no configured image domain to optimize against
-          <img src={previewUrl} alt="License preview" className="max-h-40 rounded object-contain" />
+          <img src={previewUrl} alt="License preview thumbnail" className="max-h-40 rounded object-contain" />
         ) : isPdf ? (
           <FileText className="size-8 text-text-secondary" strokeWidth={1.5} />
         ) : (
@@ -1005,63 +1298,50 @@ function LicenseUploadSection({ businessId, businessName }: { businessId: string
         </p>
       )}
 
-      {!isUploading && hasFile && (
-        <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-4">
-          <p className="text-xs text-text-secondary">{t('businessRegister.licenseConfirmHint')}</p>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <div className="flex items-start gap-2 rounded-lg border border-border bg-card p-2.5">
-              <Store className="mt-1.5 size-4 shrink-0 text-text-secondary" strokeWidth={1.75} />
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <Label htmlFor="extractedName" className="text-xs text-text-secondary">
-                  Business name
-                </Label>
-                <Input id="extractedName" value={extractedName} onChange={(e) => setExtractedName(e.target.value)} />
-              </div>
-            </div>
-            <div className="flex items-start gap-2 rounded-lg border border-border bg-card p-2.5">
-              <FileText className="mt-1.5 size-4 shrink-0 text-text-secondary" strokeWidth={1.75} />
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <Label htmlFor="licenseNumber" className="text-xs text-text-secondary">
-                  License number
-                </Label>
-                <Input id="licenseNumber" value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
-              </div>
-            </div>
-            <div className="flex items-start gap-2 rounded-lg border border-border bg-card p-2.5">
-              <Award className="mt-1.5 size-4 shrink-0 text-text-secondary" strokeWidth={1.75} />
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <Label htmlFor="issuer" className="text-xs text-text-secondary">
-                  Issuing authority
-                </Label>
-                <Input id="issuer" value={issuer} onChange={(e) => setIssuer(e.target.value)} />
-              </div>
-            </div>
-            <div className="flex items-start gap-2 rounded-lg border border-border bg-card p-2.5">
-              <CheckCircle2 className="mt-1.5 size-4 shrink-0 text-text-secondary" strokeWidth={1.75} />
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <Label htmlFor="expiryDate" className="text-xs text-text-secondary">
-                  Expiry date
-                </Label>
-                <Input id="expiryDate" type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
-              </div>
-            </div>
-          </div>
-          {saved && (
-            <p aria-live="polite" className="flex items-center gap-1.5 text-sm text-success">
-              <CheckCircle2 className="size-4" />
-              {t('businessRegister.licenseSaved')}
-            </p>
-          )}
-          <Button
-            type="button"
-            disabled={saveLicenseDetails.isPending}
-            onClick={onSaveDetails}
-            className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
-          >
-            {saveLicenseDetails.isPending ? t('businessRegister.savingLicense') : t('businessRegister.saveLicenseDetails')}
-          </Button>
-        </div>
+      {!isUploading && hasFile && ocrResult && (
+        <ExtractedDataEditor
+          key={uploadCount}
+          initialFields={ocrResult.fields}
+          ocrConfidence={ocrResult.confidence}
+          enteredBusinessName={businessName}
+          selectedEmirate={emirate}
+          onSave={onSaveDetails}
+          saving={saveLicenseDetails.isPending}
+          saved={saved}
+        />
       )}
+      {saveError && (
+        <p role="alert" className="text-sm text-error">
+          {saveError}
+        </p>
+      )}
+
+      <div className="flex flex-col gap-1.5 border-t border-border pt-3">
+        <Label htmlFor={`manual-license-${businessId}`}>Or enter your license number manually</Label>
+        <Input
+          id={`manual-license-${businessId}`}
+          value={manualNumber}
+          onChange={(e) => setManualNumber(e.target.value)}
+          placeholder="15-digit UAE trade license number"
+          inputMode="numeric"
+        />
+        {debouncedManualNumber.length >= 8 && manualValidation.data && (
+          <div className="text-xs">
+            {manualValidation.data.valid ? (
+              <span className="flex items-center gap-1 text-success">
+                <CheckCircle2 className="size-3.5" />
+                Valid UAE license number format
+                {manualValidation.data.matched && manualValidation.data.expiry_date && ` — on file, expires ${manualValidation.data.expiry_date}`}
+              </span>
+            ) : (
+              <span className="flex items-center gap-1 text-error">
+                <AlertCircle className="size-3.5" />
+                {manualValidation.data.reason ?? 'Invalid format.'}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

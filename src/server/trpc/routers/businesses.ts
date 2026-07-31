@@ -4,13 +4,18 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, businessDocuments, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites } from '@/server/db/schema';
+import { businesses, businessDocuments, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites, businessCategories, businessRegistrationDrafts } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_TYPE_VALUES, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
 import { AMENITY_VALUES } from '@/lib/business-amenities';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
 import { suggestBusinessCategory } from '@/lib/ai/business-category-suggester';
+import { suggestBusinessCategoryFromTree, type CategoryLeaf } from '@/lib/ai/business-category-tree-suggester';
+import { generateBusinessDescription as generateBusinessDescriptionAi } from '@/lib/ai/business-description-generator';
+import { isValidUaeLicenseNumberFormat, normalizeLicenseNumber } from '@/lib/uae-license-number';
+import { isSimilarName } from '@/lib/string-similarity';
+import { mapCategoryTreeToLegacy } from '@/lib/business-category-tree-legacy-map';
 import { setBusinessBadge } from '@/lib/badges';
 import { recomputeVerificationLevel } from '@/lib/verification-level';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
@@ -195,6 +200,39 @@ async function resolveLeafCategory(categoryId: string): Promise<{ id: string; na
   if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Category not found' });
   if (row.level !== 3) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Products can only be assigned to a leaf (Level 3) category' });
   return row;
+}
+
+// Advanced Business Registration Form, round 2 — a `business_categories`
+// analog to `resolveLeafCategory` above, but deliberately looser: unlike
+// `productCategories` (where every Level 1/2 row is guaranteed to have
+// children — see that function's own comment), this task's own literal
+// seed tree has 11 of its 12 Level 2 nodes with NO Level 3 children at
+// all (only Restaurant does), so a "leaf" here can legitimately be
+// Level 2 or Level 3 — accepting any row that either has no children or
+// is Level 3 outright, rather than hardcoding "must be level 3."  Also
+// walks the row's own parent chain up to its Level 1 ancestor and
+// returns that ancestor's slug, since `registerBusiness`/
+// `updateMyBusiness` need it to derive the required legacy `category`
+// enum value via `mapCategoryTreeToLegacy` (business-category-tree-
+// legacy-map.ts).
+async function resolveBusinessCategoryAndLegacy(categoryId: string): Promise<{ id: string; name: string; level1Slug: string; legacyCategory: (typeof BUSINESS_CATEGORY_VALUES)[number] }> {
+  const allRows = await db.select({ id: businessCategories.id, name: businessCategories.name, slug: businessCategories.slug, parentId: businessCategories.parentId, level: businessCategories.level }).from(businessCategories);
+  const byId = new Map(allRows.map((r) => [r.id, r]));
+  const row = byId.get(categoryId);
+  if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Category not found' });
+
+  const hasChildren = allRows.some((r) => r.parentId === row.id);
+  if (row.level < 3 && hasChildren) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'Pick a specific sub-category, not a parent group.' });
+  }
+
+  let cursor = row;
+  while (cursor.parentId) {
+    const parent = byId.get(cursor.parentId);
+    if (!parent) break;
+    cursor = parent;
+  }
+  return { id: row.id, name: row.name, level1Slug: cursor.slug, legacyCategory: mapCategoryTreeToLegacy(cursor.slug) };
 }
 
 export const businessesRouter = createTRPCRouter({
@@ -777,7 +815,22 @@ export const businessesRouter = createTRPCRouter({
     .input(
       z.object({
         name: z.string().trim().min(1).max(200),
-        category: z.enum(BUSINESS_CATEGORY_VALUES),
+        // Advanced Business Registration Form, round 2 — `category` is
+        // now optional at the input-schema level: when the new
+        // `categoryId` (below) is supplied, the required legacy value is
+        // derived server-side via `resolveBusinessCategoryAndLegacy`
+        // instead of trusting a client-computed one. A caller that
+        // never adopts the new tree (e.g. an old cached client bundle,
+        // or a future non-UI caller) can still pass `category` directly
+        // exactly as before — fully backward compatible, not a breaking
+        // change to this mutation's contract.
+        category: z.enum(BUSINESS_CATEGORY_VALUES).optional(),
+        // Advanced Business Registration Form, round 2 — the new
+        // hierarchical `CategoryTreeSelect`'s own leaf selection (see
+        // business-categories.ts's own header comment). Optional so a
+        // caller can still pass the flat `category` alone; the mutation
+        // below requires at least one of the two.
+        categoryId: z.string().uuid().optional(),
         // Advanced Business Registration Form — Step 1's business-type
         // cards. Optional: this is genuinely new, so no pre-existing
         // registration flow depends on it being set.
@@ -824,6 +877,13 @@ export const businessesRouter = createTRPCRouter({
         // graceful fallback.
         latitude: z.number().min(-90).max(90).optional(),
         longitude: z.number().min(-180).max(180).optional(),
+        // Advanced Business Registration Form, round 2 — Step 2's
+        // "license location != selected emirate" mismatch check needs a
+        // real emirate selection to compare against; this column
+        // already existed (default 'Abu Dhabi') but was never
+        // owner-settable at registration time before this phase.
+        // Optional — omitting it keeps the column's existing default.
+        emirate: z.enum(UAE_EMIRATE_VALUES).optional(),
         // Registration Phase 8.4 task 2 — optional because it's only
         // actually required once `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` is set
         // (the client-side widget doesn't render at all otherwise, task
@@ -856,12 +916,29 @@ export const businessesRouter = createTRPCRouter({
         }
       }
 
+      // Advanced Business Registration Form, round 2 — at least one of
+      // the flat legacy category or the new tree leaf must be supplied;
+      // when the tree leaf is present it wins (the new UI's own picker),
+      // and the required legacy column is derived from it server-side
+      // rather than trusted from the client.
+      let legacyCategory = input.category;
+      let categoryId: string | null = null;
+      if (input.categoryId) {
+        const resolved = await resolveBusinessCategoryAndLegacy(input.categoryId);
+        legacyCategory = resolved.legacyCategory;
+        categoryId = resolved.id;
+      }
+      if (!legacyCategory) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Pick a business category.' });
+      }
+
       const [result] = await ctx.db
         .insert(businesses)
         .values({
           ownerId: ctx.userId,
           name: input.name,
-          category: input.category,
+          category: legacyCategory,
+          categoryId,
           businessType: input.businessType ?? null,
           description: input.description ?? null,
           phone: input.phone ?? null,
@@ -872,6 +949,7 @@ export const businessesRouter = createTRPCRouter({
           address: input.address,
           latitude: input.latitude ?? null,
           longitude: input.longitude ?? null,
+          emirate: input.emirate ?? undefined,
           status: 'draft',
           // Registration Phase 4.2 — self-registering IS "submitting for
           // verification" per the brief's own verify checklist
@@ -887,6 +965,17 @@ export const businessesRouter = createTRPCRouter({
       // created" trigger.
       const [ownerMember] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
       if (ownerMember) await checkBusinessListedAchievement(ctx.db, ownerMember.id);
+      // Advanced Business Registration Form, round 2 — a successful
+      // submission is the natural end of "resume registration later";
+      // the draft (if any) is cleared so `getRegistrationDraft` doesn't
+      // keep offering to resume a registration that already went
+      // through. Best-effort — a delete failure here must never fail
+      // the registration itself, which has already committed.
+      try {
+        await ctx.db.delete(businessRegistrationDrafts).where(eq(businessRegistrationDrafts.ownerId, ctx.userId));
+      } catch (err) {
+        console.error('[registerBusiness] failed to clear registration draft:', err);
+      }
       return result;
     }),
 
@@ -929,20 +1018,187 @@ export const businessesRouter = createTRPCRouter({
   // a real UAE emirate name to the typed name, matching the task's own
   // worked example ("Try 'YourName Cafe Abu Dhabi'"), filtered down to
   // ones that don't themselves collide.
+  //
+  // Advanced Business Registration Form, round 2 — enhanced in place
+  // (same procedure name/router, per this task's own "on the existing
+  // business router" instruction — this repo's real router key is
+  // `businesses`, not `business`; see BLOCKERS.md) to add the task's
+  // own 3-tier UX ("green available / orange similar name exists / red
+  // already registered"), additive on top of the original binary
+  // `available` field so nothing that already reads it breaks. "Taken"
+  // is still the same exact-after-normalization match as before;
+  // "similar" is new — a small, bounded edit-distance check (see
+  // string-similarity.ts's own comment on why a general fuzzy-matching
+  // engine was deliberately NOT built here) over a candidate set
+  // pre-filtered by a cheap `ilike` on the name's first significant
+  // word, never a full-table scan.
   checkNameAvailability: publicProcedure.input(z.object({ name: z.string().trim().min(1).max(200) })).query(async ({ ctx, input }) => {
     const trimmed = input.name.trim();
-    const matches = await ctx.db
+    const exactMatches = await ctx.db
       .select({ name: businesses.name })
       .from(businesses)
       .where(and(ilike(businesses.name, trimmed), eq(businesses.status, 'published')));
-    const available = matches.length === 0;
-    if (available) return { available, suggestions: [] as string[] };
 
-    const takenLower = new Set(matches.map((m) => m.name.toLowerCase()));
-    const suggestions = UAE_EMIRATE_VALUES.map((emirate) => `${trimmed} ${emirate}`)
-      .filter((candidate) => !takenLower.has(candidate.toLowerCase()))
-      .slice(0, 2);
-    return { available, suggestions };
+    if (exactMatches.length > 0) {
+      const takenLower = new Set(exactMatches.map((m) => m.name.toLowerCase()));
+      const suggestions = UAE_EMIRATE_VALUES.map((emirate) => `${trimmed} ${emirate}`)
+        .filter((candidate) => !takenLower.has(candidate.toLowerCase()))
+        .slice(0, 2);
+      return { available: false, status: 'taken' as const, suggestions };
+    }
+
+    const firstWord = trimmed.split(/\s+/)[0] ?? trimmed;
+    const candidateRows = firstWord.length >= 2
+      ? await ctx.db
+          .select({ name: businesses.name })
+          .from(businesses)
+          .where(and(ilike(businesses.name, `%${firstWord}%`), eq(businesses.status, 'published')))
+          .limit(50)
+      : [];
+    const similar = candidateRows.find((row) => isSimilarName(row.name, trimmed));
+    if (similar) {
+      return { available: true, status: 'similar' as const, suggestions: [] as string[], similarTo: similar.name };
+    }
+
+    return { available: true, status: 'available' as const, suggestions: [] as string[] };
+  }),
+
+  // Advanced Business Registration Form, round 2 — Step 1's new
+  // `CategoryTreeSelect`. Public — same "just reference-taxonomy data,
+  // nothing sensitive" posture as `categoriesRouter.getHierarchy`
+  // (product_categories' own tree procedure), which this deliberately
+  // mirrors rather than reusing directly: `business_categories` is a
+  // genuinely separate table (see that table's own header comment), so
+  // this is its own small tree-assembly query, not a shared helper
+  // spanning two unrelated taxonomies.
+  getCategoryTree: publicProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db
+      .select({ id: businessCategories.id, name: businessCategories.name, slug: businessCategories.slug, description: businessCategories.description, level: businessCategories.level, parentId: businessCategories.parentId })
+      .from(businessCategories)
+      .orderBy(asc(businessCategories.level), asc(businessCategories.name));
+
+    type Node = { id: string; name: string; slug: string; description: string | null; level: number; children: Node[] };
+    const nodeById = new Map<string, Node>();
+    for (const row of rows) nodeById.set(row.id, { id: row.id, name: row.name, slug: row.slug, description: row.description, level: row.level, children: [] });
+    const roots: Node[] = [];
+    for (const row of rows) {
+      const node = nodeById.get(row.id)!;
+      if (row.parentId) {
+        const parent = nodeById.get(row.parentId);
+        if (parent) parent.children.push(node);
+        else roots.push(node);
+      } else {
+        roots.push(node);
+      }
+    }
+    return roots;
+  }),
+
+  // Advanced Business Registration Form, round 2 — `business.
+  // suggestBusinessCategory(name)`. Deliberately a NEW procedure, not a
+  // rename of the pre-existing `suggestCategory` above (which stays
+  // untouched — it still backs the flat legacy category list wherever
+  // that's still used) — this one classifies against the new
+  // hierarchical tree and returns a leaf id the new `CategoryTreeSelect`
+  // can actually select. Public, same posture as `suggestCategory`.
+  suggestBusinessCategory: publicProcedure.input(z.object({ name: z.string().trim().min(1).max(200) })).query(async ({ ctx, input }) => {
+    const rows = await ctx.db.select({ id: businessCategories.id, name: businessCategories.name, parentId: businessCategories.parentId }).from(businessCategories);
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const hasChildren = new Set(rows.filter((r) => r.parentId).map((r) => r.parentId!));
+    const leafRows = rows.filter((r) => !hasChildren.has(r.id));
+
+    const buildPath = (id: string): string => {
+      const names: string[] = [];
+      let cursor = byId.get(id);
+      while (cursor) {
+        names.unshift(cursor.name);
+        cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
+      }
+      return names.join(' > ');
+    };
+    const leaves: CategoryLeaf[] = leafRows.map((r) => ({ id: r.id, path: buildPath(r.id) }));
+
+    return suggestBusinessCategoryFromTree(input.name, leaves);
+  }),
+
+  // Advanced Business Registration Form, round 2 — Step 2's "Get AI
+  // description" button, `business.generateBusinessDescription(category,
+  // name)`. Public — classifying/generating from a plain business name
+  // + category label is exactly as sensitive as `suggestCategory`
+  // above (nothing per-caller here), and this is called before the
+  // business (or even the account, in the pre-auth case) exists.
+  generateBusinessDescription: publicProcedure
+    .input(z.object({ category: z.string().trim().min(1).max(200), name: z.string().trim().min(1).max(200) }))
+    .query(async ({ input }) => {
+      const description = await generateBusinessDescriptionAi(input.category, input.name);
+      return { description };
+    }),
+
+  // Advanced Business Registration Form, round 2 — Step 2's "manual
+  // license number entry (fallback)." Format-checks against the real
+  // UAE 15-digit convention (see uae-license-number.ts). `valid` only
+  // ever answers "is this validly formatted" — this app has no live DED/
+  // municipality registry API to check a license number against (same
+  // disclosed non-integration posture as Google Places/hCaptcha; see
+  // BLOCKERS.md), so `expiry_date`/`business_name` are populated ONLY
+  // when this app's own `licenses` table already has a matching row
+  // (e.g. from an earlier OCR upload or another business's own
+  // registration) — `matched` discloses which case actually happened
+  // rather than letting a null expiry/name silently read as "checked,
+  // nothing found" vs. "never actually checked against anything real."
+  // `emirate` is accepted (task's own literal signature) but currently
+  // unused beyond format validation — this app's own license records
+  // have no per-emirate issuing-authority breakdown to cross-check
+  // against, a disclosed limitation, not a silent no-op.
+  validateLicenseNumber: publicProcedure
+    .input(z.object({ number: z.string().trim().min(1).max(30), emirate: z.enum(UAE_EMIRATE_VALUES).optional() }))
+    .query(async ({ ctx, input }) => {
+      const formatValid = isValidUaeLicenseNumberFormat(input.number);
+      if (!formatValid) {
+        return { valid: false, matched: false, expiry_date: null as string | null, business_name: null as string | null, reason: 'UAE trade license numbers are 15 digits.' };
+      }
+
+      const normalized = normalizeLicenseNumber(input.number);
+      const [match] = await ctx.db
+        .select({ expiryDate: licenses.expiryDate, businessName: businesses.name })
+        .from(licenses)
+        .innerJoin(businesses, eq(licenses.businessId, businesses.id))
+        .where(eq(licenses.licenseNumber, normalized))
+        .limit(1);
+
+      return {
+        valid: true,
+        matched: !!match,
+        expiry_date: match?.expiryDate ? match.expiryDate.toISOString().slice(0, 10) : null,
+        business_name: match?.businessName ?? null,
+        reason: null as string | null,
+      };
+    }),
+
+  // Advanced Business Registration Form, round 2 — task's own
+  // "auto-save every 30s to... the database (so a signed-in user can
+  // resume registration later)." One draft per signed-in user (see
+  // business-categories.ts's own comment on `businessRegistrationDrafts`
+  // for why this is a single upserted jsonb blob rather than a column
+  // per field).
+  saveRegistrationDraft: protectedProcedure
+    .input(z.object({ formData: z.record(z.string(), z.unknown()) }))
+    .mutation(async ({ ctx, input }) => {
+      await ctx.db
+        .insert(businessRegistrationDrafts)
+        .values({ ownerId: ctx.userId, formData: input.formData, updatedAt: new Date() })
+        .onConflictDoUpdate({ target: businessRegistrationDrafts.ownerId, set: { formData: input.formData, updatedAt: new Date() } });
+      return { savedAt: new Date().toISOString() };
+    }),
+
+  getRegistrationDraft: protectedProcedure.query(async ({ ctx }) => {
+    const [row] = await ctx.db.select().from(businessRegistrationDrafts).where(eq(businessRegistrationDrafts.ownerId, ctx.userId)).limit(1);
+    return row ?? null;
+  }),
+
+  clearRegistrationDraft: protectedProcedure.mutation(async ({ ctx }) => {
+    await ctx.db.delete(businessRegistrationDrafts).where(eq(businessRegistrationDrafts.ownerId, ctx.userId));
+    return { success: true };
   }),
 
   getMyBusinesses: protectedProcedure.query(async ({ ctx }) => {

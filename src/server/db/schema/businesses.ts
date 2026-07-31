@@ -1,5 +1,6 @@
 import { pgTable, uuid, varchar, text, timestamp, integer, boolean, doublePrecision, jsonb, index } from 'drizzle-orm/pg-core';
 import { user } from './auth';
+import { businessCategories } from './business-categories';
 import {
   businessCategoryEnum,
   businessStatusEnum,
@@ -49,6 +50,20 @@ export const businesses = pgTable(
   // type (see BUSINESS_TYPE_VALUES's own comment for why this is a
   // separate axis from `category` above, not a replacement for it).
   businessType: businessTypeEnum('business_type'),
+  // Advanced Business Registration Form, round 2 — the new hierarchical
+  // (Level 1/2/3) category tree's own leaf selection (see
+  // business-categories.ts's own header comment for why this is a new
+  // column rather than replacing `category` above). Nullable and
+  // `onDelete: 'set null'` (never 'cascade' or 'restrict') — every
+  // business registered before this phase, and any registered without
+  // ever drilling into a leaf node, has none; a real business row must
+  // never be deleted just because an admin reorganizes the category
+  // tree. `category` (the flat legacy enum) stays required and is
+  // auto-derived from whichever tree branch is picked (see
+  // `mapCategoryTreeToLegacy` in businesses.ts) — every existing reader
+  // of `category` (list/filter/search/CATEGORY_LABELS) is completely
+  // unaffected by this column's existence.
+  categoryId: uuid('category_id').references(() => businessCategories.id, { onDelete: 'set null' }),
   description: text('description'),
   logoUrl: text('logo_url'),
   // SEO Phase 5.2 -- required alt text whenever a NEW logo is uploaded via

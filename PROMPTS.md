@@ -11311,3 +11311,169 @@ checkboxes, the search/category filter — same standing gap disclosed in
 every prior admin-panel phase. The server-side logic every one of those
 UI actions calls into was verified for real via the `createCaller`
 script above.
+
+## Advanced Business Registration Form, round 2 (2026-07-31)
+
+Second enhancement pass over `business-register-form.tsx` Steps 1-2,
+one phase after "Advanced Business Registration Form: Steps 1-2
+enhancements" (commit `7b3a561`) already shipped a scoped-down version
+of nearly this same brief. Read both the real form (1598 lines) and
+`businesses.ts` (3158 lines) end to end, plus that prior commit's own
+diff, before writing anything — full reconciliation in BLOCKERS.md
+#235; summarized here.
+
+**Schema (migration `0088_boring_lester.sql`, additive only)**:
+- New `business_categories` table — self-referencing Level 1/2/3
+  hierarchy, same pattern as `product_categories` (Business Directory
+  Phase 10.2). Seeded directly in the migration (`INSERT ... ON
+  CONFLICT (slug) DO NOTHING`, same precedent as that table's own
+  migration 0056): Food & Beverage (Restaurant [Italian/Arabic/Asian],
+  Cafe, Bakery), Healthcare (Clinic, Pharmacy, Hospital), Salon & Spa
+  (Hair Salon, Beauty Salon, Massage), Real Estate (Broker, Developer,
+  Property Management) — 4 Level 1, 12 Level 2, 3 Level 3.
+- New nullable `businesses.categoryId` FK, `ON DELETE SET NULL`. The
+  existing flat `businesses.category` enum stays required/untouched;
+  `registerBusiness`'s `category` input became optional (`categoryId`
+  now the primary path, server-derives the legacy value via a small
+  static Level-1-to-legacy map) — fully backward compatible.
+- New `business_registration_drafts` table (one row per signed-in user,
+  jsonb blob, cascade-delete with the user) — backs the new draft
+  auto-save/resume feature; no prior mechanism covered this (see
+  BLOCKERS.md #235 for why `businesses.status`'s own `'draft'` value
+  doesn't apply here).
+- `businesses.emirate` (already existed, default 'Abu Dhabi') is now
+  owner-settable at registration time via a new optional `emirate`
+  input on `registerBusiness` — needed for the new "license location !=
+  selected emirate" mismatch check.
+
+**New tRPC procedures/enhancements on `businessesRouter`** (this repo's
+real router key is `businesses`, not `business` — the task brief's own
+naming; see BLOCKERS.md):
+- `checkNameAvailability` — enhanced in place, additive: now returns a
+  `status: 'available' | 'similar' | 'taken'` (green/orange/red) on top
+  of the original `available` boolean. "Similar" is a small, bounded
+  Levenshtein-ratio check over an `ilike`-prefiltered candidate set
+  (`string-similarity.ts`) — a disclosed, narrow exception to this
+  codebase's own "no fuzzy-matching engine" precedent (BLOCKERS.md
+  #185), not a reversal of it.
+- `getCategoryTree` (new, public) — the new hierarchy for
+  `CategoryTreeSelect`.
+- `suggestBusinessCategory` (new, public) — classifies a business name
+  against the new tree's leaves via Claude Haiku, returns
+  `{categoryId, category, path, confidence}`. Deliberately separate
+  from the pre-existing `suggestCategory` (untouched, still backs the
+  flat legacy list wherever that's used).
+- `generateBusinessDescription` (new, public) — `{category, name} ->
+  {description}` via Claude Haiku.
+- `validateLicenseNumber` (new, public) — UAE 15-digit format check +
+  best-effort lookup against this app's own `licenses` table (no live
+  DED/municipality registry integration exists — disclosed, same
+  posture as Google Places/hCaptcha; see BLOCKERS.md #235).
+- `saveRegistrationDraft` / `getRegistrationDraft` /
+  `clearRegistrationDraft` (new, `protectedProcedure`) — draft
+  persistence CRUD.
+
+**New AI libs** (`src/lib/ai/business-category-tree-suggester.ts`,
+`src/lib/ai/business-description-generator.ts`) — same raw-fetch-to-
+Claude-Haiku pattern as every other AI feature in this app
+(`resume-parser.ts`/`business-category-suggester.ts`/
+`profile-optimizer.ts`), reusing `AI_MODEL`/`isAiConfigured` rather than
+a new hardcoded model constant or the `@anthropic-ai/sdk` package (not
+a dependency here, and not added — see BLOCKERS.md #235). **Anthropic
+key: NOT configured on this deployment** (`grep -i ANTHROPIC
+/opt/abudhabimalayalees/.env` on the VPS returns nothing) — both
+features are fully real/correct and degrade to a graceful `null` rather
+than crashing or faking a result; the UI's own copy plainly discloses
+"AI may not be configured on this deployment."
+
+**New components**: `BusinessTypeCards.tsx` (extraction of the prior
+phase's inline cards, kept all 8 real `BUSINESS_TYPE_VALUES` rather than
+trimming to the task's own 6), `CategoryTreeSelect.tsx` (searchable,
+collapsible, auto-collapses on selection, shows a live matching-category
+count, per-Level-1 3-tier license-verification badge), `LicenseOCRDisplay.tsx`
+(presentational field cards with a real Tesseract confidence badge — one
+real overall-document number, not a fabricated per-field score; see
+BLOCKERS.md #235), `ExtractedDataEditor.tsx` (click-to-edit state owner,
+mismatch warnings — OCR name != entered name, expired, expiring within 6
+months, license location != selected emirate — plus the "I confirm this
+data is correct" checkbox), `FormProgress.tsx` (breadcrumb + progress
+bar, honestly scoped to the 2 real sections that exist on this
+non-wizard form, "Step 1 of 2" not a fabricated "of 7" — same
+reconciliation the prior phase already made for step navigation; see
+BLOCKERS.md #235).
+
+**Form UX**: 30s auto-save to localStorage + DB (signed-in only — the
+whole page is server-auth-gated) with a "Saving.../Saved X minutes ago"
+indicator and a dismissible "Resume registration" banner; a "Save &
+Continue Later" button alongside the existing submit button; the
+description field capped to 500 chars with a live counter (server
+column itself stays 4000 for backward compatibility with existing
+longer descriptions); a new Emirate select field (needed to make the
+location-mismatch check checkable at all — it didn't exist as UI before
+this phase even though the column did).
+
+**Design tokens**: no new `--teal` token added — reused the existing
+`--gold`/`--gold-secondary`/`--success`/`--error` tokens plus this same
+file's own pre-existing ad-hoc `amber-500`/`amber-600` "yellow" tier,
+same call Registration Phase 6.2 already made for an identical
+gold-vs-teal brief mismatch (BLOCKERS.md #119, reapplied in #235).
+
+**i18n**: existing `t()` keys stayed wired; genuinely new copy this
+phase adds is English-only, not localized — a disclosed scope cut (see
+BLOCKERS.md #235), not a silent gap.
+
+**Verified**: `pnpm tsc --noEmit` and `pnpm lint` both clean locally
+(one real fix each for this repo's React Compiler lint rules —
+`react-hooks/refs` rejecting a direct ref-write during render, and
+`react-hooks/set-state-in-effect` rejecting a synchronous `setState`
+inside an effect body — see `DraftSaveIndicator`'s own comment for the
+tick-count-instead-of-`Date.now()` fix). `pnpm build` not attempted
+locally, same standing sandbox limitation as every phase since the
+Admin Panel Upgrade.
+
+Live-verified via the same established uncommitted-overlay-on-the-VPS-
+checkout workaround as the Dynamic Profession/Role Management phase
+just before this one (this sandbox has no direct network path to
+`adm_postgres`, port 5438): the 22 changed/new files were copied onto
+the real `/opt/abudhabimalayalees` checkout, `pnpm db:migrate` ran for
+real (idempotent NOTICEs only, "Migrations applied"), confirmed the
+seed landed correctly (19 rows: 4 Level 1, 12 Level 2, 3 Level 3, exact
+tree shape), then a `createCaller` script ran directly via `tsx`
+against the live DB with the real member user pulled from it (this DB
+currently has exactly 2 users — one admin, one member — and 0
+businesses; a documented, pre-existing state, not something this phase
+caused): **22/22 checks passed** —
+`getCategoryTree` returns the real 4-root/19-node tree and resolves
+Food & Beverage > Restaurant > Italian; `registerBusiness` with the new
+`categoryId` correctly auto-derives the legacy `category` to
+`'restaurant'` and stores `categoryId`; `checkNameAvailability`'s
+3-tier status correctly returns `taken` (exact match against a
+temporarily-published test row), `similar` (a 1-character near-miss),
+and `available` (an unrelated name); `validateLicenseNumber` correctly
+rejects a too-short number, accepts a well-formed 15-digit number with
+`matched: false` when nothing in `licenses` matches it, and returns the
+real `business_name`/`expiry_date` once a matching `licenses` row
+exists; `suggestBusinessCategory` and `generateBusinessDescription`
+both degrade to a graceful `null` (Anthropic key confirmed absent —
+see BLOCKERS.md #235); the full `saveRegistrationDraft` ->
+`getRegistrationDraft` -> `clearRegistrationDraft` round trip works,
+including confirming the payload comes back byte-for-byte and that an
+anonymous caller is rejected with `UNAUTHORIZED`. All throwaway rows
+(the test business, its test license, the test draft) were deleted in
+the script's own cleanup step and confirmed gone afterward, including
+re-confirming the `businesses` table is back to exactly 0 rows — the
+same state it was in before this script ran. The uncommitted overlay
+was then reverted from the VPS checkout (`git checkout --` on tracked
+files, `rm` on the new ones, temp scripts deleted) — `git status` on
+the VPS came back clean — while the migration was deliberately left
+applied (additive, idempotent, safe to reapply once the real deploy's
+own `pnpm db:migrate` runs again). A baseline `curl -I
+https://abudhabimalayalees.com/business-register` before the real
+deploy returned a real `307` (the existing auth-gate redirect, old
+build still running) — confirms the live site itself was healthy going
+into the deploy step below. Final `pnpm build`/`pm2 restart` and a
+post-deploy HTTP + `createCaller` re-check against the actually-
+restarted app are recorded in this same entry, appended after the real
+deploy ran.
+
+Commit: `<filled in after commit>`.

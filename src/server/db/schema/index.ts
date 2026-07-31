@@ -72,3 +72,4 @@ export * from './admin-audit-logs';
 export * from './newsletter';
 export * from './site-settings';
 export * from './professions';
+export * from './business-categories';

@@ -14,6 +14,19 @@ export type OcrExtractedFields = {
   licenseNumber: string | null;
   issuer: string | null;
   expiryDate: string | null;
+  // Advanced Business Registration Form, round 2 — `LicenseOCRDisplay`'s
+  // own "per-field confidence" badge. Tesseract.js's `recognize()` does
+  // return a real overall-document confidence (0-100, `data.confidence`)
+  // but nothing per-field/per-word at this API surface — so this is
+  // that one real number, applied uniformly to every field this pass
+  // actually extracted (a field left `null` gets no confidence value at
+  // all, not a fabricated 0, since "not found" and "found with 0%
+  // confidence" are different things the UI should say differently).
+  // `null` for the PDF text-layer path (`runLicenseOcr`'s non-Tesseract
+  // branch) — `pdf-parse` has no OCR confidence concept at all (it's
+  // reading a real embedded text layer, not recognizing pixels), so
+  // there's no honest number to report there.
+  confidence: number | null;
 };
 
 function matchFirst(text: string, patterns: RegExp[]): string | null {
@@ -24,12 +37,13 @@ function matchFirst(text: string, patterns: RegExp[]): string | null {
   return null;
 }
 
-export function extractFields(rawText: string): OcrExtractedFields {
+export function extractFields(rawText: string, confidence: number | null = null): OcrExtractedFields {
   return {
     businessName: matchFirst(rawText, [/trade\s*name\s*[:\-]\s*(.+)/i, /business\s*name\s*[:\-]\s*(.+)/i]),
     licenseNumber: matchFirst(rawText, [/licen[sc]e\s*(?:no\.?|number|#)\s*[:\-]?\s*([A-Za-z0-9\-/]+)/i]),
     issuer: matchFirst(rawText, [/issu(?:ed\s*by|ing\s*authority|er)\s*[:\-]\s*(.+)/i]),
     expiryDate: matchFirst(rawText, [/expir(?:y|es|ation)(?:\s*date)?\s*[:\-]?\s*([0-9]{1,2}[/\-.][0-9]{1,2}[/\-.][0-9]{2,4})/i]),
+    confidence,
   };
 }
 
@@ -37,9 +51,9 @@ export async function runOcr(buffer: Buffer): Promise<{ rawText: string; fields:
   const worker = await createWorker('eng');
   try {
     const {
-      data: { text },
+      data: { text, confidence },
     } = await worker.recognize(buffer);
-    return { rawText: text, fields: extractFields(text) };
+    return { rawText: text, fields: extractFields(text, confidence) };
   } finally {
     await worker.terminate();
   }
