@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, count, eq, desc, asc, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, count, eq, desc, asc, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, adminProcedure } from '@/server/trpc/trpc';
 import { getCacheStats } from '@/lib/cache';
 import {
@@ -28,6 +28,7 @@ import {
   profileEngagementMetrics,
   verificationRequests,
   achievementMilestones,
+  professions,
 } from '@/server/db/schema';
 import {
   COMPLIANCE_CHECK_TYPE_VALUES,
@@ -38,6 +39,7 @@ import {
   FEATURED_TYPE_VALUES,
   IDENTITY_VERIFICATION_TYPE_VALUES,
   IDENTITY_VERIFICATION_STATUS_VALUES,
+  PROFESSION_CATEGORY_VALUES,
 } from '@/server/db/schema/enums';
 import { setBusinessBadge } from '@/lib/badges';
 import { recomputeVerificationLevel } from '@/lib/verification-level';
@@ -1330,6 +1332,107 @@ export const adminRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const [row] = await ctx.db.update(achievementMilestones).set({ isFeatured: input.featured }).where(eq(achievementMilestones.id, input.achievementId)).returning({ id: achievementMilestones.id });
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Achievement not found' });
+      return { success: true };
+    }),
+
+  // Dynamic Profession/Role Management — admin CRUD for the `professions`
+  // catalog (see src/server/db/schema/professions.ts for why this is a
+  // distinct concept from `members.professionalRole`). Excludes
+  // soft-deleted rows (deletedAt IS NULL), same convention as
+  // skill_endorsements/notifications elsewhere in this router's schema.
+  // No pagination — this is small, admin-curated reference data, same
+  // posture as `industries`/`product_categories` elsewhere in this file.
+  getProfessions: adminProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db
+      .select()
+      .from(professions)
+      .where(isNull(professions.deletedAt))
+      .orderBy(asc(professions.category), asc(professions.name));
+    return { professions: rows };
+  }),
+
+  createProfession: adminProcedure
+    .input(
+      z.object({
+        name: z.string().trim().min(1).max(150),
+        description: z.string().trim().max(2000).optional(),
+        icon: z.string().trim().max(50).optional(),
+        category: z.enum(PROFESSION_CATEGORY_VALUES),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [created] = await ctx.db
+        .insert(professions)
+        .values({
+          name: input.name,
+          description: input.description || null,
+          icon: input.icon || null,
+          category: input.category,
+        })
+        .returning({ id: professions.id });
+      return { success: true, profession_id: created.id };
+    }),
+
+  updateProfession: adminProcedure
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        updates: z.object({
+          name: z.string().trim().min(1).max(150).optional(),
+          description: z.string().trim().max(2000).nullable().optional(),
+          icon: z.string().trim().max(50).nullable().optional(),
+          category: z.enum(PROFESSION_CATEGORY_VALUES).optional(),
+          isActive: z.boolean().optional(),
+        }),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const patch = {
+        ...(input.updates.name !== undefined ? { name: input.updates.name } : {}),
+        ...(input.updates.description !== undefined ? { description: input.updates.description } : {}),
+        ...(input.updates.icon !== undefined ? { icon: input.updates.icon } : {}),
+        ...(input.updates.category !== undefined ? { category: input.updates.category } : {}),
+        ...(input.updates.isActive !== undefined ? { isActive: input.updates.isActive } : {}),
+      };
+      const [updated] = await ctx.db
+        .update(professions)
+        .set(patch)
+        .where(and(eq(professions.id, input.id), isNull(professions.deletedAt)))
+        .returning({ id: professions.id });
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Profession not found' });
+      return { success: true };
+    }),
+
+  // Soft delete — sets deletedAt rather than removing the row, so a
+  // member row that already references this profession (members.
+  // professionId) keeps its FK intact instead of being force-nulled by
+  // a hard DELETE's ON DELETE SET NULL the moment an admin removes a
+  // profession from the picker list.
+  deleteProfession: adminProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [deleted] = await ctx.db
+        .update(professions)
+        .set({ deletedAt: new Date(), isActive: false })
+        .where(and(eq(professions.id, input.id), isNull(professions.deletedAt)))
+        .returning({ id: professions.id });
+      if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Profession not found' });
+      return { success: true };
+    }),
+
+  // Single-row and bulk toggle both go through this one procedure — the
+  // admin UI's bulk activate/deactivate action simply calls it once per
+  // selected id (small, admin-curated table; no dedicated bulk
+  // procedure needed for this task's own fixed 5-procedure spec).
+  toggleProfessionActive: adminProcedure
+    .input(z.object({ id: z.string().uuid(), isActive: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const [updated] = await ctx.db
+        .update(professions)
+        .set({ isActive: input.isActive })
+        .where(and(eq(professions.id, input.id), isNull(professions.deletedAt)))
+        .returning({ id: professions.id });
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Profession not found' });
       return { success: true };
     }),
 });

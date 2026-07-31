@@ -12121,3 +12121,92 @@ instruction and may need revisiting.
      checklist. `pm2 restart adm-web` came back online with no
      crash-loop; no other PM2 process on this shared VPS was touched.
      Commit: `98d721d`.
+
+234. **Dynamic Profession/Role Management (2026-07-31) — several
+     non-obvious calls, the biggest being what "the hardcoded profession/
+     role list in registration" actually refers to in a schema that
+     already has a *different*, pre-existing `professionalRole` concept.**
+     - Grepping "profession/role selected during registration" turns up
+       exactly one hardcoded `{value, label, icon}` array:
+       `ROLE_CARDS` in `role-selection-step.tsx`, backed by the
+       Advanced Professional Registration Form's own
+       `PROFESSIONAL_ROLE_VALUES` DB enum
+       (job_seeker/freelancer/business_owner/educator/recruiter) on
+       `members.professionalRole` — wired into that same step's
+       career-level and freelance-service-type sub-pickers, and
+       downstream into career-suggestions/job-matching logic elsewhere
+       in this schema. Literally replacing it with a fully dynamic,
+       admin-editable list would mean either turning `professionalRole`
+       itself into a free-form FK (breaking every enum-typed consumer
+       of it across this codebase) or reducing the new `professions`
+       catalog to just re-deriving the same 5 fixed categories with
+       icons — neither survives this task's own "keep this additive/
+       non-breaking" instruction. Chose instead to treat
+       `professionalRole` as the account-type field (untouched, exactly
+       as it already worked) and added a **new, second, optional**
+       picker — "Profession" — shown after a role is chosen, live-fetched
+       from `professions.getActive` filtered to that role's matching
+       category (icon + name, exactly as the task's UI spec describes),
+       stored in a new nullable `members.professionId` FK. Every
+       pre-existing registration field (name/email/password/role cards/
+       seniority/service-type) is untouched. This is a real, disclosed
+       scope interpretation, not a literal read of "replace the
+       hardcoded list" — flagging it explicitly rather than silently
+       reframing it as "done."
+     - `professions.category` (job_seeker/freelancer/business/educator/
+       recruiter/other) is a **separate enum** from
+       `PROFESSIONAL_ROLE_VALUES`, not a reuse of it — task's own literal
+       spec has `business`/`other` where the existing enum has
+       `business_owner`/no `other`. A small `ROLE_TO_PROFESSION_CATEGORY`
+       map in `role-selection-step.tsx` bridges the one real mismatch
+       (`business_owner` -> `business`).
+     - Soft delete: this schema's one real precedent
+       (`skill_endorsements`/`notifications`) is a nullable `deletedAt`
+       timestamp filtered `IS NULL`, not an `is_deleted` boolean —
+       followed that convention exactly rather than inventing a second
+       soft-delete shape. `deleteProfession` also flips `isActive: false`
+       alongside setting `deletedAt` so a soft-deleted row can never
+       leak into the public `professions.getActive` picker through some
+       future query that only checks `isActive` and forgets
+       `deletedAt`.
+     - `professions.name` is unique on the **composite** `(name,
+       category)`, not `name` alone — the task's own default seed data
+       reuses the literal name "Other" across 4 different categories
+       (freelancer/business/educator/recruiter). A plain per-name unique
+       constraint would have rejected the task's own seed list outright;
+       caught this before applying the first-drafted migration (which
+       *had* used a plain unique constraint) by test-running
+       `db:seed:professions`'s upsert logic against it mentally, deleted
+       that migration/snapshot pre-generation-application (nothing had
+       been applied anywhere yet) and regenerated with the composite
+       constraint instead.
+     - Icon picker: task explicitly allowed "simple emoji input/picker,
+       no new heavy dependency." Built a small curated grid of ~20
+       profession-relevant emoji buttons plus a free-text input
+       underneath (any emoji/short string still accepted) — no emoji-
+       picker library added.
+     - Bulk activate/deactivate: task's own tRPC spec lists exactly 5
+       procedures with no dedicated bulk endpoint. Implemented client-
+       side as a loop calling `toggleProfessionActive` once per selected
+       row (`Promise.all`) rather than adding a 6th procedure — this is
+       small, admin-curated reference data, not a table where an N-row
+       bulk action needs its own optimized round trip.
+     - `professions.getActive` lives in a **new, dedicated**
+       `professionsRouter` (registered as `professions` in root.ts),
+       not folded into `members` or `admin` — same "own namespace for a
+       standalone reference-data concept" precedent as `categoriesRouter`
+       (Business Directory Phase 10.2).
+     - Same recurring sandbox limitation as every prior phase (see
+       BLOCKERS.md's admin-verification-gap entries and #114 onward):
+       no real admin browser session obtainable here, and this sandbox
+       additionally has no direct network path to the VPS-only Postgres
+       container (`adm_postgres`, port 5438 — confirmed unreachable by a
+       direct TCP probe from this sandbox, times out). `pnpm tsc
+       --noEmit`/`pnpm lint` ran clean locally (same as every phase
+       since the Admin Panel Upgrade discovered `pnpm build` itself
+       needs the live DB); the `createCaller` verification and the
+       public `professions.getActive` curl checks both had to run on
+       the VPS itself, after `git pull` + `db:migrate` but via `tsx`
+       directly (not requiring a full `pnpm build`) so the DB-dependent
+       checks could run before the build/restart step too. See
+       PROMPTS.md for the full checklist and result.

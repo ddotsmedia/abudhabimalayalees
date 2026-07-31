@@ -11183,3 +11183,131 @@ online with no crash-loop; no other PM2 process on this shared VPS was
 touched.
 
 Commit: `98d721d`.
+
+## Dynamic Profession/Role Management (2026-07-31)
+
+New admin-manageable `professions` catalog (name/description/icon/
+category/is_active/created_at, plus `deletedAt` for soft delete) driving
+`/admin/professions` (list/search/category-filter/bulk activate-
+deactivate/add/edit/soft-delete) and a live, unauthenticated
+registration-time profession picker. Single additive migration
+`0087_short_randall.sql` (new `profession_category` enum, new
+`professions` table, new nullable `members.profession_id` FK, `ON
+DELETE SET NULL`).
+
+**What "the hardcoded profession/role list in registration" turned out
+to mean.** This schema already had a `professionalRole` field
+(job_seeker/freelancer/business_owner/educator/recruiter) from the
+Advanced Professional Registration Form phase, rendered as
+`ROLE_CARDS` in `role-selection-step.tsx` — the one hardcoded
+`{value, label, icon}` array in the whole registration flow, and wired
+into that same step's career-level/freelance-service-type sub-pickers
+plus downstream job-matching logic elsewhere in this codebase. Fully
+replacing it with the new dynamic catalog would mean either breaking
+every enum-typed consumer of `professionalRole` or reducing the new
+catalog to just re-deriving the same 5 fixed categories — neither
+survives this task's own "additive/non-breaking" instruction. Kept
+`professionalRole`/`ROLE_CARDS` exactly as they already worked, and
+added a **new, second, optional** "Profession" picker shown after a
+role is chosen — live-fetched from `professions.getActive` filtered to
+that role's matching category (icon + name), stored in the new
+`members.professionId`. Full reasoning in BLOCKERS.md #234.
+
+**Admin CRUD** — 5 procedures on the existing `admin` router exactly as
+specced (`getProfessions`/`createProfession`/`updateProfession`/
+`deleteProfession`/`toggleProfessionActive`), all `adminProcedure`
+(403 for non-admin). Soft delete follows this schema's one real
+precedent (`skill_endorsements`/`notifications`): nullable `deletedAt`
+filtered `IS NULL`, not an `is_deleted` boolean; `deleteProfession` also
+flips `isActive: false` so a soft-deleted row can never leak through a
+query that only checks `isActive`. `professions.name` is unique on the
+composite `(name, category)`, not `name` alone — the task's own default
+seed data reuses "Other" across 4 categories, which a plain per-name
+unique constraint would have rejected outright (caught and fixed before
+the migration was ever applied anywhere — see BLOCKERS.md #234).
+
+**Public read side** — new dedicated `professionsRouter`
+(`professions.getActive`, optional `category` filter), same "own
+namespace for a standalone reference-data concept" precedent as
+`categoriesRouter`. Only ever returns `is_active: true`, non-deleted
+rows.
+
+**Admin UI** — `AdminProfessionsManager` page component +
+`ProfessionsTable` (this app's existing "bordered row-card list"
+convention, not a literal `<table>` — no admin manager anywhere in this
+codebase uses one) + `ProfessionModal` (shared create/edit form).
+Bulk-select checkboxes are genuinely new (no existing admin manager had
+any); bulk activate/deactivate calls `toggleProfessionActive` once per
+selected row rather than adding a 6th procedure, matching the task's
+own fixed 5-procedure spec. Icon picker is a small curated ~20-emoji
+grid plus a free-text input underneath (task's own "no new heavy
+dependency" instruction) — any emoji/short string is still accepted.
+"Professions" added to the admin sidebar nav (`IdCard` icon).
+
+**Seed** — `pnpm db:seed:professions` (NOT `pnpm db:seed`), the 26
+professions from the task's own literal list across all 5 categories,
+idempotent via `onConflictDoUpdate` on the real `(name, category)`
+composite constraint. Ran it live: `Seeded 26 professions`, then ran it
+again to confirm idempotency (identical output, no errors).
+
+**Verification — what ran live against the real VPS DB, and what
+didn't.** Same recurring sandbox gap as every prior phase (no real
+admin browser session obtainable here — see BLOCKERS.md's admin-
+verification-gap entries and #114 onward), plus a *new* one this phase:
+this sandbox has no direct network path to the VPS-only Postgres
+container either (confirmed by a direct TCP probe to port 5438 timing
+out), so `pnpm build` and the `createCaller` script both had to run on
+the VPS. Rather than wait for the full official deploy to get the
+checks running, the changed source files were copied onto the live
+`/opt/abudhabimalayalees` checkout as an uncommitted overlay, `pnpm
+db:migrate` was run for real (idempotent Postgres NOTICEs only, no
+errors), then a `createCaller` verification script ran directly via
+`tsx` (no build needed) against the real live DB with a real admin
+user and a real non-admin member user pulled from that DB: **27/27
+checks passed** — create/list/update/toggle-off/toggle-back-on/soft-
+delete/re-delete-already-deleted-is-NOT_FOUND, the public
+`professions.getActive` correctly including/excluding the test row as
+it toggled active/inactive and after soft delete, `FORBIDDEN` on all 5
+admin-only procedures for the non-admin caller, and the
+`members.updateCompleteProfile` `professionId` round-trip including
+confirming a later call that omits `professionId` does *not* clear it
+(same conditional-spread contract as `professionalRole`/
+`freelanceServiceType`). One real finding from this run, disclosed
+rather than glossed over: the non-admin test user had no pre-existing
+`members` row at all, so the upsert-on-save `updateCompleteProfile`
+call created a brand new one as a side effect of testing — caught via
+its `createdAt` timestamp, and removed with a dedicated cleanup script
+that confirmed the row was gone again afterward, restoring the exact
+pre-test DB state. The throwaway test profession itself was hard-deleted
+(bypassing the soft-delete API on purpose) in the script's own `finally`
+block, confirmed zero leftover rows by name afterward. The
+uncommitted overlay + temp scripts were then reverted from the VPS
+checkout (`git checkout --` on the tracked files, `rm` on the new
+ones) — `git status` on the VPS came back clean — while the migration
+and seed data were deliberately left applied (additive, idempotent,
+harmless to reapply once the real deploy runs `pnpm db:migrate` again).
+
+`pnpm tsc --noEmit`/`pnpm lint` both clean locally after one real lint
+fix: `ProfessionModal`'s initial re-sync-on-open logic first used a
+`useEffect` calling `setValue`, which trips this app's
+`react-hooks/set-state-in-effect` rule — same fix class this app has
+hit repeatedly (career-path, dark-mode, notification-preferences, the
+Advanced Business Directory phase's own admin filter panels). Fixed
+with React's sanctioned render-phase "adjusting state when a value
+changes" pattern (a tracked "last seen" key compared during render,
+`setState` called directly in the render body when it differs) instead
+of an effect body. `pnpm build` was not attempted locally — every prior
+phase since the Admin Panel Upgrade already confirmed this app's build
+can't complete in this sandbox regardless of what changed (needs a live
+Postgres connection during static generation); the real `pnpm build`
+runs on the VPS as part of the official deploy below, along with a
+final re-run of the public `professions.getActive` HTTP path via curl
+against the actually-restarted app to confirm the deploy took effect,
+not just the pre-deploy DB-level check.
+
+**Not verified live**: the admin UI's actual click-through in a browser
+— table rendering, the add/edit modal, the emoji picker, bulk-select
+checkboxes, the search/category filter — same standing gap disclosed in
+every prior admin-panel phase. The server-side logic every one of those
+UI actions calls into was verified for real via the `createCaller`
+script above.

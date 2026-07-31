@@ -10,12 +10,13 @@ import { SocialAuthButtons } from '@/components/auth/social-auth-buttons';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { PROFESSIONAL_ROLE_VALUES, FREELANCE_SERVICE_TYPE_VALUES } from '@/server/db/schema/enums';
+import { PROFESSIONAL_ROLE_VALUES, FREELANCE_SERVICE_TYPE_VALUES, PROFESSION_CATEGORY_VALUES } from '@/server/db/schema/enums';
 import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
 import type { StepProps } from './types';
 
 type ProfessionalRole = (typeof PROFESSIONAL_ROLE_VALUES)[number];
 type FreelanceServiceType = (typeof FREELANCE_SERVICE_TYPE_VALUES)[number];
+type ProfessionCategory = (typeof PROFESSION_CATEGORY_VALUES)[number];
 
 const ROLE_CARDS: { value: ProfessionalRole; label: string; icon: typeof Briefcase }[] = [
   { value: 'job_seeker', label: 'Job Seeker', icon: Briefcase },
@@ -24,6 +25,23 @@ const ROLE_CARDS: { value: ProfessionalRole; label: string; icon: typeof Briefca
   { value: 'educator', label: 'Educator', icon: GraduationCap },
   { value: 'recruiter', label: 'Recruiter', icon: Target },
 ];
+
+// Dynamic Profession/Role Management — `professionalRole` above stays
+// exactly as-is (this app's Step 1 account-type field, wired into
+// career-level/freelance-service-type/downstream job-matching logic
+// this task's own "additive/non-breaking" instruction rules out
+// reworking). This maps that fixed 5-value role to the new admin-
+// managed `professions` catalog's own `category` enum so the optional
+// profession picker below can filter to a matching category — the only
+// mismatch is 'business_owner' vs 'business' (see enums.ts's own
+// comment on why the two enums differ). See BLOCKERS.md.
+const ROLE_TO_PROFESSION_CATEGORY: Record<ProfessionalRole, ProfessionCategory> = {
+  job_seeker: 'job_seeker',
+  freelancer: 'freelancer',
+  business_owner: 'business',
+  educator: 'educator',
+  recruiter: 'recruiter',
+};
 
 // Job-seeker sub-role uses this app's existing `careerLevel` enum
 // (entry/mid/senior/exec/entrepreneur) rather than a second, near-
@@ -59,6 +77,7 @@ export function RoleSelectionStep({ onNext }: StepProps) {
   const [role, setRole] = useState<ProfessionalRole | null>(null);
   const [careerLevel, setCareerLevel] = useState<CareerLevel | null>(null);
   const [freelanceServiceType, setFreelanceServiceType] = useState<FreelanceServiceType | null>(null);
+  const [professionId, setProfessionId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -69,6 +88,17 @@ export function RoleSelectionStep({ onNext }: StepProps) {
 
   const checkEmail = trpc.auth.checkEmailAvailability.useQuery({ email }, { enabled: /\S+@\S+\.\S+/.test(email) });
   const updateProfile = trpc.members.updateCompleteProfile.useMutation();
+
+  // Dynamic Profession/Role Management — public, unauthenticated live
+  // fetch (professions.getActive), replacing what would otherwise be a
+  // second hardcoded list here. Only queries once a role is picked
+  // (there's no useful "profession" without knowing which category to
+  // filter to), and resets the selection whenever the role changes so a
+  // stale profession from a different category can't be submitted.
+  const activeProfessions = trpc.professions.getActive.useQuery(
+    { category: role ? ROLE_TO_PROFESSION_CATEGORY[role] : undefined },
+    { enabled: !!role }
+  );
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -103,6 +133,7 @@ export function RoleSelectionStep({ onNext }: StepProps) {
         professionalRole: role,
         ...(role === 'job_seeker' && careerLevel ? { careerLevel } : {}),
         ...(role === 'freelancer' && freelanceServiceType ? { freelanceServiceType } : {}),
+        ...(professionId ? { professionId } : {}),
         registrationStep: 2,
       });
 
@@ -120,7 +151,10 @@ export function RoleSelectionStep({ onNext }: StepProps) {
             <button
               key={value}
               type="button"
-              onClick={() => setRole(value)}
+              onClick={() => {
+                setRole(value);
+                setProfessionId(null);
+              }}
               className="flex min-h-12 flex-col items-center gap-1.5 rounded-lg border p-3 text-center text-sm font-medium transition"
               style={role === value ? { borderColor: 'var(--gold)', backgroundColor: 'color-mix(in srgb, var(--gold) 10%, transparent)' } : { borderColor: 'var(--border)' }}
             >
@@ -164,6 +198,33 @@ export function RoleSelectionStep({ onNext }: StepProps) {
                 style={freelanceServiceType === type ? { borderColor: 'var(--gold)', color: 'var(--gold-text)' } : { borderColor: 'var(--border)' }}
               >
                 {FREELANCE_SERVICE_LABELS[type]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Dynamic Profession/Role Management — optional, live-fetched
+          from the admin-managed `professions` catalog (only
+          is_active=true rows, filtered to the selected role's matching
+          category). Additive: doesn't replace the role cards or the
+          seniority/service-type sub-pickers above, and submitting
+          without picking one is fine (professionId is only sent when
+          set — see onSubmit). */}
+      {role && activeProfessions.data && activeProfessions.data.professions.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <Label>Profession (optional)</Label>
+          <div className="flex flex-wrap gap-1.5">
+            {activeProfessions.data.professions.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setProfessionId((current) => (current === p.id ? null : p.id))}
+                className="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium"
+                style={professionId === p.id ? { borderColor: 'var(--gold)', color: 'var(--gold-text)' } : { borderColor: 'var(--border)' }}
+              >
+                {p.icon && <span>{p.icon}</span>}
+                {p.name}
               </button>
             ))}
           </div>

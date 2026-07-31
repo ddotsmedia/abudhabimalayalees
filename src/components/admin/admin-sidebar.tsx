@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, BarChart3, ScrollText, Mail, FileBarChart, Settings } from 'lucide-react';
+import { LayoutDashboard, Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, BarChart3, ScrollText, Mail, FileBarChart, Settings, IdCard } from 'lucide-react';
 
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/admin', icon: LayoutDashboard },
@@ -11,6 +11,10 @@ const NAV_ITEMS = [
   { label: 'Businesses', href: '/admin/businesses', icon: Building2 },
   { label: 'Featured Businesses', href: '/admin/featured-businesses', icon: Sparkles },
   { label: 'Jobs', href: '/admin/jobs', icon: Briefcase },
+  // Dynamic Profession/Role Management — admin CRUD for the
+  // registration-time profession picker (see admin.ts's professions
+  // procedures and role-selection-step.tsx's own live fetch).
+  { label: 'Professions', href: '/admin/professions', icon: IdCard },
   { label: 'Gallery', href: '/admin/gallery', icon: Images },
   { label: 'Events', href: '/admin/events', icon: CalendarDays },
   { label: 'LLH Registrations', href: '/admin/llh-registrations', icon: ClipboardList },

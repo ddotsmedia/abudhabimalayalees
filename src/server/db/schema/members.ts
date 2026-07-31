@@ -2,6 +2,7 @@ import { pgTable, uuid, varchar, text, timestamp, integer, boolean, jsonb, check
 import { sql } from 'drizzle-orm';
 import { user } from './auth';
 import { membershipTypeEnum, membershipStatusEnum, uaeAreaEnum, profileVisibilityEnum, careerLevelEnum, professionalRoleEnum, freelanceServiceTypeEnum, relocationPreferenceEnum, noticePeriodEnum } from './enums';
+import { professions } from './professions';
 import type { VisibilityRules } from '@/lib/profile-visibility';
 
 export const members = pgTable('members', {
@@ -108,6 +109,15 @@ export const members = pgTable('members', {
   // BLOCKERS.md); no separate `professionalHeadline` column was added.
   professionalRole: professionalRoleEnum('professional_role'),
   freelanceServiceType: freelanceServiceTypeEnum('freelance_service_type'),
+  // Dynamic Profession/Role Management — optional, additive pick from
+  // the new admin-managed `professions` catalog (filtered by category
+  // matching this member's own `professionalRole` at the UI layer, see
+  // role-selection-step.tsx). Distinct from `professionalRole` itself
+  // (see that enum's own comment in enums.ts) — this is "which specific
+  // profession within my role," not the role/account-type. `set null`
+  // on delete: a soft-deleted or hard-removed profession must not take
+  // a member's row down with it.
+  professionId: uuid('profession_id').references(() => professions.id, { onDelete: 'set null' }),
   relocationPreference: relocationPreferenceEnum('relocation_preference'),
   // Step 2/resume import. The extracted structured data itself is never
   // persisted server-side beyond what the member confirms into real

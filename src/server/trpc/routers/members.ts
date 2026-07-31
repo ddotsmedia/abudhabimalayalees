@@ -983,6 +983,12 @@ export const membersRouter = createTRPCRouter({
         // side-effect cascade this table's onboarding writes need.
         professionalRole: z.enum(PROFESSIONAL_ROLE_VALUES).optional(),
         freelanceServiceType: z.enum(FREELANCE_SERVICE_TYPE_VALUES).optional(),
+        // Dynamic Profession/Role Management — optional pick from the
+        // new admin-managed `professions` catalog (role-selection-step's
+        // own optional picker). Same conditional-spread "only touch when
+        // present" handling as professionalRole/freelanceServiceType
+        // above, not the 4-legacy-field "omitted means clear" contract.
+        professionId: z.string().uuid().optional(),
         occupation: z.string().trim().max(500).optional(),
         phone: z.string().trim().max(30).optional(),
         uaeArea: z.enum(UAE_AREA_VALUES).optional(),
@@ -1048,6 +1054,7 @@ export const membersRouter = createTRPCRouter({
         // when its field was actually present in this call.
         ...(input.professionalRole !== undefined ? { professionalRole: input.professionalRole } : {}),
         ...(input.freelanceServiceType !== undefined ? { freelanceServiceType: input.freelanceServiceType } : {}),
+        ...(input.professionId !== undefined ? { professionId: input.professionId } : {}),
         ...(input.occupation !== undefined ? { occupation: input.occupation || null } : {}),
         ...(input.phone !== undefined ? { phone: input.phone || null } : {}),
         ...(input.uaeArea !== undefined ? { uaeArea: input.uaeArea } : {}),

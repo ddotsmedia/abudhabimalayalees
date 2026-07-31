@@ -567,3 +567,20 @@ export const newsletterCampaignStatusEnum = pgEnum('newsletter_campaign_status',
 // layer — each setting's own reader validates/parses its value).
 export const SETTING_CATEGORY_VALUES = ['site_config', 'feature_flag', 'rate_limit', 'email_template'] as const;
 export const settingCategoryEnum = pgEnum('setting_category', SETTING_CATEGORY_VALUES);
+
+// Dynamic Profession/Role Management — task's own literal 6-value list
+// for the new admin-managed `professions` catalog. Deliberately a
+// *different* enum from the pre-existing `PROFESSIONAL_ROLE_VALUES`
+// above (job_seeker/freelancer/business_owner/educator/recruiter, no
+// 'other') even though the two overlap a lot: `professionalRole` is the
+// Advanced Professional Registration Form's Step 1 account-type field —
+// a single value directly on `members`, wired into career-level/
+// freelance-service-type sub-pickers and downstream job-matching logic
+// elsewhere in this schema. `professions.category` groups this task's
+// own separate, admin-curated list of specific profession/job-title
+// entries (e.g. "Restaurant" under 'business', "Teacher" under
+// 'educator') shown as an additional, optional picker — not a
+// replacement for the account-type field. See BLOCKERS.md for the full
+// reconciliation.
+export const PROFESSION_CATEGORY_VALUES = ['job_seeker', 'freelancer', 'business', 'educator', 'recruiter', 'other'] as const;
+export const professionCategoryEnum = pgEnum('profession_category', PROFESSION_CATEGORY_VALUES);
