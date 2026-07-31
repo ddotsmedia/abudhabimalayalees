@@ -30,6 +30,13 @@ export type ReviewBadge = { type: ReviewBadgeType; achievedAt: string };
 // baking a display format into stored data.
 export type BulkOrderTier = { qty: number; discountPercent: number };
 
+// Business Registration Steps 3-4 — colocated with `holidayHours` below,
+// same pattern as `ReviewBadge`/`BulkOrderTier` above. `closed: true`
+// means "don't fall back to structuredHours on this date at all";
+// `closed: false` with `open`/`close` set means "different hours than
+// usual on this date" (e.g. shortened Ramadan/holiday hours).
+export type HolidayHoursEntry = { date: string; label?: string; closed: boolean; open?: string; close?: string };
+
 // Community business directory — distinct from `ads` (paid banner/campaign
 // listings for the /advertise page). Genuinely new domain, not a reuse of
 // an existing table — see BLOCKERS.md Phase 4 task 1 for the analysis.
@@ -167,6 +174,14 @@ export const businesses = pgTable(
   // hasn't set this yet (which, at ship time, is all of them; see
   // BLOCKERS.md). `open`/`close` are "HH:mm" 24h strings.
   structuredHours: jsonb('structured_hours').$type<Partial<Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun', { open: string; close: string }[]>>>(),
+  // Business Registration Steps 3-4 — per-date overrides on top of
+  // `structuredHours` above (a specific public holiday closed, or open
+  // shorter hours on a specific date), which has no date-specific concept
+  // at all. A plain jsonb array rather than its own table — same "small,
+  // owner-editable, no independent identity" reasoning as `amenities`/
+  // `companyValues` on this same table. `date` is an ISO "YYYY-MM-DD"
+  // string (no time/timezone component — this is a whole-day override).
+  holidayHours: jsonb('holiday_hours').$type<HolidayHoursEntry[]>().notNull().default([]),
   // Task's own faceted "Amenities (WiFi, Parking, Delivery, Dine-in,
   // Takeout, Outdoor seating, Alcohol)" filter — no such data exists
   // anywhere in this schema. A plain string array (validated against

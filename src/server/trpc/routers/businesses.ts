@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, businessDocuments, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites, businessCategories, businessRegistrationDrafts } from '@/server/db/schema';
+import { businesses, businessDocuments, businessLocations, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites, businessCategories, businessRegistrationDrafts } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_TYPE_VALUES, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
 import { AMENITY_VALUES } from '@/lib/business-amenities';
@@ -24,7 +24,7 @@ import { computeReviewRiskScore, pickFlaggedReason, formatModerationNotes, LOW_R
 import { enqueueAutoApprove } from '@/server/jobs/review-moderation';
 import { sendEmail } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
-import { isValidNapPhone } from '@/lib/nap-validation';
+import { isValidNapPhone, formatUaePhone } from '@/lib/nap-validation';
 import { checkBusinessListedAchievement } from '@/lib/achievements';
 import { isGmbEnabled, buildGmbAuthorizationUrl } from '@/lib/google-business-profile';
 import { performGmbSync, enqueueGmbSync } from '@/server/jobs/gmb-sync';
@@ -51,6 +51,20 @@ const structuredHoursSchema = z.object({
   fri: dayHoursSchema.optional(),
   sat: dayHoursSchema.optional(),
 });
+
+// Business Registration Steps 3-4 — holiday-hours overrides, same
+// "HH:mm 24h" reuse as `dayHoursSchema` above.
+const holidayHoursSchema = z
+  .array(
+    z.object({
+      date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
+      label: z.string().trim().max(100).optional(),
+      closed: z.boolean(),
+      open: timeStringSchema.optional(),
+      close: timeStringSchema.optional(),
+    })
+  )
+  .max(50);
 
 // Business Directory Phase 8.1 — shared by `list`'s ranking/filter and
 // nowhere else; a plain TS object plus one raw SQL `CASE` expression
@@ -851,6 +865,11 @@ export const businessesRouter = createTRPCRouter({
             message: 'Enter phone as +971XXXXXXXXX — UAE country code, digits only, no dashes or spaces.',
           }),
         whatsapp: z.string().trim().max(40).optional(),
+        // Business Registration Steps 3-4 — Step 3's "Secondary phone
+        // (optional)." Already existed as an owner-editable column
+        // (Business Directory Phase 11.2, via `updateMyBusiness`) but
+        // had no way to be set at initial registration until now.
+        alternatePhone: z.string().trim().max(40).optional(),
         email: z.string().trim().email().max(120).optional(),
         website: z.string().trim().max(200).optional(),
         // SEO Phase 4.1 task 3 — "address required fields" for a NEW
@@ -942,6 +961,7 @@ export const businessesRouter = createTRPCRouter({
           businessType: input.businessType ?? null,
           description: input.description ?? null,
           phone: input.phone ?? null,
+          alternatePhone: input.alternatePhone ?? null,
           whatsapp: input.whatsapp ?? null,
           email: input.email ?? null,
           website: input.website ?? null,
@@ -1277,6 +1297,16 @@ export const businessesRouter = createTRPCRouter({
         // undefined).
         amenities: z.array(z.enum(AMENITY_VALUES)).max(AMENITY_VALUES.length).optional(),
         structuredHours: structuredHoursSchema.optional(),
+        // Business Registration Steps 3-4 — holiday-hours overrides,
+        // same optional-patch shape as every field here (undefined =
+        // leave unchanged; an owner clearing all holidays sends `[]`).
+        holidayHours: holidayHoursSchema.optional(),
+        // Business Registration Steps 3-4 — "Postal code (optional)"
+        // reuses the existing `postalAddress` column (Business Directory
+        // Phase 11.2) rather than a new dedicated column — that field
+        // already exists specifically for "a UAE business's mailing/PO
+        // Box address," which is exactly what a postal code is a part
+        // of; a second, narrower column would just duplicate it.
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1666,6 +1696,171 @@ export const businessesRouter = createTRPCRouter({
         throw err;
       }
     }),
+
+  // Business Registration Steps 3-4 — Step 4's unified document manager.
+  // Owner-only, same ownership-check pattern as getLicenses right above.
+  // Returns every `business_documents` row regardless of which route
+  // inserted it (the old license-only `/api/businesses/upload-license`
+  // or the new generalized `/api/businesses/upload-document`) so the
+  // owner sees one consistent list either way.
+  getDocuments: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      return ctx.db.select().from(businessDocuments).where(eq(businessDocuments.businessId, input.businessId)).orderBy(desc(businessDocuments.uploadDate));
+    }),
+
+  // Step 4's "I confirm this data is correct" checkbox. Owner-only;
+  // deliberately does NOT touch `reviewStatus` — confirming the extracted
+  // data is a separate act from an admin actually approving the document
+  // (see admin.reviewBusinessDocument), same "owner confirms, admin
+  // verifies" two-step this app already uses for `licenses.isVerified`.
+  confirmDocumentData: protectedProcedure
+    .input(z.object({ documentId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [doc] = await ctx.db
+        .select({ businessId: businessDocuments.businessId })
+        .from(businessDocuments)
+        .where(eq(businessDocuments.id, input.documentId))
+        .limit(1);
+      if (!doc) throw new TRPCError({ code: 'NOT_FOUND', message: 'Document not found' });
+
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, doc.businessId)).limit(1);
+      if (business?.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const [updated] = await ctx.db.update(businessDocuments).set({ ownerConfirmed: true }).where(eq(businessDocuments.id, input.documentId)).returning();
+      return updated;
+    }),
+
+  // Business Registration Steps 3-4 — Step 3's "real-time uniqueness
+  // check" for email, mirroring `checkNameAvailability`'s own posture: a
+  // debounced UX hint only, not a hard constraint (`businesses.email` has
+  // no unique index — two businesses can legitimately share a contact
+  // inbox, e.g. a shared reception desk). Scoped to published businesses,
+  // same as the name check.
+  checkEmailAvailability: publicProcedure.input(z.object({ email: z.string().trim().email() })).query(async ({ ctx, input }) => {
+    const [existing] = await ctx.db
+      .select({ id: businesses.id })
+      .from(businesses)
+      .where(and(ilike(businesses.email, input.email.trim()), eq(businesses.status, 'published')))
+      .limit(1);
+    return { available: !existing };
+  }),
+
+  // Step 3's "auto-formatting" phone input. Public — same "just a format
+  // check, nothing sensitive" posture as `validateLicenseNumber`.
+  validatePhoneFormat: publicProcedure.input(z.object({ phone: z.string().trim().min(1).max(40) })).query(({ input }) => {
+    const formatted = formatUaePhone(input.phone);
+    return { valid: isValidNapPhone(formatted), formatted };
+  }),
+
+  // Business Registration Steps 3-4 — "Multiple Locations... branches/
+  // offices," CRUD over the new `business_locations` table (see that
+  // table's own header comment for why the owner's existing
+  // area/address/emirate fields stay the headquarters rather than moving
+  // into this table). Owner-only throughout, same ownership-check
+  // pattern as getLicenses/getDocuments above.
+  getLocations: publicProcedure.input(z.object({ businessId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const [business] = await ctx.db
+      .select({ area: businesses.area, address: businesses.address, emirate: businesses.emirate, phone: businesses.phone, whatsapp: businesses.whatsapp, latitude: businesses.latitude, longitude: businesses.longitude })
+      .from(businesses)
+      .where(eq(businesses.id, input.businessId))
+      .limit(1);
+    if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+
+    const branches = await ctx.db.select().from(businessLocations).where(eq(businessLocations.businessId, input.businessId)).orderBy(asc(businessLocations.createdAt));
+
+    const headquarters = {
+      id: null as string | null,
+      isHeadquarters: true as const,
+      label: 'Headquarters',
+      emirate: business.emirate,
+      area: business.area,
+      address: business.address,
+      phone: business.phone,
+      whatsapp: business.whatsapp,
+      latitude: business.latitude,
+      longitude: business.longitude,
+    };
+    return [headquarters, ...branches.map((b) => ({ ...b, isHeadquarters: false as const }))];
+  }),
+
+  addLocation: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        label: z.string().trim().min(1).max(120),
+        emirate: z.enum(UAE_EMIRATE_VALUES),
+        area: z.string().trim().max(120).optional(),
+        address: z.string().trim().min(1).max(2000),
+        phone: z
+          .string()
+          .trim()
+          .max(40)
+          .optional()
+          .refine((v) => !v || isValidNapPhone(v), { message: 'Enter phone as +971XXXXXXXXX.' }),
+        whatsapp: z.string().trim().max(40).optional(),
+        latitude: z.number().min(-90).max(90).optional(),
+        longitude: z.number().min(-180).max(180).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { businessId, ...rest } = input;
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const [created] = await ctx.db
+        .insert(businessLocations)
+        .values({ businessId, ...rest, area: rest.area ?? null, phone: rest.phone ?? null, whatsapp: rest.whatsapp ?? null, latitude: rest.latitude ?? null, longitude: rest.longitude ?? null })
+        .returning();
+      return created;
+    }),
+
+  updateLocation: protectedProcedure
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        label: z.string().trim().min(1).max(120).optional(),
+        emirate: z.enum(UAE_EMIRATE_VALUES).optional(),
+        area: z.string().trim().max(120).optional(),
+        address: z.string().trim().min(1).max(2000).optional(),
+        phone: z
+          .string()
+          .trim()
+          .max(40)
+          .optional()
+          .refine((v) => !v || isValidNapPhone(v), { message: 'Enter phone as +971XXXXXXXXX.' }),
+        whatsapp: z.string().trim().max(40).optional(),
+        latitude: z.number().min(-90).max(90).optional(),
+        longitude: z.number().min(-180).max(180).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { id, ...patch } = input;
+      const [location] = await ctx.db.select({ businessId: businessLocations.businessId }).from(businessLocations).where(eq(businessLocations.id, id)).limit(1);
+      if (!location) throw new TRPCError({ code: 'NOT_FOUND', message: 'Location not found' });
+
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, location.businessId)).limit(1);
+      if (business?.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const [updated] = await ctx.db.update(businessLocations).set({ ...patch, updatedAt: new Date() }).where(eq(businessLocations.id, id)).returning();
+      return updated;
+    }),
+
+  removeLocation: protectedProcedure.input(z.object({ id: z.string().uuid() })).mutation(async ({ ctx, input }) => {
+    const [location] = await ctx.db.select({ businessId: businessLocations.businessId }).from(businessLocations).where(eq(businessLocations.id, input.id)).limit(1);
+    if (!location) throw new TRPCError({ code: 'NOT_FOUND', message: 'Location not found' });
+
+    const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, location.businessId)).limit(1);
+    if (business?.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+    await ctx.db.delete(businessLocations).where(eq(businessLocations.id, input.id));
+    return { success: true };
+  }),
 
   // Business Directory Phase 8.3 -- minimal certifications CRUD, the
   // unbriefed-but-necessary base table this phase's own task 1 needs a

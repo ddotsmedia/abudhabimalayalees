@@ -17,11 +17,21 @@ const MAX_FILES_PER_SUBMIT = 10;
 type DocumentType = (typeof BUSINESS_DOCUMENT_TYPE_VALUES)[number];
 type VerificationLevel = (typeof BUSINESS_VERIFICATION_LEVEL_VALUES)[number];
 
+// Business Registration Steps 3-4 — 4 new document types were added
+// additively to this shared enum (bank_statement/id_copy/insurance/
+// other, for the new /business-register document-verification section);
+// this pre-existing trust-tier upload form's own `Record` needed to stay
+// exhaustive against the wider enum, so the 4 new labels are added here
+// too even though this form's own dropdown UI wasn't otherwise touched.
 const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   license: 'Trade license',
   vat_certificate: 'VAT certificate',
   certificate: 'Other certificate',
   registration: 'Registration paper',
+  bank_statement: 'Bank statement',
+  id_copy: 'ID copy',
+  insurance: 'Insurance',
+  other: 'Other',
 };
 
 const TIER_LABELS: Record<VerificationLevel, string> = {

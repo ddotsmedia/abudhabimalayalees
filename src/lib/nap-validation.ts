@@ -29,3 +29,22 @@ export const NAP_PHONE_REGEX = /^\+971[0-9]{8,9}$/;
 export function isValidNapPhone(phone: string): boolean {
   return NAP_PHONE_REGEX.test(phone);
 }
+
+// Business Registration Steps 3-4 — "auto-formatting" for the phone
+// input. Best-effort normalization of common ways a real person types a
+// UAE number (a local "05X XXX XXXX," a "00971"-prefixed international
+// dial-out, stray spaces/dashes) into the exact `+971XXXXXXXXX` shape
+// `NAP_PHONE_REGEX` above already enforces — NOT a replacement for that
+// regex, just a convenience pass run before it. Returns the input
+// unchanged (not `null`/thrown) when it doesn't match any recognized
+// shape, so a caller can always fall back to showing the raw value plus
+// `isValidNapPhone`'s own error message.
+export function formatUaePhone(raw: string): string {
+  const digits = raw.replace(/[^\d+]/g, '');
+  if (digits.startsWith('+971')) return digits;
+  if (digits.startsWith('00971')) return `+${digits.slice(2)}`;
+  if (digits.startsWith('971')) return `+${digits}`;
+  if (digits.startsWith('0')) return `+971${digits.slice(1)}`;
+  if (/^\d{8,9}$/.test(digits)) return `+971${digits}`;
+  return raw.trim();
+}

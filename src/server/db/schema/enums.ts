@@ -104,8 +104,26 @@ export const businessTypeEnum = pgEnum('business_entity_type', BUSINESS_TYPE_VAL
 // registration certificate), so a dedicated value keeps the document
 // type an admin sees on a submitted doc meaningful rather than lumping
 // VAT certs in with everything else. See BLOCKERS.md.
-export const BUSINESS_DOCUMENT_TYPE_VALUES = ['license', 'certificate', 'registration', 'vat_certificate'] as const;
+// Business Registration Steps 3-4 — 'bank_statement'/'id_copy'/
+// 'insurance'/'other' added (additive enum values) for the new unified
+// document-verification section's 7-type set (Trade License ==
+// 'license', CR == 'registration', VAT Certificate ==
+// 'vat_certificate' — all 3 already existed and are reused as-is, not
+// duplicated).
+export const BUSINESS_DOCUMENT_TYPE_VALUES = ['license', 'certificate', 'registration', 'vat_certificate', 'bank_statement', 'id_copy', 'insurance', 'other'] as const;
 export const businessDocumentTypeEnum = pgEnum('business_document_type', BUSINESS_DOCUMENT_TYPE_VALUES);
+
+// Business Registration Steps 3-4 — admin review state for a
+// `business_documents` row, distinct from `licenses.isVerified` (which
+// only ever covers the trade-license-specific structured record). Every
+// document uploaded through the new generalized upload route starts
+// 'queued' ("Documents queued for admin review"); an admin resolves it
+// via `admin.reviewBusinessDocument`. Pre-existing rows (license uploads
+// from before this phase) default to 'queued' too via the column
+// default — harmless, since nothing reads this column for those rows
+// today.
+export const BUSINESS_DOCUMENT_REVIEW_STATUS_VALUES = ['queued', 'approved', 'rejected'] as const;
+export const businessDocumentReviewStatusEnum = pgEnum('business_document_review_status', BUSINESS_DOCUMENT_REVIEW_STATUS_VALUES);
 
 // Registration Phase 4.1 — verification badges, unified across the
 // personal (user-attached) and business (business-attached) directories.

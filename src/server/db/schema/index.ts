@@ -17,6 +17,7 @@ export * from './saved-searches';
 export * from './search-alerts';
 export * from './skills';
 export * from './business-documents';
+export * from './business-locations';
 export * from './verification-badges';
 export * from './compliance';
 export * from './document-vault';

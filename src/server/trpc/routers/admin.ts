@@ -29,6 +29,7 @@ import {
   verificationRequests,
   achievementMilestones,
   professions,
+  businessDocuments,
 } from '@/server/db/schema';
 import {
   COMPLIANCE_CHECK_TYPE_VALUES,
@@ -344,6 +345,73 @@ export const adminRouter = createTRPCRouter({
 
       const level = await recomputeVerificationLevel(ctx.db, input.businessId);
       return { ...result, verificationLevel: level };
+    }),
+
+  // Business Registration Steps 3-4 — Step 4's "Documents queued for
+  // admin review." Same `adminList`-shape as `getPendingBusinessVerifications`
+  // right above, but keyed off `business_documents.review_status` (a
+  // per-document decision) rather than `businesses.verification_status`
+  // (a whole-business decision) — a business can have some documents
+  // still queued while others are already approved/rejected.
+  getPendingBusinessDocuments: adminProcedure
+    .input(z.object({ page: z.number().int().min(1).default(1) }))
+    .query(async ({ ctx, input }) => {
+      const where = eq(businessDocuments.reviewStatus, 'queued');
+      const [rows, totalRows] = await Promise.all([
+        ctx.db
+          .select({
+            id: businessDocuments.id,
+            businessId: businessDocuments.businessId,
+            businessName: businesses.name,
+            documentType: businessDocuments.documentType,
+            aiDetectedType: businessDocuments.aiDetectedType,
+            aiConfidence: businessDocuments.aiConfidence,
+            fileUrl: businessDocuments.fileUrl,
+            ocrExtractedData: businessDocuments.ocrExtractedData,
+            verificationId: businessDocuments.verificationId,
+            ownerConfirmed: businessDocuments.ownerConfirmed,
+            uploadDate: businessDocuments.uploadDate,
+          })
+          .from(businessDocuments)
+          .innerJoin(businesses, eq(businesses.id, businessDocuments.businessId))
+          .where(where)
+          .orderBy(asc(businessDocuments.uploadDate))
+          .limit(ADMIN_PAGE_SIZE)
+          .offset((input.page - 1) * ADMIN_PAGE_SIZE),
+        ctx.db.select({ total: count() }).from(businessDocuments).where(where),
+      ]);
+      const total = totalRows[0]?.total ?? 0;
+      return {
+        items: rows,
+        page: input.page,
+        pageSize: ADMIN_PAGE_SIZE,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)),
+      };
+    }),
+
+  // Approve/reject a single queued document. Re-decidable regardless of
+  // current status, same posture as reviewVerification/verifyBusiness
+  // above. Deliberately does NOT touch `licenses.isVerified` even for a
+  // `documentType: 'license'` row — that's a separate, already-existing
+  // admin action (adminVerifyLicense) with its own trigger/email; this
+  // procedure only ever moves `business_documents.review_status`.
+  reviewBusinessDocument: adminProcedure
+    .input(z.object({ documentId: z.string().uuid(), approved: z.boolean(), notes: z.string().trim().max(2000).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const [result] = await ctx.db
+        .update(businessDocuments)
+        .set({
+          reviewStatus: input.approved ? 'approved' : 'rejected',
+          reviewNotes: input.notes ?? null,
+          reviewedByAdminId: ctx.userId,
+          reviewedAt: new Date(),
+        })
+        .where(eq(businessDocuments.id, input.documentId))
+        .returning();
+
+      if (!result) throw new TRPCError({ code: 'NOT_FOUND', message: 'Document not found' });
+      return result;
     }),
 
   // Advanced Security Phase 4.1 — the admin queue for member identity

@@ -163,4 +163,52 @@ export const geoRouter = createTRPCRouter({
         return { configured: true, city: null, emirate: null };
       }
     }),
+
+  // Business Registration Steps 3-4 — "Verify address" button, brief's
+  // own `business.verifyAddress(address, emirate)`. Lives here (not on
+  // `businessesRouter`) since it's a stateless geocoding lookup with no
+  // business-ownership context, same shape as `reverseGeocode`/
+  // `autocompletePlaces` right above — reusing this file's own
+  // `isConfigured`/rate-limit wiring rather than duplicating the Google
+  // Places key check in a second router. `verified: true` means Google
+  // Geocoding actually resolved the address to a specific location
+  // (`ROOFTOP`/`RANGE_INTERPOLATED` precision), not just "the API call
+  // succeeded" — a `GEOMETRIC_CENTER`/`APPROXIMATE` match (e.g. Google
+  // could only place the emirate, not the street) reports `verified:
+  // false` with the coordinates still returned as a best-effort hint.
+  verifyAddress: publicProcedure
+    .input(z.object({ address: z.string().trim().min(1).max(2000), emirate: z.string().trim().max(60).optional() }))
+    .query(async ({ ctx, input }): Promise<{ configured: boolean; verified: boolean; formattedAddress: string | null; latitude: number | null; longitude: number | null }> => {
+      if (!(await isConfigured())) return { configured: false, verified: false, formattedAddress: null, latitude: null, longitude: null };
+
+      const rateLimit = await checkRateLimit(`geo:verify-address:ip:${ctx.clientIp}`, AUTOCOMPLETE_LIMIT, AUTOCOMPLETE_WINDOW_SECONDS);
+      if (!rateLimit.allowed) {
+        throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: `Too many requests. Try again in ${formatRetryAfter(rateLimit.retryAfterSeconds)}.` });
+      }
+
+      try {
+        const query = [input.address, input.emirate, 'United Arab Emirates'].filter(Boolean).join(', ');
+        const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
+        url.searchParams.set('address', query);
+        url.searchParams.set('key', process.env.GOOGLE_PLACES_API_KEY!);
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (data.status !== 'OK' || !Array.isArray(data.results) || data.results.length === 0) {
+          return { configured: true, verified: false, formattedAddress: null, latitude: null, longitude: null };
+        }
+
+        const result = data.results[0];
+        const precision: string = result?.geometry?.location_type ?? '';
+        return {
+          configured: true,
+          verified: precision === 'ROOFTOP' || precision === 'RANGE_INTERPOLATED',
+          formattedAddress: result?.formatted_address ?? null,
+          latitude: result?.geometry?.location?.lat ?? null,
+          longitude: result?.geometry?.location?.lng ?? null,
+        };
+      } catch {
+        return { configured: true, verified: false, formattedAddress: null, latitude: null, longitude: null };
+      }
+    }),
 });

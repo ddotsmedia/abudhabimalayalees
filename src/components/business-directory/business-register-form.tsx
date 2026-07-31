@@ -43,6 +43,9 @@ import { BusinessTypeCards } from '@/components/business-directory/BusinessTypeC
 import { CategoryTreeSelect, type SelectedCategory } from '@/components/business-directory/CategoryTreeSelect';
 import { FormProgress } from '@/components/business-directory/FormProgress';
 import { ExtractedDataEditor, type LicenseFieldsState } from '@/components/business-directory/ExtractedDataEditor';
+import { LocationsManager } from '@/components/business-directory/LocationsManager';
+import { OperatingHoursEditor } from '@/components/business-directory/OperatingHoursEditor';
+import { DocumentsVerificationSection } from '@/components/business-directory/DocumentsVerificationSection';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
 // Advanced Business Registration Form — trade-license uploads only (see
@@ -94,6 +97,10 @@ type MyBusiness = {
   // Advanced Business Registration Form, round 2 -- `LicenseUploadSection`'s
   // own "license location != selected emirate" mismatch check.
   emirate: string | null;
+  // Business Registration Steps 3-4 -- `OperatingHoursEditor`'s own
+  // structured per-day hours + date-specific overrides.
+  structuredHours: Partial<Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun', { open: string; close: string }[]>> | null;
+  holidayHours: { date: string; label?: string; closed: boolean; open?: string; close?: string }[];
 };
 
 export function BusinessRegisterForm() {
@@ -133,6 +140,24 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
   const [description, setDescription] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  // Business Registration Steps 3-4 — Step 3's "Secondary phone
+  // (optional)" and "WhatsApp number: toggle Same as primary or
+  // different." `alternatePhone`/`whatsapp` already existed as owner-
+  // editable columns (Business Directory Phase 11.2, via
+  // `updateMyBusiness`) but had no field on this initial registration
+  // form until now.
+  const [alternatePhone, setAlternatePhone] = useState('');
+  const [sameWhatsapp, setSameWhatsapp] = useState(true);
+  const [whatsapp, setWhatsapp] = useState('');
+  const [debouncedEmail, setDebouncedEmail] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedEmail(email.trim()), 400);
+    return () => clearTimeout(id);
+  }, [email]);
+  const emailAvailability = trpc.businesses.checkEmailAvailability.useQuery(
+    { email: debouncedEmail },
+    { enabled: /.+@.+\..+/.test(debouncedEmail) }
+  );
   const [area, setArea] = useState('');
   // Advanced Business Registration Form, round 2 — Step 2's "license
   // location != selected emirate" mismatch check needs a real emirate
@@ -216,6 +241,9 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
     area,
     address,
     emirate,
+    alternatePhone,
+    whatsapp,
+    sameWhatsapp,
   });
 
   const applyDraftSnapshot = (snapshot: ReturnType<typeof buildDraftSnapshot>) => {
@@ -228,6 +256,9 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
     if (typeof snapshot.area === 'string') setArea(snapshot.area);
     if (typeof snapshot.address === 'string') setAddress(snapshot.address);
     if (typeof snapshot.emirate === 'string') setEmirate(snapshot.emirate as typeof emirate);
+    if (typeof snapshot.alternatePhone === 'string') setAlternatePhone(snapshot.alternatePhone);
+    if (typeof snapshot.whatsapp === 'string') setWhatsapp(snapshot.whatsapp);
+    if (typeof snapshot.sameWhatsapp === 'boolean') setSameWhatsapp(snapshot.sameWhatsapp);
   };
 
   const saveDraftNow = async () => {
@@ -307,6 +338,8 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
         description: description.trim() || undefined,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
+        alternatePhone: alternatePhone.trim() || undefined,
+        whatsapp: (sameWhatsapp ? phone : whatsapp).trim() || undefined,
         area: area.trim(),
         address: address.trim(),
         latitude: placeLatitude ?? undefined,
@@ -321,6 +354,9 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
       setDescription('');
       setPhone('');
       setEmail('');
+      setAlternatePhone('');
+      setWhatsapp('');
+      setSameWhatsapp(true);
       setArea('');
       setAddress('');
       setEmirate('');
@@ -360,6 +396,8 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
           />
           <VerificationStatusBanner businessId={business.id} />
           <BusinessHoursEditor businessId={business.id} businessHours={business.businessHours} />
+          <OperatingHoursEditor businessId={business.id} structuredHours={business.structuredHours} holidayHours={business.holidayHours} />
+          <LocationsManager businessId={business.id} />
           <CredentialDetailsEditor
             businessId={business.id}
             foundedYear={business.foundedYear}
@@ -381,6 +419,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             onSaved={() => utils.businesses.getMyBusinesses.invalidate()}
           />
           <LicenseUploadSection businessId={business.id} businessName={business.name} emirate={business.emirate} />
+          <DocumentsVerificationSection businessId={business.id} businessName={business.name} />
           <QuestionsSection businessId={business.id} />
           <SupplierTypesEditor businessId={business.id} supplierTypes={business.supplierTypes} />
         </div>
@@ -635,6 +674,27 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="bizEmail">{t('businessRegister.email')}</Label>
               <Input id="bizEmail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              {debouncedEmail === email.trim() && /.+@.+\..+/.test(debouncedEmail) && emailAvailability.data && !emailAvailability.data.available && (
+                <p className="text-xs text-text-secondary">Another business already uses this email.</p>
+              )}
+            </div>
+          </div>
+
+          {/* Business Registration Steps 3-4 — Step 3's "Secondary phone
+              (optional)" and WhatsApp "Same as primary or different"
+              toggle. */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="bizAlternatePhone">Secondary phone (optional)</Label>
+              <Input id="bizAlternatePhone" type="tel" value={alternatePhone} onChange={(e) => setAlternatePhone(e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="bizWhatsapp">WhatsApp</Label>
+              <label className="flex items-center gap-1.5 text-xs text-text-secondary">
+                <input type="checkbox" checked={sameWhatsapp} onChange={(e) => setSameWhatsapp(e.target.checked)} className="size-3.5" />
+                Same as primary phone
+              </label>
+              {!sameWhatsapp && <Input id="bizWhatsapp" type="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />}
             </div>
           </div>
 
@@ -673,6 +733,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
               placeholder={t('businessRegister.addressPlaceholder')}
               required
             />
+            <AddressVerifyButton address={address} emirate={emirate} onVerified={(lat, lng) => { setPlaceLatitude(lat); setPlaceLongitude(lng); }} />
           </div>
 
           {HCAPTCHA_SITE_KEY && (
@@ -823,6 +884,44 @@ function BusinessHoursEditor({ businessId, businessHours }: { businessId: string
           Saved.
         </p>
       )}
+    </div>
+  );
+}
+
+// Business Registration Steps 3-4 — Step 3's "Verify address" button on
+// the initial registration form (the create-form counterpart to
+// `LocationsManager`'s own identical button for branch locations).
+function AddressVerifyButton({ address, emirate, onVerified }: { address: string; emirate: string; onVerified: (lat: number, lng: number) => void }) {
+  const verifyAddress = trpc.geo.verifyAddress.useQuery({ address, emirate: emirate || undefined }, { enabled: false });
+  const [result, setResult] = useState<'idle' | 'verified' | 'unverified' | 'unconfigured'>('idle');
+
+  const onVerify = async () => {
+    if (!address.trim()) return;
+    const res = await verifyAddress.refetch();
+    if (!res.data?.configured) {
+      setResult('unconfigured');
+      return;
+    }
+    setResult(res.data.verified ? 'verified' : 'unverified');
+    if (res.data.latitude != null && res.data.longitude != null) onVerified(res.data.latitude, res.data.longitude);
+  };
+
+  return (
+    <div className="flex items-center gap-2">
+      <Button type="button" size="sm" variant="outline" onClick={onVerify} disabled={!address.trim() || verifyAddress.isFetching}>
+        {verifyAddress.isFetching ? <Loader2 className="size-3.5 animate-spin" /> : null} Verify address
+      </Button>
+      {result === 'verified' && (
+        <span className="flex items-center gap-1 text-xs text-success">
+          <CheckCircle2 className="size-3.5" /> Verified
+        </span>
+      )}
+      {result === 'unverified' && (
+        <span className="flex items-center gap-1 text-xs text-text-secondary">
+          <AlertCircle className="size-3.5" /> Couldn&apos;t confirm this exact address
+        </span>
+      )}
+      {result === 'unconfigured' && <span className="text-xs text-text-secondary">Address verification isn&apos;t configured on this deployment.</span>}
     </div>
   );
 }
