@@ -5,9 +5,8 @@ import { getSiteUrl, buildSitemapIndexXml, XML_RESPONSE_HEADERS } from '@/lib/si
 // `<sitemapindex>` (not `<urlset>`) hand-rolled route handler, since
 // Next's own multi-sitemap convention (`generateSitemaps()`) produces
 // `/sitemap/0.xml`-style numeric paths rather than the named-index
-// shape this task explicitly asks for. Lists the (now 6, since SEO
-// Phase 3.1 added classifieds + news) real per-type child sitemaps
-// below — each one its own route handler under
+// shape this task explicitly asks for. Lists the real per-type child
+// sitemaps below — each one its own route handler under
 // `src/app/sitemaps/*.xml/route.ts` — rather than duplicating any of
 // their rows here; this file is only the index.
 //
@@ -20,7 +19,17 @@ import { getSiteUrl, buildSitemapIndexXml, XML_RESPONSE_HEADERS } from '@/lib/si
 //
 // SEO Phase 3.1 task 3 — added the 2 new per-type child sitemaps
 // (`classifieds.xml`, `news.xml`) to this same list, same reasoning as
-// the original 4 above. Now 6 children total.
+// the original 4 above. 6 children total at that point.
+//
+// SEO Phase 7.6 — added the 3 real remaining gaps against this app's
+// own SEO Phase 7.3-labeled brief (`jobs.xml`, `profiles.xml`,
+// `events.xml`) — 9 children total now. Also added
+// `revalidate = 3600`, the same ISR choice now applied to every
+// sitemap route handler in this app (see
+// `src/app/sitemaps/jobs.xml/route.ts`'s own comment and BLOCKERS.md
+// #240).
+export const revalidate = 3600;
+
 export async function GET() {
   const siteUrl = getSiteUrl();
   const xml = buildSitemapIndexXml([
@@ -30,6 +39,9 @@ export async function GET() {
     `${siteUrl}/sitemaps/products.xml`,
     `${siteUrl}/sitemaps/classifieds.xml`,
     `${siteUrl}/sitemaps/news.xml`,
+    `${siteUrl}/sitemaps/jobs.xml`,
+    `${siteUrl}/sitemaps/profiles.xml`,
+    `${siteUrl}/sitemaps/events.xml`,
   ]);
   return new NextResponse(xml, { headers: XML_RESPONSE_HEADERS });
 }

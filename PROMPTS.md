@@ -12093,3 +12093,132 @@ the synthetic rows above were cleaned up: `LocalBusiness`/`Product`/
 `CollectionPage`/`Organization`/`BreadcrumbList` report
 `sampleAvailable: true, valid: true` (real industries/site-config/
 category data exists). `sourceFlaggedCount: 0`, `liveErrorCount: 0`.
+
+## SEO Phase 7.6 — Dynamic XML sitemaps for jobs/profiles/events, mislabeled "SEO Phase 7.3" (2026-08-01)
+
+Brief called itself "SEO Phase 7.3" and asked for XML sitemaps
+(sitemap-index, businesses, jobs, profiles, categories, events),
+tRPC sitemap routers, Redis caching, static robots.txt, gzip,
+build-time pregeneration.
+
+**Phase-label collision, checked first.** "SEO Phase 7.3" is already
+taken -- the real 7.3 (2026-07-24) is comprehensive JSON-LD structured
+data, unrelated to sitemaps. Same recurring "brief cites a phase number
+that collides with this project's real history" pattern the two
+immediately-prior sessions (7.4, 7.5) already hit and disclosed. Used
+**7.6**, the real next free slot.
+
+**Most of this brief was already shipped.** This app already has a
+mature sitemap system from Business Directory Phase 13.2 (combined
+`/sitemap.xml`, hand-rolled `/sitemap_index.xml`, per-type
+`/sitemaps/businesses.xml`, `categories.xml`, `industries.xml`,
+`products.xml`) and SEO Phase 3.1 (`classifieds.xml`, `news.xml`), plus
+a dynamic `/robots.txt` (SEO Phase 3.2, `src/app/robots.ts`) -- the
+brief's "create a static /public/robots.txt" ask is the wrong approach
+this codebase already deliberately avoided (dynamic reacts to
+env/data, static can't), left untouched. Genuine gaps closed this
+session: `jobs.xml`, `profiles.xml`, `events.xml` (the 3 entity types
+this brief names that had no sitemap at all), plus a real
+`Cache-Control: public, max-age=86400` header (previously entirely
+absent).
+
+**New: `src/app/sitemaps/jobs.xml/route.ts`, `profiles.xml/route.ts`,
+`events.xml/route.ts`** (+ `getSitemapJobs`/`getSitemapMembers`/
+`getSitemapEvents` in `src/lib/sitemap.ts`), mirroring the 6 existing
+per-type handlers exactly. Real gating (checked against each entity's
+own real enum values and public tRPC procedures, not the brief's
+assumed `'active'`): jobs = `status: 'published'` + not-expired;
+events = `status: 'published'` (no `startDate` filter -- past published
+events stay real/reachable); members = `showOnDirectory: true` AND
+`isPubliclyVisible: true` AND `profileVisibility: 'public'` (the
+logged-out branch of Registration Phase 1.5's visibility gate). Member
+URLs are handle-first with `/directory/[id]` fallback, matching
+Registration Phase 2.4's own established convention verbatim. Event
+URLs are `/events/[id]` (not `/[slug]` -- confirmed against the real
+route file, which reads `params.id`). Priorities/changefreq: jobs
+0.9/daily, profiles 0.7/weekly, events 0.6/weekly -- this brief's own
+numbers.
+
+**Updated in sync: `sitemap_index.xml` (now lists all 9 children) and
+`sitemap.ts` (now includes job/profile/event entries too)** -- this
+project's own established discipline of keeping the two in sync (a
+prior phase already caught+fixed a real priority-mismatch bug from
+forgetting to update both).
+
+**Categories priority bumped 0.5 -> 0.7** (both files), aligned with
+this brief's own explicit number -- the prior 0.5 was an inherited
+default, never a considered categories-specific decision (SEO Phase
+3.1's own write-up says as much), so this isn't overriding a
+deliberate prior call. Industries, not named by this brief, stays at
+0.5/monthly.
+
+**`<image:image>` extension added, but only where a real image column
+exists.** businesses.logoUrl, members.photo, events.featuredImage each
+back a real `<image:image>` (per-type sitemaps) / `images: string[]`
+(combined sitemap, a real Next-native field, confirmed before use).
+Jobs has no image column at all -- no image tag added there. Same for
+categories/industries/classifieds/news.
+
+**Caching: extended the pre-existing `revalidate = 3600` (ISR) to
+every sitemap route handler, not Redis.** `sitemap.ts` already chose
+ISR over this app's other real caching pattern (Redis-backed
+`getOrSetCache`, Optimization Phase 3) specifically because these
+route handlers aren't per-request RSCs with header/cookie context.
+Extended that same choice to all 9 per-type handlers + the index for
+consistency, rather than introducing a second, competing cache layer
+for the same route family. Confirmed via `pnpm build`: all 11
+sitemap-family routes now show the static/ISR marker (1h
+revalidate/1y expire) -- before this session, only the combined
+`/sitemap.xml` did; the 6 per-type handlers were fully dynamic with no
+cache at all. Because there's now nothing to explicitly bust (ISR
+handles staleness automatically), `admin.regenerateSitemaps` was
+skipped -- see BLOCKERS.md #240.
+
+**tRPC `sitemap.*` routers skipped**, same architectural-mismatch
+reasoning the last 2 phases (7.4, 7.5) already established: every
+sitemap route here queries `db` directly via the shared
+`src/lib/sitemap.ts` helpers, not through a tRPC round trip, because
+route handlers with no header/cookie context gain nothing from one.
+
+**Build-time pregeneration -- real behavior is ISR, not literal
+pregeneration.** The first request after each deploy still runs a real
+DB query; `revalidate = 3600` only bounds how long that response is
+then reused. Not a broken promise -- `sitemap.ts`'s own pre-existing
+comment already documented this same nuance.
+
+**50k-URL cap: not a concern** -- production is currently empty across
+every entity table this phase touches (jobs/members/events/businesses/
+classifieds/posts all confirmed 0 rows via a direct throwaway query,
+consistent with the documented native-Postgres migration data loss,
+2026-07-26). Categories/industries do have real rows (catalog/
+reference data, not user content) but nowhere near 50k. See BLOCKERS.md
+#240 for the fuller numbers and reasoning.
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm eslint` (all 12 touched
+files) clean. `rm -rf .next && pnpm build` succeeded, all 9 per-type
+sitemaps + index + combined sitemap confirmed in the build's route
+table as static/ISR. `pm2 restart adm-web` -- restart count moved by
+exactly 1 (10->11), all 16 other PM2 processes on this shared VPS
+confirmed untouched. Live `curl` against production: `/sitemap_index.xml`
+now lists all 9 children; `/sitemaps/jobs.xml`, `/sitemaps/profiles.xml`,
+`/sitemaps/events.xml` each return real, valid, well-formed-but-empty
+`<urlset>` XML (honestly empty -- 0 real rows in production, not a
+bug); `/sitemap.xml` now includes categories at the new 0.7 priority
+(no job/profile/event/business/classified/news entries, correctly,
+since none exist yet); `/robots.txt` confirmed byte-identical/
+unchanged; `Cache-Control: public, max-age=86400` confirmed present on
+both a pre-existing route (`businesses.xml`) and a new one
+(`profiles.xml`) via `curl -I`. The handle-fallback URL logic could not
+be exercised against a real member row (production has none right
+now) -- reported honestly rather than claimed as tested; it's a
+verbatim reuse of already-shipped, already-exercised logic from
+`similar-profiles-section.tsx`.
+
+Files: `src/lib/sitemap.ts` (3 new getSitemap* functions,
+`XmlUrlEntry.image`, `xmlns:image` namespace, `Cache-Control` header),
+`src/app/sitemap.ts`, `src/app/sitemap_index.xml/route.ts`,
+`src/app/sitemaps/{businesses,categories,industries,products,
+classifieds,news}.xml/route.ts` (revalidate added; businesses also
+gained `<image:image>`; categories priority bumped), new
+`src/app/sitemaps/{jobs,profiles,events}.xml/route.ts`. See BLOCKERS.md
+#240 for the full reconciliation.

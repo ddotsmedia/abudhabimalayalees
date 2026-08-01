@@ -14,7 +14,7 @@ import { getSiteUrl, getSitemapBusinesses, buildUrlsetXml, XML_RESPONSE_HEADERS 
 // same gating (`status: 'published'`), same `weekly` cadence — via the
 // shared `src/lib/sitemap.ts` helpers, not a second copy of the query.
 //
-// SEO Phase 3.1 — priority bumped `0.7` → `0.8` here too, to stay
+// SEO Phase 3.1 — priority bumped `0.7` -> `0.8` here too, to stay
 // consistent with the same bump made to `src/app/sitemap.ts`'s own
 // business entries (this task's own explicit new number). Caught via
 // this phase's own `curl` verification: this file still read `0.7`
@@ -22,6 +22,15 @@ import { getSiteUrl, getSitemapBusinesses, buildUrlsetXml, XML_RESPONSE_HEADERS 
 // named the combined `/sitemap.xml` explicitly — fixed here since the
 // two are meant to describe the same real URLs identically. See
 // BLOCKERS.md.
+//
+// SEO Phase 7.6 — added a real `<image:image>` entry from the
+// business's own uploaded `logoUrl` (not fabricated; businesses with
+// no logo simply get no image entry) plus `revalidate = 3600`, the
+// same ISR choice now applied uniformly to every sitemap route handler
+// in this app (see `src/app/sitemaps/jobs.xml/route.ts`'s own comment
+// and BLOCKERS.md #240 for the fuller caching-approach reasoning).
+export const revalidate = 3600;
+
 export async function GET() {
   const siteUrl = getSiteUrl();
   const businessList = await getSitemapBusinesses();
@@ -31,6 +40,7 @@ export async function GET() {
       lastmod: b.updatedAt,
       changefreq: 'weekly',
       priority: 0.8,
+      image: b.logoUrl ? { loc: b.logoUrl, title: b.name } : undefined,
     }))
   );
   return new NextResponse(xml, { headers: XML_RESPONSE_HEADERS });

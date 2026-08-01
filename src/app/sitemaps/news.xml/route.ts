@@ -8,6 +8,13 @@ import { getSiteUrl, getSitemapNews, buildUrlsetXml, XML_RESPONSE_HEADERS } from
 // procedures enforce). Same `weekly`/`0.6` cadence as the combined
 // `/sitemap.xml`'s own news entries — see that file's header comment
 // for why `weekly` was chosen (undocumented by the brief).
+//
+// SEO Phase 7.6 — added `revalidate = 3600`, the same ISR choice now
+// applied uniformly to every sitemap route handler in this app; see
+// `src/app/sitemaps/jobs.xml/route.ts`'s own comment and BLOCKERS.md
+// #240.
+export const revalidate = 3600;
+
 export async function GET() {
   const siteUrl = getSiteUrl();
   const newsList = await getSitemapNews();

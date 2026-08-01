@@ -7,6 +7,9 @@ import {
   getSitemapProducts,
   getSitemapClassifieds,
   getSitemapNews,
+  getSitemapJobs,
+  getSitemapMembers,
+  getSitemapEvents,
 } from '@/lib/sitemap';
 
 // Business Directory Phase 13.2 task 1 — the combined `/sitemap.xml`,
@@ -80,18 +83,42 @@ import {
 // (already split by entity type since Phase 13.2), not this combined
 // file. Same "don't over-engineer for a scale that doesn't exist"
 // posture as Business Directory Phase 13.1's own scale reconciliation.
+//
+// SEO Phase 7.6 — 3 genuine gaps against this task's own (mislabeled
+// "Phase 7.3," see PROMPTS.md) brief closed here in sync with
+// `/sitemap_index.xml` + its 3 new per-type children (this file's own
+// header comment above already establishes the two are meant to
+// describe the same real URLs identically — a prior phase already
+// caught+fixed a priority-mismatch bug from forgetting to update both,
+// not repeated here): jobs (`priority: 0.9`, `daily`), profiles
+// (`priority: 0.7`, `weekly`, handle-first URL with `/directory/[id]`
+// fallback), events (`priority: 0.6`, `weekly`) — all 3 numbers are
+// this task's own explicit brief values. Categories' priority is also
+// bumped `0.5` -> `0.7` here (see `src/app/sitemaps/categories.xml/
+// route.ts`'s own comment for why this isn't overriding a deliberate
+// prior decision). `images` (Next's native `MetadataRoute.Sitemap`
+// per-entry `images: string[]` field, confirmed to exist in Next's own
+// installed type declarations, not assumed) added for businesses
+// (`logoUrl`), profiles (`photo`), and events (`featuredImage`) — only
+// where a real, non-fabricated image column exists on the underlying
+// row; jobs/categories/industries/products/classifieds/news have none,
+// so none of those gained an `images` array. See BLOCKERS.md #240.
 export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
-  const [businessList, categoryList, industryList, productList, classifiedList, newsList] = await Promise.all([
-    getSitemapBusinesses(),
-    getSitemapCategories(),
-    getSitemapIndustries(),
-    getSitemapProducts(),
-    getSitemapClassifieds(),
-    getSitemapNews(),
-  ]);
+  const [businessList, categoryList, industryList, productList, classifiedList, newsList, jobList, memberList, eventList] =
+    await Promise.all([
+      getSitemapBusinesses(),
+      getSitemapCategories(),
+      getSitemapIndustries(),
+      getSitemapProducts(),
+      getSitemapClassifieds(),
+      getSitemapNews(),
+      getSitemapJobs(),
+      getSitemapMembers(),
+      getSitemapEvents(),
+    ]);
 
   // SEO Phase 3.1 task 2 — the site's own root URL, previously entirely
   // absent from its own sitemap. No DB query — just `siteUrl` itself.
@@ -108,12 +135,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     lastModified: b.updatedAt,
     changeFrequency: 'weekly',
     priority: 0.8,
+    ...(b.logoUrl ? { images: [b.logoUrl] } : {}),
   }));
 
+  // SEO Phase 7.6 — priority bumped `0.5` -> `0.7`, this task's own
+  // explicit new number (see `src/app/sitemaps/categories.xml/
+  // route.ts`'s own comment for why this isn't overriding a deliberate
+  // prior decision).
   const categoryEntries: MetadataRoute.Sitemap = categoryList.map((c) => ({
     url: `${siteUrl}/categories/${c.slug}`,
     changeFrequency: 'monthly',
-    priority: 0.5,
+    priority: 0.7,
   }));
 
   const industryEntries: MetadataRoute.Sitemap = industryList.map((i) => ({
@@ -158,6 +190,41 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
+  // SEO Phase 7.6 — jobs: `priority: 0.9`, `changeFrequency: 'daily'`,
+  // this task's own explicit numbers. Real URL: `/jobs/[id]`.
+  const jobEntries: MetadataRoute.Sitemap = jobList.map((j) => ({
+    url: `${siteUrl}/jobs/${j.id}`,
+    lastModified: j.updatedAt,
+    changeFrequency: 'daily',
+    priority: 0.9,
+  }));
+
+  // SEO Phase 7.6 — public member profiles: `priority: 0.7`,
+  // `changeFrequency: 'weekly'`, this task's own explicit numbers.
+  // Handle-first URL with `/directory/[id]` fallback — the same
+  // Registration Phase 2.4 convention every other member-facing link
+  // in this app already follows (see `src/app/sitemaps/profiles.xml/
+  // route.ts`'s own comment).
+  const memberEntries: MetadataRoute.Sitemap = memberList.map((m) => ({
+    url: m.profileHandle ? `${siteUrl}/${m.profileHandle}` : `${siteUrl}/directory/${m.id}`,
+    lastModified: m.updatedAt,
+    changeFrequency: 'weekly',
+    priority: 0.7,
+    ...(m.photo ? { images: [m.photo] } : {}),
+  }));
+
+  // SEO Phase 7.6 — events: `priority: 0.6`, `changeFrequency:
+  // 'weekly'`, this task's own explicit numbers. Real URL:
+  // `/events/[id]` (see `src/app/sitemaps/events.xml/route.ts`'s own
+  // comment for why `[id]`, not the table's own unused `slug` column).
+  const eventEntries: MetadataRoute.Sitemap = eventList.map((e) => ({
+    url: `${siteUrl}/events/${e.id}`,
+    lastModified: e.updatedAt,
+    changeFrequency: 'weekly',
+    priority: 0.6,
+    ...(e.featuredImage ? { images: [e.featuredImage] } : {}),
+  }));
+
   return [
     ...homepageEntry,
     ...businessEntries,
@@ -166,5 +233,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...productEntries,
     ...classifiedEntries,
     ...newsEntries,
+    ...jobEntries,
+    ...memberEntries,
+    ...eventEntries,
   ];
 }

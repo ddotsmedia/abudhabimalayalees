@@ -8,6 +8,13 @@ import { getSiteUrl, getSitemapClassifieds, buildUrlsetXml, XML_RESPONSE_HEADERS
 // real gate `classifieds.ts`'s own `list` procedure enforces). Same
 // `daily`/`0.7` cadence as the combined `/sitemap.xml`'s own classifieds
 // entries (this task's own explicit numbers).
+//
+// SEO Phase 7.6 — added `revalidate = 3600`, the same ISR choice now
+// applied uniformly to every sitemap route handler in this app; see
+// `src/app/sitemaps/jobs.xml/route.ts`'s own comment and BLOCKERS.md
+// #240.
+export const revalidate = 3600;
+
 export async function GET() {
   const siteUrl = getSiteUrl();
   const classifiedList = await getSitemapClassifieds();
