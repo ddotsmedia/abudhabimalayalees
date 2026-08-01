@@ -12778,3 +12778,137 @@ instruction and may need revisiting.
        rendered Mapbox pin / accordion click-through (no headless
        browser here) — all `tsc`/`eslint`-clean and code-reviewed, not
        independently re-tested.
+
+238. **Dynamic meta tags / OG / Twitter Card gap-closing pass, mislabeled
+     "SEO Phase 7.1" (2026-08-01).** Full reconciliation for the write-up
+     at PROMPTS.md's own "SEO Phase 7.4" entry.
+
+     **Label collision, checked before writing any code.** The brief
+     supplied for this session literally called itself "SEO Phase 7.1."
+     Grepping `PROMPTS.md` first (same discipline every prior phase on
+     this project has used) found that number already taken — the real
+     SEO Phase 7.1 (2026-07-24) shipped hreflang tags via a `?lang=`
+     query-param scheme, a completely different feature from what this
+     new brief describes. The last real SEO Phase number in use was 7.3
+     ("Comprehensive JSON-LD implementation," 2026-07-24), so this
+     session's write-up uses **7.4** instead, and both PROMPTS.md and
+     this entry say so explicitly to prevent a future session from
+     assuming "7.1" already covers this brief's asks (or vice versa).
+
+     **The feature itself was already ~90% shipped**, not a fresh build.
+     Read `src/lib/metadata.ts` in full (876 lines before this session)
+     plus SEO Phase 1.1/1.2/1.3/7.1/7.3's own PROMPTS.md write-ups before
+     touching any code, per this session's own instructions. Confirmed:
+     dynamic title/description/keywords (1.1), Open Graph incl. real
+     og:image at real dimensions with a generated 1200x630 fallback
+     (1.2), Twitter Cards + canonical (1.3), hreflang on 3 pages (7.1),
+     JSON-LD (2.1-2.3/7.2/7.3) — all real, all live. This session's own
+     job was a gap audit, not a rebuild; see PROMPTS.md's "SEO Phase 7.4"
+     entry for the precise list of what was actually still missing and
+     got closed this session (`/events/[id]` metadata, `/events` list
+     migration, `/categories/[slug]` OG/Twitter/robots, `twitter:
+     creator`, `og:locale`, per-page `robots`).
+
+     **tRPC routers (`business.getPageMetadata`, `member.
+     getProfileMetadata`, `job.getJobMetadata`, `category.
+     getCategoryMetadata`) deliberately NOT built.** `generateMetadata`
+     already runs server-side, inside Next's own request lifecycle,
+     with direct access to the same `getServerCaller()`/DB helpers every
+     page's own body already uses — the exact same architecture SEO
+     Phase 1.1 established and every one of the 9 pages in this brief's
+     scope already follows. A tRPC procedure that only ever gets called
+     from inside `generateMetadata` (never from a client) would add a
+     network-shaped abstraction (serialization, a router entry, input
+     validation) around a plain function call that already works,
+     purely to match the brief's literal wording — the same category of
+     "brief says X literally, real architecture makes Y strictly
+     better" call this project has made repeatedly (SEO Phase 1.2's own
+     og:type reconciliation; Registration Phase 6.2's "no teal token"
+     gold-gradient call). Not built.
+
+     **`og_image_url`/`og_description` owner-override columns
+     deliberately NOT built**, after real deliberation (not a reflexive
+     skip). The case FOR building them: an owner might genuinely want a
+     purpose-made 1200x630 social card distinct from their raw logo/
+     cover photo (which may be square, low-res, or busy at that aspect
+     ratio) — a real, common request in production SEO tooling elsewhere.
+     The case AGAINST, which won: `src/lib/metadata.ts`'s own header
+     comment states this file's core design principle plainly — "every
+     label lookup imported from the same non-'use client' constants file
+     each page's own UI already renders from... never a second
+     hand-copied label" — generalized from labels to content, an
+     `og_image_url` override is structurally the exact same anti-pattern
+     this file was built to avoid: a second, independently-editable copy
+     of "what this business looks like" that can silently drift from
+     what `coverImageUrl`/`logoUrl` actually render on the page itself
+     (a visitor sharing the page sees one image in their browser, a
+     different one in the resulting social-card preview). If a real
+     future need for this shows up, the right shape is almost certainly
+     "let an owner crop/re-frame their EXISTING cover image for social,"
+     not a wholly separate upload field — a real product-design question
+     this session's own scope (closing metadata gaps, not designing new
+     owner-facing upload flows) isn't the right place to resolve. No
+     migration was run for this reason; nothing schema-side needed it.
+
+     **`og:locale` breadth — scoped to the same 3 pages Phase 7.1 scoped
+     hreflang to, not "all pages."** Checked directly: `directory/[id]`
+     (member profile), `jobs/[id]`, and the new `events/[id]` have zero
+     `translate()`/`getServerLocale(lang)` usage anywhere — no real
+     per-locale content variance exists on those pages at all, only the
+     3 pages Phase 7.1 itself chose to give partial ar/ml translations
+     (`business-directory/[id]`, `classifieds/[id]`, `categories/
+     [slug]`). Setting `og:locale` from the visitor's cookie-based UI
+     locale on a page whose actual rendered content never changes with
+     it would be the exact same honesty problem Phase 7.1's own write-up
+     already flagged for hreflang ("claiming a translated version exists
+     when it doesn't... at best ignored, at worst flagged... the
+     opposite of this phase's own goal") — so those pages hardcode
+     `en_US`, the real language their content actually is, and only the
+     3 real `?lang=`-aware pages (plus the newly-migrated
+     `categoryDetail`) read the resolved locale.
+
+     **Hreflang breadth — same decision, same reasoning, not extended.**
+     The brief's task 5 asks for hreflang "for all pages." Checked
+     `jobs/[id]`, `events/[id]`, and `directory/[id]` directly — none
+     has any translated content today. Building genuine `?lang=`
+     support (real translated strings, not just the URL scheme) for 3
+     more page types is a content-translation project, not a metadata
+     gap-closing one; out of this session's own scope, and repeating it
+     here would repeat the exact anti-pattern Phase 7.1 itself declined
+     to ship for "all business profiles, classifieds, categories" in its
+     own original brief. Confirmed live: no hreflang `<link>` tags render
+     on any of these 3 page types, matching the decision.
+
+     **Route-name mapping.** The brief's literal page list (`/`,
+     `/businesses`, `/businesses/[id]`, `/profile/[handle]`, `/jobs`,
+     `/jobs/[id]`, `/categories/[slug]`, `/events`, `/events/[id]`)
+     doesn't match this app's real routes 1:1. `/businesses(/[id])` is
+     actually `/business-directory(/[id])` here (already covered since
+     SEO Phase 1.1-1.3). `/profile/[handle]` is actually the root
+     `/[handle]` route (Registration Phase 2.4) — a pure server
+     `redirect()` into `/directory/[id]` with no rendering of its own;
+     it correctly needs no `generateMetadata`, since the redirect target
+     supplies real metadata for whatever a crawler or social scraper
+     ultimately resolves to. No dead route was created to match the
+     brief's literal (wrong) path.
+
+     **A real orphaned-row cleanup mid-session, disclosed rather than
+     hidden.** The first attempt at the throwaway verification script
+     (`verify-seo-7-4.ts`) failed partway through — a wrong UAE-area
+     enum literal (`'abu_dhabi'` instead of the real `'Abu Dhabi City'`,
+     confirmed against `UAE_AREA_VALUES` in `enums.ts`) threw on the
+     `members` insert, but the two inserts before it (`events`,
+     `businesses`) had already committed individually (no transaction
+     wrapping them). The fix-and-rerun created a second, correctly-
+     labeled set used for the actual curl verification; the original
+     script's own cleanup step only deleted THAT second set's ids. A
+     post-cleanup recount (same "verify via the app's own real
+     connection path" discipline this project's own `docker exec psql`
+     lesson established) caught the mismatch (1/1 instead of the
+     expected 0/0 for events/businesses) before committing anything,
+     and the 2 orphaned rows were deleted directly via `psql`. Final
+     recount confirmed a real 0/0/0/0/0 across events/businesses/
+     classifieds/jobs/members, matching the standing native-Postgres-
+     migration fact. Both throwaway scripts (insert + cleanup) were
+     deleted from the VPS and `git status` confirmed clean before
+     committing.

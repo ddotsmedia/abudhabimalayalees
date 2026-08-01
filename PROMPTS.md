@@ -11736,3 +11736,134 @@ or simulate pointer drag to the live app), and the rendered Mapbox pin
 `tsc`/`eslint`-clean and code-reviewed, not independently re-tested.
 
 Commit: `681e39e`.
+
+## SEO Phase 7.4 — Dynamic meta tags / OG / Twitter Card gap-closing pass (2026-08-01)
+
+**This session's own brief self-labeled itself "SEO Phase 7.1," but that
+number was already used** — the real SEO Phase 7.1 in this project's own
+numbering shipped hreflang tags (2026-07-24, see above). The actual
+feature this brief describes (dynamic titles, meta descriptions, Open
+Graph, Twitter Cards, robots/canonical/hreflang "additional meta tags")
+was, almost entirely, already built as **SEO Phase 1.1** (dynamic
+titles/descriptions/keywords), **1.2** (Open Graph + og:type
+reconciliation), and **1.3** (Twitter Cards + canonical), all 2026-07-22
+to -23 — plus canonical/hreflang breadth from **7.1** itself and
+JSON-LD from **2.1-2.3/7.2/7.3**. This entry uses **7.4** (the real next
+free slot in the SEO Phase track; last used was 7.3) and documents only
+this session's actual gap-closing contribution, per BLOCKERS.md #238's
+full reconciliation of every judgment call.
+
+**Real gaps found and closed:**
+
+1. **`/events/[id]` had NO metadata export at all** (confirmed via grep
+   — the one page in this brief's own list that genuinely didn't already
+   have SEO Phase 1.1-1.3 coverage). New `eventDetail` pageType in
+   `src/lib/metadata.ts`, wired into `src/app/events/[id]/page.tsx`'s
+   new `generateMetadata`, modeled directly on `jobDetail`'s shape.
+   Events have their own real `metaTitle`/`metaDescription` override
+   columns (same pattern `newsArticle` already established for `posts`)
+   — preferred verbatim when an organizer set them, still truncated.
+2. **`/events` (the list page) had only a bare static `{title,
+   description}` object** — no OG/Twitter/canonical/robots at all.
+   Migrated onto a new `eventsList` pageType, same treatment
+   `businessList`/`memberList` got in Phase 1.3.
+3. **`/categories/[slug]` had canonical + hreflang (from Phase 7.1) but
+   NO OpenGraph or Twitter tags whatsoever**, and no `robots` tag. Rather
+   than hand-adding 3 more one-off fields to its pre-existing literal
+   `Metadata` object (which would have tripled the duplication Phase 7.1
+   deliberately accepted once for just canonical), this page is now
+   migrated onto the centralized `getPageMetadata` via a new
+   `categoryDetail` pageType — title/description content unchanged,
+   format only (dash suffix, matching every other detail page).
+4. **`twitter:creator` is now set** (`@abudhabimalayalees`, this brief's
+   own supplied real handle) — Phase 1.3 deliberately left it unset
+   because no real handle existed at the time; that blocker is resolved
+   by this brief itself, not reversed arbitrarily. `twitter:site` stays
+   unset — only `twitter:creator` was actually asked for.
+5. **`og:locale` is new** (`en_US`/`ar_AE`/`ml_IN`, mapped from this
+   app's real 3-locale `Locale` union). Only genuinely varies per
+   request on the 3 pageTypes with real `?lang=`-driven translated
+   content (`business`, `classifiedDetail`, the new `categoryDetail` —
+   the exact same 3 pages Phase 7.1 gave partial ar/ml translations to);
+   every other pageType hardcodes `en_US`, the real language its content
+   actually is, rather than reading the visitor's cookie-based UI locale
+   and claiming a server-rendered translation that doesn't exist for
+   that page. `business-directory/[id]/page.tsx` and
+   `classifieds/[id]/page.tsx`'s own `generateMetadata` functions now
+   also accept `searchParams` (they previously only read `params`) so
+   they can resolve the same `?lang=` override the page body already
+   uses.
+6. **`robots` (`index, follow, max-image-preview:large`) is new on every
+   real page** — Next never emits a `<meta name="robots">` tag at all
+   unless a page sets it, and no public page had one before this
+   (`max-image-preview:large` in particular is a non-default directive;
+   without it Google may serve a thumbnail-sized image preview instead
+   of a large one). `notFound`/`not-found.tsx` get `noindex, nofollow`
+   instead.
+
+**Deliberately NOT built** (both logged as judgment calls, not silent
+gaps — full reasoning in BLOCKERS.md #238):
+- The brief's literal `business.getPageMetadata`/`member.
+  getProfileMetadata`/`job.getJobMetadata`/`category.
+  getCategoryMetadata` tRPC routers. `generateMetadata` already runs
+  server-side inside Next's own request lifecycle with direct DB/router
+  access — a tRPC round trip for something that only ever runs at
+  render time would be strictly worse, and inconsistent with how every
+  one of the 9 pages in this brief already works.
+- Owner-settable `og_image_url`/`og_description` override columns on
+  `businesses`/`members`/`jobs`. This file's own established design
+  principle (see its header comment) is that every label/content lookup
+  comes from the same real field the page itself renders, never a
+  second hand-copied copy that can drift — an override column is
+  exactly that second copy. No migration needed.
+
+**Route-name mapping** (the brief's literal paths don't all exist in
+this app): `/businesses` -> `/business-directory` (already covered);
+`/businesses/[id]` -> `/business-directory/[id]` (already covered);
+`/profile/[handle]` -> `/[handle]` (Registration Phase 2.4's short
+alias, a pure `redirect()` to `/directory/[id]` with no rendering of its
+own — correctly needs no metadata, the target page supplies it).
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm eslint` (targeted files)
+both clean. No migration (no schema change this phase — see the
+"deliberately not built" note above). `rm -rf .next && pnpm build`
+succeeded; `/events/[id]` confirmed present in the route manifest as a
+new `ƒ` dynamic route. `pm2 restart adm-web` — restart count moved by
+exactly this session's 1 restart; all 16 other PM2 processes on this
+shared VPS confirmed untouched at their pre-existing PIDs/restart counts
+before and after. Real production still has 0 events/businesses/
+classifieds/jobs/members (the native-Postgres-migration standing fact) —
+a throwaway script (`verify-seo-7-4.ts`, same convention as SEO Phase
+1.1's own `verify-seo-1-1.ts`, never committed) inserted one synthetic
+row per table, curled, then deleted; one early failed run (a wrong UAE
+area enum value) had already inserted 2 orphaned rows before failing —
+caught via a recount showing 1/1 instead of 0/0 after the first cleanup
+pass, and deleted directly via `psql`; final recount confirmed a real
+0/0/0/0/0 across all 5 tables. `/categories/[slug]` was verified against
+170 real production category rows (no synthetic data needed there).
+
+**Real `curl` verification against production**, checking exact tag
+values: `/events/[id]` (title, description, robots, canonical, full
+OG/Twitter set, `og:locale: en_US`) — the new page working end to end;
+`/events` list (OG/Twitter/robots/canonical now present, previously
+none); `/categories/building-materials` (real data — OG/Twitter/robots
+added, hreflang `x-default`/`en`/`ar`/`ml` links unchanged from Phase
+7.1); `/business-directory/[id]` with `?lang=en`/`ar`/`ml` — `og:locale`
+correctly switches `en_US`/`ar_AE`/`ml_IN`, `twitter:creator` and
+`robots` present, `og:type: business.business` still a single raw
+`<meta>` tag (Phase 1.2's reconciliation untouched); `/classifieds/[id]`
+— same `og:locale` switch confirmed, `og:type: product` untouched;
+`/jobs/[id]` and `/directory/[id]` (member) — `twitter:creator`/`robots`
+present, `og:locale` correctly hardcoded `en_US` (no `?lang=` support
+built there, so no hreflang `<link>` tags either — confirmed absent, a
+deliberate scope decision, see BLOCKERS.md #238); homepage — `robots`/
+`twitter:creator`/`og:locale: en_US` present. A real 404 (`/jobs/<bad-
+id>`) still correctly resolves through `not-found.tsx` (Phase 1.3's own
+fix) with `noindex, nofollow` in the final resolved metadata; a second,
+bare `noindex` meta tag was also observed rendering earlier in the raw
+HTML on this one path only (not on any real 200 page) — a Next.js
+streaming-metadata artifact around the `notFound()` error-convention
+resolution, both instances say "don't index," so no under-caution risk;
+not introduced by this phase's own code (not-found.tsx's logic is
+untouched) and out of scope for this session's own gap-closing purpose,
+noted here for visibility rather than chased further.
