@@ -9,11 +9,38 @@ import { TrustStrip } from '@/components/home/trust-strip';
 import { NearbyBusinesses } from '@/components/home/nearby-businesses';
 import { BrowseByIndustry } from '@/components/home/browse-by-industry';
 import { TopBusinesses } from '@/components/home/top-businesses';
+import { getSetting } from '@/lib/settings';
+import { resolveContentImage } from '@/lib/metadata';
+import { buildOrganizationSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 
-export default function Home() {
+export default async function Home() {
+  // SEO Phase 7.5 — Organization schema, homepage only. Reuses the same
+  // admin-editable `site_config:*` settings SiteFooter.tsx already
+  // reads (no second, hand-copied config) and the same real
+  // `resolveContentImage` helper every other page's own `og:image`
+  // resolution already uses for the real, un-distorted `/logo.jpeg`
+  // asset (see schema.ts's own `buildOrganizationSchema` header comment
+  // for why this is NOT forced to the brief's literal "1200x630" — that
+  // size belongs to a different asset with a different purpose).
+  const [tagline, contactEmail, contactPhone, logo] = await Promise.all([
+    getSetting('site_config:tagline'),
+    getSetting('site_config:contact_email'),
+    getSetting('site_config:contact_phone'),
+    resolveContentImage('/logo.jpeg'),
+  ]);
+  const jsonLd = safeBuildSchema(() =>
+    buildOrganizationSchema({
+      logo,
+      tagline,
+      contactEmail: contactEmail || null,
+      contactPhone: contactPhone || null,
+    })
+  );
+
   return (
     <>
       <SiteHeader />
+      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
       <Suspense fallback={null}>
         <ForbiddenBanner />
       </Suspense>

@@ -113,13 +113,23 @@ export const jobsRouter = createTRPCRouter({
       // checkable heuristic" reasoning as that audit. No match just means
       // no link (graceful degrade, not an error) — most jobs will have none.
       const normalizedCompany = row.company.trim().replace(/\s+/g, ' ').toLowerCase();
+      // SEO Phase 7.5 — `logoUrl` added to this same existing, already-
+      // real name-match select (not a second query) so
+      // `buildJobPostingSchema`'s own `hiringOrganization.logo` has a
+      // real logo when a matched business has one, instead of falling
+      // back to a fabricated/generic site logo standing in for a
+      // specific unverified employer.
       const [matchedBusiness] = await ctx.db
-        .select({ id: businesses.id })
+        .select({ id: businesses.id, logoUrl: businesses.logoUrl })
         .from(businesses)
         .where(and(eq(businesses.status, 'published'), sql`lower(regexp_replace(trim(${businesses.name}), '\\s+', ' ', 'g')) = ${normalizedCompany}`))
         .limit(1);
 
-      return { ...toDetail(row, !!ctx.session?.user), companyBusinessId: matchedBusiness?.id ?? null };
+      return {
+        ...toDetail(row, !!ctx.session?.user),
+        companyBusinessId: matchedBusiness?.id ?? null,
+        companyBusinessLogoUrl: matchedBusiness?.logoUrl ?? null,
+      };
     }),
 
   create: protectedProcedure

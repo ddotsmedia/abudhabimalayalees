@@ -30,6 +30,11 @@ import {
   achievementMilestones,
   professions,
   businessDocuments,
+  // SEO Phase 7.5 — the 5 new live-sample checks below (`productCategories`
+  // already imported above for the existing featured-businesses code).
+  memberSkills,
+  skills,
+  socialLinks,
 } from '@/server/db/schema';
 import {
   COMPLIANCE_CHECK_TYPE_VALUES,
@@ -58,11 +63,25 @@ import {
   buildServiceSchema,
   buildFaqSchema,
   buildIndustryCollectionSchema,
+  // SEO Phase 7.5 — the 5 new builders' own live-sample checks below.
+  buildOrganizationSchema,
+  buildJobPostingSchema,
+  buildEventSchema,
+  buildPersonSchema,
+  buildBreadcrumbSchema,
   safeBuildSchema,
   validateJsonLdSchema,
   type BusinessDetail,
   type ClassifiedDetail,
+  type JobDetail,
+  type EventDetail,
 } from '@/lib/schema';
+// SEO Phase 7.5 — same real `getSetting`/`resolveContentImage`/
+// `getSiteUrl` helpers the homepage/directory pages themselves already
+// use for these exact fields, reused here (not re-derived) for the new
+// Organization/Person live-sample checks below.
+import { getSetting } from '@/lib/settings';
+import { resolveContentImage, getSiteUrl } from '@/lib/metadata';
 
 const ADMIN_PAGE_SIZE = 30;
 // Registration Phase 4.3 — task 1's own `next_check_at` field implies a
@@ -972,6 +991,159 @@ export const adminRouter = createTRPCRouter({
       liveChecks.push({ type: 'CollectionPage', page: '/industries/[slug]', sampleAvailable: true, ...validation });
     } else {
       liveChecks.push({ type: 'CollectionPage', page: '/industries/[slug]', sampleAvailable: false, valid: false, errors: [] });
+    }
+
+    // SEO Phase 7.5 — Organization. Unlike every check above, this one
+    // has no per-row "sampleAvailable" gate at all — it's homepage-level
+    // site config (real `site_config:*` settings + the real `/logo.jpeg`
+    // asset), not derived from any table that could have zero rows in
+    // this environment's standing 0-data-post-migration state. It is
+    // therefore always genuinely available, same as the homepage itself
+    // always rendering it regardless of how many businesses/members/
+    // etc. currently exist.
+    {
+      const [orgLogo, orgTagline, orgEmail, orgPhone] = await Promise.all([
+        resolveContentImage('/logo.jpeg'),
+        getSetting('site_config:tagline'),
+        getSetting('site_config:contact_email'),
+        getSetting('site_config:contact_phone'),
+      ]);
+      const result = safeBuildSchema(() =>
+        buildOrganizationSchema({ logo: orgLogo, tagline: orgTagline, contactEmail: orgEmail || null, contactPhone: orgPhone || null })
+      );
+      const validation = result ? validateJsonLdSchema(result) : { valid: false, errors: ['safeBuildSchema returned null (see pm2 logs)'] };
+      liveChecks.push({ type: 'Organization', page: '/', sampleAvailable: true, ...validation });
+    }
+
+    // SEO Phase 7.5 — JobPosting. Minimal real fields (same
+    // "deliberately not the full page hydration" posture as every check
+    // above); `companyBusinessId`/`companyBusinessLogoUrl` are hardcoded
+    // `null` here (this audit doesn't re-run `getById`'s own real
+    // business-name-match query — a structural smoke test doesn't need
+    // it, and `buildJobPostingSchema` handles a null match gracefully,
+    // same as a real job with no matching business would).
+    const [sampleJob] = await ctx.db
+      .select({
+        id: jobs.id,
+        title: jobs.title,
+        company: jobs.company,
+        area: jobs.area,
+        employmentType: jobs.employmentType,
+        remoteType: jobs.remoteType,
+        description: jobs.description,
+        salaryMin: jobs.salaryMin,
+        salaryMax: jobs.salaryMax,
+        salaryCurrency: jobs.salaryCurrency,
+        salaryPeriod: jobs.salaryPeriod,
+        salaryVisible: jobs.salaryVisible,
+        createdAt: jobs.createdAt,
+        expiresAt: jobs.expiresAt,
+      })
+      .from(jobs)
+      .limit(1);
+    if (sampleJob) {
+      const result = safeBuildSchema(() =>
+        buildJobPostingSchema({ ...sampleJob, companyBusinessId: null, companyBusinessLogoUrl: null } as unknown as JobDetail)
+      );
+      const validation = result ? validateJsonLdSchema(result) : { valid: false, errors: ['safeBuildSchema returned null (see pm2 logs)'] };
+      liveChecks.push({ type: 'JobPosting', page: '/jobs/[id]', sampleAvailable: true, ...validation });
+    } else {
+      liveChecks.push({ type: 'JobPosting', page: '/jobs/[id]', sampleAvailable: false, valid: false, errors: [] });
+    }
+
+    // SEO Phase 7.5 — Event. Same real `organizerName` left-join
+    // `events.getById` itself now performs (see events.ts), not a
+    // fabricated/omitted stand-in.
+    const [sampleEvent] = await ctx.db
+      .select({
+        id: events.id,
+        title: events.title,
+        description: events.description,
+        startDate: events.startDate,
+        endDate: events.endDate,
+        eventType: events.eventType,
+        venue: events.venue,
+        address: events.address,
+        city: events.city,
+        country: events.country,
+        virtualLink: events.virtualLink,
+        organizerName: user.name,
+      })
+      .from(events)
+      .leftJoin(user, eq(user.id, events.organizerId))
+      .limit(1);
+    if (sampleEvent) {
+      const result = safeBuildSchema(() => buildEventSchema(sampleEvent as unknown as EventDetail, null));
+      const validation = result ? validateJsonLdSchema(result) : { valid: false, errors: ['safeBuildSchema returned null (see pm2 logs)'] };
+      liveChecks.push({ type: 'Event', page: '/events/[id]', sampleAvailable: true, ...validation });
+    } else {
+      liveChecks.push({ type: 'Event', page: '/events/[id]', sampleAvailable: false, valid: false, errors: [] });
+    }
+
+    // SEO Phase 7.5 — Person. Real `memberSkills`/`socialLinks` rows for
+    // this same sample member (both real, per-member joins — empty
+    // arrays are a real, valid state `buildPersonSchema` already
+    // handles gracefully, same as a real member with no skills/social
+    // links set would produce).
+    const [sampleMember] = await ctx.db
+      .select({
+        id: members.id,
+        name: members.name,
+        photo: members.photo,
+        occupation: members.occupation,
+        company: members.company,
+        email: members.email,
+        phone: members.phone,
+        uaeArea: members.uaeArea,
+        bio: members.bio,
+        profileHandle: members.profileHandle,
+      })
+      .from(members)
+      .limit(1);
+    if (sampleMember) {
+      const [skillRows, socialRows] = await Promise.all([
+        ctx.db.select({ name: skills.name }).from(memberSkills).innerJoin(skills, eq(memberSkills.skillId, skills.id)).where(eq(memberSkills.memberId, sampleMember.id)),
+        ctx.db.select({ platform: socialLinks.platform, profileUrl: socialLinks.profileUrl }).from(socialLinks).where(eq(socialLinks.memberId, sampleMember.id)),
+      ]);
+      const result = safeBuildSchema(() =>
+        buildPersonSchema({
+          name: sampleMember.name,
+          photoUrl: sampleMember.photo,
+          occupation: sampleMember.occupation,
+          company: sampleMember.company,
+          email: sampleMember.email,
+          phone: sampleMember.phone,
+          uaeArea: sampleMember.uaeArea,
+          summary: sampleMember.bio,
+          skillNames: skillRows.map((s) => s.name),
+          socialLinks: socialRows,
+          profileUrl: `${getSiteUrl()}/${sampleMember.profileHandle ?? `directory/${sampleMember.id}`}`,
+        })
+      );
+      const validation = result ? validateJsonLdSchema(result) : { valid: false, errors: ['safeBuildSchema returned null (see pm2 logs)'] };
+      liveChecks.push({ type: 'Person', page: '/directory/[id]', sampleAvailable: true, ...validation });
+    } else {
+      liveChecks.push({ type: 'Person', page: '/directory/[id]', sampleAvailable: false, valid: false, errors: [] });
+    }
+
+    // SEO Phase 7.5 — BreadcrumbList. One real category row is enough to
+    // prove the builder produces valid output — the exact ancestor
+    // chain depth doesn't change what's structurally being validated
+    // (every entry needs position/name/item, regardless of how many
+    // entries there are).
+    const [sampleCategory] = await ctx.db.select({ id: productCategories.id, name: productCategories.name, slug: productCategories.slug }).from(productCategories).limit(1);
+    if (sampleCategory) {
+      const siteUrl = getSiteUrl();
+      const result = safeBuildSchema(() =>
+        buildBreadcrumbSchema([
+          { name: 'Business Directory', url: `${siteUrl}/business-directory` },
+          { name: sampleCategory.name, url: `${siteUrl}/categories/${sampleCategory.slug}` },
+        ])
+      );
+      const validation = result ? validateJsonLdSchema(result) : { valid: false, errors: ['safeBuildSchema returned null (see pm2 logs)'] };
+      liveChecks.push({ type: 'BreadcrumbList', page: '/categories/[slug]', sampleAvailable: true, ...validation });
+    } else {
+      liveChecks.push({ type: 'BreadcrumbList', page: '/categories/[slug]', sampleAvailable: false, valid: false, errors: [] });
     }
 
     return {

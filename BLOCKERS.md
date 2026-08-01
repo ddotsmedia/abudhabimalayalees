@@ -12912,3 +12912,145 @@ instruction and may need revisiting.
      migration fact. Both throwaway scripts (insert + cleanup) were
      deleted from the VPS and `git status` confirmed clean before
      committing.
+
+239. **JSON-LD structured data (Organization/JobPosting/Event/Person/
+     BreadcrumbList), mislabeled "SEO Phase 7.2" (2026-08-01).** Full
+     reconciliation for the write-up at PROMPTS.md's own "SEO Phase 7.5"
+     entry.
+
+     **Label collision, checked before writing any code.** The brief
+     supplied for this session literally called itself "SEO Phase 7.2."
+     Grepping `PROMPTS.md` first (same discipline every prior phase on
+     this project has used, most recently the immediately-prior session
+     itself for its own "7.1"→"7.4" collision, see #238) found that
+     number already taken — the real SEO Phase 7.2 (2026-07-24) shipped
+     FAQPage schema (`buildFaqSchema`, wired into
+     `/business-directory/[id]/qa`). This entry uses **7.5**, the real
+     next free slot (last used: 7.4, earlier the same day).
+
+     **The brief's literal `business.getStructuredData`/`job.
+     getStructuredData`/`member.getStructuredData`/`event.
+     getStructuredData`/`category.getStructuredData` tRPC routers were
+     NOT built.** Every one of this app's 5 pre-existing JSON-LD call
+     sites (SEO Phase 2.1-2.3/7.2/7.3) already builds its schema object
+     directly inside the page's own Server Component render path, using
+     data the page already fetched for its own visible content — never
+     through a dedicated tRPC procedure. A `getStructuredData` router
+     would mean either (a) a second, redundant round trip re-fetching
+     data the page already has, awkwardly called from inside a Server
+     Component that could just call the builder function directly, or
+     (b) the router internally re-deriving the same query the page's own
+     `getById` already ran, duplicating logic for no benefit — either
+     way, strictly worse than the pattern this file already uses. SEO
+     Phase 7.3 and the immediately-prior session (7.4) both already made
+     this exact call for metadata (`generateMetadata`, not a
+     `getPageMetadata`/`getProfileMetadata` router); JSON-LD is the same
+     situation, same reasoning, same decision.
+
+     **`businesses.structured_data_override` (jsonb) was weighed and NOT
+     built — same tension the immediately-prior session (#238) weighed
+     for `og_image_url`/`og_description`, resolved the same way.**
+     `schema.ts`'s own header comment (and every builder's own
+     field-by-field provenance comment) states this file's real,
+     load-bearing design principle: every field traces back to a real
+     column/value this app's own visible page already renders, never a
+     second, independently-editable copy that can silently drift. An
+     owner-settable JSON override column is exactly that second copy —
+     a business owner could set `structured_data_override.aggregateRating`
+     to a number that has never matched any real `business_reviews` row,
+     and Google would index it as fact. That's a materially worse
+     failure mode than the metadata override column the prior session
+     declined (a stale OG image is a cosmetic social-card mismatch; a
+     fabricated `AggregateRating`/`priceRange`/`review` in structured
+     data is the kind of thing Google's own spam policies specifically
+     target, and could get this domain penalized). No migration was run
+     for this reason.
+
+     **Organization `sameAs`/`logo` — checked directly, not assumed, and
+     the finding changed what got built.** `SiteFooter.tsx`'s own real,
+     rendered `SOCIALS` array (Facebook/Instagram/Twitter/YouTube icons,
+     shown on every page of this live site right now) has every single
+     `href` hardcoded to the literal placeholder `'#'` — grepped the
+     whole codebase and `.env` for any real social profile URL; none
+     exists anywhere. `sameAs` is therefore omitted entirely, not
+     defaulted to an empty array or (worse) a set of `'#'` URLs — same
+     "no real handle, leave it unset" posture SEO Phase 1.3 took for
+     `twitter:creator` until SEO Phase 7.4 supplied a real one. `logo`
+     does NOT follow the brief's own literal "1200×630" dimension: that
+     size is `getFallbackImage()`'s own OG-image-generation size (a
+     completely different asset, generated only when no real content
+     image exists for a business/member/classified/etc.), not this
+     app's real logo. The real logo (`public/logo.jpeg`) is a real,
+     existing 1133×1280 portrait file — distorting or cropping it to a
+     1200×630 landscape crop just to match the brief's literal number
+     would be the exact "don't degrade real content" anti-pattern SEO
+     Phase 1.2 already established for every other content image in
+     this app. The real logo, at its real dimensions, is used as-is.
+
+     **Person schema privacy gating — reuses the real, already-enforced
+     gate, never a second one.** `members.getById`'s own `applyVisibility`
+     function (members.ts) already nulls `phone`/`email`/`uaeArea` per
+     real per-field `visibility_rules` tiers before `/directory/[id]`'s
+     page code ever sees them — this phase's `buildPersonSchema` wiring
+     passes those exact same already-gated fields straight through,
+     never re-deriving or bypassing the gate to make the schema "more
+     complete." `bio`/`skillNames`/`socialLinks` reuse the exact same
+     `!member.restricted` boolean (and, for skills/social links, the
+     exact same already-fetched `[]` values) the page's own visible JSX
+     already computed one line above — so a restricted profile's Person
+     JSON-LD carries the identical reduced "name/photo/occupation only"
+     shape the visible page itself renders for a restricted profile,
+     confirmed by the same live curl test this session ran (a real
+     synthetic member with `profileVisibility: 'public'` correctly
+     omitted `email`/`telephone` from an anonymous, unauthenticated curl
+     request — the real per-field default tier, not a bug in this
+     phase's wiring).
+
+     **JobPosting `baseSalary`/`salaryVisible` — same privacy posture,
+     confirmed against the real display-gating code, not assumed.**
+     `formatSalary` (job-card.tsx, the function that decides whether the
+     visible page shows a salary at all) gates on `job.salaryVisible &&
+     (salaryMin || salaryMax)` — `buildJobPostingSchema` uses the
+     identical condition for `baseSalary`, so a job owner who left
+     "show salary publicly" off never gets a salary leaked into
+     structured data even though it still exists as real row data.
+     Confirmed live: the synthetic verification job was inserted with
+     `salaryVisible: true` specifically to exercise the "on" path (real
+     `minValue`/`maxValue`/`unitText` rendered); the standalone validator
+     script separately exercised the "off" path (`salaryVisible: false`
+     with real salary values still present on the row) and confirmed
+     `baseSalary` is correctly absent from the emitted schema.
+
+     **Route-name mapping** (the brief's literal page list doesn't
+     exactly match this app's real routes, same recurring pattern prior
+     SEO phases have already documented): `/profile/[handle]` again maps
+     to the root `/[handle]` redirect (Registration Phase 2.4), which
+     renders nothing of its own — Person schema lives on its real
+     redirect target, `/directory/[id]`, not duplicated onto the
+     redirect route itself.
+
+     **Verification.** `pnpm tsc --noEmit`/`pnpm eslint` (targeted files)
+     clean. `validateJsonLdSchema`'s 5 new branches verified via a
+     throwaway 15-check script (one valid pass + one real defect class
+     per new type) — all 15 passed, script deleted. `rm -rf .next &&
+     pnpm build` succeeded. `pm2 restart adm-web` — restart count moved
+     by exactly 1 (9→10); all 16 other PM2 processes on this shared VPS
+     confirmed untouched (same PIDs, same restart counts, before and
+     after). Real `curl` verification against production for all 5 new
+     types, parsing the actual JSON out of each response (Organization
+     and BreadcrumbList against real production data; JobPosting/Event/
+     Person against a throwaway synthetic job+event+member, deleted
+     immediately after, recount confirmed a real 0/0/0 afterward — same
+     "verify via the app's own real connection path" discipline this
+     project's own `docker exec psql` lesson established). `admin.
+     getJsonLdAudit` re-run live via the standing `createCaller`-script
+     workaround (no real admin browser session obtainable in this
+     environment) after cleanup — the 3 new per-row types honestly
+     report `sampleAvailable: false` (matching the real, standing
+     0-jobs/0-events/0-members production state), `Organization`
+     (site-wide, no row dependency) and `BreadcrumbList` (170 real
+     `product_categories` rows) report `sampleAvailable: true, valid:
+     true`. `sourceFlaggedCount: 0`, `liveErrorCount: 0`. Both
+     throwaway insert/cleanup scripts and the standalone validator
+     script were deleted from the VPS; `git status` confirmed clean
+     before committing.

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { EVENT_CATEGORY_LABELS, formatEventDate, formatEventPrice } from '@/components/events/event-card';
 import { getServerCaller } from '@/lib/trpc/server';
 import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
+import { buildEventSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 
 // SEO Phase 7.4 — this route had NO metadata export at all before this
 // phase (confirmed via grep — the one real gap this brief's own page
@@ -53,9 +54,16 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
 
   if (!event) notFound();
 
+  // SEO Phase 7.5 — same `resolveContentImage` call this page's own
+  // `generateMetadata` above already makes for `og:image`, reused here
+  // (not re-derived) for the Event schema's own `image` field.
+  const image = await resolveContentImage(event.featuredImage);
+  const jsonLd = safeBuildSchema(() => buildEventSchema(event, image));
+
   return (
     <>
       <SiteHeader />
+      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
           <Link href="/events" className="text-sm text-gold hover:underline">

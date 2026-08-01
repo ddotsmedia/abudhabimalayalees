@@ -10,6 +10,7 @@ import { JOB_REMOTE_LABELS, JOB_TYPE_LABELS, formatSalary } from '@/components/j
 import { getServerCaller } from '@/lib/trpc/server';
 import { getPageMetadata } from '@/lib/metadata';
 import { ApplyTrackingLink } from '@/components/jobs/apply-tracking-link';
+import { buildJobPostingSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 
 const EXPERIENCE_LABELS: Record<string, string> = {
   entry: 'Entry level',
@@ -59,10 +60,14 @@ export default async function JobDetailPage({
   if (!job) notFound();
 
   const salary = formatSalary(job);
+  // SEO Phase 7.5 -- wrapped so a generation bug skips the schema block
+  // instead of crashing the whole page (SEO Phase 7.3 task 5 posture).
+  const jsonLd = safeBuildSchema(() => buildJobPostingSchema(job));
 
   return (
     <>
       <SiteHeader />
+      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
           <Link href="/jobs" className="text-sm text-gold hover:underline">

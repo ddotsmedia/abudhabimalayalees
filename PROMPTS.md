@@ -11867,3 +11867,229 @@ resolution, both instances say "don't index," so no under-caution risk;
 not introduced by this phase's own code (not-found.tsx's logic is
 untouched) and out of scope for this session's own gap-closing purpose,
 noted here for visibility rather than chased further.
+
+## SEO Phase 7.5 — JSON-LD structured data: Organization, JobPosting, Event, Person, BreadcrumbList (2026-08-01)
+
+**This session's own brief self-labeled itself "SEO Phase 7.2," but that
+number was already used** — the real SEO Phase 7.2 in this project's own
+numbering shipped FAQPage schema (2026-07-24). This entry uses **7.5**
+(the real next free slot in the SEO Phase track; last used was 7.4,
+2026-08-01 earlier the same day) — same disclosure pattern the
+immediately-prior session (7.4, mislabeled "7.1") used for its own
+collision, see BLOCKERS.md #238/#239.
+
+**Real, pre-existing infrastructure reused, not duplicated.** This app
+already had a consolidated, audited JSON-LD system at `src/lib/schema.ts`
+(612 lines going into this session) — `toJsonLdScriptProps` (shared
+XSS-safe escaper), `safeBuildSchema` (try/catch wrapper, SEO Phase 7.3),
+`validateJsonLdSchema` (structural validator wired into
+`admin.getJsonLdAudit`), and 4 existing builders (`buildLocalBusinessSchema`,
+`buildProductSchema`, `buildServiceSchema`, `buildFaqSchema`,
+`buildIndustryCollectionSchema`). No parallel `/lib/schemas/` directory
+or `structured-data-generator.ts` was created — that would have
+fragmented an already-consolidated system for no reason. Every new
+builder in this phase uses the same helpers, same "omit-don't-fabricate"
+discipline, same `Record<string, unknown>` return shape as the existing
+4.
+
+**5 new schema types built, all in `src/lib/schema.ts`:**
+
+1. **`buildOrganizationSchema`** — wired into the homepage
+   (`src/app/page.tsx`, now an async Server Component). `name`/`url` are
+   real constants (`getSiteUrl()`); `logo` is the real `/logo.jpeg` asset
+   at its real 1133×1280 intrinsic size (see BLOCKERS.md #239 for why
+   the brief's literal "1200×630" is NOT followed — that's a different
+   asset's fallback size, not this one's real dimensions); `description`
+   is the real admin-editable `site_config:tagline` setting
+   (`SiteFooter.tsx` already reads it — `DEFAULT_ORGANIZATION_TAGLINE`
+   moved from a private literal in that file into `schema.ts` itself so
+   both callers share exactly one real fallback string); `contactPoint`
+   is the real `site_config:contact_email`/`site_config:contact_phone`
+   settings, only emitted when at least one is set; `address` is
+   region+country only (`Abu Dhabi`/`AE`), no street/PO-box (none
+   exists for the org itself) and no `geo` (no real coordinate for a
+   physical office that doesn't exist in this app's data model).
+   `sameAs` is deliberately omitted — see BLOCKERS.md #239.
+2. **`buildJobPostingSchema`** — wired into `/jobs/[id]/page.tsx`. Real
+   `title`/`description`/`datePosted`(`createdAt`)/`validThrough`
+   (`expiresAt`, only when set)/`employmentType` (mapped from the real
+   `job_type` enum to schema.org's 8-value enum — `contract`→CONTRACTOR,
+   `freelance`→OTHER, preserving the real distinction this app's own
+   enum draws between the two rather than collapsing both into
+   CONTRACTOR). `hiringOrganization` reuses SEO Phase 5.3's own real
+   business-name-match heuristic (`jobs.getById`'s `companyBusinessId`),
+   now also carrying a real `logoUrl` (this phase's own additive field
+   on that same existing query — see jobs.ts). Remote-job handling
+   follows Google's own real documented JobPosting guidance: `remote` →
+   `jobLocationType: 'TELECOMMUTE'` + country-level
+   `applicantLocationRequirements` (this job board's own `area` column
+   isn't a reliable city-level signal for a remote role — see BLOCKERS.md
+   #239); `onsite`/`hybrid` → real `jobLocation` (Google has no
+   "hybrid" schema.org value; its own guidance treats a hybrid role as
+   onsite, since it still has a real physical base). `baseSalary` is
+   gated on the real `salaryVisible` toggle — see BLOCKERS.md #239.
+3. **`buildEventSchema`** — wired into `/events/[id]/page.tsx`
+   (additive to SEO Phase 7.4's plain `<meta>` metadata work on this
+   same page, not a redo). Real `name`/`description`/`startDate`/
+   `endDate`/`image` (same `resolveContentImage` call this page's
+   `generateMetadata` already makes, reused not re-derived).
+   `eventStatus` is a real derived fact, not a guessed default —
+   `events.getById` only ever returns a row that already passed
+   `status = 'published'`, so every instance genuinely is
+   `EventScheduled`. `eventAttendanceMode`/`location` map from the real
+   `eventType` enum (`online`→VirtualLocation only, `offline`→Place
+   only, `hybrid`→both when both are real/present). No `geo` — this
+   table has no lat/lng column at all (checked directly), and `city` is
+   free text, not a closed enum with a known centroid table the way
+   classifieds' `uaeArea` is. `organizer` is a real, new addition:
+   `events.getById` (events.ts) now left-joins `user` for a real
+   `organizerName` — the actual person who created the event, not a
+   fabricated stand-in for "Abu Dhabi Malayalees" (the site itself did
+   not organize any given member-submitted community event). No
+   `aggregateRating` — no event-review/rating feature exists anywhere
+   in this codebase (unlike businesses'/classifieds' real review
+   tables), so none was fabricated.
+4. **`buildPersonSchema` — was dead code, zero real call sites anywhere
+   in `src/app`/`src/components` before this phase** (confirmed via
+   grep). Wired into `/directory/[id]/page.tsx`, and extended with a new
+   `workLocation` field (reusing the same real `uaeArea` value `address`
+   already uses — this app has no separate "where a member works" field,
+   see BLOCKERS.md #239). Sourced from real, already-fetched page data —
+   `members.getById`'s own field-level `applyVisibility` gate (nothing
+   new; phone/email/uaeArea are already nulled server-side per the
+   real `profile_visibility`/`visibility_rules` system before this page
+   ever sees them), `members.getProfileSkills` (real `memberSkills`
+   join), `profile.getSocialLinks` (real `social_links` table,
+   Registration Phase 6.4) — all already-fetched local consts this page
+   was already computing for its own visible render, not a second,
+   independently-gated data path. A restricted profile's JSON-LD mirrors
+   exactly the reduced "name/photo/occupation only" shape the visible
+   page itself renders for a restricted profile — never more. See
+   BLOCKERS.md #239.
+5. **`buildBreadcrumbSchema`** (generic, reusable) — wired into
+   `/categories/[slug]/page.tsx` only, mirroring that page's own real,
+   pre-existing visible `<nav aria-label="Breadcrumb">` exactly (same
+   translated `categories.businessDirectoryLink` label the visible nav
+   already uses, so it doesn't disagree with what's rendered under
+   `?lang=ar`/`?lang=ml`). NOT added to `/business-directory/[id]` —
+   that page has no visible breadcrumb UI to mirror; JSON-LD should
+   describe what's actually on the page, never an invented structure.
+
+**Review schema — deliberately NOT built as a standalone/duplicate
+top-level type**, per SEO Phase 7.3's own settled, documented decision:
+`buildLocalBusinessSchema`/`buildProductSchema` already correctly nest
+`Review` as a property of the reviewed entity (the schema.org-correct
+pattern). No genuinely new live-data review surface (e.g. Classifieds
+Phase 8.2's `seller_performance`) was found to extend this pattern to.
+
+**Deliberately NOT built** (both logged as judgment calls, full
+reasoning in BLOCKERS.md #239):
+- The brief's literal `business.getStructuredData`/`job.
+  getStructuredData`/`member.getStructuredData`/`event.
+  getStructuredData`/`category.getStructuredData` tRPC routers. Every
+  new builder above is called directly inside each page's own
+  server-rendered path with direct data already fetched for the visible
+  page — a tRPC round trip for something that only ever runs at render
+  time adds nothing, same call SEO Phase 7.3 and the immediately-prior
+  session (7.4) both already made for metadata.
+- `businesses.structured_data_override` (jsonb). No migration run.
+
+**Validator extended** (`validateJsonLdSchema` in schema.ts): real
+minimum-required-field checks for `Organization`/`Person` (added to the
+existing require-`name` group), `JobPosting` (`title`/`description`/
+`datePosted`/`hiringOrganization.name` + either `jobLocation` or the
+TELECOMMUTE+`applicantLocationRequirements` remote pair — mirrors
+Google's own real JobPosting eligibility requirements), `Event`
+(`name`/`startDate`/`location`), `BreadcrumbList` (non-empty
+`itemListElement` where every entry has `position`/`name`/`item`).
+Verified via a throwaway `verify-seo-7-5-validator.ts` (same convention
+as SEO Phase 1.1's own `verify-seo-1-1.ts`, never committed) — 15
+checks: one real-shaped valid pass per type, plus each type's own real
+defect class (missing name/title, missing jobLocation with no remote
+requirements, missing Event location, empty/malformed
+`itemListElement`). All 15 passed; script deleted after the run.
+
+**`admin.getJsonLdAudit` extended** with 5 new live-sample checks
+(Organization, JobPosting, Event, Person, BreadcrumbList), same
+"minimal real fields, not full page hydration" posture as the 4
+pre-existing checks. Organization has no per-row gate (site-wide config,
+always genuinely available); the other 4 report `sampleAvailable: false`
+honestly when this environment's standing 0-real-data state (see
+BLOCKERS.md, native-Postgres-migration fact) has no real row for that
+type.
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm eslint` (targeted files)
+both clean. No migration (no schema change beyond the two additive tRPC
+procedure fields below — see the "deliberately not built" note above
+for the override column). `rm -rf .next && pnpm build` succeeded, full
+route manifest unchanged in shape (no new/missing routes — this phase
+only added `<script>` tags and 2 additive select-field changes to
+existing pages/procedures). `pm2 restart adm-web` — restart count moved
+by exactly this session's 1 restart (9→10); all 16 other PM2 processes
+on this shared VPS confirmed untouched at their pre-existing PIDs/
+restart counts before and after.
+
+Two additive, non-breaking tRPC procedure changes (both real joins onto
+already-queried tables, not new tables/columns): `jobs.getById`
+(jobs.ts) now also selects `businesses.logoUrl` alongside the existing
+`companyBusinessId` match, returned as `companyBusinessLogoUrl`;
+`events.getById` (events.ts) now left-joins `user` for a real
+`organizerName`.
+
+Real production still has 0 events/businesses/classifieds/jobs/members
+(the standing native-Postgres-migration fact) — Organization and
+BreadcrumbList (170 real `product_categories` rows) were verified
+against real production data directly; JobPosting/Event/Person needed a
+throwaway insert (`verify-seo-7-5-insert.ts`, same convention as SEO
+Phase 7.4's own `verify-seo-7-4.ts`) — one synthetic job, one event
+(with a real `organizerId` FK to the real "Demo Admin" user), and one
+member (with one real `memberSkills` row and one real `socialLinks`
+row) — curled, then deleted via a companion `verify-seo-7-5-cleanup.ts`,
+recount confirmed a real 0/0/0 across jobs/events/members afterward.
+Both scripts deleted from the VPS; `git status` confirmed clean before
+committing.
+
+**Real `curl` verification against production**, parsing the actual
+JSON out of each response:
+- Homepage (`/`) — `Organization`, real `name`/`url`/`description`
+  (from the real `site_config:tagline` setting)/`logo` (real
+  `/logo.jpeg` URL)/`address` (`Abu Dhabi`/`AE`); no `sameAs` (see
+  BLOCKERS.md #239), no `contactPoint` (no `site_config:contact_email`/
+  `contact_phone` currently set in production).
+- `/categories/building-materials` — `BreadcrumbList`, 2 real segments
+  (`Business Directory` → `Building Materials`), real absolute URLs.
+- `/jobs/<synthetic-id>` — `JobPosting`, real `title`/`description`/
+  `datePosted`/`employmentType: FULL_TIME`; the synthetic job was
+  `remoteType: 'remote'` + `salaryVisible: true` — confirmed
+  `jobLocationType: TELECOMMUTE`/`applicantLocationRequirements`
+  (`United Arab Emirates`) and a real `baseSalary`
+  (`minValue: 8000, maxValue: 12000, unitText: MONTH`) rendered
+  correctly; `hiringOrganization` correctly bare (`{name}` only, no
+  `url`/`logo`) since no real business name-matched this synthetic
+  job's company.
+- `/events/<synthetic-id>` — `Event`, real `name`/`description`/
+  `startDate`/`endDate`/`eventStatus: EventScheduled`/
+  `eventAttendanceMode: OfflineEventAttendanceMode`/`location` (real
+  `Place` with `venue`/`streetAddress`/`addressLocality`/
+  `addressCountry`) and — the new real join — `organizer: {name: "Demo
+  Admin"}`, the actual real user who created it.
+- `/directory/<synthetic-id>` — `Person`, real `name`/`jobTitle`/
+  `worksFor`/`description`(bio)/`address`+`workLocation` (both
+  `Khalifa City`/`AE`)/`knowsAbout: ["React"]` (real `memberSkills`
+  row)/`sameAs` (real `socialLinks` row, LinkedIn). No `email`/
+  `telephone` in the anonymous curl response — confirmed correct, not a
+  bug: this synthetic member's per-field visibility (via the real
+  `applyVisibility` gate, same as every other real profile) does not
+  expose contact info to an anonymous, unauthenticated viewer, exactly
+  matching what the visible page itself would show.
+
+`admin.getJsonLdAudit` re-run live via `createCaller` (same
+"createCaller-script workaround for server logic" pattern this
+project's own standing memory note documents — no real admin browser
+session is obtainable in this environment) against production, AFTER
+the synthetic rows above were cleaned up: `LocalBusiness`/`Product`/
+`Service`/`FAQPage`/`JobPosting`/`Event`/`Person` all honestly report
+`sampleAvailable: false` (matching the real 0-data state);
+`CollectionPage`/`Organization`/`BreadcrumbList` report
+`sampleAvailable: true, valid: true` (real industries/site-config/
+category data exists). `sourceFlaggedCount: 0`, `liveErrorCount: 0`.

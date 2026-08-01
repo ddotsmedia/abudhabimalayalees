@@ -26,6 +26,7 @@ import { TrustScoreCard } from '@/components/directory/trust-score-card';
 import { EndorsedSkillsSection } from '@/components/directory/endorsed-skills-section';
 import { AchievementsSection } from '@/components/directory/achievements-section';
 import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
+import { buildPersonSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata;
 // `restricted`/`bio`/`uaeArea` pass straight through the same
@@ -123,9 +124,38 @@ export default async function MemberDetailPage({
   const host = requestHeaders.get('host') ?? 'abudhabimalayalees.com';
   const shareUrl = `https://${host}/${member.profileHandle ?? `directory/${member.id}`}`;
 
+  // SEO Phase 7.5 — Person schema, honestly mirroring exactly what this
+  // page itself renders, not a second independently-gated copy.
+  // `member.phone`/`member.email`/`member.uaeArea` are already
+  // per-field-visibility-gated to `null` by `applyVisibility`
+  // (members.ts) before this page ever sees them, same as every other
+  // real render on this page — never re-derived or bypassed here.
+  // `bio`/`skills`/`socialLinks` reuse the exact same `!member.restricted`
+  // gate (and, for skills/socialLinks, the exact same already-fetched
+  // `[]` for a restricted profile) this page's own JSX already applies
+  // just below — so a restricted profile's JSON-LD carries the same
+  // reduced "name/photo/occupation only" shape the visible page does,
+  // never more.
+  const jsonLd = safeBuildSchema(() =>
+    buildPersonSchema({
+      name: member.name,
+      photoUrl: member.photo,
+      occupation: member.occupation,
+      company: member.company,
+      email: member.email,
+      phone: member.phone,
+      uaeArea: member.uaeArea,
+      summary: member.restricted ? null : member.bio,
+      skillNames: skills.map((s) => s.name),
+      socialLinks: socialLinks.map((s) => ({ platform: s.platform, profileUrl: s.profileUrl })),
+      profileUrl: shareUrl,
+    })
+  );
+
   return (
     <>
       <SiteHeader />
+      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
           <div className="flex items-center justify-between">

@@ -2,8 +2,13 @@ import Link from 'next/link';
 import { Camera, MessageCircle, Share2, Video } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import { getSetting } from '@/lib/settings';
-
-const DEFAULT_TAGLINE = 'A trusted directory and community hub for Malayalees living in Abu Dhabi.';
+// SEO Phase 7.5 — this literal now lives in schema.ts as
+// `DEFAULT_ORGANIZATION_TAGLINE` (exported from there so the homepage's
+// Organization JSON-LD and this footer share exactly one real fallback
+// string, never two independently-maintained copies); imported back
+// here under its original local name so this file's own render logic
+// below is unchanged.
+import { DEFAULT_ORGANIZATION_TAGLINE as DEFAULT_TAGLINE } from '@/lib/schema';
 
 const COLUMNS = [
   {

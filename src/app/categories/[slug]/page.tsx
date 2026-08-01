@@ -8,7 +8,8 @@ import { CategoryProductsGrid } from '@/components/business-directory/category-p
 import { FeaturedInCategoryBanner } from '@/components/business-directory/featured-in-category-banner';
 import { getServerLocale } from '@/lib/i18n/server';
 import { translate } from '@/lib/i18n/translate';
-import { getPageMetadata } from '@/lib/metadata';
+import { getPageMetadata, getSiteUrl } from '@/lib/metadata';
+import { buildBreadcrumbSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 
 // Business Directory Phase 10.2 task 4 — "/categories/[slug] shows all
 // products in that category + subcategories," a genuinely new route
@@ -69,9 +70,26 @@ export default async function CategoryPage({
 
   const { category, breadcrumb, children, descendantIds } = page;
 
+  // SEO Phase 7.5 — BreadcrumbList, a thin, honest mirror of the real
+  // visible `<nav aria-label="Breadcrumb">` just below (same 3 real
+  // segments: the Business Directory link, each real ancestor category,
+  // this category itself) — never a second, independently-derived
+  // hierarchy. Same translated label the visible nav already uses for
+  // the first segment, not a hardcoded English string that could
+  // disagree with what's actually rendered under `?lang=ar`/`?lang=ml`.
+  const siteUrl = getSiteUrl();
+  const jsonLd = safeBuildSchema(() =>
+    buildBreadcrumbSchema([
+      { name: translate(locale, 'categories.businessDirectoryLink'), url: `${siteUrl}/business-directory` },
+      ...breadcrumb.map((ancestor) => ({ name: ancestor.name, url: `${siteUrl}/categories/${ancestor.slug}` })),
+      { name: category.name, url: `${siteUrl}/categories/${slug}` },
+    ])
+  );
+
   return (
     <>
       <SiteHeader />
+      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
           {/* Breadcrumb — top-level ancestor first, ending at this

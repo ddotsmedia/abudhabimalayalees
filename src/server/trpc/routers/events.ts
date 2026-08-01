@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, gte, ilike, lt, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { events } from '@/server/db/schema';
+import { events, user } from '@/server/db/schema';
 import { eventCategoryEnum, eventTypeEnum, eventStatusEnum } from '@/server/db/schema/enums';
 import { uploadBuffer, guessImageExtension, deleteStoredFile } from '@/lib/storage';
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
@@ -98,9 +98,16 @@ export const eventsRouter = createTRPCRouter({
   getById: publicProcedure
     .input(z.object({ id: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
+      // SEO Phase 7.5 — left-joined onto `user` for a real
+      // `organizerName` (see schema.ts's own `buildEventSchema` comment
+      // on why this is the real event creator, not a fabricated stand-in
+      // for the site itself). Left join, not inner — defensive only;
+      // `organizerId` is `notNull` + cascade-on-delete, so a live
+      // event's referenced user row always exists in practice.
       const [row] = await ctx.db
-        .select()
+        .select({ event: events, organizerName: user.name })
         .from(events)
+        .leftJoin(user, eq(user.id, events.organizerId))
         .where(and(eq(events.id, input.id), eq(events.status, 'published')))
         .limit(1);
 
@@ -111,7 +118,7 @@ export const eventsRouter = createTRPCRouter({
         .set({ views: sql`${events.views} + 1` })
         .where(eq(events.id, input.id));
 
-      return toDetail(row, !!ctx.session?.user);
+      return { ...toDetail(row.event, !!ctx.session?.user), organizerName: row.organizerName ?? null };
     }),
 
   // Any signed-in member can create, matching the legacy site's own access
