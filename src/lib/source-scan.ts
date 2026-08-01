@@ -19,8 +19,24 @@ const MAX_IMPORT_DEPTH = 4;
 // and/or `{ named, imports }`), [3] the module specifier.
 const IMPORT_RE = /^import\s+(type\s+)?([^'"]*?)\s+from\s+['"]([^'"]+)['"];?$/gm;
 
+// SEO Phase 7.8 fix -- order matters here. Strip `//` line comments
+// FIRST, then `/* */` block comments. Originally this ran block-first,
+// which meant a `//` line comment containing a literal path-glob-looking
+// substring -- this codebase's own established comment-prose style, e.g.
+// "every other /admin/* page uses" -- got misread as the START of a real
+// /* */ block comment. The block regex then searched forward (still
+// non-greedy per match, but the match itself was bogus) for the next
+// literal "*/" and found one far later in the file -- a real JSX
+// comment's own closer -- silently swallowing every real heading in
+// between, including the page's own <h1>. Confirmed on two real,
+// currently-shipped pages this caused a false missingH1 audit flag on:
+// src/app/business-settings/integrations/page.tsx and
+// src/app/admin/seo-audit/page.tsx (both have exactly one real <h1>).
+// Stripping line comments first removes the "/*"-looking substring
+// (whole line, it's a real comment either way) before the block regex
+// ever sees it.
 export function stripComments(content: string): string {
-  return content.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  return content.replace(/(^|[^:])\/\/.*$/gm, '$1').replace(/\/\*[\s\S]*?\*\//g, ' ');
 }
 
 function resolveImportPath(fromFile: string, specifier: string): string | null {
