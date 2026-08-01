@@ -602,3 +602,24 @@ export const settingCategoryEnum = pgEnum('setting_category', SETTING_CATEGORY_V
 // reconciliation.
 export const PROFESSION_CATEGORY_VALUES = ['job_seeker', 'freelancer', 'business', 'educator', 'recruiter', 'other'] as const;
 export const professionCategoryEnum = pgEnum('profession_category', PROFESSION_CATEGORY_VALUES);
+
+// Business Registration Steps 5-7 — Step 5's "Designation (dropdown:
+// Owner, Co-owner, Manager, Director, Other)," task's own literal
+// 5-value list.
+export const BUSINESS_OWNER_DESIGNATION_VALUES = ['owner', 'co_owner', 'manager', 'director', 'other'] as const;
+export const businessOwnerDesignationEnum = pgEnum('business_owner_designation', BUSINESS_OWNER_DESIGNATION_VALUES);
+
+// Business Registration Steps 5-7 — Step 6's "Price Range: radio
+// buttons, Budget($)/Mid($$)/Upscale($$$)/Luxury($$$$)." Distinct from
+// `businesses.getPriceRange` (SEO Phase 2.1) — that's a computed
+// min/max AED aggregate over a business's own *active* products, never
+// stored; this is the owner's own self-declared budget tier, a
+// separate concept with no product-catalog dependency (a services-only
+// business with no `products` rows at all can still declare itself
+// "$$$"). Kept here in enums.ts, not colocated in businesses.ts, same
+// reasoning as `UAE_EMIRATE_VALUES`/`SUPPLIER_TYPE_VALUES` right above
+// it — the owner-facing radio-button UI needs this list independent of
+// the businesses table's own row type.
+export const PRICE_TIER_VALUES = ['budget', 'mid', 'upscale', 'luxury'] as const;
+export const priceTierEnum = pgEnum('price_tier', PRICE_TIER_VALUES);
+export type PriceTier = (typeof PRICE_TIER_VALUES)[number];

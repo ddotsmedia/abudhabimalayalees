@@ -7,6 +7,7 @@ import {
   businessTypeEnum,
   businessVerificationStatusEnum,
   businessVerificationLevelEnum,
+  priceTierEnum,
   type SupplierType,
 } from './enums';
 
@@ -36,6 +37,27 @@ export type BulkOrderTier = { qty: number; discountPercent: number };
 // `closed: false` with `open`/`close` set means "different hours than
 // usual on this date" (e.g. shortened Ramadan/holiday hours).
 export type HolidayHoursEntry = { date: string; label?: string; closed: boolean; open?: string; close?: string };
+
+// Business Registration Steps 5-7 — Step 7's own literal 5-checkbox
+// legal agreement, colocated the same way as `HolidayHoursEntry` right
+// above. Stored as one jsonb object (not 5 separate boolean columns) —
+// these 5 checkboxes are only ever read/written together as a single
+// "did the owner complete Step 7" event, never queried individually
+// (no filter/report anywhere needs "businesses that accepted the
+// privacy policy but not ToS"), so one column is simpler than five
+// while still keeping each individual consent's own true/false
+// auditable. `acceptedAt` is the real timestamp this was submitted —
+// `businesses.registrationCompletedAt` (see below) mirrors it at the
+// table level so "is this business's registration complete" is a plain
+// indexed-free column check, not a jsonb reach-in.
+export type LegalAgreements = {
+  accurateInfo: boolean;
+  termsOfService: boolean;
+  privacyPolicy: boolean;
+  documentVerification: boolean;
+  communicationConsent: boolean;
+  acceptedAt: string;
+};
 
 // Community business directory — distinct from `ads` (paid banner/campaign
 // listings for the /advertise page). Genuinely new domain, not a reuse of
@@ -274,6 +296,56 @@ export const businesses = pgTable(
   companyVision: text('company_vision'),
   companyValues: jsonb('company_values').$type<string[]>().notNull().default([]),
   aboutHistory: text('about_history'),
+  // Business Registration Steps 5-7 — Step 6's "Services/Products
+  // Offered... multi-select tags... custom tags allowed, max 20."
+  // Deliberately NOT the existing `services` table (Business Directory
+  // Phase 2.1) — that's a full priced product/service catalog
+  // (name/price/duration/category), owner-managed on its own dedicated
+  // page (`business-services-manager.tsx`, not this settings-card
+  // stack). This is the lighter, purely descriptive specialization/
+  // capability tag list shown on the business's own profile card (e.g.
+  // "Italian," "Delivery," "Catering," "Halal") — same jsonb-array-of-
+  // strings shape this table already uses for `supplierTypes`/
+  // `companyValues` rather than a join table, for the same "small,
+  // owner-editable, no independent identity" reasoning. Max 20 enforced
+  // in `updateMyBusiness`'s own zod schema, not here.
+  specializationTags: jsonb('specialization_tags').$type<string[]>().notNull().default([]),
+  // Step 6 "Price Range: radio buttons, Budget($)/Mid($$)/Upscale($$$)/
+  // Luxury($$$$)." See `priceTierEnum`'s own comment (enums.ts) for why
+  // this is distinct from the existing computed `getPriceRange`.
+  // Nullable — most businesses registered before this phase, and any
+  // owner who simply never sets one, have no declared tier.
+  priceTier: priceTierEnum('price_tier'),
+  // Step 6 "Service Areas (Delivery Businesses)... multi-select covered
+  // areas or custom radius." Both kept (an owner can set either, both,
+  // or neither) — a delivery business might describe its coverage as a
+  // named-area list ("Khalifa City, Mussafah") or a plain radius from
+  // its own registered location, and the brief itself offers both as
+  // alternatives rather than picking one. Free-text tags, not a closed
+  // enum — same "real-world variety over a closed enum" reasoning as
+  // `area`/`businessHours` on this same table (a business's coverage
+  // area doesn't reliably map to `UAE_AREA_VALUES`, which is itself
+  // scoped to members' Abu-Dhabi-emirate sub-areas only, not every
+  // emirate a business can be based in).
+  serviceAreas: jsonb('service_areas').$type<string[]>().notNull().default([]),
+  serviceRadiusKm: integer('service_radius_km'),
+  // Step 7 "Legal Agreement" — see `LegalAgreements`'s own comment
+  // above for why this is one jsonb object. Null until the owner
+  // actually completes Step 7 once.
+  legalAgreements: jsonb('legal_agreements').$type<LegalAgreements>(),
+  // Step 7's own "Complete Registration" submit event, set at the same
+  // moment as `legalAgreements` by `acceptLegalAgreements` — a plain
+  // timestamp column (not derived from `legalAgreements.acceptedAt` at
+  // read time) so "has this business finished the full registration
+  // flow" is a trivial `is not null` check for the success-screen logic
+  // and any future admin reporting, independent of the jsonb column's
+  // own shape ever changing. Distinct from `status` (draft/published,
+  // Registration Phase 1's own admin-approval axis) — a business can be
+  // `published` (admin-approved) while its owner never finished the
+  // newer Steps 5-7 flow at all (every business registered before this
+  // phase is in exactly that state), and conversely nothing about
+  // finishing Steps 5-7 changes `status`.
+  registrationCompletedAt: timestamp('registration_completed_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },

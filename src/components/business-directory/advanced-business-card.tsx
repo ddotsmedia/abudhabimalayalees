@@ -3,17 +3,30 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import {
+  Accessibility,
+  Award,
+  Baby,
   BadgeCheck,
   Bike,
+  ChefHat,
   Clock,
+  Compass,
   Heart,
+  Leaf,
   MapPin,
+  Moon,
+  PartyPopper,
+  PawPrint,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Sprout,
   Store,
   TrendingUp,
   TreePine,
+  Users,
   UtensilsCrossed,
+  WheatOff,
   Wifi,
   Wine,
   type LucideIcon,
@@ -44,6 +57,22 @@ const AMENITY_ICONS: Record<Amenity, LucideIcon> = {
   takeout: ShoppingBag,
   outdoor_seating: TreePine,
   alcohol: Wine,
+  // Business Registration Steps 5-7 — icons for the 14 new grouped
+  // amenity values (see `business-amenities.ts`'s own `AMENITY_GROUPS`).
+  handicap_access: Accessibility,
+  catering: ChefHat,
+  private_events: PartyPopper,
+  vegan: Leaf,
+  halal_food: Moon,
+  organic_food: Sprout,
+  gluten_free: WheatOff,
+  women_only: Users,
+  prayer_room: Compass,
+  childcare: Baby,
+  pet_friendly: PawPrint,
+  iso_certified: Award,
+  organic_certified: BadgeCheck,
+  halal_certified: ShieldCheck,
 };
 
 export type AdvancedBusinessCardData = {

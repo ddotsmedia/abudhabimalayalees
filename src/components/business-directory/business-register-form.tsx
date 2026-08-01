@@ -46,6 +46,9 @@ import { ExtractedDataEditor, type LicenseFieldsState } from '@/components/busin
 import { LocationsManager } from '@/components/business-directory/LocationsManager';
 import { OperatingHoursEditor } from '@/components/business-directory/OperatingHoursEditor';
 import { DocumentsVerificationSection } from '@/components/business-directory/DocumentsVerificationSection';
+import { OwnerAuthorizedPersonSection } from '@/components/business-directory/OwnerAuthorizedPersonSection';
+import { ServicesAmenitiesSection } from '@/components/business-directory/ServicesAmenitiesSection';
+import { ReviewLegalSection } from '@/components/business-directory/ReviewLegalSection';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png'] as const;
 // Advanced Business Registration Form — trade-license uploads only (see
@@ -101,6 +104,14 @@ type MyBusiness = {
   // structured per-day hours + date-specific overrides.
   structuredHours: Partial<Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun', { open: string; close: string }[]>> | null;
   holidayHours: { date: string; label?: string; closed: boolean; open?: string; close?: string }[];
+  // Business Registration Steps 5-7 -- `OwnerAuthorizedPersonSection`'s
+  // own contact auto-fill and `ServicesAmenitiesSection`'s own map
+  // preview.
+  phone: string | null;
+  whatsapp: string | null;
+  email: string | null;
+  latitude: number | null;
+  longitude: number | null;
 };
 
 export function BusinessRegisterForm() {
@@ -374,7 +385,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
   return (
     <div className="flex flex-col gap-6">
       {myBusinesses.map((business) => (
-        <div key={business.id} className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
+        <div key={business.id} id={`business-info-${business.id}`} className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
           <div>
             <h2 className="font-heading text-lg font-semibold text-foreground">{business.name}</h2>
             <p className="text-sm text-text-secondary">
@@ -394,10 +405,14 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             subjectName={business.name}
             onSaved={() => utils.businesses.getMyBusinesses.invalidate()}
           />
-          <VerificationStatusBanner businessId={business.id} />
+          <div id={`verification-section-${business.id}`}>
+            <VerificationStatusBanner businessId={business.id} />
+          </div>
           <BusinessHoursEditor businessId={business.id} businessHours={business.businessHours} />
           <OperatingHoursEditor businessId={business.id} structuredHours={business.structuredHours} holidayHours={business.holidayHours} />
-          <LocationsManager businessId={business.id} />
+          <div id={`location-section-${business.id}`}>
+            <LocationsManager businessId={business.id} />
+          </div>
           <CredentialDetailsEditor
             businessId={business.id}
             foundedYear={business.foundedYear}
@@ -419,9 +434,19 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             onSaved={() => utils.businesses.getMyBusinesses.invalidate()}
           />
           <LicenseUploadSection businessId={business.id} businessName={business.name} emirate={business.emirate} />
-          <DocumentsVerificationSection businessId={business.id} businessName={business.name} />
+          <div id={`documents-section-${business.id}`}>
+            <DocumentsVerificationSection businessId={business.id} businessName={business.name} />
+          </div>
           <QuestionsSection businessId={business.id} />
           <SupplierTypesEditor businessId={business.id} supplierTypes={business.supplierTypes} />
+          <OwnerAuthorizedPersonSection
+            businessId={business.id}
+            businessPhone={business.phone}
+            businessWhatsapp={business.whatsapp}
+            businessEmail={business.email}
+          />
+          <ServicesAmenitiesSection businessId={business.id} latitude={business.latitude} longitude={business.longitude} />
+          <ReviewLegalSection businessId={business.id} />
         </div>
       ))}
 
@@ -1659,6 +1684,7 @@ function CertificationsEditor({ businessId }: { businessId: string }) {
       setIssuer('');
       setExpiryDate('');
       setCategory('other');
+      setCertificateFile(null);
     },
   });
   const deleteCertification = trpc.businesses.deleteCertification.useMutation({
@@ -1667,18 +1693,39 @@ function CertificationsEditor({ businessId }: { businessId: string }) {
   const reorderCertifications = trpc.businesses.reorderCertifications.useMutation({
     onSuccess: () => utils.businesses.getCertifications.invalidate({ businessId }),
   });
+  // Business Registration Steps 5-7 — Step 6's "Accreditations &
+  // Certifications... upload certificate." Reuses the new
+  // `uploadCertificationImage` mutation (`businesses.ts`'s own
+  // `businessImageInputSchema`/`uploadBusinessContentImage`, the exact
+  // pattern `uploadLogo` already established) — no new upload route.
+  const uploadCertificationImage = trpc.businesses.uploadCertificationImage.useMutation();
 
   const [name, setName] = useState('');
   const [issuer, setIssuer] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
   const [category, setCategory] = useState<(typeof CERTIFICATE_CATEGORY_VALUES)[number]>('other');
+  const [certificateFile, setCertificateFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const onAdd = () => {
+  const onAdd = async () => {
     setError(null);
     if (!name.trim()) {
       setError('Certification name is required.');
       return;
+    }
+    let logoUrl: string | undefined;
+    if (certificateFile) {
+      try {
+        const dataBase64 = await fileToBase64(certificateFile);
+        const result = await uploadCertificationImage.mutateAsync({
+          businessId,
+          file: { filename: certificateFile.name, contentType: certificateFile.type as (typeof ACCEPTED_TYPES)[number], dataBase64 },
+        });
+        logoUrl = result.url;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not upload certificate image.');
+        return;
+      }
     }
     addCertification.mutate({
       businessId,
@@ -1686,6 +1733,7 @@ function CertificationsEditor({ businessId }: { businessId: string }) {
       issuer: issuer.trim() || undefined,
       expiryDate: expiryDate.trim() || undefined,
       certificateCategory: category,
+      logoUrl,
     });
   };
 
@@ -1772,6 +1820,18 @@ function CertificationsEditor({ businessId }: { businessId: string }) {
           </SelectContent>
         </Select>
       </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`cert-file-${businessId}`} className="text-xs text-text-secondary">
+          Certificate image (optional)
+        </Label>
+        <input
+          id={`cert-file-${businessId}`}
+          type="file"
+          accept={ACCEPTED_TYPES.join(',')}
+          onChange={(e) => setCertificateFile(e.target.files?.[0] ?? null)}
+          className="text-xs text-text-secondary file:mr-2 file:rounded-full file:border-0 file:bg-muted file:px-2.5 file:py-1 file:text-xs file:font-medium"
+        />
+      </div>
       {error && (
         <p role="alert" className="text-sm text-error">
           {error}
@@ -1780,11 +1840,11 @@ function CertificationsEditor({ businessId }: { businessId: string }) {
       <Button
         type="button"
         variant="outline"
-        disabled={addCertification.isPending}
+        disabled={addCertification.isPending || uploadCertificationImage.isPending}
         onClick={onAdd}
         className="w-full sm:w-auto sm:self-start"
       >
-        {addCertification.isPending ? 'Adding...' : 'Add certification'}
+        {addCertification.isPending || uploadCertificationImage.isPending ? 'Adding...' : 'Add certification'}
       </Button>
     </div>
   );

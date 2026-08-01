@@ -4,15 +4,18 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, businessDocuments, businessLocations, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites, businessCategories, businessRegistrationDrafts } from '@/server/db/schema';
+import { businesses, businessDocuments, businessLocations, businessOwners, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites, businessCategories, businessRegistrationDrafts, type LegalAgreements } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
-import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_TYPE_VALUES, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
+import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_TYPE_VALUES, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES, BUSINESS_OWNER_DESIGNATION_VALUES, PRICE_TIER_VALUES } from '@/server/db/schema/enums';
 import { AMENITY_VALUES } from '@/lib/business-amenities';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { runOcr } from '@/lib/ocr';
 import { suggestBusinessCategory } from '@/lib/ai/business-category-suggester';
 import { suggestBusinessCategoryFromTree, type CategoryLeaf } from '@/lib/ai/business-category-tree-suggester';
 import { generateBusinessDescription as generateBusinessDescriptionAi } from '@/lib/ai/business-description-generator';
+import { isValidEmiratesId } from '@/lib/emirates-id-validation';
+import { isValidIban } from '@/lib/iban-validation';
+import { encryptVaultString } from '@/lib/vault-encryption';
 import { isValidUaeLicenseNumberFormat, normalizeLicenseNumber } from '@/lib/uae-license-number';
 import { isSimilarName } from '@/lib/string-similarity';
 import { mapCategoryTreeToLegacy } from '@/lib/business-category-tree-legacy-map';
@@ -1307,6 +1310,17 @@ export const businessesRouter = createTRPCRouter({
         // already exists specifically for "a UAE business's mailing/PO
         // Box address," which is exactly what a postal code is a part
         // of; a second, narrower column would just duplicate it.
+        //
+        // Business Registration Steps 5-7 — Step 6's "Services/Products
+        // Offered" tags (full replace, same as `amenities` above; an
+        // owner clearing every tag sends `[]`, not undefined), price
+        // tier radio, and service-area coverage (named areas and/or a
+        // custom radius — see `businesses.ts`'s own comment on why
+        // both are kept).
+        specializationTags: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+        priceTier: z.enum(PRICE_TIER_VALUES).optional(),
+        serviceAreas: z.array(z.string().trim().min(1).max(120)).max(30).optional(),
+        serviceRadiusKm: z.number().int().min(1).max(500).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1862,6 +1876,241 @@ export const businessesRouter = createTRPCRouter({
     return { success: true };
   }),
 
+  // ============================================================
+  // Business Registration Steps 5-7 — Step 5 (Business Owner &
+  // Authorized Person), most of Step 6 (Services & Specializations —
+  // `specializationTags`/`priceTier`/`serviceAreas`/`serviceRadiusKm`
+  // folded into `updateMyBusiness` above, `amenities` already lived
+  // there since the Advanced Business Directory Listing Page phase,
+  // `uploadCertificationImage` above), and Step 7 (Review & Legal
+  // Agreement). Same non-wizard "new settings-card section" reframing
+  // as Steps 3-4 (see BLOCKERS.md #236/#237) — every procedure below is
+  // owner-only, scoped to a single business by `businessId`.
+  // ============================================================
+
+  // Step 5 — read of the business's own declared owner/authorized-
+  // person record. Bank fields are never returned in decryptable form —
+  // only the plaintext `*Last4` companions plus a `bankAccountNumberSet`/
+  // `bankIbanSet` boolean, so a masked "•••• 1234" can render with no
+  // decrypt round trip (see `business-owners.ts`'s own header comment).
+  getOwnerInfo: protectedProcedure.input(z.object({ businessId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+    if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+    const [row] = await ctx.db.select().from(businessOwners).where(eq(businessOwners.businessId, input.businessId)).limit(1);
+    if (!row) return null;
+    const { bankAccountNumberCiphertext, bankIbanCiphertext, ...rest } = row;
+    return { ...rest, bankAccountNumberSet: !!bankAccountNumberCiphertext, bankIbanSet: !!bankIbanCiphertext };
+  }),
+
+  // Step 5 — "Full name / Nationality / Emirates ID / DOB / Designation
+  // / Contact info / Bank details," one Save for the whole card, same
+  // convention as `CredentialDetailsEditor`/`BulkOrderEditor`'s own
+  // server-side counterparts. Upserts (one row per business — see
+  // `business_owners.businessId`'s unique constraint) rather than
+  // requiring a separate "create" call first. Sending an explicit empty
+  // string for `bankAccountNumber`/`bankIban` clears it (and its
+  // ciphertext); `undefined` leaves whatever's already stored
+  // untouched, same optional-patch convention as `updateMyBusiness`.
+  // Emirates ID/IBAN format validation only — no auto-formatting here
+  // (the client normalizes via `formatEmiratesId` before sending, same
+  // "server validates the exact shape it expects, client formats"
+  // split as `registerBusiness`'s own `phone` field).
+  upsertOwnerInfo: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        fullName: z.string().trim().max(200).optional(),
+        nationality: z.string().trim().max(100).optional(),
+        emiratesId: z
+          .string()
+          .trim()
+          .max(20)
+          .optional()
+          .refine((v) => !v || isValidEmiratesId(v), { message: 'Enter a valid Emirates ID — 784-YYYY-NNNNNNN-N.' }),
+        dateOfBirth: dateInputSchema.optional(),
+        designation: z.enum(BUSINESS_OWNER_DESIGNATION_VALUES).optional(),
+        contactPhone: z.string().trim().max(40).optional(),
+        contactMobile: z.string().trim().max(40).optional(),
+        contactEmail: z
+          .string()
+          .trim()
+          .max(120)
+          .optional()
+          .refine((v) => !v || /.+@.+\..+/.test(v), { message: 'Enter a valid email.' }),
+        bankName: z.string().trim().max(150).optional(),
+        bankAccountNumber: z.string().trim().max(40).optional(),
+        bankAccountHolderName: z.string().trim().max(200).optional(),
+        bankIban: z
+          .string()
+          .trim()
+          .max(50)
+          .optional()
+          .refine((v) => !v || isValidIban(v), { message: 'Enter a valid IBAN.' }),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const { businessId, bankAccountNumber, bankIban, dateOfBirth, ...rest } = input;
+      const patch: Partial<typeof businessOwners.$inferInsert> = { ...rest };
+      if (dateOfBirth !== undefined) patch.dateOfBirth = dateOfBirth ? new Date(dateOfBirth) : null;
+      if (bankAccountNumber !== undefined) {
+        patch.bankAccountNumberCiphertext = bankAccountNumber ? encryptVaultString(bankAccountNumber).ciphertext : null;
+        patch.bankAccountNumberLast4 = bankAccountNumber ? bankAccountNumber.slice(-4) : null;
+      }
+      if (bankIban !== undefined) {
+        patch.bankIbanCiphertext = bankIban ? encryptVaultString(bankIban).ciphertext : null;
+        patch.bankIbanLast4 = bankIban ? bankIban.slice(-4) : null;
+      }
+
+      const [existing] = await ctx.db.select({ id: businessOwners.id }).from(businessOwners).where(eq(businessOwners.businessId, businessId)).limit(1);
+      const [row] = existing
+        ? await ctx.db.update(businessOwners).set({ ...patch, updatedAt: new Date() }).where(eq(businessOwners.id, existing.id)).returning()
+        : await ctx.db.insert(businessOwners).values({ businessId, ...patch }).returning();
+
+      const { bankAccountNumberCiphertext, bankIbanCiphertext, ...returned } = row;
+      return { ...returned, bankAccountNumberSet: !!bankAccountNumberCiphertext, bankIbanSet: !!bankIbanCiphertext };
+    }),
+
+  // Step 5 — "Show extracted data for confirmation" checkbox, same
+  // "owner confirms, no admin gate" posture as `confirmDocumentData`
+  // above (this is the owner's OWN identity data, not a business
+  // compliance document an admin reviews).
+  confirmOwnerIdData: protectedProcedure.input(z.object({ businessId: z.string().uuid() })).mutation(async ({ ctx, input }) => {
+    const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+    if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+    const [row] = await ctx.db.update(businessOwners).set({ idOwnerConfirmed: true, updatedAt: new Date() }).where(eq(businessOwners.businessId, input.businessId)).returning();
+    if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Upload an ID document first.' });
+    return row;
+  }),
+
+  // Step 5 — "Signature Upload... Option 1: Draw... Option 2: Upload."
+  // Both options converge on one stored image + this one mutation — a
+  // canvas-drawn PNG and an uploaded image file are indistinguishable
+  // once base64-encoded, same `businessImageInputSchema`/
+  // `uploadBusinessContentImage` reuse as `uploadLogo` (no new upload
+  // route needed for something this small; `source` is display-only).
+  saveSignature: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid(), source: z.enum(['drawn', 'uploaded']), file: businessImageInputSchema }))
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const signatureUrl = await uploadBusinessContentImage(input.file, 'signatures');
+
+      const [existing] = await ctx.db
+        .select({ id: businessOwners.id, signatureUrl: businessOwners.signatureUrl })
+        .from(businessOwners)
+        .where(eq(businessOwners.businessId, input.businessId))
+        .limit(1);
+      const [row] = existing
+        ? await ctx.db
+            .update(businessOwners)
+            .set({ signatureUrl, signatureSource: input.source, updatedAt: new Date() })
+            .where(eq(businessOwners.id, existing.id))
+            .returning()
+        : await ctx.db.insert(businessOwners).values({ businessId: input.businessId, signatureUrl, signatureSource: input.source }).returning();
+
+      if (existing?.signatureUrl) await deleteStoredFile(existing.signatureUrl);
+      return row;
+    }),
+
+  removeSignature: protectedProcedure.input(z.object({ businessId: z.string().uuid() })).mutation(async ({ ctx, input }) => {
+    const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+    if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+    const [existing] = await ctx.db
+      .select({ id: businessOwners.id, signatureUrl: businessOwners.signatureUrl })
+      .from(businessOwners)
+      .where(eq(businessOwners.businessId, input.businessId))
+      .limit(1);
+    if (!existing) return { success: true };
+
+    await ctx.db.update(businessOwners).set({ signatureUrl: null, signatureSource: null, updatedAt: new Date() }).where(eq(businessOwners.id, existing.id));
+    if (existing.signatureUrl) await deleteStoredFile(existing.signatureUrl);
+    return { success: true };
+  }),
+
+  // Step 7 — "Comprehensive Summary" accordion. One round trip
+  // aggregating every section the review screen shows (business info,
+  // location, owner, services/certifications/licenses, documents),
+  // rather than the client firing 5+ separate queries itself — all read
+  // in parallel here, with the ownership check run once up front.
+  getRegistrationSummary: protectedProcedure.input(z.object({ businessId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const [business] = await ctx.db.select().from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+    if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+    const [ownerRows, locationRows, documentRows, certificationRows, licenseRows] = await Promise.all([
+      ctx.db.select().from(businessOwners).where(eq(businessOwners.businessId, input.businessId)).limit(1),
+      ctx.db.select().from(businessLocations).where(eq(businessLocations.businessId, input.businessId)),
+      ctx.db.select().from(businessDocuments).where(eq(businessDocuments.businessId, input.businessId)),
+      ctx.db.select().from(certifications).where(eq(certifications.businessId, input.businessId)),
+      ctx.db.select().from(licenses).where(eq(licenses.businessId, input.businessId)),
+    ]);
+
+    const ownerRow = ownerRows[0];
+    const owner = ownerRow
+      ? (() => {
+          const { bankAccountNumberCiphertext, bankIbanCiphertext, ...rest } = ownerRow;
+          return { ...rest, bankAccountNumberSet: !!bankAccountNumberCiphertext, bankIbanSet: !!bankIbanCiphertext };
+        })()
+      : null;
+
+    return { business, owner, locations: locationRows, documents: documentRows, certifications: certificationRows, licenses: licenseRows };
+  }),
+
+  // Step 7 — "Complete Registration" submit. `accurateInfo`/
+  // `termsOfService`/`privacyPolicy`/`documentVerification` are each a
+  // `z.literal(true)` — a client that never rendered/checked one of
+  // those 4 mandatory boxes can't silently satisfy this by omitting the
+  // field, every key is required. `communicationConsent` ("I consent to
+  // email & WhatsApp updates") is a genuine opt-in, not a submission
+  // gate — declining marketing/update messages shouldn't block
+  // completing registration; its real true/false is still recorded.
+  // See BLOCKERS.md #237.
+  acceptLegalAgreements: protectedProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        accurateInfo: z.literal(true),
+        termsOfService: z.literal(true),
+        privacyPolicy: z.literal(true),
+        documentVerification: z.literal(true),
+        communicationConsent: z.boolean(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const now = new Date();
+      const legalAgreements: LegalAgreements = {
+        accurateInfo: input.accurateInfo,
+        termsOfService: input.termsOfService,
+        privacyPolicy: input.privacyPolicy,
+        documentVerification: input.documentVerification,
+        communicationConsent: input.communicationConsent,
+        acceptedAt: now.toISOString(),
+      };
+
+      const [updated] = await ctx.db
+        .update(businesses)
+        .set({ legalAgreements, registrationCompletedAt: now, updatedAt: now })
+        .where(eq(businesses.id, input.businessId))
+        .returning();
+      return updated;
+    }),
+
   // Business Directory Phase 8.3 -- minimal certifications CRUD, the
   // unbriefed-but-necessary base table this phase's own task 1 needs a
   // real certification count from (see certifications.ts's own header
@@ -1955,6 +2204,27 @@ export const businessesRouter = createTRPCRouter({
         })
         .returning();
       return row;
+    }),
+
+  // Business Registration Steps 5-7 — Step 6's "Accreditations &
+  // Certifications... upload certificate." `certifications.logoUrl`
+  // already existed (Business Directory Phase 8.3, originally meant for
+  // the issuing body's own logo) but had no real upload path —
+  // `addCertification` above only ever accepted a raw URL string
+  // typed/pasted in. This is the missing piece: same
+  // `businessImageInputSchema`/`uploadBusinessContentImage` reuse as
+  // `uploadLogo`, returning a URL the client then passes straight into
+  // `addCertification`'s existing `logoUrl` input — no new column, no
+  // new table, no rebuild of the certifications feature.
+  uploadCertificationImage: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid(), file: businessImageInputSchema }))
+    .mutation(async ({ ctx, input }) => {
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const url = await uploadBusinessContentImage(input.file, 'certifications');
+      return { url };
     }),
 
   // This table has no ownerId of its own, only a businessId -- ownership
