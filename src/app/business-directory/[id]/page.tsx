@@ -46,8 +46,21 @@ import { translate } from '@/lib/i18n/translate';
 // metadata.ts's own reconciliation comment) — `openGraph.type` is
 // deliberately NOT set for this pageType, so there is exactly one
 // og:type tag, not two.
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ lang?: string }>;
+}): Promise<Metadata> {
   const { id } = await params;
+  // SEO Phase 7.4 — reads the same `?lang=` override the page body below
+  // already resolves (see BusinessAboutSection's own SEO Phase 7.1
+  // partial translation), so `og:locale` reflects the language actually
+  // rendered to a crawler fetching this exact URL, not just the
+  // visitor's cookie-based UI locale.
+  const { lang } = await searchParams;
+  const locale = await getServerLocale(lang);
   const caller = await getServerCaller();
   const business = await caller.businesses.getById({ id }).catch((err) => {
     if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
@@ -66,6 +79,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     verificationLevel: business.verificationLevel,
     path: `/business-directory/${id}`,
     image,
+    locale,
   });
 }
 

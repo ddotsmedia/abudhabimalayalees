@@ -8,7 +8,7 @@ import { CategoryProductsGrid } from '@/components/business-directory/category-p
 import { FeaturedInCategoryBanner } from '@/components/business-directory/featured-in-category-banner';
 import { getServerLocale } from '@/lib/i18n/server';
 import { translate } from '@/lib/i18n/translate';
-import { buildHreflangAlternates, getSiteUrl } from '@/lib/metadata';
+import { getPageMetadata } from '@/lib/metadata';
 
 // Business Directory Phase 10.2 task 4 — "/categories/[slug] shows all
 // products in that category + subcategories," a genuinely new route
@@ -20,20 +20,35 @@ import { buildHreflangAlternates, getSiteUrl } from '@/lib/metadata';
 // `CategoryProductsGrid` for the actual filterable/paginated product
 // listing, which needs real interactivity the same way `ProductsGrid`
 // does.
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+// SEO Phase 7.4 — this page had a hand-rolled literal `Metadata` object
+// with only title/description/alternates (SEO Phase 7.1 added the
+// `alternates.languages` hreflang directly rather than migrating the
+// whole shape for one unrelated feature — see BLOCKERS.md #204). This
+// phase needs OG/Twitter/robots/og:locale here too; adding those as 3
+// more hand-rolled fields would triple the duplication Phase 7.1 chose
+// to accept once, so this migrates the page onto the same centralized
+// `getPageMetadata` every other detail page uses (title/description
+// content unchanged, format only — see BLOCKERS.md #238).
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ lang?: string }>;
+}): Promise<Metadata> {
   const { slug } = await params;
+  const { lang } = await searchParams;
+  const locale = await getServerLocale(lang);
   const caller = await getServerCaller();
   const page = await caller.categories.getCategoryPage({ slug });
-  if (!page) return { title: 'Category | Abu Dhabi Malayalees' };
-  return {
-    title: `${page.category.name} | Abu Dhabi Malayalees`,
-    description: page.category.description ?? `Browse ${page.category.name} products from Malayalee-owned businesses.`,
-    // SEO Phase 7.1 — this page never went through the centralized
-    // `getPageMetadata` (it predates that helper's pageType union), so
-    // hreflang is added directly here rather than migrating this page's
-    // whole metadata shape as a side effect of one unrelated feature.
-    alternates: { canonical: `${getSiteUrl()}/categories/${slug}`, languages: buildHreflangAlternates(`/categories/${slug}`) },
-  };
+  if (!page) return getPageMetadata({ pageType: 'notFound', entityLabel: 'Category' });
+  return getPageMetadata({
+    pageType: 'categoryDetail',
+    name: page.category.name,
+    description: page.category.description,
+    path: `/categories/${slug}`,
+    locale,
+  });
 }
 
 export default async function CategoryPage({

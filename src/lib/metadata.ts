@@ -6,7 +6,9 @@ import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { CLASSIFIED_CATEGORY_LABELS, CLASSIFIED_CONDITION_LABELS } from '@/components/classifieds/classified-constants';
 import { JOB_TYPE_LABELS } from '@/components/jobs/job-card';
 import { NEWS_CATEGORY_LABELS } from '@/components/news/news-card';
+import { EVENT_CATEGORY_LABELS } from '@/components/events/event-card';
 import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
+import type { Locale } from '@/lib/i18n/dictionaries';
 
 // SEO Phase 1.1 task 1 — the one place every page's `generateMetadata`
 // funnels through. Every label lookup above is imported from the same
@@ -47,15 +49,66 @@ import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
 // photo, news featured image) — the shared 1200x630 GENERATED fallback
 // does not count as a real photo for this purpose, so a page with no
 // real content image gets `summary` even though `og:image` still
-// renders something. `twitter:creator`/`twitter:site` are never set —
-// see BLOCKERS.md, this app has no real Twitter/X handle to attribute
-// them to, and both are genuinely optional per the Twitter Card spec.
+// renders something.
+//
+// SEO Phase 7.4 — a later brief (mislabeled "SEO Phase 7.1" by whoever
+// wrote it — the real 7.1 in this project's own numbering already
+// shipped hreflang, see BLOCKERS.md #238) re-asked for most of what
+// Phase 1.1-1.3 above already built. This phase is the real gap-closing
+// pass: (1) `twitter:creator` is NOW set, to the real handle this brief
+// supplies (`@abudhabimalayalees`) — Phase 1.3's own "no real handle
+// exists" blocker is resolved by this brief itself, not reversed
+// arbitrarily; `twitter:site` is still left unset, since only
+// `twitter:creator` was actually asked for and this app has exactly one
+// account, not a separate "site" vs "author" identity worth inventing a
+// second field for. (2) `og:locale` is new — mapped from this app's
+// real 3-locale `Locale` union (`en`/`ar`/`ml` -> `en_US`/`ar_AE`/
+// `ml_IN`, Facebook's own documented locale format), but — same honesty
+// principle Phase 7.1 used for hreflang — only genuinely varies per
+// request on the 3 pageTypes that actually have real per-`?lang=`
+// rendered content (`business`, `classifiedDetail`, the new
+// `categoryDetail`); every other pageType hardcodes `en_US`, the real
+// language its content actually is, rather than reading the visitor's
+// cookie-based UI locale and claiming a translation that doesn't exist
+// server-content-wise. (3) `robots` (`index, follow,
+// max-image-preview:large`) is new on every real branch, `noindex,
+// nofollow` on `notFound` — Next never emits this tag unless a page
+// sets it, so it was simply absent before, not defaulted to anything.
+// See BLOCKERS.md #238 for the full reconciliation, including what was
+// deliberately NOT built (a tRPC metadata-router layer, owner-settable
+// `og_image_url`/`og_description` override columns).
 
 const TITLE_MAX = 59; // "< 60 chars"
 const DESCRIPTION_MAX = 159; // "< 160 chars"
 const SITE_NAME = 'Abu Dhabi Malayalees';
 const TITLE_SUFFIX = ` - ${SITE_NAME}`;
 const ELLIPSIS = '…';
+
+// SEO Phase 7.4 — real handle this brief supplies; Phase 1.3 deliberately
+// left `twitter:creator` unset for the opposite reason (no real handle
+// existed at the time). Twitter's own accepted format includes the `@`.
+const TWITTER_CREATOR = '@abudhabimalayalees';
+
+// SEO Phase 7.4 — Facebook/OpenGraph's own documented `og:locale` format
+// (language_TERRITORY, not a bare BCP-47 tag) for this app's real
+// 3-locale union. `ar_AE`/`ml_IN` are real, correct territory pairings
+// for this app's actual audience (UAE-based Arabic/Malayalam readers),
+// not arbitrary defaults.
+const OG_LOCALE_MAP: Record<Locale, string> = {
+  en: 'en_US',
+  ar: 'ar_AE',
+  ml: 'ml_IN',
+};
+
+// SEO Phase 7.4 — Next emits no `<meta name="robots">` tag at all unless
+// a page sets `metadata.robots` (confirmed: every page before this phase
+// had none, apart from the admin layout's own `{ index: false, follow:
+// false }`). `max-image-preview: large` is the one non-default directive
+// this brief asks for by name — without it Google may serve a
+// thumbnail-sized image preview in search results instead of a large
+// one, even for a page that's otherwise fully indexable.
+const DEFAULT_ROBOTS: NonNullable<Metadata['robots']> = { index: true, follow: true, 'max-image-preview': 'large' };
+const NOT_FOUND_ROBOTS: NonNullable<Metadata['robots']> = { index: false, follow: false };
 
 // Business Directory Phase 8.1's own VerificationTierBadge keeps its
 // TIER_LABELS module-private (not exported) — duplicating these 3 short
@@ -372,6 +425,11 @@ export interface PageMetadataResult {
   // (not `NonNullable<...>`) specifically so `null` is a valid value
   // callers can pass.
   alternates?: Metadata['alternates'];
+  // SEO Phase 7.4 — see DEFAULT_ROBOTS/NOT_FOUND_ROBOTS above; every
+  // branch below sets one or the other explicitly, never omitted (an
+  // omitted `robots` key just means Next renders no tag at all, which
+  // is what every page before this phase actually did).
+  robots: Metadata['robots'];
   // SEO Phase 1.2 — only ever set on the 'homepage' branch. Discovered
   // live via curl, not assumed: Next's `opengraph-image.tsx` file
   // convention takes priority over a route's own config-based
@@ -418,6 +476,12 @@ function buildOpenGraph(input: {
   path: string;
   image: OgImage | null;
   type?: 'website' | 'profile';
+  // SEO Phase 7.4 — real per-request locale for the 3 pageTypes that
+  // actually have `?lang=`-driven translated content; every other
+  // caller omits this and gets the real default ('en' -> 'en_US'), see
+  // the module-level Phase 7.4 comment above for why that's the honest
+  // choice rather than reading the visitor's cookie locale everywhere.
+  locale?: Locale;
 }): NonNullable<Metadata['openGraph']> {
   const resolvedImage = resolveSocialImage(input.image);
   const base = {
@@ -426,6 +490,7 @@ function buildOpenGraph(input: {
     url: `${getSiteUrl()}${input.path}`,
     siteName: SITE_NAME,
     images: [resolvedImage],
+    locale: OG_LOCALE_MAP[input.locale ?? 'en'],
   };
   return input.type ? { ...base, type: input.type } : base;
 }
@@ -454,6 +519,9 @@ function buildTwitter(input: {
     title: input.title,
     description: input.description,
     images: [resolvedImage],
+    // SEO Phase 7.4 — see the module-level comment: Phase 1.3 left this
+    // unset because no real handle existed; this brief supplies one.
+    creator: TWITTER_CREATOR,
   };
 }
 
@@ -483,6 +551,9 @@ export type PageMetadataInput =
       verificationLevel: string;
       path: string;
       image: OgImage | null;
+      // SEO Phase 7.4 — real `?lang=`-resolved locale (see BusinessAboutSection's
+      // own SEO Phase 7.1 partial translation); optional, defaults to 'en'.
+      locale?: Locale;
     }
   | {
       pageType: 'member';
@@ -519,6 +590,10 @@ export type PageMetadataInput =
       condition: string;
       path: string;
       image: OgImage | null;
+      // SEO Phase 7.4 — see the 'business' variant's own comment; this
+      // is the second of the 3 pageTypes with real `?lang=` content
+      // (RelatedListings' SEO Phase 7.1 translation).
+      locale?: Locale;
     }
   | { pageType: 'classifiedsList' }
   | {
@@ -540,6 +615,49 @@ export type PageMetadataInput =
       path: string;
     }
   | { pageType: 'jobsList' }
+  // SEO Phase 7.4 — `/events/[id]` had NO metadata export at all before
+  // this phase (confirmed via grep, the one genuine gap this brief's
+  // literal page list pointed at that actually was missing — see
+  // BLOCKERS.md #238). Modeled directly on `jobDetail` above: `events`
+  // has its own real `metaTitle`/`metaDescription` override columns
+  // (checked in src/server/db/schema/events.ts), the same pattern
+  // `newsArticle` below already established for `posts`, so those are
+  // preferred verbatim (still truncated) over the computed title/body
+  // when an organizer set them.
+  | {
+      pageType: 'eventDetail';
+      title: string;
+      metaTitle: string | null;
+      metaDescription: string | null;
+      description: string;
+      category: string;
+      venue: string | null;
+      city: string | null;
+      path: string;
+      image: OgImage | null;
+    }
+  // SEO Phase 7.4 — `/events` (the list page) already had a bare static
+  // `metadata` object (title/description only, no OG/Twitter/canonical/
+  // robots) — migrated onto this centralized builder the same way
+  // `businessList`/`memberList` were in Phase 1.3, rather than hand-
+  // adding 4 more fields to a one-off literal.
+  | { pageType: 'eventsList' }
+  // SEO Phase 7.4 — `/categories/[slug]` (Business Directory Phase 10.2)
+  // predates the `pageType` union and Phase 7.1 deliberately added its
+  // hreflang directly rather than migrating it (see that page's own
+  // comment). This phase needs to add OG/Twitter/robots/og:locale to it
+  // too — 3 more concerns on top of the 1 (canonical) Phase 7.1 already
+  // hand-added would mean 4 duplicated concerns instead of 1; migrating
+  // it onto the shared builder now (its title/description content is
+  // unchanged, format only) is the smaller total diff and matches this
+  // file's own "never a second hand-rolled implementation" precedent.
+  | {
+      pageType: 'categoryDetail';
+      name: string;
+      description: string | null;
+      path: string;
+      locale?: Locale;
+    }
   | {
       pageType: 'newsArticle';
       title: string;
@@ -616,13 +734,14 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // is emitted via a raw <meta> tag the page itself renders (see
         // getOgTypeOverride / the reconciliation comment above), not
         // through this typed field.
-        openGraph: buildOpenGraph({ title, description, path: input.path, image: input.image }),
+        openGraph: buildOpenGraph({ title, description, path: input.path, image: input.image, locale: input.locale }),
         twitter: buildTwitter({ title, description, image: input.image }),
         // Detail page — canonicalizes to its OWN real id URL, never the
         // `/business-directory` list page (the exact "wrong target"
         // mistake the task warns against).
         // SEO Phase 7.1 task 3 — hreflang alternates (en/ar/ml/x-default).
         alternates: { canonical: toAbsoluteUrl(input.path), languages: buildHreflangAlternates(input.path) },
+        robots: DEFAULT_ROBOTS,
       };
     }
 
@@ -647,6 +766,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
           openGraph: buildOpenGraph({ title, description, path: input.path, image: input.image, type: 'profile' }),
           twitter: buildTwitter({ title, description, image: input.image }),
           alternates: { canonical: toAbsoluteUrl(input.path) },
+          robots: DEFAULT_ROBOTS,
         };
       }
 
@@ -662,6 +782,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // Detail page — canonicalizes to its own /directory/[id] URL,
         // never the /directory list page.
         alternates: { canonical: toAbsoluteUrl(input.path) },
+        robots: DEFAULT_ROBOTS,
       };
     }
 
@@ -676,12 +797,13 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         keywords: buildKeywords(categoryLabel, input.uaeArea, conditionLabel),
         // No `type` here either — 'product' is a raw <meta> override,
         // same reasoning as the business case above.
-        openGraph: buildOpenGraph({ title, description, path: input.path, image: input.image }),
+        openGraph: buildOpenGraph({ title, description, path: input.path, image: input.image, locale: input.locale }),
         twitter: buildTwitter({ title, description, image: input.image }),
         // Detail page — canonicalizes to its own /classifieds/[id] URL,
         // never the /classifieds list page.
         // SEO Phase 7.1 task 3 — hreflang alternates (en/ar/ml/x-default).
         alternates: { canonical: toAbsoluteUrl(input.path), languages: buildHreflangAlternates(input.path) },
+        robots: DEFAULT_ROBOTS,
       };
     }
 
@@ -707,6 +829,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // wired as an async function despite the value never actually
         // depending on searchParams.
         alternates: { canonical: toAbsoluteUrl('/classifieds') },
+        robots: DEFAULT_ROBOTS,
       };
     }
 
@@ -728,6 +851,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // Detail page — canonicalizes to its own /jobs/[id] URL, never
         // the /jobs list page.
         alternates: { canonical: toAbsoluteUrl(input.path) },
+        robots: DEFAULT_ROBOTS,
       };
     }
 
@@ -747,6 +871,71 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // canonical is correct and sufficient here, no pagination-
         // stripping logic invented for a param that never occurs.
         alternates: { canonical: toAbsoluteUrl('/jobs') },
+        robots: DEFAULT_ROBOTS,
+      };
+    }
+
+    case 'eventDetail': {
+      const categoryLabel = EVENT_CATEGORY_LABELS[input.category] ?? input.category;
+      const locationSuffix = [input.venue, input.city].filter(Boolean).join(', ');
+      // SEO Phase 7.4 — events have their own real `metaTitle`/
+      // `metaDescription` override columns (see the union's own comment
+      // above), same author-override precedent `newsArticle` below
+      // already established for `posts` — preferred verbatim when set,
+      // still truncated so a 300-char override can't break the limit.
+      const title = input.metaTitle?.trim() ? truncateTitle(input.metaTitle) : buildTitle(input.title);
+      const description = input.metaDescription?.trim()
+        ? truncateDescription(input.metaDescription)
+        : buildDescription(input.description, locationSuffix ? `${categoryLabel} in ${locationSuffix}.` : `${categoryLabel} event.`);
+      return {
+        title,
+        description,
+        keywords: buildKeywords(categoryLabel, input.venue, input.city),
+        openGraph: buildOpenGraph({ title, description, path: input.path, image: input.image, type: 'website' }),
+        twitter: buildTwitter({ title, description, image: input.image }),
+        // Detail page — canonicalizes to its own /events/[id] URL, never
+        // the /events list page.
+        alternates: { canonical: toAbsoluteUrl(input.path) },
+        robots: DEFAULT_ROBOTS,
+      };
+    }
+
+    case 'eventsList': {
+      const title = truncateTitle(`Events${TITLE_SUFFIX}`);
+      const description = truncateDescription('Cultural nights, festivals and community gatherings hosted by Abu Dhabi Malayalees.');
+      return {
+        title,
+        description,
+        keywords: buildKeywords('Events', 'Community Events', 'Abu Dhabi Malayalees', 'UAE'),
+        openGraph: buildOpenGraph({ title, description, path: '/events', image: null, type: 'website' }),
+        twitter: buildTwitter({ title, description, image: null }),
+        // events-browser.tsx's own `page` state has no URL sync (same
+        // plain `useState(1)` pattern as jobs/directory above), so a
+        // plain self-referential canonical is correct here.
+        alternates: { canonical: toAbsoluteUrl('/events') },
+        robots: DEFAULT_ROBOTS,
+      };
+    }
+
+    case 'categoryDetail': {
+      const title = buildTitle(input.name);
+      const description = input.description?.trim()
+        ? buildDescription(input.description, '')
+        : truncateDescription(`Browse ${input.name} products from Malayalee-owned businesses.`);
+      return {
+        title,
+        description,
+        keywords: buildKeywords(input.name, 'Business Directory', 'Abu Dhabi Malayalees'),
+        // No image field exists on categories at all (checked) — always
+        // the shared generated fallback.
+        openGraph: buildOpenGraph({ title, description, path: input.path, image: null, type: 'website', locale: input.locale }),
+        twitter: buildTwitter({ title, description, image: null }),
+        // Detail page — canonicalizes to its own /categories/[slug] URL.
+        // SEO Phase 7.1 task 3 — hreflang alternates (en/ar/ml/x-default),
+        // unchanged from what that page's own generateMetadata already
+        // hand-set before this migration.
+        alternates: { canonical: toAbsoluteUrl(input.path), languages: buildHreflangAlternates(input.path) },
+        robots: DEFAULT_ROBOTS,
       };
     }
 
@@ -769,6 +958,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // Detail page — canonicalizes to its own /news/[slug] URL, never
         // the /news list page.
         alternates: { canonical: toAbsoluteUrl(input.path) },
+        robots: DEFAULT_ROBOTS,
       };
     }
 
@@ -793,6 +983,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // BLOCKERS.md).
         alternates: { canonical: toAbsoluteUrl('/') },
         metadataBase: new URL(getSiteUrl()),
+        robots: DEFAULT_ROBOTS,
       };
     }
 
@@ -819,6 +1010,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // real reachable URL for this list — a plain self-referential
         // canonical is correct and sufficient here.
         alternates: { canonical: toAbsoluteUrl('/directory') },
+        robots: DEFAULT_ROBOTS,
       };
     }
 
@@ -848,6 +1040,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // canonical, deliberately ignoring emirate/city/category query
         // params on this one shared list URL.
         alternates: { canonical: toAbsoluteUrl('/business-directory') },
+        robots: DEFAULT_ROBOTS,
       };
     }
 
@@ -870,6 +1063,10 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // Phase 1.2 call for og:url this phase isn't relitigating, but
         // not one worth repeating for the new canonical field).
         alternates: null,
+        // SEO Phase 7.4 — a real 404 shouldn't be indexed or followed;
+        // same posture as the admin layout's own noindex, just per-page
+        // instead of section-wide.
+        robots: NOT_FOUND_ROBOTS,
       };
     }
   }

@@ -49,8 +49,19 @@ function classifiedMapEmbedSrc(uaeArea: keyof typeof UAE_AREA_COORDINATES): stri
 // image, resolved once via `resolveContentImage`. `og:type` ('product')
 // is a raw <meta> tag rendered in this page's own JSX below, same
 // reconciliation as the business page — see metadata.ts's own comment.
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ lang?: string }>;
+}): Promise<Metadata> {
   const { id } = await params;
+  // SEO Phase 7.4 — same `?lang=` -> `og:locale` wiring as the business
+  // detail page's own generateMetadata (see that file's comment); reads
+  // the same override RelatedListings' SEO Phase 7.1 translation uses.
+  const { lang } = await searchParams;
+  const locale = await getServerLocale(lang);
   const caller = await getServerCaller();
   const item = await caller.classifieds.getById({ id }).catch((err) => {
     if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
@@ -68,6 +79,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     condition: item.condition,
     path: `/classifieds/${id}`,
     image,
+    locale,
   });
 }
 

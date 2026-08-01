@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
 import { TRPCError } from '@trpc/server';
 import { CalendarDays, MapPin, Wallet, Users, Mail, Phone, Lock, Globe } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
@@ -7,6 +8,39 @@ import { SiteFooter } from '@/components/site-footer';
 import { Button } from '@/components/ui/button';
 import { EVENT_CATEGORY_LABELS, formatEventDate, formatEventPrice } from '@/components/events/event-card';
 import { getServerCaller } from '@/lib/trpc/server';
+import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
+
+// SEO Phase 7.4 — this route had NO metadata export at all before this
+// phase (confirmed via grep — the one real gap this brief's own page
+// list pointed at that genuinely didn't already exist, unlike the rest
+// of this brief's asks which SEO Phase 1.1-1.3 already shipped). Thin
+// wrapper over the centralized getPageMetadata, same shape as
+// jobs/[id]/page.tsx's own generateMetadata. `getById` already gates to
+// `status: 'published'` (see events.ts), so a draft/unpublished event
+// never generates real metadata either.
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const caller = await getServerCaller();
+  const event = await caller.events.getById({ id }).catch((err) => {
+    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    throw err;
+  });
+  if (!event) return getPageMetadata({ pageType: 'notFound', entityLabel: 'Event' });
+
+  const image = await resolveContentImage(event.featuredImage);
+  return getPageMetadata({
+    pageType: 'eventDetail',
+    title: event.title,
+    metaTitle: event.metaTitle,
+    metaDescription: event.metaDescription,
+    description: event.description,
+    category: event.category,
+    venue: event.venue,
+    city: event.city,
+    path: `/events/${id}`,
+    image,
+  });
+}
 
 export default async function EventDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
