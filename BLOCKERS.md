@@ -12529,3 +12529,252 @@ instruction and may need revisiting.
        headless browser here, same family as #cross-phase gap list in
        #129/#132/etc.) — both code-reviewed and `tsc`/`eslint`-clean, not
        independently re-tested.
+
+237. **Business Registration Steps 5-7 (2026-08-01) — Owner, Services &
+     Review.** Same brief-was-written-as-a-literal-wizard situation as
+     #235/#236 ("Step 5 of 7"/"Step 6 of 7"/"Step 7 of 7") — this form
+     stays the deliberate non-wizard #235 already established. Every
+     new piece below is rendered as a new settings-card section inside
+     `business-register-form.tsx`'s existing per-business stack
+     (alongside `LocationsManager`/`OperatingHoursEditor`/
+     `DocumentsVerificationSection`/`CertificationsEditor`), not a
+     fabricated 3-more-steps wizard.
+     - **Operating Hours (Step 6) — not rebuilt.** Re-read
+       `OperatingHoursEditor` (#236) before touching this: per-day
+       hours, a 24h toggle, copy-to-all, 3 presets, and date-specific
+       holiday overrides already exist and already render in this same
+       stack. Nothing added.
+     - **Certifications (Step 6) — extended, not rebuilt.**
+       `CertificationsEditor` (Business Directory Phase 8.3/8.4)
+       already existed with name/issuer/expiry/category CRUD +
+       reordering. It had NO real file-upload path though —
+       `addCertification`'s `logoUrl` only ever accepted a raw pasted
+       URL string. Added the one missing piece: `uploadCertificationImage`
+       (reuses `businesses.ts`'s own `businessImageInputSchema`/
+       `uploadBusinessContentImage`, the exact `uploadLogo` pattern —
+       no new upload route), wired into the existing add-certification
+       form as an optional file input. No new column, no new table.
+     - **Owner ID document — a deliberate, disclosed near-duplicate of
+       Steps 3-4's `id_copy` business-document slot, not a reuse of
+       it.** `DocumentsVerificationSection` (#236) already has an "ID
+       Copy" upload slot writing to `business_documents` with
+       `OcrExtractedFields` (businessName/licenseNumber/issuer/
+       expiryDate/confidence) — a business-document-shaped OCR result.
+       Step 5 needs a genuinely different field set (a *person's*
+       fullName/idNumber/nationality/dateOfBirth/expiryDate), which
+       that shape can't hold without misusing a field (e.g. jamming an
+       ID number into `licenseNumber`). Rather than force a fit, this
+       phase adds its own `business_owners.idDocumentUrl`/
+       `idOcrExtractedData` (a new `OwnerIdExtractedFields` type),
+       its own upload route (`/api/businesses/upload-owner-id`), its
+       own OCR fallback (`src/lib/owner-id-ocr.ts`, sibling to
+       `ocr.ts`'s `extractFields`, different regex set), and its own
+       Vision extractor (`src/lib/ai/owner-id-vision-extractor.ts`,
+       sibling to `document-vision-extractor.ts`). The pre-existing
+       `id_copy` business-document slot from #236 is left completely
+       untouched — an owner may end up uploading their ID copy in two
+       places (the generic business-documents checklist AND the
+       dedicated owner-identity record); that overlap is a real,
+       disclosed UX redundancy this phase chose not to resolve rather
+       than risk breaking either existing path or fabricating a shared
+       shape that fits neither well.
+     - **Signature upload — hand-rolled `<canvas>`, no new dependency.**
+       `SignaturePad.tsx` uses plain pointer events (mouse+touch+pen in
+       one handler) to draw, `toDataURL('image/png')` to save — same
+       precedent as `PhotoCropModal`/`CoverCropModal`. Explicitly did
+       NOT add `signature_pad`/`react-signature-canvas`; the lift was
+       small enough not to justify it. Both the drawn canvas and the
+       "upload an image" alternative converge on the same
+       `businessImageInputSchema` base64 shape `uploadLogo` already
+       established, so `saveSignature` is one mutation for both paths
+       (no new raw upload route needed for something this small).
+     - **IBAN validation — hand-rolled MOD-97 (ISO 7064), no new
+       dependency.** `src/lib/iban-validation.ts` implements the real,
+       public, standardized checksum (not a stub) — verified against a
+       known-valid UK IBAN example and a real UAE IBAN before wiring it
+       in. Explicitly did NOT add `iban`/`ibantools`. UAE IBANs are
+       additionally checked for the real fixed 23-character length;
+       other countries only get the generic 15-34 length + MOD-97
+       checks, since this app only ever collects UAE bank details.
+     - **Emirates ID — format validation only, not a checksum.** UAE's
+       federal authority has never published Emirates ID's internal
+       check-digit algorithm (unlike IBAN's public MOD-97), so
+       `src/lib/emirates-id-validation.ts` validates shape only
+       (`784-YYYY-NNNNNNN-N`, 15 digits) — same "format check, not a
+       registry lookup" posture `uae-license-number.ts` already
+       established for trade license numbers. Kept as its own file
+       rather than folded into `nap-validation.ts` (that file's own
+       header comment scopes it specifically to phone formats shared
+       by two routers).
+     - **Bank account number / IBAN — encrypted at rest via the
+       existing vault-encryption helpers, Emirates ID is not.**
+       `src/lib/vault-encryption.ts` (AES-256-GCM, Registration Phase
+       4.4's document-vault key) already existed and was reused
+       directly for `bankAccountNumberCiphertext`/`bankIbanCiphertext`
+       — real funds-movement-adjacent credentials, matching the
+       brief's own "For verification only" warning. The Emirates ID
+       number is stored in plain varchar, not encrypted — a national ID
+       number alone isn't a funds-movement credential the way a bank
+       account/IBAN is, and every other UAE-format identifier already
+       in this schema (trade license numbers, phone numbers) is
+       likewise plain text. Both bank fields get a plaintext `*Last4`
+       companion column specifically so a masked "•••• 1234" display
+       never needs a decrypt round trip — no procedure in this phase
+       ever returns the ciphertext or a decrypted value over the wire
+       (verified in the `getOwnerInfo`/`getRegistrationSummary`
+       response shapes and re-confirmed live, see Verified below).
+     - **Countries list — hand-rolled, no new dependency.** Checked
+       first: no country list or `world-countries`/`i18n-iso-countries`
+       -style package exists anywhere in this repo. `src/lib/countries.ts`
+       is a plain 205-entry array (195 UN member states + Hong Kong/
+       Macau/Taiwan/Palestine/Kosovo/Vatican City/Faroe Islands/
+       Greenland/Gibraltar/Bermuda/Cayman Islands — common additions
+       real nationality dropdowns include), satisfying the brief's
+       "200+ countries" without adding a dependency for a static list
+       that never changes at runtime.
+     - **Price tier — a new, separate concept from the existing
+       `getPriceRange`.** SEO Phase 2.1's `businesses.getPriceRange` is
+       a *computed* min/max AED aggregate over a business's own active
+       `products` rows — it returns `null` for any business with no
+       product catalog. Step 6's "Budget($)/Mid($$)/Upscale($$$)/
+       Luxury($$$$)" radio is the owner's own *self-declared* tier, no
+       product-catalog dependency at all (a services-only business can
+       set "$$$" with zero products). New `priceTierEnum` column,
+       genuinely additive, no overlap.
+     - **Specialization tags — a new, lighter concept from the existing
+       `services` table.** Business Directory Phase 2.1's `services`
+       table is a full priced product/service catalog (name/price/
+       duration/category), owner-managed on its own dedicated page
+       (`business-services-manager.tsx`, not this settings-card stack)
+       — confirmed via grep before assuming it didn't exist. Step 6's
+       "Services/Products Offered... tags" is the lighter, purely
+       descriptive specialization list shown on the profile card (e.g.
+       "Italian," "Delivery," "Halal") — a new `specializationTags`
+       jsonb string array on `businesses` (max 20, enforced server-side
+       in `updateMyBusiness`'s zod schema), same shape this table
+       already uses for `supplierTypes`/`companyValues`.
+     - **Amenities — extended in place, not replaced.** The existing
+       `AMENITY_VALUES`/`businesses.amenities` column (Business
+       Directory Phase, jsonb string array) already covered 7 values.
+       Step 6's 5 named groups (Facilities/Dining/Dietary/Services/
+       Certifications) are additive: 14 new values added to the same
+       list, plus a display-only `AMENITY_GROUPS` grouping map — still
+       one flat jsonb array server-side, grouping is a pure UI concern.
+       `advanced-business-card.tsx`'s own `AMENITY_ICONS` `Record<Amenity,
+       LucideIcon>` had to stay exhaustive against the wider list (found
+       via `tsc`, not search) — 14 icons added (Accessibility/ChefHat/
+       PartyPopper/Leaf/Moon/Sprout/WheatOff/Users/Compass/Baby/
+       PawPrint/Award/BadgeCheck/ShieldCheck), nothing else in that file
+       touched.
+     - **Service areas — map preview is a pin, not a radius circle.**
+       Step 6's "map visualization" for delivery service areas reuses
+       `LocationMapPreview` (#236, a standalone Mapbox pin plotter) to
+       show the business's own registered location — it does NOT draw
+       a radius-circle overlay for the `serviceRadiusKm` field. A real
+       Mapbox circle/geofence layer is a materially bigger scope
+       increase than this phase's time budget; disclosed here as a
+       simplification, not shipped as if it were a full radius
+       visualization.
+     - **Legal Agreement checkboxes — the 5th (communication consent)
+       is a real opt-in, not a submission gate.** The brief's own
+       "disabled until all checked" is ambiguous about whether "I
+       consent to email & WhatsApp updates" blocks submission too.
+       Interpreted as: the 4 mandatory legal boxes (accurate info, ToS,
+       Privacy Policy, document-verification authorization) are each a
+       server-side `z.literal(true)` — a client can't silently satisfy
+       these by omitting the field — while `communicationConsent` is a
+       genuine `z.boolean()` that can be `false` and still complete
+       registration. Declining marketing/update messages shouldn't
+       block finishing a business registration; its real true/false is
+       still recorded in `legalAgreements` for later use by any
+       notification-preference logic.
+     - **`registrationCompletedAt` — a new column, deliberately
+       independent of the existing `status` (draft/published).** A
+       business can be `published` (admin-approved, Registration Phase
+       1's own axis) while its owner never touched the newer Steps 5-7
+       flow at all — every business registered before this phase is in
+       exactly that state. `acceptLegalAgreements` sets this plain
+       timestamp (not derived from the `legalAgreements` jsonb at read
+       time) so "did this business finish the full flow" is a trivial
+       `is not null` check, and the success screen in `ReviewLegalSection`
+       keys off it directly.
+     - **Legal text — real ToS/Privacy Policy pages already exist**
+       (`/terms-of-service`, `/privacy-policy`, confirmed before
+       writing this) — linked directly rather than inventing new pages.
+       The 5 checkboxes' own "expand" detail text is original, short,
+       plain-English copy written for this phase (not pulled from any
+       real legal document), same posture as this codebase's other
+       disclosure-style copy.
+     - **Review accordion "Edit X" shortcuts — anchor scroll, not a
+       real router navigation.** `ReviewLegalSection`'s accordion links
+       call `scrollIntoView` against `id` attributes added to the
+       relevant existing sections (`business-info-`, `location-section-`,
+       `owner-section-`, `services-section-`, `documents-section-`,
+       `verification-section-` + the business id) — all in the same
+       single-page settings-card stack, so a real navigation was never
+       necessary.
+     - **Accordion/collapsible UI — plain `<details>`/`<summary>`, no
+       new dependency.** Checked first: no Accordion/Collapsible
+       component exists anywhere under `src/components/ui`. Native
+       `<details>` gives real expand/collapse + keyboard support for
+       free; same "hand-roll something this small" posture as the
+       reorder-via-plain-buttons precedent (#152) instead of adding a
+       Radix/shadcn Accordion primitive for one screen.
+     - **`i18n` — a disclosed scope cut, not a silent gap**, same
+       posture as #235/#236: every genuinely new string this phase adds
+       (owner-info labels, amenity group headers, price-tier copy, the
+       5 legal-checkbox labels/detail text, the success-screen copy) is
+       English-only, not run through `t()`/added to the 3 locale JSON
+       files. Pre-existing keys this phase's edits still render through
+       stayed wired to `t()`.
+     - **Verification — what ran live vs. code-review-only.** `pnpm
+       tsc --noEmit` and `pnpm eslint` (targeted file list) both clean
+       (one real fix each: a `BigInt` literal needing ES2020+ target
+       compatibility rewritten as `BigInt(97)`/`BigInt(1)`, and a
+       `react/no-unescaped-entities` apostrophe). `pnpm db:generate` +
+       `pnpm db:migrate` ran for real against the live DB — migration
+       0090, purely additive (2 new enums, 1 new table, 6 new nullable/
+       defaulted columns on `businesses`), applied cleanly. `rm -rf
+       .next && pnpm build` succeeded; `/business-register` and the new
+       `/api/businesses/upload-owner-id` route both present in the
+       route manifest. `pm2 restart adm-web` — online, restart count
+       moved by exactly this session's 1 restart (6 → 7); all 16 other
+       PM2 processes on this shared VPS confirmed untouched at their
+       pre-existing PIDs/restart counts before and after (one unrelated
+       process, `ddots-web`, was already mid-restart-loop before this
+       session touched anything — pre-existing, not caused here, and
+       never targeted by any `pm2` command this session ran). A
+       `curl -I https://abudhabimalayalees.com/business-register`
+       before and after the restart returned the same `307` auth-gate
+       redirect both times. A `createCaller` script ran directly on the
+       VPS against the real live DB (2 real users — 1 member, 1 admin,
+       0 businesses, the same pre-existing state #235/#236 already
+       documented), exercising every new/changed procedure: **40/40
+       checks passed** — `getOwnerInfo`/`upsertOwnerInfo` round trip
+       including Emirates ID and IBAN format rejection, bank-field
+       masking (`*Last4` only, no ciphertext ever returned — asserted
+       directly on the response object), `confirmOwnerIdData`,
+       `saveSignature`/`removeSignature` (a real 1x1 PNG uploaded and
+       stored), `updateMyBusiness`'s 5 new fields including the >20-tag
+       rejection, `uploadCertificationImage` + `addCertification`'s
+       uploaded `logoUrl`, `getRegistrationSummary`'s full aggregate
+       (and its own no-ciphertext-leak check), `acceptLegalAgreements`
+       rejecting a `false` mandatory box and succeeding with a real
+       `false` `communicationConsent`, and cross-owner `FORBIDDEN` on
+       every single owner-scoped procedure (10 separate checks, one per
+       procedure) plus one `UNAUTHORIZED` check for an anonymous
+       caller. The one throwaway business (and its cascaded owner/
+       certification rows) and the 2 uploaded test files (signature,
+       certificate image) were all deleted in the script's own cleanup
+       step; re-queried directly via `psql` afterward and confirmed
+       `businesses`/`business_owners`/`certifications` are all back to
+       0 rows. The script itself was deleted from the VPS afterward and
+       `git status` confirmed clean before committing. **Not verified
+       live** (same disclosed, structural gaps as every prior phase
+       since #114): the actual authenticated multipart ID-document
+       upload → Vision/OCR click-through and the real canvas-draw
+       signature interaction in a browser (this sandbox can't POST
+       files or simulate pointer-drag to the live app), and the
+       rendered Mapbox pin / accordion click-through (no headless
+       browser here) — all `tsc`/`eslint`-clean and code-reviewed, not
+       independently re-tested.

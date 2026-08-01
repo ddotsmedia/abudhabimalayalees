@@ -11611,3 +11611,128 @@ browser here) — both `tsc`/`eslint`-clean and code-reviewed, not
 independently re-tested. See BLOCKERS.md #236 for the full write-up.
 
 Commit: `2b1b857`.
+
+## Business Registration Steps 5-7 — Owner, Services & Review (2026-08-01)
+
+Task named "Steps 5-7 of a 7-step wizard"; same deliberate non-wizard
+this form has been since #235, so every new piece here is a new
+settings-card section in `business-register-form.tsx`'s existing
+per-business stack, not a fabricated 3-more-steps wizard — see
+BLOCKERS.md #237 for the full reconciliation and every judgment call
+below.
+
+**Additive migration** (`0090_aberrant_ken_ellis.sql`): 2 new enums
+(`business_owner_designation`: owner/co_owner/manager/director/other;
+`price_tier`: budget/mid/upscale/luxury); new `business_owners` table
+(one row per business — full name, nationality, Emirates ID, DOB,
+designation, ID document + OCR data, contact overrides, signature,
+encrypted bank details); 6 new columns on `businesses`
+(`specialization_tags`, `price_tier`, `service_areas`,
+`service_radius_km`, `legal_agreements`, `registration_completed_at`).
+
+**New/enhanced `businesses` router procedures**: `getOwnerInfo`/
+`upsertOwnerInfo` (Emirates ID + IBAN format validation, bank fields
+encrypted at rest via the existing `vault-encryption.ts`, masked
+`*Last4` companions — never returns ciphertext), `confirmOwnerIdData`,
+`saveSignature`/`removeSignature` (drawn-canvas and uploaded-image both
+converge on the existing `businessImageInputSchema`/
+`uploadBusinessContentImage` base64 path), `uploadCertificationImage`
+(the missing real upload for the pre-existing `CertificationsEditor`'s
+`logoUrl` field), `getRegistrationSummary` (one-round-trip aggregate
+for the Step 7 review accordion), `acceptLegalAgreements` (4 mandatory
+`z.literal(true)` checks + 1 real opt-in `z.boolean()` for
+communication consent — see BLOCKERS.md #237 for why that one isn't a
+submission gate). `updateMyBusiness` gained `specializationTags`
+(max 20), `priceTier`, `serviceAreas`, `serviceRadiusKm`.
+
+**New route** `/api/businesses/upload-owner-id` — a dedicated raw-XHR
+upload route (same real-progress-bar reasoning as `upload-document`),
+writing to `business_owners.idDocumentUrl`/`idOcrExtractedData`, not
+`business_documents` — deliberately NOT a reuse of the pre-existing
+`id_copy` business-document slot (#236); a personal ID's field set
+(name/ID-number/nationality/DOB) doesn't fit that table's business-
+document-shaped OCR result. Same magic-bytes file-signature check as
+every other upload route in this app.
+
+**New libs**: `src/lib/owner-id-ocr.ts` (Tesseract fallback, sibling to
+`ocr.ts`'s `extractFields` over a different field set),
+`src/lib/ai/owner-id-vision-extractor.ts` (Claude Vision, sibling to
+`document-vision-extractor.ts`, same `AI_MODEL`/`isAiConfigured` reuse
+— **Anthropic key confirmed absent on this deployment**, degrades to
+`null`/OCR-only exactly like every other AI feature here),
+`src/lib/emirates-id-validation.ts` (format-only — no published UAE
+check-digit algorithm exists to implement), `src/lib/iban-validation.ts`
+(hand-rolled MOD-97/ISO-7064 checksum, verified against a known-valid
+IBAN before wiring in), `src/lib/countries.ts` (205-entry hand-rolled
+list, no new dependency).
+
+**New components**: `SignaturePad.tsx` (hand-rolled `<canvas>`,
+pointer events for mouse+touch+pen, mirrors `PhotoCropModal`'s own
+no-new-dependency precedent) + `SignatureUploadArea` (the upload
+alternative, same file), `OwnerAuthorizedPersonSection.tsx` (Step 5 —
+identity fields, ID upload/OCR display with expiry warning, contact
+auto-fill from the business's own phone/whatsapp/email, signature,
+bank details with masked display), `ServicesAmenitiesSection.tsx`
+(Step 6 — specialization tags, grouped amenities checklist, price-tier
+radio, service-area tags + custom radius + map pin preview — deliberately
+does NOT rebuild Operating Hours or Certifications, both already exist
+from prior phases), `ReviewLegalSection.tsx` (Step 7 — accordion
+summary via `getRegistrationSummary` with "Edit X" anchor-scroll
+shortcuts, 5 legal checkboxes with expandable detail text, Cmd/Ctrl+
+Enter submit shortcut, a success banner once `registrationCompletedAt`
+is set).
+
+**Extended, not rebuilt**: `AMENITY_VALUES`/`AMENITY_GROUPS`
+(`business-amenities.ts`) — 14 new values across the brief's 5 named
+groups, additive to the existing 7; `advanced-business-card.tsx`'s own
+`AMENITY_ICONS` record had to stay exhaustive (found via `tsc`, not
+search) — 14 icons added, nothing else in that file touched.
+`CertificationsEditor` (business-register-form.tsx) gained a real
+certificate-image upload input wired to the new
+`uploadCertificationImage` mutation — no restructure.
+
+**Design tokens / i18n**: same posture as #235/#236 — reused existing
+`--gold`/`--success`/`--error`/`amber-500` tokens, no new color system;
+every genuinely new string this phase adds is English-only, a
+disclosed scope cut, not localized.
+
+**Verified**: `pnpm tsc --noEmit` and `pnpm eslint` (targeted file
+list) both clean (one real fix each — a `BigInt` literal needing
+`BigInt(97)`/`BigInt(1)` for this project's TS target, and a
+`react/no-unescaped-entities` apostrophe). `pnpm db:generate` +
+`pnpm db:migrate` ran for real against the live VPS DB — migration
+0090 applied cleanly (2 new enums, 1 new table, 6 new nullable/
+defaulted columns, zero data loss risk). `rm -rf .next && pnpm build`
+succeeded; `/business-register` and `/api/businesses/upload-owner-id`
+both present in the route manifest. `pm2 restart adm-web` — online,
+restart count moved by exactly this session's 1 restart; all 16 other
+PM2 processes on this shared VPS confirmed untouched (one unrelated
+process, `ddots-web`, was already mid-restart-loop before this session
+touched anything — pre-existing, never targeted here).
+
+Live-verified via a `createCaller` script run directly on the VPS
+against the real DB (2 real users, 0 businesses — the same pre-existing
+state #235/#236 already documented): **40/40 checks passed** —
+`getOwnerInfo`/`upsertOwnerInfo` round trip including Emirates ID/IBAN
+format rejection and bank-field masking (asserted no ciphertext is ever
+returned), `confirmOwnerIdData`, a real 1x1 PNG uploaded/stored via
+`saveSignature` and cleared via `removeSignature`, `updateMyBusiness`'s
+5 new fields including the >20-tag rejection, `uploadCertificationImage`
++ `addCertification`'s uploaded `logoUrl`, `getRegistrationSummary`'s
+full aggregate, `acceptLegalAgreements` rejecting a `false` mandatory
+box and succeeding with a real `false` `communicationConsent`, and
+cross-owner `FORBIDDEN` on every one of the 10 owner-scoped procedures
+plus an anonymous-caller `UNAUTHORIZED` check. The throwaway business
+(and its cascaded owner/certification rows) and the 2 uploaded test
+files were deleted in the script's own cleanup step; re-confirmed via
+direct `psql` that `businesses`/`business_owners`/`certifications` are
+all back to 0 rows. The script was deleted from the VPS afterward and
+`git status` confirmed clean before committing. **Not verified live**
+(same disclosed, structural gaps as every phase since #114): the real
+authenticated ID-document upload → Vision/OCR click-through and canvas-
+draw signature interaction in a browser (this sandbox can't POST files
+or simulate pointer drag to the live app), and the rendered Mapbox pin
+/ accordion click-through (no headless browser here) — all
+`tsc`/`eslint`-clean and code-reviewed, not independently re-tested.
+
+Commit: `681e39e`.
