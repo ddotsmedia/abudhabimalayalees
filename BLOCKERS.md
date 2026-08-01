@@ -13260,3 +13260,107 @@ instruction and may need revisiting.
      claimed as tested; the logic is a verbatim reuse of
      similar-profiles-section.tsx's own already-shipped, already-
      exercised ternary, not new/risky code.
+
+241. **NAP consistency & local SEO optimization, mislabeled "SEO Phase
+     7.4" (2026-08-01).** Same recurring phase-label collision the last
+     3 sessions (7.4, 7.5, 7.6) all hit: the brief called itself "SEO
+     Phase 7.4," but the real 7.4 (same day, dynamic meta tags) already
+     exists — used **7.7**, the real next free slot in this project's
+     own numbering.
+
+     **Already-shipped scope, confirmed by reading the full write-ups
+     before writing any code.** SEO Phase 4.1 (NAP consistency —
+     `NAP_PHONE_REGEX`, `admin.getNapAudit`, `/admin/seo-audit`), SEO
+     Phase 4.2 (Google Business Profile OAuth sync — `business_google_
+     profile`, BullMQ `gmb-sync`, gated behind unset
+     `GOOGLE_BUSINESS_PROFILE_ENABLED`), and SEO Phase 4.3 (geo/map
+     schema — `geo` in `buildLocalBusinessSchema`, real map iframes)
+     together cover almost the entire "NAP consistency" and "Google
+     Business Profile integration" sections of this brief. None of it
+     was rebuilt or duplicated.
+
+     **Citation directories — included vs. excluded, with reasons.**
+     Included (11, every URL live-verified via WebFetch before use):
+     Google Maps, Apple Maps, Yandex Maps, Waze, Facebook, Instagram,
+     LinkedIn, TikTok, Yelp, TripAdvisor, Yellow Pages UAE. Excluded
+     from the brief's own literal list: **Dubizzle** (a classifieds
+     competitor to this app's own Classifieds section — citing it as a
+     "citation" for this app would be promoting a rival product, not
+     local SEO). **Crunchbase** (startup funding/cap-table data — no
+     UAE community restaurant/salon/grocer belongs there). **ZocDoc**
+     (US-only healthcare booking, not available in the UAE at all).
+     **BBB** (Better Business Bureau accreditation is scoped to
+     US/Canada-based businesses only — structurally inapplicable to a
+     UAE business, not merely "not a great fit"). Each exclusion is
+     also documented in `src/lib/citation-tracker.ts`'s own header
+     comment, not just here.
+
+     **`citation_status` rollup column on `businesses`: not built.**
+     The brief's own "DB (if not exist): ... businesses.citation_status"
+     is a real design choice this session weighed and declined — a
+     summary enum on `businesses` would only ever be a denormalized
+     convenience over the new `business_citations` table, and doesn't
+     earn its drift-risk at this app's real business count (see below —
+     production currently has ~0-1 real business rows). `admin.
+     getCitationOverview`/`getCitationsByBusiness` compute the same
+     numbers live via grouped queries instead. `businesses.napVerifiedAt`
+     WAS built (unlike `citation_status`) because it's a genuinely new,
+     real admin action (a persisted "I confirmed this" timestamp) that
+     nothing else in this schema could derive — not the same category
+     of "second source of truth" risk.
+
+     **Near-empty-production-data honesty note (emirate pages' "Best
+     {category}" headline).** This session's own live verification
+     script confirmed production had exactly ONE real published
+     business row at any point during the run (a synthetic test row,
+     deleted after use) — the documented native-Postgres-cluster
+     migration data loss (2026-07-26, see this project's own memory
+     note) is still the real state, unchanged since the last several
+     sessions' own findings. All 7 new `/business-directory/emirates/
+     [emirate]` pages render the honest "New listings are added
+     regularly — check back soon" copy right now, not a fabricated
+     "Best X in Y" ranking — `businesses.getLocationPageData`'s own
+     `topCategory` is genuinely `null` whenever there's no real data
+     to headline from, checked live via curl against all 7 slugs.
+
+     **Postal-code field reality check (admin Local SEO Dashboard).**
+     `businesses` has no `postalCode` column — only the distinct
+     `postalAddress` (a PO-Box-style mailing address, Business
+     Directory Phase 11.2, a different real concept) — and UAE
+     physical addresses generally don't use postal codes at all. Rather
+     than fabricate a "N businesses missing postal code" action-item
+     metric for a field this app has never collected,
+     `admin.getLocalSeoDashboard` returns `postalCodeFieldExists: false`
+     explicitly, rendered as an honest disclosure in the dashboard copy.
+
+     **Route-name correction:** the brief's literal `/businesses/
+     {emirate}` doesn't exist in this app (`/business-directory` is the
+     real prefix) — and even translated to the real prefix, a bare
+     `/business-directory/[emirate]` would collide with the existing
+     `/business-directory/[id]` dynamic segment at the same route
+     level. Used `/business-directory/emirates/[emirate]` (a new static
+     `emirates` segment, coexisting with `[id]` the same way `/search`
+     and `/compare` already do).
+
+     **Verification.** `pnpm tsc --noEmit`/`pnpm eslint` clean on all
+     touched/new files. One additive migration (new `business_citations`
+     table + enum, `businesses.gmbUrl`/`napVerifiedAt` columns) generated
+     and run for real via `pnpm db:migrate`. `rm -rf .next && pnpm build`
+     succeeded, new routes confirmed in the route table. `pm2 restart
+     adm-web` — restart count 11→12, all 16 other PM2 processes on this
+     shared VPS confirmed untouched (identical PIDs/restart counts). A
+     throwaway `createCaller` script exercised every new/changed
+     procedure against the real production DB (32/32 checks passed,
+     including owner/admin/stranger authorization boundaries and FK
+     cascade-delete), then deleted itself-adjacent synthetic rows and
+     confirmed 0 remain; script itself deleted from the VPS afterward.
+     Live curl confirmed all 7 emirate pages (200, correct
+     title/canonical/BreadcrumbList/CollectionPage JSON-LD), an invalid
+     slug (404), both new auth-gated pages (307→/login when
+     unauthenticated), and — via a temporary publish-then-revert of a
+     synthetic business — the real "View on Google Maps" button, QR
+     toggle, and `sameAs`/`email` JSON-LD fields on
+     `/business-directory/[id]`, confirming the pre-existing anonymous-
+     visitor `contactInfoVisible` gate still correctly blanks `email`
+     for a logged-out crawler. `git status` clean before commit. See
+     PROMPTS.md's own "SEO Phase 7.7" write-up for the full file list.

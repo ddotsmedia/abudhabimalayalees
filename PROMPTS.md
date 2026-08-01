@@ -12222,3 +12222,247 @@ classifieds,news}.xml/route.ts` (revalidate added; businesses also
 gained `<image:image>`; categories priority bumped), new
 `src/app/sitemaps/{jobs,profiles,events}.xml/route.ts`. See BLOCKERS.md
 #240 for the full reconciliation.
+
+## SEO Phase 7.7 — NAP consistency & local SEO optimization, mislabeled "SEO Phase 7.4" (2026-08-01)
+
+Brief called itself "SEO Phase 7.4" and asked for: NAP consistency
+validation, enhanced LocalBusiness schema
+(name/image/description/url/telephone/email/priceRange/address/geo/
+openingHoursSpecification/aggregateRating/review/sameAs), Google
+Business Profile integration (link display, "View on Google Maps"
+button, QR code, manual sync instructions, GMB insights dashboard),
+citation building (pre-built links to Google/Apple/Yandex Maps, Waze,
+Dubizzle, UAE directories, BBB, Crunchbase, Facebook/Instagram/
+LinkedIn/TikTok, Yelp/TripAdvisor/ZocDoc, admin `/admin/citations`),
+local schema optimization, and 7 emirate location landing pages
+(`/businesses/{emirate}`).
+
+**Phase-label collision, checked first.** "SEO Phase 7.4" is already
+taken — the real 7.4 (2026-08-01, same day) is the dynamic-meta-tags
+gap-closing pass. Same recurring pattern the last 3 sessions (7.4, 7.5,
+7.6) all hit and disclosed. Used **7.7**, the real next free slot.
+
+**Most of this brief was already shipped**, across 3 earlier phases
+this session read in full before writing any code:
+- **SEO Phase 4.1** — NAP consistency. `src/lib/nap-validation.ts`'s
+  `NAP_PHONE_REGEX`, enforced on new writes (never retroactive);
+  `admin.getNapAudit` (live-computed, all-businesses, phone-format/
+  address-completeness/duplicate-name flags), rendered at
+  `/admin/seo-audit`. Untouched except a pure refactor (see below).
+- **SEO Phase 4.2** — Google Business Profile integration, but as a
+  full OAuth-based programmatic sync: `business_google_profile` table,
+  `connectGoogleMyBusiness`/`syncToGoogleMyBusiness`/
+  `getGmbConnectionStatus`/`disconnectGoogleMyBusiness`, a BullMQ
+  `gmb-sync` queue, `/business-settings/integrations`. Gated behind
+  `GOOGLE_BUSINESS_PROFILE_ENABLED` (unset — Google's Business Profile
+  API needs manual human-reviewed access this sandbox can't obtain).
+  Untouched. "GMB insights dashboard (if API available)" stays
+  inert/omitted — it's not available, same as that phase's own
+  disclosed posture.
+- **SEO Phase 4.3** — geo/map schema. `geo`/`GeoCoordinates` in
+  `buildLocalBusinessSchema`, real map iframes in `ContactCard` and
+  `/classifieds/[id]`. Untouched.
+- Also already shipped and untouched: clickable `tel:` links
+  (`contact-card.tsx`), "Open now/closes at" status
+  (`src/lib/business-hours.ts`), emirate query-param filtering on
+  `/business-directory/search` (Business Directory Phase 10.1).
+
+**Genuine gaps closed this session:**
+
+**(1) Citation tracking — new `business_citations` table + `src/lib/
+citation-tracker.ts`.** Nothing like this existed. Rows are created
+lazily (one per business+directory an owner/admin has actually
+touched), not pre-seeded for every business x every directory — merged
+at read time with a static, code-defined catalog of 11 real,
+individually-verified directories: Google Maps, Apple Maps, Yandex
+Maps, Waze, Facebook, Instagram, LinkedIn, TikTok, Yelp, TripAdvisor,
+Yellow Pages UAE. Every `submitUrl`/search-URL format was checked live
+via WebFetch before being included (real domain, resolves, is the
+actual business-facing page) — nothing fabricated. **Excluded, with
+reasons, from the brief's own literal list:** Dubizzle (a classifieds
+competitor to this app's own Classifieds section, not a local-SEO
+citation directory), Crunchbase (startup funding/cap-table data,
+irrelevant to a community business directory), ZocDoc (US-only
+healthcare booking, not available in the UAE), and BBB (accredits only
+US/Canada-based businesses — structurally inapplicable to a UAE
+business, a stronger exclusion reason than the brief's own "not a real
+fit" framing implies, since it's not even eligibility-adjacent). New
+`seo.ts` router (`getCitationStatus`/`updateCitationStatus`, owner-or-
+admin scoped) — a genuinely new top-level namespace, not folded into
+`businesses.ts` (already 3800+ lines). Every status is a plain owner/
+admin-reported toggle, disclosed as such everywhere it's shown — this
+app has no infrastructure to scrape/verify a third-party listing.
+Owner UI: `/business-settings/citations`. Admin UI: `/admin/citations`
+(overview stats + per-business drill-down, `admin.
+getCitationsByBusiness`/`getCitationOverview`), both reusing the same
+`CitationDirectoryChecklist` component rather than a second parallel
+implementation.
+
+**`citation_status` rollup column on `businesses`: deliberately NOT
+built.** Considered per this session's own weighing note — a summary
+enum directly on `businesses` would only ever be a denormalized
+convenience over `business_citations`, and this app's real business
+count (see below) doesn't need the query-performance win that would
+justify the drift risk of a second source of truth. `admin.
+getCitationOverview`/`getCitationsByBusiness` compute the same
+information live via grouped queries instead.
+
+**(2) Manual `gmb_url` + "View on Google Maps" button + QR code.**
+New nullable `businesses.gmbUrl` column, validated at write time
+(`updateMyBusiness`) to actually look like a Google Maps/Business
+Profile URL (`google.*/maps`, `goo.gl/maps`, `maps.app.goo.gl`,
+`g.page`), not any arbitrary link. Zero Google API access needed —
+deliberately kept separate from (not merged into) the OAuth section on
+`/business-settings/integrations`, with its own clearly-labeled card
+(`BusinessGmbLinkManager`) right below it. Public rendering: a real
+button + `qrcode.react` QR code in `ContactCard`, reusing this app's
+established client-side QR pattern (`listing-qr-code.tsx`/
+`profile-qr-button.tsx`) — code-split via `next/dynamic`, same as
+those two. Rendered ONLY when `gmbUrl` is actually set — never a dead/
+disabled button. New `businesses.generateGMBLink` query (public):
+prefers the owner's real `gmbUrl`, falls back to a real Google Maps
+name+address search URL otherwise (`resolveGmbLink`, citation-
+tracker.ts) — single source of truth, not re-derived client-side.
+
+**(3) `buildLocalBusinessSchema` — `email` was already present** (not
+a gap); the real gaps were `sameAs` (previously website-only) and
+`gmbUrl`'s omission. Both fixed: `sameAs` now merges website + the
+new `gmbUrl` + every real social-link URL (`profile.getSocialLinks`,
+already fetched by the page for its own visible display), deduplicated,
+never fabricated — every entry traces to a real column/row the caller
+passed in. New `buildLocationCollectionSchema` (schema.ts), the same
+`CollectionPage`/`ItemList` shape `buildIndustryCollectionSchema`
+already established, reused for the new emirate pages below.
+
+**(4) NAP consistency — new single-business `businesses.
+checkNAPConsistency`, owner-scoped.** `admin.getNapAudit`'s own inline
+flag logic (phone-format/address-completeness/duplicate-name) was
+factored out into `evaluateNap`/`normalizeBusinessName` (nap-
+validation.ts) so both procedures share one real implementation
+instead of a second hand-copied one — `admin.getNapAudit`'s own output/
+behavior is unchanged, purely a refactor. New `businesses.
+napVerifiedAt` column + `admin.markNapVerified` mutation: a real,
+persisted "an admin looked at this business's NAP data and confirmed
+it's accurate" timestamp, genuinely distinct from the live-recomputed
+audit (which never reads this column) — wired into `/admin/seo-audit`'s
+existing NAP table via one small client-component island
+(`NapVerifyButton`), the only interactive part of that otherwise
+deliberately server-only page (see that page's own header comment on
+why).
+
+**(5) 7 emirate location landing pages — `/business-directory/
+emirates/[emirate]`, NOT the brief's literal `/businesses/{emirate}`.**
+Route-name correction (same pattern every prior phase has needed) for
+two real reasons: this app's real list-page prefix is `/business-
+directory`, not `/businesses`; and a bare `/business-directory/
+[emirate]` would collide with the existing `/business-directory/[id]`
+dynamic segment at the same route level (Next.js requires one dynamic
+param name per position) — `emirates` is a new static segment
+alongside it, same coexistence `/business-directory/search` and
+`/compare` already have with `[id]`. 7 real emirates via
+`generateStaticParams` (`UAE_EMIRATE_VALUES`, a fixed closed list),
+kebab-case slugs via the pre-existing `src/lib/emirate-slug.ts`
+(`emirateToSlug`/`slugToEmirate`, already built by Business Directory
+Phase 10.1 — reused, not reinvented). Each page: real
+`generateMetadata` via a new `businessEmirate` branch on the shared
+`getPageMetadata` (metadata.ts), a `BreadcrumbList` + `CollectionPage`/
+`ItemList` schema, a real filtered/paginated grid
+(`EmirateBusinessGrid`, reusing `businesses.list`'s pre-existing
+`emirate` filter — no new list query), and the existing
+`BusinessDirectoryMap` (Business Directory Phase 10.3) scoped to the
+emirate, reused as-is. New `businesses.getLocationPageData` (a small
+aggregate: total count + real category breakdown), deliberately NOT a
+duplicate of the full `list` query.
+
+**"Best {category} in {Emirate}" — honesty note.** Only emitted when
+there's real data behind it (a real most-common category among real
+published businesses in that emirate); a generic "Malayalee-Owned
+Businesses in {Emirate}" title/description otherwise. **Verified live:**
+during this session's verification run, production had exactly ONE
+real published business at any given moment (a synthetic test row,
+deleted after use) — confirming the documented native-Postgres-
+migration data loss (2026-07-26) is still the real state. Every one of
+the 7 emirate pages currently renders the honest empty-state copy
+("New listings are added regularly — check back soon"), not a
+fabricated ranking.
+
+**(6) Admin Local SEO Dashboard — `/admin/seo-audit`, NOT a second
+`/admin/seo` page.** Confirmed first that `/admin/seo-audit` already
+IS the brief's "/admin/seo" (same admin SEO surface Phase 4.1/5.1/5.2/
+6.1/6.2/7.3 have all extended in place) — 3 new widgets appended, not
+a new page. New `admin.getLocalSeoDashboard`: businesses-by-emirate
+(real, `businesses.emirate`), completeness-score distribution (reusing
+`computeBusinessCompletenessScore`, Registration Phase 7.1 — not a
+second scoring function), and action items (missing logo/description/
+hours counts). **`postalCode` reality check:** `businesses` has no
+`postalCode` column at all — only the distinct `postalAddress` field
+(a PO-Box-style mailing address, Business Directory Phase 11.2, a
+different real concept), and UAE physical addresses generally don't
+use postal codes anyway. `postalCodeFieldExists: false` is returned
+explicitly and rendered as an honest disclosure in the dashboard's own
+copy, rather than fabricating a "N businesses missing postal code"
+metric for a field this app never collects.
+
+**Verification.** `pnpm tsc --noEmit`/`pnpm eslint` (all 25 touched/new
+files) clean. `pnpm db:generate` produced one additive migration
+(`0091_melodic_risque.sql` — new `business_citations` table + enum,
+`businesses.gmbUrl`/`napVerifiedAt` columns, one FK, one index); ran
+for real via `pnpm db:migrate`. `rm -rf .next && pnpm build` succeeded;
+`/admin/citations`, `/business-directory/emirates/[emirate]`,
+`/business-settings/citations` all confirmed in the build's own route
+table. `pm2 restart adm-web` — restart count moved by exactly 1
+(11→12); all 16 other PM2 processes on this shared VPS confirmed
+untouched (identical PIDs and restart counts before/after). A
+throwaway `createCaller` script (src/server/db/, deleted immediately
+after) exercised every new/changed procedure against the real
+production DB with a synthetic business + a synthetic duplicate-name
+row: gmbUrl format validation (accept/reject), `generateGMBLink`
+owner-set-vs-fallback resolution, `checkNAPConsistency` (format flag,
+address-complete, duplicate-name, owner-only FORBIDDEN for a stranger),
+`getLocationPageData`, citation get/update (owner, admin bypass,
+stranger FORBIDDEN), `admin.markNapVerified` (persisted, re-selected
+from DB), `admin.getLocalSeoDashboard`/`getCitationOverview`/
+`getCitationsByBusiness`, and `buildLocalBusinessSchema`'s new email/
+sameAs fields — 32/32 checks passed, then the synthetic rows were
+deleted and re-selected to confirm 0 remain, including confirming
+`business_citations` rows cascade-deleted with their parent business.
+Live `curl` against production: all 7 emirate pages return real HTML
+(200) with correct `<title>`/`<h1>`/canonical/`BreadcrumbList`/
+`CollectionPage` JSON-LD; an invalid emirate slug 404s;
+`/admin/citations` and `/business-settings/citations` correctly
+307-redirect an unauthenticated visitor to `/login`. A temporary
+publish-then-revert on a synthetic business (created, curled, deleted
+— same technique several earlier phases used) confirmed the real
+"View on Google Maps" button, its QR-code toggle, and the `sameAs`/
+`email` JSON-LD fields render correctly on `/business-directory/[id]`;
+confirmed the anonymous-visitor `contactInfoVisible` gate still
+correctly blanks `email` in the JSON-LD for a logged-out crawler,
+matching SEO Phase 1.1's own established gating (never bypassed here).
+All throwaway scripts deleted from the VPS afterward; `git status`
+confirmed clean before committing.
+
+Files: `src/server/db/schema/business-citations.ts` (new),
+`businesses.ts` (`gmbUrl`/`napVerifiedAt`), `index.ts` (export);
+`src/server/db/migrations/0091_melodic_risque.sql` (new);
+`src/lib/citation-tracker.ts` (new), `nap-validation.ts`
+(`evaluateNap`/`normalizeBusinessName`), `schema.ts`
+(`sameAs`/`additionalSameAs`, new `buildLocationCollectionSchema`),
+`metadata.ts` (new `businessEmirate` pageType); `src/server/trpc/
+routers/seo.ts` (new), `businesses.ts` (`gmbUrl` on
+`updateMyBusiness`, new `checkNAPConsistency`/`generateGMBLink`/
+`getLocationPageData`), `admin.ts` (`getNapAudit` refactor,
+`markNapVerified`/`getLocalSeoDashboard`/`getCitationOverview`/
+`getCitationsByBusiness`), `root.ts` (registers `seo`); new
+`src/app/business-directory/emirates/[emirate]/page.tsx`,
+`src/components/business-directory/emirate-business-grid.tsx`; new
+`src/app/business-settings/citations/page.tsx`,
+`src/components/business-directory/citation-tracker-manager.tsx`
+(exports shared `CitationDirectoryChecklist`); new
+`src/app/admin/citations/page.tsx`,
+`src/components/admin/admin-citation-explorer.tsx`; new
+`src/components/business-directory/business-gmb-link-manager.tsx`,
+wired into `business-settings/integrations/page.tsx`; new
+`src/components/admin/nap-verify-button.tsx`, wired into
+`admin/seo-audit/page.tsx`; `contact-card.tsx` (GMB button + QR),
+`business-directory/[id]/page.tsx` (`additionalSameAs`),
+`business-settings/page.tsx` (citations link). See BLOCKERS.md #241.

@@ -172,7 +172,14 @@ export default async function BusinessDetailPage({
   // SEO Phase 7.3 task 5 -- wrapped so a generation bug (e.g. a
   // malformed field on one specific business) skips the schema block
   // rather than crashing the whole profile page.
-  const jsonLd = safeBuildSchema(() => buildLocalBusinessSchema(business, credentialsSummary, schemaImage, priceRange ?? undefined, topReviews));
+  // SEO Phase 7.7 -- `sameAs` now also includes this business's own
+  // `gmbUrl` (the new manual Google Maps link) and every real social
+  // link `socialLinks` (fetched above, same data `SocialLinksDisplay`
+  // already renders) already has a URL for.
+  const additionalSameAs = [business.gmbUrl, ...socialLinks.map((l) => l.profileUrl)].filter((u): u is string => !!u);
+  const jsonLd = safeBuildSchema(() =>
+    buildLocalBusinessSchema(business, credentialsSummary, schemaImage, priceRange ?? undefined, topReviews, additionalSameAs)
+  );
 
   // SEO Phase 2.2 — task 3's own "your call whether to add both"
   // enhancement: an ItemList of this business's own active services,

@@ -36,6 +36,7 @@ import { adminNewsletterRouter } from '@/server/trpc/routers/admin-newsletter';
 import { adminReportsRouter } from '@/server/trpc/routers/admin-reports';
 import { adminSettingsRouter } from '@/server/trpc/routers/admin-settings';
 import { professionsRouter } from '@/server/trpc/routers/professions';
+import { seoRouter } from '@/server/trpc/routers/seo';
 
 export const appRouter = createTRPCRouter({
   auth: authRouter,
@@ -75,6 +76,7 @@ export const appRouter = createTRPCRouter({
   adminReports: adminReportsRouter,
   adminSettings: adminSettingsRouter,
   professions: professionsRouter,
+  seo: seoRouter,
 });
 
 export type AppRouter = typeof appRouter;

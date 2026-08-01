@@ -55,6 +55,13 @@ export default async function BusinessSettingsPage() {
             <Link href="/business-settings/integrations" className="mt-1 block text-sm text-gold hover:underline">
               Integrations (Google Business Profile) &rarr;
             </Link>
+            {/* SEO Phase 7.7 -- citation tracker + Google Maps link both
+                live on their own dedicated page (comparable size/scope
+                to the other sub-routes above), linked from this hub the
+                same way every other sub-route is. */}
+            <Link href="/business-settings/citations" className="mt-1 block text-sm text-gold hover:underline">
+              Citation tracker (Google Maps, Facebook, Yelp & more) &rarr;
+            </Link>
           </div>
           <BusinessSocialLinksManager />
 

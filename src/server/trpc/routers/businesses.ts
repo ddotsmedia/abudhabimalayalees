@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, ne, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
 import { businesses, businessDocuments, businessLocations, businessOwners, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites, businessCategories, businessRegistrationDrafts, type LegalAgreements } from '@/server/db/schema';
@@ -27,7 +27,8 @@ import { computeReviewRiskScore, pickFlaggedReason, formatModerationNotes, LOW_R
 import { enqueueAutoApprove } from '@/server/jobs/review-moderation';
 import { sendEmail } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
-import { isValidNapPhone, formatUaePhone } from '@/lib/nap-validation';
+import { isValidNapPhone, formatUaePhone, evaluateNap, normalizeBusinessName } from '@/lib/nap-validation';
+import { resolveGmbLink } from '@/lib/citation-tracker';
 import { checkBusinessListedAchievement } from '@/lib/achievements';
 import { isGmbEnabled, buildGmbAuthorizationUrl } from '@/lib/google-business-profile';
 import { performGmbSync, enqueueGmbSync } from '@/server/jobs/gmb-sync';
@@ -811,6 +812,90 @@ export const businessesRouter = createTRPCRouter({
         .sort((a, b) => a.localeCompare(b));
     }),
 
+  // SEO Phase 7.7 — "business.checkNAPConsistency," the single-business
+  // sibling of the existing all-businesses `admin.getNapAudit` (SEO
+  // Phase 4.1). Same real flag logic (`evaluateNap`, src/lib/
+  // nap-validation.ts — factored out of admin.ts's own inline version
+  // specifically so this doesn't duplicate it), scoped to the caller's
+  // own business rather than admin-only, so an owner can see (and fix)
+  // their own NAP issues from /business-settings without needing admin
+  // access. Duplicate-name check is a real targeted query (not a
+  // full-table scan the way the admin all-rows audit needs) —
+  // sufficient for a single business, and avoids loading every
+  // business row just to answer one owner's question.
+  checkNAPConsistency: protectedProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select({ id: businesses.id, ownerId: businesses.ownerId, name: businesses.name, phone: businesses.phone, address: businesses.address, area: businesses.area, emirate: businesses.emirate, napVerifiedAt: businesses.napVerifiedAt })
+        .from(businesses)
+        .where(eq(businesses.id, input.businessId))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (row.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+
+      const normalized = normalizeBusinessName(row.name);
+      const duplicates = await ctx.db
+        .select({ id: businesses.id })
+        .from(businesses)
+        .where(and(sql`lower(trim(regexp_replace(${businesses.name}, '\s+', ' ', 'g'))) = ${normalized}`, ne(businesses.id, row.id)));
+
+      const result = evaluateNap(row, duplicates.map((d) => d.id));
+      return { ...row, ...result };
+    }),
+
+  // SEO Phase 7.7 task 3 — "business.generateGMBLink," backing the
+  // public "View on Google Maps" button + QR (ContactCard). Single
+  // source of truth for the resolution logic (owner's own real
+  // `gmbUrl` preferred, real name+address search URL as fallback — see
+  // `resolveGmbLink`, src/lib/citation-tracker.ts) so the client
+  // component never re-derives it independently.
+  generateGMBLink: publicProcedure
+    .input(z.object({ businessId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select({ name: businesses.name, address: businesses.address, area: businesses.area, emirate: businesses.emirate, gmbUrl: businesses.gmbUrl, status: businesses.status })
+        .from(businesses)
+        .where(eq(businesses.id, input.businessId))
+        .limit(1);
+      if (!row || row.status !== 'published') throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      return resolveGmbLink(row);
+    }),
+
+  // SEO Phase 7.7 task 6 — "business.getLocationPageData," backing the
+  // new `/business-directory/emirates/[emirate]` landing pages. A
+  // deliberately small aggregate query (total count + a real category
+  // breakdown for the "Best {category} in {Emirate}" headline) rather
+  // than duplicating the full `list` query above — the page's own
+  // business grid still calls `businesses.list({ emirate })` directly
+  // (already supports this filter, Business Directory Phase 10.1), so
+  // this procedure only supplies what `list` doesn't: page-level stats.
+  // `topCategory` is genuinely `null` (never guessed/defaulted) when
+  // there are zero published businesses in that emirate yet — see this
+  // phase's own BLOCKERS.md entry on the current near-empty production
+  // data.
+  getLocationPageData: publicProcedure
+    .input(z.object({ emirate: z.enum(UAE_EMIRATE_VALUES) }))
+    .query(async ({ ctx, input }) => {
+      const where = and(eq(businesses.status, 'published'), ilike(businesses.emirate, input.emirate));
+      const [totalRows, categoryRows] = await Promise.all([
+        ctx.db.select({ total: count() }).from(businesses).where(where),
+        ctx.db
+          .select({ category: businesses.category, total: count() })
+          .from(businesses)
+          .where(where)
+          .groupBy(businesses.category)
+          .orderBy(desc(count())),
+      ]);
+      const totalCount = totalRows[0]?.total ?? 0;
+      return {
+        emirate: input.emirate,
+        totalCount,
+        categoryBreakdown: categoryRows.map((r) => ({ category: r.category, count: Number(r.total) })),
+        topCategory: totalCount > 0 && categoryRows[0] ? categoryRows[0].category : null,
+      };
+    }),
+
   // Registration Phase 3.1 — self-service business creation. Nothing like
   // this existed before this phase: `businesses` was admin-curated only
   // (see this file's own header comment and BLOCKERS.md Phase 4) — every
@@ -1273,6 +1358,25 @@ export const businessesRouter = createTRPCRouter({
         alternateEmail: z.string().trim().email().max(120).optional(),
         wechatId: z.string().trim().max(100).optional(),
         website: z.string().trim().max(200).optional(),
+        // SEO Phase 7.7 — the new plain, manual Google Maps/Business
+        // Profile link (distinct from the OAuth `business_google_profile`
+        // sync — see businesses.ts's own `gmbUrl` column comment).
+        // Validated to actually look like a real Google Maps/Business
+        // Profile URL (google.com/maps, a goo.gl/maps or
+        // maps.app.goo.gl short link, or a g.page short link — all real
+        // Google-issued domains for this), not any arbitrary link. Empty
+        // string clears it (an owner removing a previously-set link),
+        // same "explicit empty clears, undefined leaves unchanged"
+        // convention `bio`-style optional text fields elsewhere in this
+        // app already use.
+        gmbUrl: z
+          .string()
+          .trim()
+          .max(500)
+          .optional()
+          .refine((v) => !v || v === '' || /^https:\/\/(www\.)?(google\.[a-z.]+\/maps|goo\.gl\/maps|maps\.app\.goo\.gl|g\.page)\//i.test(v), {
+            message: 'Enter a real Google Maps link, e.g. https://maps.app.goo.gl/... or https://www.google.com/maps/place/...',
+          }),
         area: z.string().trim().max(120).optional(),
         address: z.string().trim().max(2000).optional(),
         postalAddress: z.string().trim().max(500).optional(),

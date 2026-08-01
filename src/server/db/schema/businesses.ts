@@ -120,6 +120,19 @@ export const businesses = pgTable(
   alternateEmail: varchar('alternate_email', { length: 120 }),
   wechatId: varchar('wechat_id', { length: 100 }),
   website: varchar('website', { length: 200 }),
+  // SEO Phase 7.7 — a plain, owner-typed Google Maps/Business Profile
+  // URL. Deliberately NOT the same thing as `business_google_profile`
+  // (SEO Phase 4.2's OAuth-based programmatic sync table) — this needs
+  // zero Google API access, just the owner pasting their own real
+  // listing link (e.g. from sharing their pin in the Google Maps app).
+  // Nullable: every business before this phase has none. Validated at
+  // write time (`businesses.updateMyBusiness`) to actually look like a
+  // Google Maps/Business Profile URL, not any arbitrary link. Powers
+  // the public "View on Google Maps" button + QR code
+  // (ContactCard) and is the preferred source `resolveGmbLink`
+  // (src/lib/citation-tracker.ts) falls back from when generating a
+  // best-effort search link instead.
+  gmbUrl: varchar('gmb_url', { length: 500 }),
   area: varchar('area', { length: 120 }),
   address: text('address'),
   postalAddress: text('postal_address'),
@@ -158,6 +171,20 @@ export const businesses = pgTable(
   verificationNotes: text('verification_notes'),
   verifiedAt: timestamp('verified_at'),
   verifiedByAdminId: text('verified_by_admin_id'),
+  // SEO Phase 7.7 — distinct from the live-computed, never-persisted
+  // NAP audit (SEO Phase 4.1's `admin.getNapAudit`/`businesses.
+  // checkNAPConsistency` — both recompute phone-format/address-
+  // completeness/duplicate-name flags fresh on every call, on purpose,
+  // since NAP correctness can drift the moment a business edits its own
+  // address). This is the separate, real thing an admin needs that a
+  // live audit can't provide: a record of "an admin looked at this
+  // business's NAP data and confirmed it's accurate," set only by
+  // `admin.markNapVerified`. Never auto-cleared — a later owner edit
+  // that reintroduces a real issue is caught by the live audit again
+  // (which doesn't read this column at all), not by this timestamp
+  // silently going stale; same disclosed manual-only posture as every
+  // status in `business_citations` below.
+  napVerifiedAt: timestamp('nap_verified_at'),
   // Business Directory Phase 8.1 — trust-tier badges (Yellow Pages-style
   // "Verified Supplier"), layered on top of the approve/reject workflow
   // above rather than replacing it. Reuses this table's own

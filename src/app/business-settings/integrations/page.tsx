@@ -6,6 +6,7 @@ import { auth } from '@/lib/auth';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessGmbIntegrationManager } from '@/components/business-directory/business-gmb-integration-manager';
+import { BusinessGmbLinkManager } from '@/components/business-directory/business-gmb-link-manager';
 
 export const metadata: Metadata = { title: 'Integrations | Abu Dhabi Malayalees' };
 
@@ -34,6 +35,26 @@ export default async function BusinessIntegrationsSettingsPage() {
             </Link>
           </div>
           <BusinessGmbIntegrationManager />
+
+          {/* SEO Phase 7.7 task 3 -- the new, simpler, no-Google-account-
+              needed alternative right below the OAuth section above:
+              a plain owner-typed Google Maps link, no API access
+              required. Kept clearly separate from (not merged into)
+              BusinessGmbIntegrationManager -- that section is about
+              automatic two-way sync; this one is just a public "View
+              on Google Maps" button + QR code. */}
+          <div>
+            <h2 className="font-heading text-xl font-semibold text-foreground">Google Maps Link</h2>
+            <p className="mt-1 text-sm text-text-secondary">
+              No Google account connection needed — just paste your own Google Maps listing link. Shown as a
+              &quot;View on Google Maps&quot; button with a QR code on your public business profile.
+            </p>
+          </div>
+          <BusinessGmbLinkManager />
+
+          <Link href="/business-settings/citations" className="text-sm text-gold hover:underline">
+            Manage citation listings (Google Maps, Apple Maps, Facebook, Yelp, and more) &rarr;
+          </Link>
         </div>
       </main>
       <SiteFooter />

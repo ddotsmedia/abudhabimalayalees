@@ -149,7 +149,17 @@ export function buildLocalBusinessSchema(
   // (business-directory/[id]/page.tsx) is responsible for the
   // slice-to-3; this function never re-slices, so passing more than 3
   // here would emit more than 3 — keep the caller's slice authoritative.
-  topReviews: BusinessReview[] = []
+  topReviews: BusinessReview[] = [],
+  // SEO Phase 7.7 — real additional `sameAs` targets: the business's
+  // own social-media profile URLs (`profile.getSocialLinks`, already
+  // fetched by this page for its own visible `SocialLinksDisplay`) and
+  // `gmbUrl` (the new plain owner-typed Google Maps/Business Profile
+  // link — see businesses.ts's own comment). Both are real, already-
+  // stored URLs the caller passes in, never derived/guessed here.
+  // Deduplicated against `business.website` below so a business that
+  // happened to paste the same URL in both fields doesn't get it
+  // listed twice.
+  additionalSameAs: string[] = []
 ): Record<string, unknown> {
   const siteUrl = getSiteUrl();
   const url = `${siteUrl}/business-directory/${business.id}`;
@@ -168,6 +178,14 @@ export function buildLocalBusinessSchema(
   if (business.emirate) address.addressRegion = business.emirate;
   if (business.postalAddress) address.postOfficeBoxNumber = business.postalAddress;
 
+  // SEO Phase 7.7 — `sameAs` extended from "website only" to every
+  // real URL this business has on file: website, its own Google Maps/
+  // Business Profile link, and its social-media profiles. Deduplicated
+  // (a business could plausibly paste the same URL into more than one
+  // field) and never fabricated — every entry traces back to a real
+  // column/row the caller passed in.
+  const sameAs = Array.from(new Set([...(business.website ? [business.website] : []), ...additionalSameAs]));
+
   const schema: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'LocalBusiness',
@@ -177,7 +195,7 @@ export function buildLocalBusinessSchema(
     ...(image ? { image: image.url } : {}),
     ...(business.phone ? { telephone: business.phone } : {}),
     ...(business.email ? { email: business.email } : {}),
-    ...(business.website ? { sameAs: [business.website] } : {}),
+    ...(sameAs.length > 0 ? { sameAs } : {}),
     address,
     areaServed: 'UAE',
   };
@@ -545,6 +563,41 @@ export function buildIndustryCollectionSchema(page: Pick<IndustryPage, 'industry
     mainEntity: {
       '@type': 'ItemList',
       itemListElement: page.featuredBusinesses.map((b, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        item: {
+          '@type': 'LocalBusiness',
+          name: b.name,
+          url: `${siteUrl}/business-directory/${b.id}`,
+        },
+      })),
+    },
+  };
+}
+
+// SEO Phase 7.7 — the same CollectionPage/ItemList shape as
+// `buildIndustryCollectionSchema` right above, reused (not
+// reimplemented) for the new `/business-directory/emirates/[emirate]`
+// location landing pages. `businesses` here is deliberately a small,
+// real page-1 slice (whatever the page's own grid is currently
+// showing), not every business in the emirate — same "ItemList
+// reflects what's actually on the page" posture the industries page's
+// own version already established, not a full unpaginated crawl.
+export function buildLocationCollectionSchema(input: {
+  emirate: string;
+  totalCount: number;
+  businesses: { id: string; name: string }[];
+}): Record<string, unknown> {
+  const siteUrl = getSiteUrl();
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: `Malayalee-Owned Businesses in ${input.emirate}`,
+    description: `Directory of ${input.totalCount} Malayalee-owned business${input.totalCount === 1 ? '' : 'es'} in ${input.emirate}, UAE.`,
+    mainEntity: {
+      '@type': 'ItemList',
+      numberOfItems: input.totalCount,
+      itemListElement: input.businesses.map((b, i) => ({
         '@type': 'ListItem',
         position: i + 1,
         item: {

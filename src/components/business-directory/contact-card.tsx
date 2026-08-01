@@ -1,9 +1,17 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { Download, Globe, Lock, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { Download, ExternalLink, Globe, Lock, Mail, MapPin, MessageCircle, Phone, QrCode } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
+
+// SEO Phase 7.7 -- same code-split pattern as listing-qr-code.tsx/
+// profile-qr-button.tsx (this app's own 3 existing qrcode.react call
+// sites) -- deferred out of this card's initial chunk since the QR is
+// behind a click-to-reveal toggle below, not rendered unconditionally.
+const QRCodeCanvas = dynamic(() => import('qrcode.react').then((m) => m.QRCodeCanvas), { ssr: false });
 
 type ContactBusiness = {
   id: string;
@@ -22,6 +30,12 @@ type ContactBusiness = {
   latitude: number | null;
   longitude: number | null;
   contactInfoVisible: boolean;
+  // SEO Phase 7.7 -- the new plain, owner-typed Google Maps/Business
+  // Profile link (see businesses.ts's own `gmbUrl` column comment).
+  // Never gated by `contactInfoVisible` -- a Google Maps listing link
+  // is a public marketing surface, not sensitive direct-contact info
+  // the way phone/email/WhatsApp are.
+  gmbUrl: string | null;
 };
 
 // wa.me expects digits only -- same normalization every existing
@@ -94,8 +108,9 @@ function downloadVCard(business: ContactBusiness) {
 // the page's own previous inline block) rather than splitting that
 // logic between the page and this component.
 export function ContactCard({ business }: { business: ContactBusiness }) {
+  const [showGmbQr, setShowGmbQr] = useState(false);
   const mapSrc = mapEmbedSrc(business);
-  const hasAnyPublicContact = !!(business.website || business.address || business.postalAddress || mapSrc);
+  const hasAnyPublicContact = !!(business.website || business.address || business.postalAddress || mapSrc || business.gmbUrl);
   const hasAnySensitiveContact = !!(
     business.phone ||
     business.alternatePhone ||
@@ -232,6 +247,43 @@ export function ContactCard({ business }: { business: ContactBusiness }) {
             loading="lazy"
             referrerPolicy="no-referrer-when-downgrade"
           />
+        </div>
+      )}
+
+      {/* SEO Phase 7.7 task 3 -- "View on Google Maps" button + QR code.
+          Rendered ONLY when the owner has actually set a real
+          `gmbUrl` -- never a disabled/dead button when they haven't
+          (see this app's own established "no dead affordances"
+          convention, e.g. the GMB OAuth Connect button's own real
+          `configured` gate in business-gmb-integration-manager.tsx).
+          This is the owner's own real listing link, distinct from the
+          generic map embed above (which is always a text-query/
+          coordinate embed, never this business's actual Google
+          Business Profile page). */}
+      {business.gmbUrl && (
+        <div className="flex flex-col gap-2 border-t border-border pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={business.gmbUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:border-gold hover:text-gold"
+            >
+              <MapPin className="size-4 text-gold" />
+              View on Google Maps
+              <ExternalLink className="size-3.5" />
+            </a>
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowGmbQr((v) => !v)}>
+              <QrCode className="size-3.5" />
+              {showGmbQr ? 'Hide QR' : 'QR code'}
+            </Button>
+          </div>
+          {showGmbQr && (
+            <div className="flex w-fit flex-col items-center gap-1 rounded-lg bg-white p-3">
+              <QRCodeCanvas value={business.gmbUrl} size={128} level="M" />
+              <span className="text-[11px] text-black/60">Scan to open in Google Maps</span>
+            </div>
+          )}
         </div>
       )}
     </div>

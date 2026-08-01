@@ -700,6 +700,22 @@ export type PageMetadataInput =
   // scope creep invented for its own sake.
   | { pageType: 'memberList' }
   | { pageType: 'businessList' }
+  // SEO Phase 7.7 task 6 — the new `/business-directory/emirates/
+  // [emirate]` location landing pages. Same shape as `categoryDetail`
+  // above (a real detail page canonicalizing to its own URL, with
+  // hreflang). `topCategory`/`totalCount` are `businesses.
+  // getLocationPageData`'s own real, computed values — never a
+  // fabricated "Best X in Y" claim when there isn't real data behind
+  // it (see that procedure's own comment, and this project's honesty
+  // note on the currently near-empty production business table).
+  | {
+      pageType: 'businessEmirate';
+      emirate: string;
+      totalCount: number;
+      topCategoryLabel: string | null;
+      path: string;
+      locale?: Locale;
+    }
   // Shared 404 fallback for every dynamic detail page below — same
   // shape `categories/[slug]`/`industries/[slug]`'s own generateMetadata
   // already uses (a short, honest "not found" title/description),
@@ -1040,6 +1056,32 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // canonical, deliberately ignoring emirate/city/category query
         // params on this one shared list URL.
         alternates: { canonical: toAbsoluteUrl('/business-directory') },
+        robots: DEFAULT_ROBOTS,
+      };
+    }
+
+    case 'businessEmirate': {
+      // "Best {category} in {Emirate}" only when there's real data
+      // behind it (a real most-common category among real published
+      // businesses in that emirate) — a generic, honest title
+      // otherwise, never a fabricated ranking claim over 0-few real
+      // rows. See BLOCKERS.md for this phase's own near-empty-
+      // production-data disclosure.
+      const title = truncateTitle(
+        input.topCategoryLabel ? `Best ${input.topCategoryLabel} in ${input.emirate}${TITLE_SUFFIX}` : `Malayalee-Owned Businesses in ${input.emirate}${TITLE_SUFFIX}`
+      );
+      const description = truncateDescription(
+        input.totalCount > 0
+          ? `Browse ${input.totalCount} Malayalee-owned business${input.totalCount === 1 ? '' : 'es'} in ${input.emirate}, UAE — contact details, reviews, and locations.`
+          : `Malayalee-owned businesses in ${input.emirate}, UAE. New listings are added regularly — check back soon.`
+      );
+      return {
+        title,
+        description,
+        keywords: buildKeywords(input.emirate, 'Malayalee Businesses', 'Business Directory', 'UAE'),
+        openGraph: buildOpenGraph({ title, description, path: input.path, image: null, type: 'website', locale: input.locale }),
+        twitter: buildTwitter({ title, description, image: null }),
+        alternates: { canonical: toAbsoluteUrl(input.path), languages: buildHreflangAlternates(input.path) },
         robots: DEFAULT_ROBOTS,
       };
     }

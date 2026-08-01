@@ -35,7 +35,11 @@ import {
   memberSkills,
   skills,
   socialLinks,
+  // SEO Phase 7.7 -- the new citation-tracking table, for the admin
+  // citation overview widget below.
+  businessCitations,
 } from '@/server/db/schema';
+import { CITATION_STATUS_VALUES } from '@/server/db/schema/business-citations';
 import {
   COMPLIANCE_CHECK_TYPE_VALUES,
   CAREER_LEVEL_VALUES,
@@ -52,7 +56,9 @@ import { recomputeVerificationLevel } from '@/lib/verification-level';
 import { recomputeMemberVerificationLevel } from '@/lib/member-verification-level';
 import { recomputeTrustScore } from '@/lib/trust-score';
 import { sendEmail } from '@/lib/email';
-import { NAP_PHONE_REGEX } from '@/lib/nap-validation';
+import { normalizeBusinessName, evaluateNap } from '@/lib/nap-validation';
+import { computeBusinessCompletenessScore } from '@/lib/business-completeness';
+import { CITATION_DIRECTORIES } from '@/lib/citation-tracker';
 import { auditAllPages } from '@/lib/heading-audit';
 import { auditAllPagesForImageAlt } from '@/lib/image-alt-audit';
 import { auditAllPagesForTouchTargets, auditAllPagesForOverflowRisk } from '@/lib/mobile-friendly-audit';
@@ -713,23 +719,31 @@ export const adminRouter = createTRPCRouter({
         area: businesses.area,
         emirate: businesses.emirate,
         status: businesses.status,
+        // SEO Phase 7.7 -- threaded through so the admin table can show
+        // (and offer a "Mark verified" action for) the new manual
+        // confirmation timestamp, without a second per-row query.
+        napVerifiedAt: businesses.napVerifiedAt,
       })
       .from(businesses);
 
-    const normalizeName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+    // SEO Phase 7.7 -- `normalizeBusinessName`/`evaluateNap`
+    // (src/lib/nap-validation.ts) factored out of this procedure's own
+    // former inline logic, so `businesses.checkNAPConsistency` (the new
+    // single-business owner-facing variant) can reuse the exact same
+    // rules instead of a second, hand-copied implementation. Output
+    // shape and behavior here are unchanged.
     const idsByNormalizedName = new Map<string, string[]>();
     for (const row of rows) {
-      const key = normalizeName(row.name);
+      const key = normalizeBusinessName(row.name);
       const existing = idsByNormalizedName.get(key);
       if (existing) existing.push(row.id);
       else idsByNormalizedName.set(key, [row.id]);
     }
 
     const items = rows.map((row) => {
-      const phoneFormatInvalid = !!row.phone && !NAP_PHONE_REGEX.test(row.phone);
-      const addressIncomplete = !row.address?.trim() || !row.area?.trim();
-      const duplicateIds = idsByNormalizedName.get(normalizeName(row.name)) ?? [];
-      const possibleDuplicateName = duplicateIds.length > 1;
+      const duplicateIds = idsByNormalizedName.get(normalizeBusinessName(row.name)) ?? [];
+      const ownDuplicates = duplicateIds.filter((id) => id !== row.id);
+      const result = evaluateNap(row, ownDuplicates);
 
       return {
         id: row.id,
@@ -739,11 +753,8 @@ export const adminRouter = createTRPCRouter({
         area: row.area,
         emirate: row.emirate,
         status: row.status,
-        phoneFormatInvalid,
-        addressIncomplete,
-        possibleDuplicateName,
-        duplicateOfIds: possibleDuplicateName ? duplicateIds.filter((id) => id !== row.id) : [],
-        hasAnyIssue: phoneFormatInvalid || addressIncomplete || possibleDuplicateName,
+        napVerifiedAt: row.napVerifiedAt,
+        ...result,
       };
     });
 
@@ -755,6 +766,180 @@ export const adminRouter = createTRPCRouter({
       items,
       total: items.length,
       flaggedCount: items.filter((i) => i.hasAnyIssue).length,
+    };
+  }),
+
+  // SEO Phase 7.7 -- "nap_verified_at" (businesses.ts's own column
+  // comment). A plain, explicit, admin-only "I looked at this
+  // business's NAP data and confirmed it's accurate" action -- never
+  // set automatically, and never implicitly cleared by a later data
+  // change (see that column's own comment for why).
+  markNapVerified: adminProcedure.input(z.object({ businessId: z.string().uuid() })).mutation(async ({ ctx, input }) => {
+    const [updated] = await ctx.db
+      .update(businesses)
+      .set({ napVerifiedAt: new Date() })
+      .where(eq(businesses.id, input.businessId))
+      .returning({ id: businesses.id, napVerifiedAt: businesses.napVerifiedAt });
+    if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+    return updated;
+  }),
+
+  // SEO Phase 7.7 task 4 -- Local SEO Dashboard widgets for
+  // /admin/seo-audit: real businesses-by-emirate counts (reusing the
+  // existing `businesses.emirate` column, Business Directory Phase
+  // 10.1), a real completeness-score distribution (reusing
+  // `computeBusinessCompletenessScore`, Registration Phase 7.1 -- not a
+  // second, competing scoring function), and a citation-coverage
+  // summary (see `admin.getCitationOverview` below, kept as a separate
+  // procedure since it queries a different table with its own real
+  // cost, but its headline numbers are folded into this dashboard's own
+  // return shape for one page-load). `postalCode` is deliberately NOT
+  // included as an "action item" metric -- no such column exists
+  // anywhere on `businesses` (checked; the real column is
+  // `postalAddress`, a PO-Box-style mailing address, a different real
+  // concept -- see BLOCKERS.md) -- fabricating a metric for a field
+  // this app never collects would violate this project's own standing
+  // "don't fabricate" rule, so this dashboard says so explicitly rather
+  // than inventing a number.
+  getLocalSeoDashboard: adminProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db
+      .select({
+        id: businesses.id,
+        emirate: businesses.emirate,
+        logoUrl: businesses.logoUrl,
+        description: businesses.description,
+        category: businesses.category,
+        area: businesses.area,
+        businessHours: businesses.businessHours,
+        status: businesses.status,
+      })
+      .from(businesses)
+      .where(eq(businesses.status, 'published'));
+
+    const byEmirate = new Map<string, number>();
+    for (const r of rows) byEmirate.set(r.emirate, (byEmirate.get(r.emirate) ?? 0) + 1);
+
+    // Registration Phase 7.1's own real weighted score, bucketed into 4
+    // real, human-readable bands for a distribution chart -- not a
+    // fabricated 5th "perfect" band, since 100 already IS the top of
+    // the 76-100 band.
+    const buckets = { '0-25': 0, '26-50': 0, '51-75': 0, '76-100': 0 };
+    let missingLogoCount = 0;
+    let missingDescriptionCount = 0;
+    let missingHoursCount = 0;
+    for (const r of rows) {
+      const score = computeBusinessCompletenessScore({
+        logoUrl: r.logoUrl,
+        description: r.description,
+        category: r.category,
+        area: r.area,
+        businessHours: r.businessHours,
+      });
+      if (score <= 25) buckets['0-25']++;
+      else if (score <= 50) buckets['26-50']++;
+      else if (score <= 75) buckets['51-75']++;
+      else buckets['76-100']++;
+      if (!r.logoUrl) missingLogoCount++;
+      if (!r.description?.trim()) missingDescriptionCount++;
+      if (!r.businessHours?.trim()) missingHoursCount++;
+    }
+
+    return {
+      totalPublished: rows.length,
+      byEmirate: Array.from(byEmirate.entries())
+        .map(([emirate, total]) => ({ emirate, total }))
+        .sort((a, b) => b.total - a.total),
+      completenessDistribution: buckets,
+      actionItems: {
+        missingLogoCount,
+        missingDescriptionCount,
+        missingHoursCount,
+      },
+      // Disclosed explicitly (see this procedure's own header comment)
+      // rather than silently omitted, so the dashboard can render an
+      // honest "not collected" note instead of a metric appearing to be
+      // simply zero.
+      postalCodeFieldExists: false,
+    };
+  }),
+
+  // SEO Phase 7.7 -- admin-wide citation coverage summary, reusing the
+  // same static directory catalog + real `business_citations` rows the
+  // owner-facing `seo.getCitationStatus` uses (src/lib/citation-
+  // tracker.ts), aggregated across every published business rather than
+  // one at a time. Real counts only -- no scraping/verification happens
+  // anywhere in this app (see business-citations.ts's own header
+  // comment), so "verified" here always means "an admin/owner marked
+  // this verified," never "this app confirmed it against the real
+  // third-party site."
+  getCitationOverview: adminProcedure.query(async ({ ctx }) => {
+    const totalDirectories = CITATION_DIRECTORIES.length;
+    const [publishedCountRows, statusRows] = await Promise.all([
+      ctx.db.select({ total: count() }).from(businesses).where(eq(businesses.status, 'published')),
+      ctx.db
+        .select({ status: businessCitations.status, total: count() })
+        .from(businessCitations)
+        .groupBy(businessCitations.status),
+    ]);
+    const publishedCount = publishedCountRows[0]?.total ?? 0;
+    const statusCounts: Record<string, number> = Object.fromEntries(CITATION_STATUS_VALUES.map((s) => [s, 0]));
+    for (const r of statusRows) statusCounts[r.status] = Number(r.total);
+    const maxPossibleRows = publishedCount * totalDirectories;
+    const touchedRows = statusRows.reduce((sum, r) => sum + Number(r.total), 0);
+
+    return {
+      totalDirectories,
+      publishedBusinessCount: publishedCount,
+      statusCounts,
+      // How many (business, directory) combinations have ANY status row
+      // at all vs. the theoretical max (every published business x
+      // every directory) -- an honest "how much of the surface has been
+      // touched at all" number, distinct from `statusCounts.verified`
+      // (how many are actually confirmed live).
+      touchedRows,
+      maxPossibleRows,
+    };
+  }),
+
+  // SEO Phase 7.7 — "/admin/citations showing current data... tracking"
+  // per-business drill-down list. One grouped query against
+  // `business_citations` (not one query per business — real N+1
+  // avoidance) merged in memory with the published-business list, so
+  // the admin page can show each business's own real completed-vs-total
+  // count without a per-row round trip. The page itself then reuses
+  // `seo.getCitationStatus`/`updateCitationStatus` (already
+  // admin-authorized, see seo.ts's own `assertOwnerOrAdmin`) to drill
+  // into one business's full checklist on demand.
+  getCitationsByBusiness: adminProcedure.query(async ({ ctx }) => {
+    const [bizRows, citationRows] = await Promise.all([
+      ctx.db
+        .select({ id: businesses.id, name: businesses.name, emirate: businesses.emirate })
+        .from(businesses)
+        .where(eq(businesses.status, 'published'))
+        .orderBy(asc(businesses.name)),
+      ctx.db
+        .select({ businessId: businessCitations.businessId, status: businessCitations.status, total: count() })
+        .from(businessCitations)
+        .groupBy(businessCitations.businessId, businessCitations.status),
+    ]);
+
+    const summary = new Map<string, { completed: number; touched: number }>();
+    for (const r of citationRows) {
+      const cur = summary.get(r.businessId) ?? { completed: 0, touched: 0 };
+      cur.touched += Number(r.total);
+      if (r.status === 'listed' || r.status === 'verified') cur.completed += Number(r.total);
+      summary.set(r.businessId, cur);
+    }
+
+    return {
+      totalDirectories: CITATION_DIRECTORIES.length,
+      businesses: bizRows.map((b) => ({
+        id: b.id,
+        name: b.name,
+        emirate: b.emirate,
+        completedCount: summary.get(b.id)?.completed ?? 0,
+        touchedCount: summary.get(b.id)?.touched ?? 0,
+      })),
     };
   }),
 

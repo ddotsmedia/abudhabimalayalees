@@ -1,9 +1,13 @@
+import Link from 'next/link';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
-import { AlertTriangle, CheckCircle2, ExternalLink } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ExternalLink, MapPin } from 'lucide-react';
 import { createTRPCContext } from '@/server/trpc/trpc';
 import { createCaller } from '@/server/trpc/root';
 import { getSiteUrl } from '@/lib/metadata';
+import { NapVerifyButton } from '@/components/admin/nap-verify-button';
+import { slugify } from '@/lib/emirate-slug';
+import { UAE_EMIRATE_VALUES } from '@/server/db/schema/enums';
 
 // SEO Phase 6.1 task 5 — thresholds are Google's own real Core Web
 // Vitals "good" boundaries (the 75th-percentile value must be AT or
@@ -65,13 +69,16 @@ export const metadata: Metadata = { title: 'SEO Audit — NAP Consistency | Abu 
 export default async function AdminSeoAuditPage() {
   const ctx = await createTRPCContext({ headers: await headers() });
   const caller = createCaller(ctx);
-  const [audit, headingAudit, imageAltAudit, vitals, mobileAudit, jsonLdAudit] = await Promise.all([
+  const [audit, headingAudit, imageAltAudit, vitals, mobileAudit, jsonLdAudit, localSeoDashboard, citationOverview] = await Promise.all([
     caller.admin.getNapAudit(),
     caller.admin.getHeadingAudit(),
     caller.admin.getImageAltAudit(),
     caller.admin.getWebVitalsSummary(),
     caller.admin.getMobileFriendlyAudit(),
     caller.admin.getJsonLdAudit(),
+    // SEO Phase 7.7 — Local SEO Dashboard widgets (task 4).
+    caller.admin.getLocalSeoDashboard(),
+    caller.admin.getCitationOverview(),
   ]);
 
   return (
@@ -101,6 +108,10 @@ export default async function AdminSeoAuditPage() {
                 <th className="px-4 py-3 font-medium">Address</th>
                 <th className="px-4 py-3 font-medium">Area / Emirate</th>
                 <th className="px-4 py-3 font-medium">Issues</th>
+                {/* SEO Phase 7.7 -- the new `businesses.napVerifiedAt`
+                    manual-confirmation column, distinct from the "Issues"
+                    column's own live-recomputed flags. */}
+                <th className="px-4 py-3 font-medium">Admin Verified</th>
               </tr>
             </thead>
             <tbody>
@@ -131,6 +142,9 @@ export default async function AdminSeoAuditPage() {
                         <CheckCircle2 className="size-3.5" /> Consistent
                       </span>
                     )}
+                  </td>
+                  <td className="px-4 py-3 align-top">
+                    <NapVerifyButton businessId={item.id} verifiedAt={item.napVerifiedAt} />
                   </td>
                 </tr>
               ))}
@@ -525,6 +539,108 @@ export default async function AdminSeoAuditPage() {
             </a>
           ))}
         </div>
+      </div>
+
+      {/* SEO Phase 7.7 task 4 — Local SEO Dashboard. All three widgets
+          reuse real, already-established data sources (see admin.ts's
+          own `getLocalSeoDashboard`/`getCitationOverview` comments) —
+          businesses-by-emirate off `businesses.emirate` (Business
+          Directory Phase 10.1), completeness off
+          `computeBusinessCompletenessScore` (Registration Phase 7.1,
+          not a second scoring function), citation coverage off the new
+          `business_citations` table. */}
+      <h2 className="mt-12 font-heading text-lg font-semibold text-foreground">Local SEO Dashboard</h2>
+      <p className="mt-1 max-w-2xl text-sm text-text-secondary">
+        {localSeoDashboard.totalPublished} published business{localSeoDashboard.totalPublished === 1 ? '' : 'es'}.
+      </p>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <div className="rounded-lg border border-border p-4">
+          <h3 className="flex items-center gap-1.5 font-medium text-foreground">
+            <MapPin className="size-4" />
+            Businesses by Emirate
+          </h3>
+          {localSeoDashboard.byEmirate.length === 0 ? (
+            <p className="mt-3 text-sm text-text-secondary">No published businesses yet.</p>
+          ) : (
+            <div className="mt-3 flex flex-col gap-2">
+              {localSeoDashboard.byEmirate.map((e) => (
+                <div key={e.emirate} className="flex items-center gap-2 text-sm">
+                  {/* Real `businesses.emirate` is free text (Business
+                      Directory Phase 10.1's own schema comment), so a
+                      row's value isn't guaranteed to be one of the 7
+                      canonical emirates the new landing pages cover --
+                      only link when it actually is one, else show plain
+                      text rather than a link that would 404. */}
+                  {(UAE_EMIRATE_VALUES as readonly string[]).includes(e.emirate) ? (
+                    <Link
+                      href={`/business-directory/emirates/${slugify(e.emirate)}`}
+                      target="_blank"
+                      className="w-32 shrink-0 truncate text-foreground hover:text-gold hover:underline"
+                    >
+                      {e.emirate}
+                    </Link>
+                  ) : (
+                    <span className="w-32 shrink-0 truncate text-foreground">{e.emirate}</span>
+                  )}
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-gold"
+                      style={{ width: `${Math.max(4, (e.total / localSeoDashboard.byEmirate[0].total) * 100)}%` }}
+                    />
+                  </div>
+                  <span className="w-8 text-right text-text-secondary">{e.total}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-lg border border-border p-4">
+          <h3 className="font-medium text-foreground">Profile Completeness Distribution</h3>
+          <div className="mt-3 flex flex-col gap-2">
+            {Object.entries(localSeoDashboard.completenessDistribution).map(([band, total]) => (
+              <div key={band} className="flex items-center gap-2 text-sm">
+                <span className="w-16 shrink-0 text-text-secondary">{band}</span>
+                <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-gold"
+                    style={{ width: `${localSeoDashboard.totalPublished > 0 ? Math.max(total > 0 ? 4 : 0, (total / localSeoDashboard.totalPublished) * 100) : 0}%` }}
+                  />
+                </div>
+                <span className="w-8 text-right text-text-secondary">{total}</span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-col gap-1 border-t border-border pt-3 text-sm">
+            <p className="text-foreground">Action items:</p>
+            <p className="text-text-secondary">{localSeoDashboard.actionItems.missingLogoCount} businesses missing a logo/photo</p>
+            <p className="text-text-secondary">{localSeoDashboard.actionItems.missingDescriptionCount} businesses missing a description</p>
+            <p className="text-text-secondary">{localSeoDashboard.actionItems.missingHoursCount} businesses missing business hours</p>
+            {/* Honest disclosure, not a fabricated metric -- see this
+                phase's own BLOCKERS.md entry: `businesses` has no
+                `postalCode` column at all (only the distinct
+                `postalAddress` PO-Box-style field), and UAE physical
+                addresses generally don't use postal codes anyway. */}
+            <p className="text-text-secondary/70 italic">
+              Postal code coverage is not tracked — this app has no `postalCode` field (UAE addresses generally
+              don&apos;t use postal codes).
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-6 rounded-lg border border-border p-4">
+        <h3 className="font-medium text-foreground">Citation Coverage</h3>
+        <p className="mt-1 text-sm text-text-secondary">
+          {citationOverview.statusCounts.listed + citationOverview.statusCounts.verified} of{' '}
+          {citationOverview.maxPossibleRows} possible (business &times; directory) combinations are listed or verified
+          across {citationOverview.totalDirectories} directories.
+        </p>
+        <Link href="/admin/citations" className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-gold-text hover:underline">
+          Open citation tracker
+          <ExternalLink className="size-3.5" />
+        </Link>
       </div>
     </div>
   );

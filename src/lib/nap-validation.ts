@@ -48,3 +48,48 @@ export function formatUaePhone(raw: string): string {
   if (/^\d{8,9}$/.test(digits)) return `+971${digits}`;
   return raw.trim();
 }
+
+// SEO Phase 7.7 — the exact per-row flag logic `admin.getNapAudit`
+// already computes inline (phone-format/address-completeness/
+// duplicate-name), factored out here so the new single-business
+// `businesses.checkNAPConsistency` can reuse the identical rules
+// instead of a second, hand-copied implementation that could drift.
+// `admin.getNapAudit` itself is refactored to call this too (same
+// output, same all-rows-scanned-once shape, no behavior change) rather
+// than left as a parallel, un-shared copy.
+export type NapCheckRow = {
+  name: string;
+  phone: string | null;
+  address: string | null;
+  area: string | null;
+};
+
+export type NapCheckResult = {
+  phoneFormatInvalid: boolean;
+  addressIncomplete: boolean;
+  possibleDuplicateName: boolean;
+  duplicateOfIds: string[];
+  hasAnyIssue: boolean;
+};
+
+export function normalizeBusinessName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+// `duplicateOfIds` is the caller's own responsibility to resolve (a
+// full-table scan for admin.getNapAudit's own name->ids map; a single
+// targeted query for checkNAPConsistency's one-row case) — this
+// function only turns "here are the other IDs sharing this name" into
+// the same flag shape both callers render.
+export function evaluateNap(row: NapCheckRow, duplicateOfIds: string[]): NapCheckResult {
+  const phoneFormatInvalid = !!row.phone && !NAP_PHONE_REGEX.test(row.phone);
+  const addressIncomplete = !row.address?.trim() || !row.area?.trim();
+  const possibleDuplicateName = duplicateOfIds.length > 0;
+  return {
+    phoneFormatInvalid,
+    addressIncomplete,
+    possibleDuplicateName,
+    duplicateOfIds,
+    hasAnyIssue: phoneFormatInvalid || addressIncomplete || possibleDuplicateName,
+  };
+}
