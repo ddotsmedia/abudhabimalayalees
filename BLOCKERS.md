@@ -13536,3 +13536,262 @@ instruction and may need revisiting.
      format nonexistent `/events/[id]` correctly 404s. `git status` clean
      before commit. See PROMPTS.md's own "SEO Phase 7.8" write-up for the
      full detail.
+
+
+243. **SEO Phase 7.9, labeled "SEO Phase 7.6" in the prompt — Core Web
+     Vitals & Performance FINAL, almost entirely already-shipped scope.**
+
+     **Label collision.** The prompt called itself "SEO Phase 7.6" —
+     already taken by the same-day job/profile/event sitemaps phase (see
+     BLOCKERS.md #240-ish entry for that phase). Used the real next free
+     slot, **7.9** (last used: 7.8, heading/image re-audit).
+
+     **Scope reality check, done before writing any code.** This brief's
+     asks were already shipped across seven prior phases: Optimization
+     Phase 1 (DB indexes/N+1 audit, 2026-07-19), Phase 2 (image
+     optimization/next-image/sharp, 2026-07-19), Phase 3 (Redis caching,
+     2026-07-19), Phase 4 (HTTP cache headers/ETag, 2026-07-20), Phase 5
+     (code splitting/bundle analysis/Web Vitals reporter, 2026-07-20),
+     SEO Phase 6.1 (Core Web Vitals: LCP priority fixes, CLS skeleton
+     fixes, admin Web Vitals dashboard with real p75 aggregation,
+     2026-07-24), SEO Phase 6.2 (mobile touch targets, 2026-07-24). The
+     brief's own literal `/admin/performance` dashboard ask is redundant
+     with SEO Phase 6.1's `/admin/seo-audit` Web Vitals section — not
+     built a second time.
+
+     **DB index reconciliation — 4 genuinely missing composites found and
+     added, migration `0092_colossal_anita_blake.sql`, purely additive.**
+     The brief's literal list doesn't match this schema at all: no
+     `businesses.is_active` (real column is `status`, a
+     `business_status` enum), no `members(profile_visibility)` alone
+     matching any real gate, and the reviews table is `business_reviews`
+     (Business Directory Phase 1.2), not `reviews`. Checked every real
+     query path via direct router grep before adding anything:
+     - `businesses_status_category_idx` on `(status, category)` —
+       `businesses.list` (and ~15 other read sites across admin/
+       discovery/comparison/search/pages/featured routers) filter
+       `eq(status, 'published')` unconditionally, optionally AND'd with
+       `category`; no index on `status` existed at all before this phase
+       (only single-column `category`/`area`/`verification_status`).
+       `list`'s real `ORDER BY` is `isFeatured, verificationLevelWeight,
+       name` — never `updated_at`, so the brief's `(is_active,
+       updated_at)` ask was reinterpreted to the column that's actually
+       queried.
+     - `jobs_status_created_at_idx` on `(status, created_at)` — `jobs`
+       had **zero indexes beyond the PK** before this phase. `jobs.list`
+       filters `eq(status, 'published')` + a not-expired guard, `ORDER BY
+       created_at DESC`. No `posted_at` column exists anywhere in this
+       schema; `created_at` is the real sort column both `list` and "my
+       postings" use.
+     - `members_directory_visibility_idx` on `(show_on_directory,
+       is_publicly_visible, profile_visibility)` — every real
+       directory/search read (`members.list`, `.search`, `discovery.ts`'s
+       `publicMemberWhere`) filters the two booleans unconditionally
+       first, then ORs across `profileVisibility` tiers; sorts by
+       `isFeatured, name`, never `updatedAt`. 3-column composite matches
+       the real always-applied gate exactly (leftmost-prefix still
+       serves the two-boolean-only case).
+     - `business_reviews_business_id_status_created_at_idx` on
+       `(business_id, moderation_status, created_at)` — extends (doesn't
+       replace) the existing `(business_id, moderation_status)` index
+       with the trailing sort column `getReviews` actually needs (`ORDER
+       BY createdAt DESC`). Nothing anywhere filters or sorts by `rating`
+       directly (aggregates compute `avg(rating)` grouped by
+       `businessId`, a different access pattern) — the brief's literal
+       `reviews(business_id, rating)` doesn't match a real query.
+     Applied live via `pnpm db:migrate`, confirmed via direct `pg_indexes`
+     query (all 4 present). Real production data is still near-zero post
+     the native-Postgres-cluster migration (see prior memory note), same
+     "index is correct and ready, planner won't prefer it yet at this row
+     count" disclosure every prior optimization phase has made honestly.
+
+     **Debounce audit — one real gap found and fixed, three surfaces
+     already correct.** No shared `useDebounce`/`useDebouncedValue` hook
+     exists anywhere in this codebase — the 300ms debounce pattern
+     (`useState` raw input + a second committed `useState`, synced via a
+     `useEffect`+`setTimeout(…, 300)`) is hand-rolled independently in
+     `directory-browser.tsx`, `business-directory-browser.tsx` (covers
+     both its search box AND its service-name/category/min-price/max-
+     price filters), `jobs-browser.tsx` (search + industry + area), and
+     `places-autocomplete-input.tsx`. All four already correctly debounce
+     every text filter that drives a query. **The one real gap**:
+     `classifieds-browser.tsx`'s `priceMin`/`priceMax` number inputs fed
+     `setPriceMin`/`setPriceMax` directly from `onChange` straight into
+     `trpc.classifieds.list.useQuery`'s filter object — every keystroke
+     while typing a price fired a new tRPC request, unlike this same
+     file's own `search` field (already debounced) and unlike
+     business-directory-browser.tsx's own `minPriceInput`/`maxPriceInput`
+     (already got this exact treatment). Fixed by adding
+     `priceMinInput`/`priceMaxInput` raw-input state, wiring the two
+     `<Input>`s to them, and debouncing into the committed `priceMin`/
+     `priceMax` state via the same 300ms pattern already used elsewhere
+     in the file — no new shared hook introduced (would have meant
+     retrofitting four already-correct, independently-written call sites
+     for no functional gain; noted as a real future cleanup candidate,
+     not done this phase to keep the diff minimal and additive).
+
+     **`React.memo` — added to all four brief-named list cards, judgment
+     applied, not cargo-culted.** `BusinessCard`, `MemberCard`, `JobCard`,
+     `ClassifiedCard` were all unmemoized. Real, demonstrable case for
+     all four (not "wrap everything"): each renders up to 12 times per
+     page (`PAGE_SIZE = 12` in every one of the 4 matching routers)
+     inside a browser component whose own raw search-input `useState`
+     (e.g. `searchInput` in every `*-browser.tsx` above) re-renders the
+     entire parent — and therefore, without `memo`, every card in the
+     current page — on every single keystroke, well before the 300ms
+     debounce ever commits a new query or new data arrives. All four
+     components take only a plain data prop (`business`/`member`/`job`/
+     `item`, no function props from their parent), so there's no stale-
+     closure risk from wrapping them — confirmed by direct read of each
+     signature before touching anything. Implemented as `function
+     XImpl(...) { ... }` + `export const X = memo(XImpl);` (preserves the
+     original exported name, zero import-site changes needed at any of
+     the 4 `.map()` call sites). No `useCallback` was needed anywhere —
+     none of the 4 receive callback props from their parents to begin
+     with.
+
+     **Connection pooling — confirmed a real non-issue, not assumed.**
+     `src/server/db/index.ts` uses `postgres(connectionString)` with no
+     options — `postgres-js`'s own default pool (`max: 10`) applies.
+     `adm-web` runs as a single PM2 fork instance (not cluster), so at
+     most 10 real connections from this app. Checked live:
+     `max_connections = 100`, only 8 total connections open across the
+     whole Postgres instance right now, 3 of them this app's. No
+     PgBouncer/pooling work needed — confirmed via direct `psql`, not
+     dismissed on assumption.
+
+     **Nginx — proposal only, NOT applied, needs the user's direct
+     sign-off** (same established precedent as both prior
+     `client_max_body_size` raises on this shared VPS). Live config
+     (`/etc/nginx/sites-enabled/abudhabimalayalees.com`) currently has no
+     location-block-level gzip/cache directives at all — relies entirely
+     on `nginx.conf`'s global bare `gzip on;` (default `gzip_types` =
+     text/html only, no `gzip_vary`/`gzip_min_length`) and on this app's
+     own real `Cache-Control` headers (Optimization Phase 4) for
+     everything else.
+
+     Investigated all three of the brief's nginx asks individually rather
+     than pasting them in wholesale:
+     - **Expanded `gzip_types` — genuinely missing, real win, zero
+       conflict risk. Recommended, full snippet below.**
+     - **`expires 1y` location block for static asset extensions —
+       investigated and found already redundant.** Direct grep confirmed
+       both real long-lived-asset paths already set the correct header at
+       the *app* layer: `_next/static/*` via Next's own build-time
+       default, `/uploads/*` via this app's own route handler
+       (`src/app/uploads/[...path]/route.ts`: `'Cache-Control': 'public,
+       max-age=31536000, immutable'`, confirmed by direct read). Adding
+       an nginx-level override on top would either create a duplicate/
+       conflicting `Cache-Control` header (if done naively) or, done
+       safely via `proxy_hide_header` + `expires`, add a second place a
+       cache duration has to be kept in sync with zero real benefit today.
+       **Not recommended** — not included in the proposal below.
+     - **Explicit `/api` no-cache block — investigated and found
+       actively risky as literally asked, not just unnecessary.** This
+       app's tRPC GET responses are deliberately heterogeneous by design
+       (Optimization Phase 4): `classifieds.list`/`getTrendingListings`
+       carry a real Redis-backed `ETag` and are meant to be cached/
+       304'd, every other GET is `private, no-store`. A blanket
+       `Cache-Control: no-store` (or any `add_header` without first
+       `proxy_hide_header`-ing the app's own value) on all of `/api/`
+       would silently defeat Phase 4's own ETag/304 machinery for the
+       two procedures that are supposed to be cacheable — the same
+       category of "reasonable-sounding but wrong" mistake the parent
+       task flagged for the brief's `Link: preload` header ask (which
+       was correctly dropped for the same reason: HTTP/2 Server Push is
+       deprecated and unsupported in current browsers). Also: nginx has
+       **no `proxy_cache`/`proxy_cache_path` directive configured
+       anywhere** in this VPS's nginx.conf or any site file, so there is
+       no actual nginx-level caching behavior to guard against today
+       either. **Not recommended, and not included** — the app's own
+       per-procedure `Cache-Control` design already correctly governs
+       this.
+
+     **The one proposed change, validated but NOT applied to the live
+     file** (`nginx -t` run only against a scratch copy of the entire
+     `/etc/nginx` tree at `/tmp/nginx-test`, deleted after; live
+     `/etc/nginx/nginx.conf` md5sum confirmed unchanged before and after;
+     `diff` against the live site file confirmed zero drift on disk):
+
+     ```nginx
+     # Add inside the existing `server { listen 443 ssl http2; ... }`
+     # block in /etc/nginx/sites-enabled/abudhabimalayalees.com, right
+     # after the existing add_header security-header lines and before
+     # `location /api/auth { ... }`. Scoped to this server block only —
+     # global nginx.conf's own `gzip on;` is untouched, so no other
+     # project's site on this shared VPS is affected.
+
+     gzip on;
+     gzip_vary on;
+     gzip_proxied any;
+     gzip_comp_level 6;
+     gzip_min_length 256;
+     gzip_types
+         text/plain
+         text/css
+         text/xml
+         text/javascript
+         application/javascript
+         application/x-javascript
+         application/json
+         application/xml
+         application/xml+rss
+         application/rss+xml
+         image/svg+xml
+         font/woff
+         font/woff2
+         application/vnd.ms-fontobject
+         application/x-font-ttf;
+     ```
+
+     `nginx -t -c /tmp/nginx-test/nginx.conf -p /tmp/nginx-test/` returned
+     "syntax is ok" / "test is successful" with this addition applied to
+     the scratch copy — same set of pre-existing warnings (duplicate
+     `server_name`s on unrelated third-party sites, a stray `.bak` file)
+     present on the real live config too, confirmed via a second `nginx
+     -t` run against the actual live config with no changes, so none of
+     those warnings are new or caused by this proposal. **This piece
+     needs the user's explicit go-ahead before anyone applies it or
+     reloads nginx** — not done this session.
+
+     **Out of scope, correctly not attempted, same standing reasons as
+     every prior phase**: CDN/Cloudflare (needs the user's own DNS/
+     account decision), a Tesseract.js Web Worker refactor (no evidence
+     of it being a real bottleneck — Registration Phase 3.1 already
+     measured ~2.8s OCR time as acceptable; would be speculative,
+     nontrivial `src/lib/ocr.ts` surgery for an unconfirmed problem), real
+     Lighthouse/PageSpeed/WebPageTest runs (same standing no-headless-
+     browser sandbox limitation disclosed in SEO 5.1/5.2/6.1/6.2/7.8 —
+     the real PageSpeed Insights links already live on `/admin/seo-audit`
+     since SEO Phase 6.1 for the user to run directly).
+
+     **Verification.** `pnpm tsc --noEmit` clean. `pnpm lint` clean on
+     every touched file (4 schema files, `classifieds-browser.tsx`, 4
+     card components). `pnpm db:generate` produced exactly the 4 intended
+     `CREATE INDEX` statements, nothing else. `pnpm db:migrate` applied
+     clean on the live DB; all 4 index names confirmed present via a
+     direct `pg_indexes` query. `rm -rf .next && pnpm build` clean. `pm2
+     restart adm-web` — restart count 13→14; all 15 other PM2 processes
+     on this shared VPS confirmed untouched via `pm2 jlist` snapshots
+     before/after (identical PIDs and restart counts for every one of
+     them). Re-ran SEO Phase 5.1/5.2's own `auditAllPages()`/
+     `auditAllPagesForImageAlt()` directly (throwaway `tsx` script,
+     deleted after use): 105 pages scanned, 0 flagged for headings, 0
+     flagged for image alt — identical to the SEO Phase 7.8 baseline, no
+     regressions from the `memo()` wrapping (a no-op for source-scan
+     purposes — the JSX inside each card's function body is byte-
+     identical, only the export wrapper changed). Live `curl` confirmed
+     `/directory`, `/business-directory`, `/classifieds`, `/jobs` all
+     `200`, `/admin/seo-audit` still correctly `307`s to `/login`
+     unauthenticated. The `priceMinInput`/`priceMaxInput` debounce wiring
+     was traced manually end-to-end (state → effect → query key) rather
+     than exercised in a real browser — same standing "no headless
+     browser in this sandbox" limitation as every prior phase's own
+     disclosed gap; confirmed instead via the fresh build's own SSR
+     chunk sourcemap (`.next/server/chunks/ssr/src_components_
+     classifieds_*.js.map`'s embedded `sourcesContent`), which contains
+     the exact new `priceMinInput`/`priceMaxInput` code verbatim —
+     proof this build pass genuinely picked up the edit (raw minified
+     variable names in the client bundle itself aren't greppable by
+     name, same limitation as any minified production JS). `git status`
+     clean before commit.

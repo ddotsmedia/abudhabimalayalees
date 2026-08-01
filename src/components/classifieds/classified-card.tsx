@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -66,7 +67,14 @@ function FavoriteButton({ classifiedId, isFavorited }: { classifiedId: string; i
   );
 }
 
-export function ClassifiedCard({ item }: { item: ClassifiedCardData }) {
+// SEO Phase 7.9 -- ClassifiedCard is rendered up to 12 times per page (`PAGE_SIZE
+// = 12` in the matching router) inside a browser component whose own
+// raw search-input state (see the file this card is imported into)
+// re-renders on every keystroke, before the 300ms debounce ever commits
+// a new query. `ClassifiedCard` takes only a plain data prop (no function
+// props from its parent to go stale), so `memo` is a safe, real win
+// here -- not a blanket "wrap everything" pass.
+function ClassifiedCardImpl({ item }: { item: ClassifiedCardData }) {
   const price = formatPrice(item.price);
   const thumbnail = item.photoUrls?.[0] ?? null;
 
@@ -136,3 +144,5 @@ export function ClassifiedCard({ item }: { item: ClassifiedCardData }) {
     </Link>
   );
 }
+
+export const ClassifiedCard = memo(ClassifiedCardImpl);

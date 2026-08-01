@@ -12719,3 +12719,121 @@ same ports).
 
 Commits: see git log (code — `src/lib/source-scan.ts`; docs — PROMPTS.md/
 BLOCKERS.md #242).
+
+
+## SEO Phase 7.9 — Core Web Vitals & Performance FINAL, labeled "SEO Phase 7.6" in the prompt (2026-08-01)
+
+**Label collision**: "SEO Phase 7.6" was already taken (job/profile/event
+sitemaps, same day). Used the real next free slot, **7.9** (last used:
+7.8, heading/image re-audit).
+
+**Nearly this entire brief was already shipped** across seven prior
+phases, confirmed by direct read before writing any code: Optimization
+Phase 1 (DB indexes/N+1 audit), Phase 2 (image optimization/`next/
+image`/`sharp`), Phase 3 (Redis caching), Phase 4 (HTTP cache headers/
+ETag), Phase 5 (code splitting/bundle analysis/Web Vitals reporter), SEO
+Phase 6.1 (Core Web Vitals: LCP priority fixes, CLS skeleton fixes, an
+admin Web Vitals dashboard with real Google-methodology p75
+aggregation), SEO Phase 6.2 (mobile touch targets). The brief's own
+literal `/admin/performance` dashboard ask is redundant with SEO Phase
+6.1's `/admin/seo-audit` Web Vitals section — not rebuilt.
+
+**DB indexes — 4 genuinely missing composites added**, additive
+migration `0092_colossal_anita_blake.sql`. The brief's literal list
+doesn't match this schema (no `businesses.is_active`, real column is the
+`status` enum; the real reviews table is `business_reviews`, not
+`reviews`). Reconciled against real query shapes (checked every router
+directly before adding anything):
+- `businesses_status_category_idx` on `(status, category)` — the real
+  base filter + optional filter every `businesses.list`-shaped query
+  actually uses; no index on `status` existed at all before this phase.
+- `jobs_status_created_at_idx` on `(status, created_at)` — `jobs` had
+  **zero indexes beyond the PK**; matches `jobs.list`'s real filter+sort
+  exactly (there's no `posted_at` column anywhere in this schema).
+- `members_directory_visibility_idx` on `(show_on_directory,
+  is_publicly_visible, profile_visibility)` — matches the real
+  always-applied directory/search gate, not the brief's literal single-
+  column ask.
+- `business_reviews_business_id_status_created_at_idx` on `(business_id,
+  moderation_status, created_at)` — extends (doesn't replace) the
+  existing 2-column index with the trailing sort column `getReviews`
+  actually needs. Nothing anywhere filters/sorts by `rating` directly.
+
+Applied live via `pnpm db:migrate`, all 4 confirmed present via direct
+`pg_indexes` query. Full per-index reasoning in BLOCKERS.md #243.
+
+**Debounce — one real gap found and fixed.** No shared debounce hook
+exists anywhere (the 300ms `useState`+`useEffect`+`setTimeout` pattern is
+hand-rolled independently in 4 places, all already correct):
+`directory-browser.tsx`, `business-directory-browser.tsx`, `jobs-
+browser.tsx`, `places-autocomplete-input.tsx`. **The one real gap**:
+`classifieds-browser.tsx`'s `priceMin`/`priceMax` number inputs fired a
+new `classifieds.list` query on every keystroke, unlike this same file's
+own `search` field and unlike business-directory-browser.tsx's own
+already-debounced price inputs. Fixed with the same raw-input/committed-
+state split, same 300ms pattern already established in the file.
+
+**`React.memo` added to all four brief-named list cards** —
+`BusinessCard`, `MemberCard`, `JobCard`, `ClassifiedCard` — with a real,
+demonstrable justification, not a blanket pass: each renders up to 12
+times per page (every matching router's `PAGE_SIZE = 12`) inside a
+browser component whose own raw search-input state re-renders the whole
+list on every keystroke, well before the 300ms debounce ever commits.
+All four take only a plain data prop (confirmed by direct signature
+read before touching anything — no callback props, so no stale-closure
+risk and no `useCallback` needed anywhere). Implemented as `XImpl` +
+`export const X = memo(XImpl)`, zero import-site changes needed.
+
+**Connection pooling — confirmed a real non-issue.** `postgres-js`'s own
+default pool (`max: 10`) already applies (`src/server/db/index.ts` passes
+no options); `adm-web` runs single-fork, so ≤10 real connections from
+this app. Live check: `max_connections = 100`, only 8 total connections
+open right now, 3 of them this app's. No PgBouncer work needed.
+
+**Nginx — proposal only, NOT applied, needs the user's direct sign-off**
+(same precedent as both prior `client_max_body_size` raises on this
+shared VPS). Investigated all three of the brief's nginx asks
+individually: expanded `gzip_types` is a genuine, safe, currently-
+missing win (full snippet in BLOCKERS.md #243, validated via `nginx -t`
+against a scratch copy only — live config untouched, md5sum-confirmed);
+the `expires 1y` static-asset block turned out to be **already
+redundant** (both `_next/static/*` and `/uploads/*` already carry the
+correct `Cache-Control` at the app layer — confirmed by direct read of
+`src/app/uploads/[...path]/route.ts`); an `/api` no-cache block turned
+out to be **actively risky as literally asked** — this app's tRPC GETs
+are deliberately heterogeneous (two Redis-backed, ETag'd, cacheable
+procedures vs. everything else `private, no-store`, per Optimization
+Phase 4), so a blanket header would silently defeat the two intentionally
+cacheable ones, the same "reasonable-sounding but wrong" category as the
+brief's own `Link: preload` ask (correctly dropped — HTTP/2 Server Push
+is deprecated, unsupported in current browsers). Only the gzip addition
+is recommended; the other two are explicitly recommended *against*, with
+reasoning, not just silently omitted.
+
+**Out of scope, correctly not attempted**: CDN/Cloudflare (needs the
+user's own DNS/account decision), a Tesseract.js Web Worker refactor (no
+evidence of a real bottleneck — Registration Phase 3.1 already measured
+~2.8s OCR as acceptable), real Lighthouse/PageSpeed/WebPageTest runs
+(same standing no-headless-browser sandbox limitation as every SEO phase
+since 5.1 — the real PageSpeed Insights links have lived on `/admin/
+seo-audit` since SEO Phase 6.1).
+
+Full reasoning for every item above (exact real vs. brief-literal column/
+table names, the nginx investigation per-item, why the debounce fix
+didn't introduce a new shared hook) in BLOCKERS.md #243.
+
+**Verified live.** `pnpm tsc --noEmit`/`pnpm lint` clean on every touched
+file. `pnpm db:generate` produced exactly the 4 intended `CREATE INDEX`
+statements. `pnpm db:migrate` applied clean; all 4 indexes confirmed via
+direct `pg_indexes` query. `rm -rf .next && pnpm build` clean. `pm2
+restart adm-web` — restart count 13→14; all 15 other PM2 processes on
+this shared VPS confirmed untouched (identical PIDs/restart counts
+before/after via `pm2 jlist`). Re-ran SEO Phase 5.1/5.2's own heading/
+image-alt audits directly: 105 pages scanned, 0/0 flagged — identical to
+the SEO Phase 7.8 baseline, no regressions from the `memo()` wrapping.
+Live `curl` confirmed `/directory`, `/business-directory`,
+`/classifieds`, `/jobs` all `200`, `/admin/seo-audit` still correctly
+`307`s to `/login` unauthenticated. The new debounce wiring was traced
+manually end-to-end and confirmed present in the fresh build's own SSR
+sourcemap (same "no headless browser" limitation as every prior phase).
+`git status` clean before commit.

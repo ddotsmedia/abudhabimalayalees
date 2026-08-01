@@ -62,6 +62,16 @@ export function ClassifiedsBrowser() {
   const [condition, setCondition] = useState<string | undefined>(searchParams.get('condition') ?? undefined);
   const [priceMin, setPriceMin] = useState(searchParams.get('priceMin') ?? '');
   const [priceMax, setPriceMax] = useState(searchParams.get('priceMax') ?? '');
+  // SEO Phase 7.9 -- these two were the one real debounce gap in this
+  // file: `priceMin`/`priceMax` fed straight from the `<Input>`'s own
+  // onChange into `sharedFilters` (and therefore `classifieds.list`'s
+  // query key) with no debounce at all, so typing a price fired one
+  // tRPC request per keystroke -- unlike `searchInput` right below,
+  // which already debounces, and unlike business-directory-browser.tsx's
+  // own `minPriceInput`/`maxPriceInput`, which already got this same
+  // treatment. Same raw-input-state/committed-state split as `search`.
+  const [priceMinInput, setPriceMinInput] = useState(searchParams.get('priceMin') ?? '');
+  const [priceMaxInput, setPriceMaxInput] = useState(searchParams.get('priceMax') ?? '');
   const [minRating4Plus, setMinRating4Plus] = useState(searchParams.get('rating') === '4plus');
   const [verifiedOnly, setVerifiedOnly] = useState(searchParams.get('verified') === '1');
   const [page, setPage] = useState(Math.max(1, Number(searchParams.get('page')) || 1));
@@ -85,6 +95,15 @@ export function ClassifiedsBrowser() {
     }, 300);
     return () => clearTimeout(id);
   }, [searchInput]);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setPriceMin(priceMinInput);
+      setPriceMax(priceMaxInput);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [priceMinInput, priceMaxInput]);
 
   // Pushes the current filter state into the URL — an external system
   // (browser history/address bar), not local React state, so this is
@@ -265,11 +284,8 @@ export function ClassifiedsBrowser() {
                 id="priceMin"
                 type="number"
                 min={0}
-                value={priceMin}
-                onChange={(e) => {
-                  setPriceMin(e.target.value);
-                  setPage(1);
-                }}
+                value={priceMinInput}
+                onChange={(e) => setPriceMinInput(e.target.value)}
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -278,11 +294,8 @@ export function ClassifiedsBrowser() {
                 id="priceMax"
                 type="number"
                 min={0}
-                value={priceMax}
-                onChange={(e) => {
-                  setPriceMax(e.target.value);
-                  setPage(1);
-                }}
+                value={priceMaxInput}
+                onChange={(e) => setPriceMaxInput(e.target.value)}
               />
             </div>
             <div className="flex flex-col justify-end gap-2 pb-1.5">

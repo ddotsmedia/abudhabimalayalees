@@ -55,5 +55,18 @@ export const businessReviews = pgTable(
     index('business_reviews_business_id_moderation_status_idx').on(table.businessId, table.moderationStatus),
     // `admin.getModeratedReviews`' own pending/flagged-sorted-by-risk queue.
     index('business_reviews_moderation_status_risk_score_idx').on(table.moderationStatus, table.riskScore),
+    // SEO Phase 7.9 -- the brief's literal `reviews(business_id, rating)`
+    // matches neither this table's real name (`business_reviews`, see
+    // Business Directory Phase 1.2) nor any real query -- nothing
+    // filters or sorts by `rating` directly (the `list`/detail-page
+    // aggregates compute `avg(rating)` grouped by `businessId`, a full
+    // per-business scan, not a rating lookup). The real gap: `getReviews`
+    // (businesses.ts) filters `(businessId, moderationStatus='approved')`
+    // -- already covered by the composite two lines above -- then `ORDER
+    // BY createdAt DESC`, which the existing 2-column index can't satisfy
+    // without a separate sort step. This extends it with the trailing
+    // sort column instead of dropping/replacing the existing index
+    // (additive-only).
+    index('business_reviews_business_id_status_created_at_idx').on(table.businessId, table.moderationStatus, table.createdAt),
   ]
 );

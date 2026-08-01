@@ -171,4 +171,17 @@ export const members = pgTable('members', {
   // why "role" became `user.role` instead (no such column here).
   index('members_uae_area_idx').on(table.uaeArea),
   index('members_career_level_idx').on(table.careerLevel),
+  // SEO Phase 7.9 -- the brief's literal `members(profile_visibility)`
+  // (or the later, more specific `members(profile_visibility,
+  // updated_at)` ask) matches neither this schema's real gating shape
+  // nor its real sort. Every directory/search read (`members.list`,
+  // `.search`, `discovery.ts`'s `publicMemberWhere`) filters
+  // `showOnDirectory = true AND isPubliclyVisible = true` unconditionally
+  // first, then ORs across `profileVisibility` tiers -- and sorts by
+  // `isFeatured, name`, never `updatedAt`. This 3-column composite
+  // matches the real always-applied gate (leftmost two columns still
+  // serve the two-boolean-only case via prefix match; `profileVisibility`
+  // trailing lets an equality lookup on any one tier be satisfied by the
+  // same index too).
+  index('members_directory_visibility_idx').on(table.showOnDirectory, table.isPubliclyVisible, table.profileVisibility),
 ]);

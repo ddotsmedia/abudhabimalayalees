@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, integer, boolean } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, timestamp, integer, boolean, index } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import {
   jobTypeEnum,
@@ -44,4 +44,14 @@ export const jobs = pgTable('jobs', {
   expiresAt: timestamp('expires_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
-});
+}, (table) => [
+  // SEO Phase 7.9 -- `jobs` had zero indexes beyond the PK before this
+  // phase. `list`'s real filter+sort shape is exactly this: `eq(jobs.
+  // status, 'published')` (plus a not-expired guard and optional
+  // employmentType/industry/area) `ORDER BY jobs.createdAt DESC`. The
+  // brief's literal `jobs(status, posted_at)` doesn't match this
+  // schema -- there is no `posted_at` column, `created_at` is the real
+  // one both the listing query and "my postings" (`orderBy(desc(jobs.
+  // createdAt))`) actually sort by.
+  index('jobs_status_created_at_idx').on(table.status, table.createdAt),
+]);

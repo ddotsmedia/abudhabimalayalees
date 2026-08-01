@@ -386,6 +386,21 @@ export const businesses = pgTable(
     // sign-off, not done in this pass). See BLOCKERS.md.
     index('businesses_category_idx').on(table.category),
     index('businesses_area_idx').on(table.area),
+    // SEO Phase 7.9 -- the composite this app's own real query shape
+    // actually needs: `businesses.list` (and ~15 other read sites across
+    // admin/discovery/comparison/search/pages/featured routers) filter
+    // `eq(businesses.status, 'published')` as an unconditional base
+    // condition, then optionally AND it with `category` -- but no index
+    // on `status` existed at all before this phase (only the single-
+    // column `category`/`area`/`verification_status` ones above). A
+    // brief literally asking for `businesses(is_active, updated_at)`
+    // doesn't match this schema (`status` is the real enum column, no
+    // `is_active` exists, and no read query sorts by `updated_at` --
+    // `list`'s real ORDER BY is `isFeatured, verificationLevelWeight,
+    // name`). Leading column `status` also serves every status-only
+    // query above via the composite's own leftmost-prefix, so a
+    // separate single-column `status` index would have been redundant.
+    index('businesses_status_category_idx').on(table.status, table.category),
     // Business Directory Phase 10.1 -- the new emirate selector's
     // `list`/`searchByLocation` filters and `getAreasByEmirate` all key
     // off this column (via a case-insensitive `ilike` match, same

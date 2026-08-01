@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -103,7 +104,14 @@ type BusinessCardData = PartialCredentialsSummaryData & {
 // banner pass `featuredRibbon`, since every card they render is, by
 // construction, a currently-active `featured_businesses` campaign --
 // no per-card lookup needed anywhere else this component is used.
-export function BusinessCard({ business, featuredRibbon }: { business: BusinessCardData; featuredRibbon?: boolean }) {
+// SEO Phase 7.9 -- BusinessCard is rendered up to 12 times per page (`PAGE_SIZE
+// = 12` in the matching router) inside a browser component whose own
+// raw search-input state (see the file this card is imported into)
+// re-renders on every keystroke, before the 300ms debounce ever commits
+// a new query. `BusinessCard` takes only a plain data prop (no function
+// props from its parent to go stale), so `memo` is a safe, real win
+// here -- not a blanket "wrap everything" pass.
+function BusinessCardImpl({ business, featuredRibbon }: { business: BusinessCardData; featuredRibbon?: boolean }) {
   const Icon = CATEGORY_ICONS[business.category] ?? Store;
 
   return (
@@ -167,3 +175,5 @@ export function BusinessCard({ business, featuredRibbon }: { business: BusinessC
     </Card>
   );
 }
+
+export const BusinessCard = memo(BusinessCardImpl);

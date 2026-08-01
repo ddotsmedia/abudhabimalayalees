@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { MapPin, Star, UserRound } from 'lucide-react';
@@ -15,7 +16,14 @@ type MemberCardData = {
   isFeatured: boolean;
 };
 
-export function MemberCard({ member }: { member: MemberCardData }) {
+// SEO Phase 7.9 -- MemberCard is rendered up to 12 times per page (`PAGE_SIZE
+// = 12` in the matching router) inside a browser component whose own
+// raw search-input state (see the file this card is imported into)
+// re-renders on every keystroke, before the 300ms debounce ever commits
+// a new query. `MemberCard` takes only a plain data prop (no function
+// props from its parent to go stale), so `memo` is a safe, real win
+// here -- not a blanket "wrap everything" pass.
+function MemberCardImpl({ member }: { member: MemberCardData }) {
   return (
     <Link href={`/directory/${member.id}`}>
       <Card className="rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
@@ -60,3 +68,5 @@ export function MemberCard({ member }: { member: MemberCardData }) {
     </Link>
   );
 }
+
+export const MemberCard = memo(MemberCardImpl);

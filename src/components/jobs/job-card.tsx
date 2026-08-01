@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import Link from 'next/link';
 import { Briefcase, MapPin, Wallet } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -56,7 +57,14 @@ type JobCardData = {
   salaryVisible: boolean;
 };
 
-export function JobCard({ job }: { job: JobCardData }) {
+// SEO Phase 7.9 -- JobCard is rendered up to 12 times per page (`PAGE_SIZE
+// = 12` in the matching router) inside a browser component whose own
+// raw search-input state (see the file this card is imported into)
+// re-renders on every keystroke, before the 300ms debounce ever commits
+// a new query. `JobCard` takes only a plain data prop (no function
+// props from its parent to go stale), so `memo` is a safe, real win
+// here -- not a blanket "wrap everything" pass.
+function JobCardImpl({ job }: { job: JobCardData }) {
   const salary = formatSalary(job);
 
   return (
@@ -98,3 +106,5 @@ export function JobCard({ job }: { job: JobCardData }) {
     </Link>
   );
 }
+
+export const JobCard = memo(JobCardImpl);
