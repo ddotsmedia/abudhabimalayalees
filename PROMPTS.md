@@ -12466,3 +12466,256 @@ wired into `business-settings/integrations/page.tsx`; new
 `admin/seo-audit/page.tsx`; `contact-card.tsx` (GMB button + QR),
 `business-directory/[id]/page.tsx` (`additionalSameAs`),
 `business-settings/page.tsx` (citations link). See BLOCKERS.md #241.
+
+## SEO Phase 7.8 — Heading hierarchy & image optimization re-audit, mislabeled "SEO Phase 7.5" (2026-08-01)
+
+**The prompt itself arrived truncated.** It cut off mid-sentence right
+after the heading-hierarchy rules, before any per-page H1/H2 spec or the
+image-optimization section its own title ("Heading Hierarchy & Image
+Optimization") implies. Asked whether to wait for the rest or proceed
+with what was given, the user chose to proceed. This write-up covers only
+what the truncated brief actually contained — no per-page spec was
+guessed at.
+
+**Label collision, same recurring pattern as 7.6/7.7.** The prompt called
+itself "SEO Phase 7.5" — already taken by the JSON-LD structured-data
+phase earlier the same day. The SEO track's real last-used number was
+**7.7** (NAP/citations). Used **7.8**.
+
+**Heading hierarchy AND image alt-text/optimization were already fully
+built — SEO Phase 5.1 and 5.2 (both 2026-07-23).** `src/lib/heading-
+audit.ts` + `admin.getHeadingAudit` (multiple/missing H1, orphan heading
+levels, styled-fake-heading detection) and `src/lib/image-alt-audit.ts`
++ `admin.getImageAltAudit` (missing/empty `alt`), both on `/admin/seo-
+audit`, both sharing the same import-graph walk via `src/lib/source-
+scan.ts`. Lazy loading was covered by Optimization Phase 2 + SEO Phase
+5.2 task 5. Baseline at the time (2026-07-23): 77 pages scanned, 12
+flagged for heading issues (each individually reviewed, not blindly
+"fixed" — most were documented false-positive classes, see that phase's
+own write-up), 98 images found, 0 flagged. None of this was rebuilt.
+
+**This session's real job: re-run both audits against the CURRENT
+codebase** (five full feature sessions have shipped since the baseline,
+all in roughly the last 24 hours — SEO Phases 7.4-7.7, plus Business
+Registration Steps 3-7) and fix genuine new violations, not just
+re-confirm the old baseline.
+
+**Re-audit numbers.** A throwaway `tsx` script (`src/_tmp-seo-audit-run.ts`,
+deleted after use, same technique SEO Phase 5.1/5.2 used) calling
+`auditAllPages()` / `auditAllPagesForImageAlt()` directly against the real
+VPS source:
+
+| | Baseline (2026-07-23) | This session, before fix | This session, after fix |
+|---|---|---|---|
+| Pages scanned | 77 | 105 | 105 |
+| Heading issues flagged | 12 | 22 | **20** |
+| Images found | 98 | 135 | 135 |
+| Image issues flagged | 0 | 0 | 0 |
+
+28 more pages now exist (the five sessions' new routes) and image usage
+grew from 98 to 135 — genuinely new surface, not a re-confirmation.
+
+**The real bug found: `source-scan.ts`'s `stripComments` had a comment-
+order defect that was silently eating real `<h1>`s.** Investigating why
+two of this session's own recently-touched pages —
+`src/app/business-settings/integrations/page.tsx` (SEO Phase 7.7's new
+GMB-link section) and `src/app/admin/seo-audit/page.tsx` (SEO Phase
+7.7's own new Local SEO Dashboard section) — were flagged `missingH1`
+despite both visibly having exactly one real `<h1>` in source, traced it
+to `stripComments`'s two `.replace()` calls running in the wrong order:
+block-comment stripping (`/* ... */`) ran *before* line-comment
+stripping (`// ...`). Both files' own header comments use this codebase's
+established prose shorthand for referring to a route family — literally
+`// every other /admin/* page uses` and `// /admin/* page uses (checked
+featured-businesses/...`. The literal substring `/*` inside that `//`
+comment (from `/admin/*`) was misread by the block-comment regex as the
+*start* of a real block comment, which then searched forward — correctly
+non-greedy per match, but the match itself was bogus — for the next
+literal `*/`, found one far later in the file (a real JSX comment's own
+closer), and silently deleted everything in between, including the
+page's own `<h1>`. Fix: swap the order — strip `//` line comments first,
+so a `/*`-looking substring already inside a genuine `//` comment is gone
+(whole line, harmless either way) before the block-comment regex ever
+sees it. One-line change in `src/lib/source-scan.ts` (shared by both
+audits), with a header comment explaining the root cause and both
+confirmed-affected files. `pnpm tsc --noEmit` / `pnpm eslint` clean.
+Re-running the audit script after the fix: flagged pages dropped 22 → 20
+(exactly these two false positives resolved), image-alt results
+unchanged (135/0 — this bug happened not to corrupt any `alt` match in
+practice, though it shares the same stripped-content input). This is a
+real, general-purpose robustness fix to shared audit infrastructure, not
+a markup change — no page's actual HTML changed.
+
+**Every genuinely new page/component from the five recent sessions,
+reviewed individually:**
+
+- `/events/[id]` (new metadata from SEO Phase 7.4/7.5) — clean. Exactly
+  one real `<h1>{event.title}</h1>`. Live curl of a real event page
+  wasn't possible (the `/events` list is currently empty in production —
+  same near-empty-data reality SEO Phase 7.7 already documented for
+  businesses), but the source is unambiguous and a valid-format-but-
+  nonexistent event ID correctly 404s (confirmed live).
+- `/business-directory/emirates/[emirate]` (all 7 new emirate landing
+  pages, one dynamic route) — clean. Exactly one real `<h1>{heading}</h1>`
+  where `heading` is `` `Best ${topCategoryLabel} in ${emirate}` `` or,
+  honestly, `` `Malayalee-Owned Businesses in ${emirate}` `` when there's
+  no real category data yet (same honest-fallback pattern SEO Phase 7.7
+  already built). Live curl of `/business-directory/emirates/dubai` and
+  `/business-directory/emirates/sharjah` both confirmed exactly 1 `<h1>`
+  in real rendered HTML, both currently showing the fallback text (no
+  published businesses yet).
+- `OwnerAuthorizedPersonSection.tsx` / `ServicesAmenitiesSection.tsx` /
+  `ReviewLegalSection.tsx` (Business Registration Steps 5-7) — no `<h1>`-
+  `<h6>` tags at all in any of the three; step titles are plain bold text
+  within the shared wizard `<Card>`, not independent page sections. This
+  is correct, not a gap: `/business-register`'s own real heading
+  structure (1 `<h1>` from `business-register-heading.tsx`, 2 `<h2>`s
+  from `business-register-form.tsx`) is unchanged and still clean — a
+  multi-step wizard showing one step's content at a time doesn't need a
+  fresh heading level per step, the same way a tab panel doesn't.
+  `ReviewLegalSection.tsx`'s "Registration complete!" `<p
+  className="font-heading text-base font-semibold">` is a status banner,
+  not a section title — correctly not a heading (and doesn't even trip
+  the fake-heading heuristic, which requires `text-lg` or larger).
+- Citation tracker UI — `/business-settings/citations` clean (1 real
+  `<h1>Citation Tracker</h1>`). `/admin/citations` flagged, reviewed, both
+  false positives of already-documented classes: the `<p className=
+  "font-heading text-2xl font-semibold">{total}</p>` stat-count tiles are
+  the same "price-display" class SEO Phase 5.1 already documented (large/
+  bold styling shared with real headings, correctly not one); the `h2:""`
+  is `citation-tracker-manager.tsx`'s real `<h2>{business.name}</h2>` per-
+  business subsection heading — text shows empty because it's a JSX
+  expression the static scanner can't evaluate (documented limitation),
+  not an actual empty heading.
+- GMB button/QR block (`business-gmb-link-manager.tsx`, wired into
+  `/business-directory/[id]` via `contact-card.tsx`) — no heading tags
+  added, correctly so; it's a button + QR toggle within the existing
+  "Contact" section, not a new titled subsection. `/business-directory/
+  [id]`'s own heading structure (reviewed and fixed back in SEO Phase
+  5.1) is unaffected.
+
+**Manual "generic heading" pass** (the rule this brief adds beyond 5.1's
+own structural-only check — "headings describe content, include primary
+keyword, not generic" — and the audit tool's own documented limitation:
+it can't judge wording, only structure). Checked every real H1 on the
+homepage and every new page/component above:
+
+- Homepage: **"Find Everything Malayalees Need in Abu Dhabi"** — already
+  keyword-focused (community name + city), already descriptive, not a
+  bare "Home" or a business name with no context. No change needed.
+  Confirmed live via curl — exactly this text renders.
+- `/business-directory/emirates/[emirate]`: **"Best {Category} in
+  {Emirate}"** / **"Malayalee-Owned Businesses in {Emirate}"** — both
+  already keyword-focused and location-specific, this is exactly the
+  local-SEO landing-page pattern the brief is asking for. No change
+  needed.
+- `/events/[id]`: **{event.title}** — an admin-authored, event-specific
+  title; descriptive by definition. No change needed.
+- `/business-settings/citations`, `/admin/citations`: **"Citation
+  Tracker"**; `/business-settings/integrations`: **"Integrations"** —
+  both are auth-gated owner/admin tool pages (not publicly indexed,
+  `noindex` surface), where a short, clear tool-name H1 is the correct
+  convention this app already uses everywhere else in `/business-
+  settings/*` and `/admin/*` (e.g. "Analytics", "Businesses", "Dashboard"
+  — checked several siblings for consistency). Not generic in the sense
+  this brief means (a literal "Home" with zero context); left as-is.
+
+**No H1 anywhere in this pass needed rewording.** Consistent with the
+brief's own caution ("only change what's genuinely generic; don't
+rewrite good headings for the sake of it") — this app's H1s across both
+the original 12-flagged baseline and this session's new surface were
+already written with real keywords/content, not generic placeholders.
+
+**A third, newly-identified (this session) audit-tool limitation —
+documented, not fixed.** Two pre-existing pages (`register-form.tsx`,
+2026-07-09; `career-path-section.tsx`, 2026-07-28 — both predate this
+session's scope) flag `multipleH1=true` (2 and 3 respectively) because
+the static scanner sees every `<h1>` in a file's source regardless of
+control flow. Both are genuinely correct code: each extra `<h1>` sits in
+its own mutually-exclusive early-return branch (`if (already
+registered) return <...h1 A/>`; `if (isLoading) return <...h1 B/>` /
+`if (!data.configured) return <...h1 B/>` / else render `<...h1 B/>` with
+the *same* text three times across three exclusive states) — only one
+`<h1>` is ever actually in the DOM for any real page load. This joins
+`heading-audit.ts`'s own two already-disclosed limitations (order via
+import position, not render position; class-signature fake-heading
+false positives) as a third: **it cannot distinguish mutually-exclusive
+conditional branches from simultaneous render.** Not fixed — true
+control-flow analysis is a much larger scope than a one-line comment-
+order bug, and there's no real markup defect to fix in either file.
+Logged for whichever future phase touches these two flags again so it
+isn't re-investigated from scratch. See BLOCKERS.md #242.
+
+**Verification.** `pnpm tsc --noEmit` / `pnpm eslint` clean (project-
+wide, and specifically on `src/lib/source-scan.ts`). Real before/after
+audit counts above (105 pages / 22→20 flagged / 135 images / 0 flagged),
+both runs against the real VPS source via the same throwaway `tsx`
+script, deleted afterward — `git status` clean before commit. `rm -rf
+.next && pnpm build` succeeded clean. `pm2 restart adm-web` — restart
+count 12→13, all 16 other PM2 processes on this shared VPS confirmed
+untouched (identical PIDs and restart counts, snapshotted before and
+after via `pm2 jlist`). `pm2 logs adm-web` post-restart showed only the
+same pre-existing "Better Auth: Social provider missing" warnings —
+nothing new. Live `curl` against the real deployed domain
+(`abudhabimalayalees.com`) confirmed real rendered HTML: homepage (1
+real `<h1>`, exact keyword-focused text confirmed), `/business-directory/
+emirates/dubai` and `/business-directory/emirates/sharjah` (both 200,
+both exactly 1 real `<h1>`), `/industries` (1 real `<h1>`), a real
+`alt="Abu Dhabi Malayalees"` attribute on the live-rendered logo `<img>`
+(not just source-reviewed), `/business-settings/integrations` /
+`/admin/seo-audit` / `/admin/citations` all correctly 307-redirect to
+`/login` unauthenticated (the two fixed pages' actual single-H1 markup is
+therefore verified at the source/regex level, not by an authenticated
+live fetch — same standing admin-session gap as every prior SEO/
+Optimization phase), and a valid-format nonexistent `/events/[id]`
+correctly 404s.
+
+**The `adm_redis` situation — investigated in full, NOT touched.** See
+BLOCKERS.md #242 for the complete write-up; summary here because this is
+a real, likely user-facing production finding that deserves visibility
+in both places. The Docker container `adm_redis` is now permanently gone
+(`docker inspect adm_redis` → no such object; `docker compose ps -a`
+from `/opt/abudhabimalayalees` returns empty for the *entire* project,
+`adm_postgres` included — both containers were removed together at some
+point, consistent with the documented 2026-07-26 native-Postgres
+migration, with the named volumes `abudhabimalayalees_adm_pgdata`/
+`abudhabimalayalees_adm_redisdata` orphaned but intact). **However,
+Redis itself is NOT actually down right now** — since 2026-07-31
+15:15:47 (about 24.5 hours before this session started, done by nobody
+this project's own PROMPTS.md/BLOCKERS.md history can identify — not any
+Claude session, none of which were authorized to touch it), the VPS's
+single system-wide `redis-server.service` (normally the default instance
+on port 6379) has been reconfigured via `/etc/redis/redis.conf` (`bind
+127.0.0.1 -::1`, `port 6390`, `requirepass ADM-Redis-2026-Str0ng!` — the
+exact host/port/password this app's own `REDIS_URL` expects) and is
+stable (uptime 24h+, zero crashes/restarts since). `redis-cli -h
+127.0.0.1 -p 6390 -a ... ping` → `PONG`; `INFO clients` showed 90
+connected clients, 17 blocked (consistent with BullMQ workers actively
+blocking on real queues) — the app genuinely is connected and using
+Redis in production right now. **But it is not fully healthy either**:
+the live `pm2` error log for `adm-web` shows real, ongoing `[ioredis]
+Unhandled error event: AggregateError` failures (Node's
+`internalConnectMultiple`/`afterConnectMultiple` — a dual-stack connect
+where every attempt in one connection try failed) — the single most
+recent line in the entire 267MB error log file at the time of
+investigation was one of these errors (byte offset 267,082,129 of
+267,089,582), and roughly 4,200 occurrences were found in the log's
+final ~7MB alone. This is a live, currently-recurring, low-but-nonzero-
+rate background issue coexisting with otherwise-working Redis
+connectivity — most likely intermittent/leaked client connections (e.g.
+Next.js dev-reload-style client churn, or a code path not reusing the
+shared ioredis client) rather than the server itself being unreachable.
+**Not touched, per this project's own standing "shared VPS infra changes
+need the user's explicit sign-off" rule** — no `docker compose up -d
+redis`, no redis-server restart, no code change to any ioredis client.
+This needs to reach the user directly: Redis was already silently,
+undocumentedly patched back to a *mostly*-working state by someone/
+something outside any Claude session sometime in the last day, but a
+real, currently-active connection-error issue remains, and the
+`docker-compose.yml` in this repo is now stale/misleading (still
+declares Docker-managed `adm_postgres`/`adm_redis` services that no
+longer exist — the real runtime is two native systemd services on the
+same ports).
+
+Commits: see git log (code — `src/lib/source-scan.ts`; docs — PROMPTS.md/
+BLOCKERS.md #242).

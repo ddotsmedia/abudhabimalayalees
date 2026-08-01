@@ -13364,3 +13364,175 @@ instruction and may need revisiting.
      visitor `contactInfoVisible` gate still correctly blanks `email`
      for a logged-out crawler. `git status` clean before commit. See
      PROMPTS.md's own "SEO Phase 7.7" write-up for the full file list.
+
+242. **SEO Phase 7.8, mislabeled "SEO Phase 7.5" (2026-08-01) — heading
+     hierarchy/image audit re-run, one real audit-tool bug found and
+     fixed, and a significant `adm_redis` finding that needs the user's
+     direct attention.**
+
+     **Prompt arrived truncated** — cut off mid-sentence right after the
+     heading-hierarchy rules, before any per-page spec or the image-
+     optimization section its own title implies. User chose to proceed
+     with what was given rather than wait. No per-page spec was guessed
+     at; only the rules actually present in the prompt were applied.
+
+     **Label collision.** Called itself "SEO Phase 7.5" — already taken
+     by the JSON-LD phase earlier the same day. Used the real next free
+     slot, **7.8** (last used: 7.7, NAP/citations).
+
+     **Both features already existed** (SEO Phase 5.1 heading audit, 5.2
+     image alt audit, both 2026-07-23) — not rebuilt. This session's real
+     contribution: re-ran both audits against the current codebase (five
+     sessions' worth of new pages since the 2026-07-23 baseline — SEO
+     Phases 7.4-7.7 + Business Registration Steps 3-7) and found/fixed a
+     real bug in the shared audit tooling.
+
+     **Bug found and fixed: `src/lib/source-scan.ts`'s `stripComments`
+     ran block-comment stripping before line-comment stripping**, so a
+     `//` comment containing a literal `/dir/*`-style path-glob substring
+     (this codebase's own established comment shorthand, e.g. `// every
+     other /admin/* page uses`) got misread as the start of a real `/*
+     */` block comment, which then consumed everything up to the next
+     real `*/` far later in the file — silently deleting real headings,
+     including two real, currently-shipped pages' own `<h1>`:
+     `src/app/business-settings/integrations/page.tsx` and `src/app/
+     admin/seo-audit/page.tsx` (SEO Phase 7.7's two newest sections).
+     Both were false-flagged `missingH1` despite having exactly one real
+     `<h1>` in source. Fixed by swapping the strip order (line comments
+     first). One-line change, `pnpm tsc --noEmit`/`pnpm eslint` clean,
+     re-audit confirmed both false positives resolved (22→20 flagged of
+     105 pages scanned), no other page's results changed. No markup was
+     touched — this is a tooling-accuracy fix, not an SEO fix.
+
+     **A third, newly-identified audit-tool limitation, documented not
+     fixed**: `register-form.tsx` and `career-path-section.tsx` both flag
+     `multipleH1` because they render the same/different `<h1>` text in
+     several mutually-exclusive early-return branches (only one ever
+     actually renders per real page load) — the static scanner can't
+     distinguish that from simultaneous render. Both pre-date this
+     session's scope (2026-07-09 and 2026-07-28 respectively); no real
+     markup defect exists in either file, so nothing was changed. Joins
+     `heading-audit.ts`'s own two already-disclosed limitations.
+
+     **Every genuinely new page/component from the five recent sessions
+     was reviewed individually and found clean** (either zero real
+     issues, or an already-documented false-positive class):
+     `/events/[id]`, all 7 `/business-directory/emirates/[emirate]`
+     pages, `OwnerAuthorizedPersonSection.tsx`/`ServicesAmenitiesSection.
+     tsx`/`ReviewLegalSection.tsx` (Business Registration Steps 5-7),
+     `/business-settings/citations`, `/admin/citations`, and the GMB
+     button/QR block on `/business-directory/[id]`. See PROMPTS.md's own
+     "SEO Phase 7.8" write-up for the full per-page detail.
+
+     **Manual generic-heading pass** (new emphasis this brief adds beyond
+     5.1's structure-only check) found no H1 needing a rewrite anywhere
+     checked — homepage ("Find Everything Malayalees Need in Abu Dhabi")
+     and every new page's H1 were already keyword-focused/descriptive.
+     Nothing was rewritten; the brief's own caution against rewriting
+     good headings for the sake of it was followed.
+
+     **THE `adm_redis` FINDING — needs to reach the user directly, not
+     stay buried here.** This session was asked to verify (not fix) the
+     standing Redis situation flagged since BLOCKERS #199 (`adm_redis`
+     container had no published port). The starting assumption handed to
+     this session was that it had gotten *worse* — `docker inspect
+     adm_redis` now returns "no such object" entirely. That part is
+     confirmed true: the container is permanently gone. So, in fact, is
+     `adm_postgres` — `docker compose ps -a` from `/opt/
+     abudhabimalayalees` returns completely empty for the whole project.
+     Both were removed together at some point (consistent with the
+     documented 2026-07-26 native-Postgres-cluster migration), leaving
+     the named volumes `abudhabimalayalees_adm_pgdata`/
+     `abudhabimalayalees_adm_redisdata` orphaned but intact (no data
+     lost, just unused).
+
+     **But the situation is NOT simply "Redis is down."** Investigating
+     further (read-only: `ps`, `ss -ltnp`, `systemctl status`,
+     `redis-cli`, `journalctl`, log file inspection — nothing that
+     changes any running state) found that since **2026-07-31 15:15:47**
+     (about 24.5 hours before this session started), the VPS's single,
+     shared, system-wide `redis-server.service` — normally just the
+     default instance on port 6379 — has been **reconfigured via
+     `/etc/redis/redis.conf`** to `bind 127.0.0.1 -::1`, `port 6390`,
+     `requirepass ADM-Redis-2026-Str0ng!` — exactly this app's own
+     `REDIS_URL` host/port/password. It has been stable since (24h+
+     uptime, zero crashes/restarts per `journalctl`). `redis-cli -h
+     127.0.0.1 -p 6390 -a ... ping` → `PONG`. `INFO clients` showed 90
+     connected clients, 17 blocked — consistent with this app's own
+     BullMQ workers actively blocking on real queues right now. **The
+     app genuinely is connected to and using Redis in production.**
+
+     Nothing in this project's own PROMPTS.md/BLOCKERS.md history
+     documents who or what made this change — it was not done by any
+     Claude session (every prior phase that touched this found it broken
+     and explicitly declined to fix it without sign-off, consistent with
+     this project's own standing "shared VPS infra changes need explicit
+     sign-off" rule). Someone or something outside this project's own
+     documented history repurposed the OS's single system Redis instance
+     for this app specifically, sometime in roughly the last day, without
+     telling any session about it.
+
+     **It is also not fully healthy.** The live `pm2` error log for
+     `adm-web` (267MB, spanning back to 2026-07-16) shows real, ongoing
+     `[ioredis] Unhandled error event: AggregateError` failures (Node's
+     `internalConnectMultiple`/`afterConnectMultiple` — every address a
+     dual-stack connection attempt tried failed). The single most recent
+     line in the ENTIRE error log at the time of this investigation was
+     one of these errors (byte offset 267,082,129 of 267,089,582 total —
+     i.e. this was actively happening, not historical). Roughly 4,200
+     occurrences were found in just the log's final ~7MB. Confirmed live
+     and repeatable (re-checked byte offsets 5 seconds apart, still
+     growing). This is a real, currently-recurring, low-but-nonzero-rate
+     issue coexisting with otherwise-working connectivity — most likely
+     intermittent or leaked ioredis client connections somewhere in the
+     app (not the Redis server itself being unreachable, which the
+     `PONG`/connected-clients evidence above rules out as the primary
+     failure mode).
+
+     **Not touched.** No `docker compose up -d redis`, no `systemctl
+     restart redis-server`, no application code change to any ioredis
+     client — consistent with this project's own established precedent
+     (the nginx `client_max_body_size` raises, BLOCKERS #199's own
+     original decision). This is flagged here, in PROMPTS.md's own SEO
+     Phase 7.8 write-up, and should be surfaced to the user directly
+     rather than left for an 11th phase to silently re-discover: (1)
+     Redis connectivity for this app was already fixed, quietly and
+     undocumented, by something outside this project's normal workflow,
+     roughly a day before this session; (2) it is mostly working (real
+     connected clients, real BullMQ activity) but has a real, live,
+     ongoing intermittent connection-error problem that has NOT been
+     root-caused or fixed; (3) `docker-compose.yml` in this repo is now
+     stale and actively misleading — it still declares Docker-managed
+     `adm_postgres`/`adm_redis` services that no longer exist at all; the
+     real runtime for both is two native systemd services sharing the
+     same ports/credentials the compose file describes. A future session
+     (or the user directly) should decide whether to: track down and fix
+     the ongoing ioredis connection-error source, formally retire/update
+     `docker-compose.yml` to reflect the real native-services reality (or
+     migrate back to Docker-managed instances, if that's preferred), and
+     find out who/what applied the 2026-07-31 native-Redis fix so it's
+     not a mystery the next session has to re-discover from scratch.
+
+     **Verification.** `pnpm tsc --noEmit`/`pnpm eslint` clean. Real
+     before/after audit counts: 105 pages scanned (up from 77), heading
+     issues 22→20 flagged (post-fix), 135 images found (up from 98), 0
+     image issues flagged (unchanged) — both audit runs via a throwaway
+     `tsx` script against the real VPS source, deleted after use. `rm -rf
+     .next && pnpm build` clean. `pm2 restart adm-web` — restart count
+     12→13, all 16 other PM2 processes on this shared VPS confirmed
+     untouched via `pm2 jlist` snapshots before/after (identical PIDs and
+     restart counts). `pm2 logs adm-web` post-restart showed only the
+     same pre-existing "Better Auth: Social provider missing" warnings,
+     nothing new. Live `curl` against `abudhabimalayalees.com` confirmed
+     real rendered HTML: homepage (1 real `<h1>`, exact keyword-focused
+     text), `/business-directory/emirates/dubai` and `.../sharjah` (both
+     200, both exactly 1 real `<h1>`), `/industries` (1 real `<h1>`), a
+     real `alt="Abu Dhabi Malayalees"` on the live logo `<img>`,
+     `/business-settings/integrations`/`/admin/seo-audit`/`/admin/
+     citations` all correctly 307-redirecting to `/login` unauthenticated
+     (same standing admin-session verification gap as every prior SEO
+     phase — the two fixed pages' single-H1 markup is verified at the
+     source/regex level, not an authenticated live fetch), and a valid-
+     format nonexistent `/events/[id]` correctly 404s. `git status` clean
+     before commit. See PROMPTS.md's own "SEO Phase 7.8" write-up for the
+     full detail.
