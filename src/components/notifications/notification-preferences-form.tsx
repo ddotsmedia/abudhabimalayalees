@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SuccessCheck } from '@/components/ui/success-check';
 
 const TOGGLE_FIELDS = [
   { key: 'endorsement' as const, label: 'Endorsements' },
@@ -17,6 +18,7 @@ const TOGGLE_FIELDS = [
   { key: 'jobMatch' as const, label: 'Job Matches' },
   { key: 'event' as const, label: 'Events' },
   { key: 'achievement' as const, label: 'Achievements' },
+  { key: 'review' as const, label: 'Business Reviews' },
 ];
 
 const TIMEZONES = ['Asia/Dubai', 'Asia/Kolkata', 'Asia/Riyadh', 'Europe/London', 'America/New_York', 'UTC'];
@@ -29,6 +31,7 @@ type FormState = {
   jobMatch: boolean;
   event: boolean;
   achievement: boolean;
+  review: boolean;
   dailyDigest: boolean;
   weeklyDigest: boolean;
   quietHoursEnabled: boolean;
@@ -54,6 +57,7 @@ type PreferencesData = {
   jobMatch: boolean;
   event: boolean;
   achievement: boolean;
+  review: boolean;
   dailyDigest: boolean;
   weeklyDigest: boolean;
   quietHoursStart: string | null;
@@ -70,6 +74,7 @@ function toFormState(data: PreferencesData): FormState {
     jobMatch: data.jobMatch,
     event: data.event,
     achievement: data.achievement,
+    review: data.review,
     dailyDigest: data.dailyDigest,
     weeklyDigest: data.weeklyDigest,
     quietHoursEnabled: !!(data.quietHoursStart && data.quietHoursEnd),
@@ -117,6 +122,7 @@ function PreferencesForm({ initialData }: { initialData: PreferencesData }) {
       jobMatch: form.jobMatch,
       event: form.event,
       achievement: form.achievement,
+      review: form.review,
       dailyDigest: form.dailyDigest,
       weeklyDigest: form.weeklyDigest,
       quietHoursStart: form.quietHoursEnabled ? form.quietHoursStart : null,
@@ -193,10 +199,14 @@ function PreferencesForm({ initialData }: { initialData: PreferencesData }) {
         )}
       </div>
 
-      {updatePreferences.error && <p className="text-sm text-error">{updatePreferences.error.message}</p>}
+      {updatePreferences.error && (
+        <p key={updatePreferences.error.message} className="animate-shake text-sm text-error">
+          {updatePreferences.error.message}
+        </p>
+      )}
       {updatePreferences.isSuccess && (
-        <p role="status" className="text-sm text-success">
-          Preferences saved.
+        <p role="status" className="flex items-center gap-1.5 text-sm text-success">
+          <SuccessCheck /> Preferences saved.
         </p>
       )}
 

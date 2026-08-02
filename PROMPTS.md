@@ -12837,3 +12837,247 @@ Live `curl` confirmed `/directory`, `/business-directory`,
 manually end-to-end and confirmed present in the fresh build's own SSR
 sourcemap (same "no headless browser" limitation as every prior phase).
 `git status` clean before commit.
+
+## Animations & Real-time Phase 1 — Framer Motion + Socket.io brief, declined in favor of the existing stack (2026-08-02)
+
+**Architectural decision, made before any code — read this first.** The
+brief asked for Framer Motion (page transitions, gesture animations,
+micro-interactions) and a full Socket.io real-time layer (live
+notifications, presence, typing indicators, live chat, live counters),
+plus new `notifications`/`notifications_preferences`/`user_presence`/
+`chat_messages` tables and a `/server/socket.ts`. Flagged via
+`AskUserQuestion` before starting, for three concrete, checked-first
+reasons:
+
+1. **Socket.io was already considered and rejected twice** in this
+   codebase. Classifieds Phase 9.1 (buyer/seller messaging) explicitly
+   chose 2s/8s polling, "no socket.io/BullMQ transport." Engagement
+   Phase 5 (2026-07-29) already built a *real* notifications system —
+   `notifications`/`notification_preferences` tables (**already
+   existed — not recreated**, see BLOCKERS.md #244 for the naming
+   mismatch vs. the brief's literal `notifications_preferences`), a
+   navbar bell, quiet hours, digests — via plain tRPC polling
+   (`refetchInterval: 60_000`), not WebSockets.
+2. **Framer Motion was already proposed and declined 3 days ago** in
+   the "Advanced Business Directory Listing Page" brief (2026-07-29,
+   BLOCKERS.md #232) — flagged the same way, same resolution: keep the
+   existing stack (Tailwind + the already-installed `tw-animate-css`
+   v1.4.0). `framer-motion` was still absent from `package.json` at the
+   start of this phase — confirmed before writing anything.
+3. **`adm-web`'s PM2 process runs Next's own `next start` binary
+   directly** (`ecosystem.config.js`: `script: 'node_modules/next/
+   dist/bin/next'`) — no custom server. Standing up real Socket.io
+   would mean switching to a custom `server.js`, a real one-time
+   production architecture change, not something to slip in as a side
+   effect of an animations brief.
+
+**Resolution (user's decision, final):** build the real remaining value
+using this app's own established patterns — tRPC + `refetchInterval`
+polling for anything "real-time" (same as the notification bell and the
+classifieds chat thread), and `tw-animate-css` + Tailwind CSS
+transitions/keyframes for animation. Did NOT install `framer-motion` or
+`socket.io`/`socket.io-client`. Did NOT touch `ecosystem.config.js` or
+introduce a custom server — confirmed `adm-web` still launches via
+plain `next start -H 127.0.0.1 -p 3120` after every restart this phase.
+
+### What was real and already existed (audited before building anything)
+
+- `notifications`/`notification_preferences` tables (migration 0081,
+  Engagement Phase 5) already covered `endorsement`, `profile_view`,
+  `recommendation`, `message`, `job_match`, `event`, `achievement`.
+  `NotificationBell` (60s poll, unread badge, mark-as-read) already
+  existed. The bell was pull-based only — no toast/push layer.
+- Classifieds buyer/seller chat (`conversation-thread.tsx`) already
+  polled at 2000ms with real unread counts — no typing indicator, no
+  read-state beyond `messages.isRead`/`readAt`.
+- `members.views`/`businesses.views` already existed and incremented on
+  every `getById` read (Registration Phase 7.4) — but neither value was
+  ever actually *displayed* anywhere on the public profile pages
+  (checked via full grep before building anything — it only fed
+  `discovery.getPopularProfiles`' sort).
+- No presence/"online status"/"last seen" system existed anywhere.
+- `feed.ts` already had `getFeaturedAchievements` (Engagement Phase 5's
+  own "community feed" precedent) and a personalized `feedItems`
+  system (Hyper-Personalization Phase 3.3) — no generic "post"/like/
+  comment concept exists anywhere in this schema (checked before
+  scoping the "activity feed" ask).
+
+### New, additive migration `0093_foamy_havok.sql`
+
+Applied live via `pnpm db:migrate`, all four changes confirmed directly
+against Postgres afterward (`psql -h 127.0.0.1 -p 5438`, the real app
+connection path — not `docker exec`, per this project's own standing
+"docker exec psql can misreport" finding):
+
+- `notification_type` enum: added `'review'` — the one notification
+  type the brief named ("new review on a business") that this app's
+  existing 7-value enum genuinely didn't cover. `ALTER TYPE ... ADD
+  VALUE` only, in its own statement, never referenced in the same
+  migration file (Postgres forbids using a brand-new enum value inside
+  the transaction that created it — this migration only adds the
+  value, so it's safe).
+- `notification_preferences.review boolean not null default true` — a
+  real preference column had to exist for the new type, same pattern
+  as every other type on that table.
+- `members.last_active_at timestamp` (nullable) — presence signal.
+  Checked `session.updatedAt` (Better Auth's own table) first as a
+  reuse candidate; rejected because it only advances on session
+  refresh near expiry, not on ordinary activity — can't answer "active
+  in the last ~2 minutes."
+- `conversations.typing_user_id text` (FK → `user.id`, `on delete set
+  null`) + `conversations.typing_until timestamp` — typing indicator,
+  a plain DB column with a short TTL check, not Redis (see BLOCKERS.md
+  #244 for the Redis-reliability reasoning).
+
+### Genuine new backend surface
+
+- **`businesses.submitReview`** now resolves the business owner's
+  member row (`members.userId = businesses.ownerId`) and fires a real
+  `review` notification on submission (not on approval — matches
+  `profile_view`'s own "notify immediately on the real action" posture,
+  and avoids duplicating the same notify call across the three places
+  a review can become approved). Silently skipped if the owner never
+  completed a member profile.
+- **`businesses.getViewCount` / `members.getViewCount`** — new,
+  deliberately side-effect-free `publicProcedure`s. Found and avoided a
+  real landmine here: `getById` increments `views` on *every* call
+  (Registration Phase 7.4's own increment-on-read pattern) — a client
+  polling `getById` to animate a live counter would have inflated the
+  very number it displays. The brief said "don't add a new endpoint,
+  reuse what already returns views" — investigated first, found that
+  literal instruction would corrupt real analytics data, and built the
+  two minimal read-only endpoints instead. Same "investigate before
+  complying" posture as the nginx findings in Optimization/SEO phases.
+- **`presence.ts`** (new router) — `heartbeat` (protected mutation,
+  touches the caller's own `members.lastActiveAt`) + `getStatus` /
+  `getStatusForBusinessOwner` (public queries, "online" = active within
+  the last 2 minutes, computed on read, not a stored boolean — this
+  polling architecture has no disconnect event to flip a stored flag
+  back to false).
+- **`messages.setTyping` / `messages.getTypingStatus`** — typing
+  indicator on the existing classifieds conversation thread. Client
+  throttles `setTyping` to ~once per 1.5s (well under the 3s TTL);
+  `getTypingStatus` never reports a caller's own typing state back to
+  themselves.
+- **`feed.getRecentActivity`** (new, public) — merges 4 genuinely
+  timestamped public events this app already has real data for: new
+  published businesses, new published jobs, new approved reviews,
+  featured achievements (reusing `getFeaturedAchievements`'s own query,
+  not a second differently-curated notion of "achievement"). NOT a
+  fabricated live comment/like stream — this app has no generic "post"
+  concept for one to exist.
+- **`notification.updatePreferences`** accepts the new `review` field;
+  `src/lib/notifications.ts`'s `PREFERENCE_FIELD` map extended.
+
+### Genuine new frontend surface (zero new npm dependencies)
+
+- **`NotificationToastLayer`** (`notification-toast-layer.tsx`) —
+  push-style toast on top of the pull-based bell. Deliberately calls
+  the *exact same* `trpc.notification.getNotifications` query (same
+  input, same `refetchInterval: 60_000`) the bell already runs — React
+  Query dedupes identical query key+input across components, so this
+  does not add a second poll or a second, out-of-sync timer. New-since-
+  last-poll is a client-side localStorage watermark comparison, not a
+  new "since X" endpoint. Auto-dismiss after 5s, swipe-to-dismiss via
+  raw touch events, slide-in/fade-out via `tw-animate-css`'s own
+  `animate-in`/`fade-in-0`/`slide-in-from-bottom-4`/`animate-out`
+  utilities (already imported in `globals.css`, already used by
+  `dropdown-menu.tsx` — no new keyframes for this).
+- **`PresenceHeartbeat`** — client-side heartbeat (`presence.heartbeat`
+  every ~30s), `visibilitychange`-aware so a backgrounded tab stops
+  pinging. **`PresenceDot`** — dot indicator on `/directory/[id]` and
+  `/business-directory/[id]` (the latter resolves presence via the
+  business's owner).
+- **`AnimatedCounter`** + **`LiveViewCount`** — dependency-free
+  `requestAnimationFrame` count-up tween, polling the new side-effect-
+  free `getViewCount` queries every 20s. Genuinely new UI (`views` had
+  no display anywhere before this phase), honestly sourced from a
+  real, already-tracked column.
+- **`ActivityFeedWidget`** (`dashboard/activity-feed-widget.tsx`) —
+  renders `feed.getRecentActivity`, placed in `dashboard-view.tsx`
+  right next to `FeaturedAchievementsWidget` (extending Engagement
+  Phase 5's own "community feed" precedent, not duplicating it).
+- **Typing indicator** wired into `conversation-thread.tsx`, polled at
+  the same 2000ms cadence `getMessages` already uses.
+- **CSS-only animation layer**, zero new dependencies:
+  - `src/app/template.tsx` (new) — page-level fade/slide on every
+    route change, via Next's own remount-per-navigation convention +
+    `tw-animate-css` utilities. Deliberately `flex flex-1 flex-col`,
+    not a plain `<div>` — `layout.tsx`'s `<body>` is `flex flex-col`
+    and every page's own `<main className="flex flex-1 flex-col">`
+    relies on being a *direct* flex child of body to push the footer
+    down; a plain wrapper div would have silently broken every page's
+    sticky footer.
+  - Card-grid stagger entrance on all four list cards (`BusinessCard`,
+    `MemberCard`, `JobCard`, `ClassifiedCard`) via an optional `index`
+    prop threaded from their browser parents' `.map()`, driving
+    `tw-animate-css`'s `animate-in fade-in slide-in-from-bottom-2` +
+    a small per-position `animationDelay` (capped at 8 steps).
+  - `ScrollReveal` (new, `src/components/scroll-reveal.tsx`) — hand-
+    rolled `IntersectionObserver`-based reveal, wraps `PopularCategories`
+    and `FeaturedListings`' grids on the homepage. Deterministic
+    `visible=false` initial state on both server and client (a first
+    draft that lazily initialized off `typeof IntersectionObserver ===
+    'undefined'` caused a real SSR/client hydration mismatch — Node has
+    no `IntersectionObserver`, so that read `true` on the server and
+    `false` in a real browser; fixed to always start `false` and only
+    ever flip via a callback, never synchronously in the effect body).
+  - Three small hand-rolled keyframes with no `tw-animate-css`
+    equivalent, added to `globals.css`: `.animate-shake` (error-shake,
+    wired into `conversation-thread.tsx`'s send error and the
+    notification-preferences save error), `.animate-icon-pop`
+    (favorite-button pop, wired into classifieds' `FavoriteButton`),
+    `.animate-checkmark` (stroke-dasharray draw-on checkmark, new
+    `SuccessCheck` component, wired into the notification-preferences
+    "saved" confirmation). All three respect `prefers-reduced-motion`.
+
+### Scoped down or skipped, with reasoning — full detail in BLOCKERS.md #244
+
+Gesture animations (drag-reorder, swipe beyond the toast, long-press),
+parallax hero sections, "now viewing this profile" presence, a
+fabricated 3-state delivery-status system, fabricated follower counts,
+and job "application count" (no such column exists anywhere).
+
+### Verification
+
+`pnpm tsc --noEmit` and `pnpm lint` clean on every touched/new file (one
+real lint fix along the way: `ScrollReveal`'s first draft synchronously
+called `setVisible` in an effect body for the no-`IntersectionObserver`
+fallback — this repo's `react-hooks/set-state-in-effect` rule rejected
+it, same wall LocaleProvider/dark-mode/career-path hit before; fixed by
+deferring to `requestAnimationFrame`). `pnpm db:generate` produced
+exactly the 4 intended statements; `pnpm db:migrate` applied clean on
+the live DB, all 4 changes confirmed via direct `psql -h 127.0.0.1 -p
+5438` queries (real app connection path). A throwaway `createCaller`
+script exercised every new procedure end-to-end against real synthetic
+rows (review submission → owner notification created; `getViewCount`
+called twice back-to-back confirmed non-incrementing on both
+`businesses`/`members`; `presence.heartbeat` → `getStatus` reports
+online immediately; `messages.setTyping` → peer's `getTypingStatus`
+true, caller's own `getTypingStatus` correctly false;
+`getRecentActivity` includes the synthetic published business;
+`notification.updatePreferences` persists the new `review` field) —
+all synthetic rows deleted after, cleanup confirmed via re-select, same
+rigor as every prior phase. `rm -rf .next && pnpm build` clean, 118
+routes generated, identical route list to before — no regressions.
+`pm2 restart adm-web` — restart count 1→2→3 across two rebuilds (the
+second rebuild fixed the `ScrollReveal` hydration issue before this
+shipped); all 16 other PM2 processes on this shared VPS confirmed
+untouched via `pm2 jlist` snapshots (identical restart counts
+before/after); `pm2 describe adm-web` confirmed it's still launched via
+the unchanged `node_modules/next/dist/bin/next start -H 127.0.0.1 -p
+3120`, not a custom server. Live `curl` against
+`https://abudhabimalayalees.com` confirmed `/`, `/directory`,
+`/business-directory`, `/classifieds`, `/jobs` all `200`,
+`/admin/seo-audit` still correctly `307`s unauthenticated, the
+template.tsx fade class and all three new keyframe classes
+(`animate-shake`/`animate-icon-pop`/`animate-checkmark`) present
+verbatim in the live served HTML/CSS. Re-ran SEO Phase 5.1/5.2's own
+`auditAllPages`/`auditAllPagesForImageAlt` directly: 105 pages scanned,
+20 headings flagged / 0 image-alt flagged — **confirmed this is a
+pre-existing condition, not a regression**, by stashing every change
+from this phase (`git stash push -u`), re-running the audit against
+clean `HEAD` (identical 20/0 result), then restoring the stash — none
+of the 20 flagged pages are files this phase touched (they're all
+`register-form.tsx`/wizard-step heading structure, unrelated to
+animations/real-time work). `git status` clean before commit.

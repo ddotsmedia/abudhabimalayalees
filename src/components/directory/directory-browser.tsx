@@ -149,8 +149,8 @@ export function DirectoryBrowser() {
           <div
             className={`grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 ${isFetching ? 'opacity-60' : ''}`}
           >
-            {data.items.map((member) => (
-              <MemberCard key={member.id} member={member} />
+            {data.items.map((member, index) => (
+              <MemberCard key={member.id} member={member} index={index} />
             ))}
           </div>
 

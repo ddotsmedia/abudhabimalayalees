@@ -25,6 +25,8 @@ import { SimilarProfilesSection } from '@/components/directory/similar-profiles-
 import { TrustScoreCard } from '@/components/directory/trust-score-card';
 import { EndorsedSkillsSection } from '@/components/directory/endorsed-skills-section';
 import { AchievementsSection } from '@/components/directory/achievements-section';
+import { PresenceDot } from '@/components/directory/presence-dot';
+import { LiveViewCount } from '@/components/directory/live-view-count';
 import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
 import { buildPersonSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 
@@ -213,6 +215,10 @@ export default async function MemberDetailPage({
                   {member.company ? ` at ${member.company}` : ''}
                 </p>
               )}
+              <div className="mt-1.5 flex items-center justify-center gap-3">
+                <PresenceDot kind="member" id={member.id} />
+                <LiveViewCount kind="member" id={member.id} initialViews={member.views} />
+              </div>
               {badges.length > 0 && (
                 <div className="mt-2">
                   <VerificationBadges badges={badges} />

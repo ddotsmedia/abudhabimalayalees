@@ -111,11 +111,21 @@ type BusinessCardData = PartialCredentialsSummaryData & {
 // a new query. `BusinessCard` takes only a plain data prop (no function
 // props from its parent to go stale), so `memo` is a safe, real win
 // here -- not a blanket "wrap everything" pass.
-function BusinessCardImpl({ business, featuredRibbon }: { business: BusinessCardData; featuredRibbon?: boolean }) {
+// `index` (optional — omitted call sites just skip the stagger, same as
+// `featuredRibbon`) drives a small per-position entrance delay via
+// tw-animate-css's own `animate-in`/`fade-in`/`slide-in-from-bottom-2`
+// utilities (already imported/used elsewhere in this app, no new
+// keyframes) — Animations & Real-time Phase 1's "list/card entrance
+// (stagger)." Capped at 8 steps so a 12-per-page grid doesn't end with
+// a visibly-longer tail delay than the animation itself.
+function BusinessCardImpl({ business, featuredRibbon, index }: { business: BusinessCardData; featuredRibbon?: boolean; index?: number }) {
   const Icon = CATEGORY_ICONS[business.category] ?? Store;
+  const style = index !== undefined ? { animationDelay: `${Math.min(index, 8) * 40}ms` } : undefined;
 
   return (
-    <Card className="relative overflow-hidden rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
+    <Card
+      style={style}
+      className="relative overflow-hidden rounded-lg shadow-sm ring-border transition-transform animate-in fade-in slide-in-from-bottom-2 fill-mode-backwards duration-300 hover:-translate-y-0.5 hover:shadow-md">
       {featuredRibbon && (
         <span className="absolute top-0 left-0 z-10 rounded-br-lg bg-gold px-2 py-0.5 text-[10px] font-semibold tracking-wide text-foreground uppercase">
           Featured

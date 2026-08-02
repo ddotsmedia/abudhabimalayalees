@@ -130,8 +130,8 @@ export function JobsBrowser() {
           <div
             className={`grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 ${isFetching ? 'opacity-60' : ''}`}
           >
-            {data.items.map((job) => (
-              <JobCard key={job.id} job={job} />
+            {data.items.map((job, index) => (
+              <JobCard key={job.id} job={job} index={index} />
             ))}
           </div>
 

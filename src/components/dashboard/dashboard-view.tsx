@@ -19,6 +19,7 @@ import { RecommendationsSection } from '@/components/dashboard/recommendations-s
 import { TransactionHistory } from '@/components/classifieds/transaction-history';
 import { ProfileAnalyticsWidget } from '@/components/dashboard/profile-analytics-widget';
 import { FeaturedAchievementsWidget } from '@/components/dashboard/featured-achievements-widget';
+import { ActivityFeedWidget } from '@/components/dashboard/activity-feed-widget';
 import { AchievementConfetti } from '@/components/dashboard/achievement-confetti';
 
 // Optimization Phase 5 task 2 — this was already conditionally *rendered*
@@ -88,9 +89,10 @@ export function DashboardView() {
         <CompletionProgressSection />
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <ProfileAnalyticsWidget />
         <FeaturedAchievementsWidget />
+        <ActivityFeedWidget />
       </div>
 
       <div className="mt-6 flex gap-1 overflow-x-auto border-b border-border">

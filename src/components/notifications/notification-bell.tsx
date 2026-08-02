@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Bell, Briefcase, Calendar, CheckCheck, Eye, MessageCircle, Sparkles, ThumbsUp, Trophy } from 'lucide-react';
+import { Bell, Briefcase, Calendar, CheckCheck, Eye, MessageCircle, Sparkles, Star, ThumbsUp, Trophy } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,7 @@ const TYPE_ICON: Record<string, typeof Bell> = {
   job_match: Briefcase,
   event: Calendar,
   achievement: Trophy,
+  review: Star,
 };
 
 function timeAgo(date: string | Date) {

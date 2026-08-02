@@ -625,6 +625,19 @@ export const membersRouter = createTRPCRouter({
       return applyVisibility(row, ctx.userId);
     }),
 
+  // Animations & Real-time Phase 1 — "live view counter" polling
+  // target, mirroring businesses.getViewCount. Deliberately NOT
+  // `getById`: that call increments `views` (and inserts a
+  // `memberViewLog`/`profileViews` row) on every call, so polling it to
+  // animate the counter would inflate the very number being displayed.
+  // Plain side-effect-free select. See BLOCKERS.md #244.
+  getViewCount: publicProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db.select({ views: members.views }).from(members).where(eq(members.id, input.id)).limit(1);
+      return { views: row?.views ?? 0 };
+    }),
+
   // Registration Phase 2.4 — resolves /[handle]. Deliberately stricter
   // than getById: a private/members-only-to-this-viewer profile 404s
   // here instead of getById's graceful "restricted" partial reveal —

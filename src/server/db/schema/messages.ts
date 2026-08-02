@@ -29,6 +29,18 @@ export const conversations = pgTable(
     // the conversation list can sort/paginate without an aggregate join
     // against `messages` on every load.
     lastMessageAt: timestamp('last_message_at').notNull().defaultNow(),
+    // Animations & Real-time Phase 1 — typing indicator. A plain DB
+    // column with a short TTL check (`typingUntil > now()`), not Redis —
+    // same "TTL via timestamp compare" pattern already used by
+    // `notification_preferences`' quiet hours and `two_factor.
+    // lockedUntil`. Only one active typer tracked at a time (fine for a
+    // 2-party thread; the rare simultaneous-typing case just shows
+    // whichever side typed most recently, not a real correctness issue).
+    // Set on every keystroke (throttled client-side to ~1.5s) with a 3s
+    // TTL, read by the other participant on the same poll cadence the
+    // thread already uses. See BLOCKERS.md #244.
+    typingUserId: text('typing_user_id').references(() => user.id, { onDelete: 'set null' }),
+    typingUntil: timestamp('typing_until'),
   },
   (table) => [
     unique('conversations_listing_buyer_unique').on(table.listingId, table.buyerId),

@@ -23,10 +23,17 @@ type MemberCardData = {
 // a new query. `MemberCard` takes only a plain data prop (no function
 // props from its parent to go stale), so `memo` is a safe, real win
 // here -- not a blanket "wrap everything" pass.
-function MemberCardImpl({ member }: { member: MemberCardData }) {
+// `index` (optional) — Animations & Real-time Phase 1's card-grid
+// stagger entrance, same pattern as BusinessCard right next to this in
+// the directory. See that file's own comment for the full reasoning.
+function MemberCardImpl({ member, index }: { member: MemberCardData; index?: number }) {
+  const style = index !== undefined ? { animationDelay: `${Math.min(index, 8) * 40}ms` } : undefined;
   return (
     <Link href={`/directory/${member.id}`}>
-      <Card className="rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
+      <Card
+        style={style}
+        className="rounded-lg shadow-sm ring-border transition-transform animate-in fade-in slide-in-from-bottom-2 fill-mode-backwards duration-300 hover:-translate-y-0.5 hover:shadow-md"
+      >
         <CardContent className="flex flex-col items-center gap-3 py-6 text-center">
           <div className="relative">
             <div className="relative flex size-16 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">

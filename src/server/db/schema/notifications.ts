@@ -21,6 +21,10 @@ export const notificationPreferences = pgTable('notification_preferences', {
   jobMatch: boolean('job_match').notNull().default(true),
   event: boolean('event').notNull().default(true),
   achievement: boolean('achievement').notNull().default(true),
+  // Animations & Real-time Phase 1 — preference flag for the new
+  // 'review' notification type (see enums.ts). Defaults true, same as
+  // every other on-by-default type here.
+  review: boolean('review').notNull().default(true),
   dailyDigest: boolean('daily_digest').notNull().default(false),
   weeklyDigest: boolean('weekly_digest').notNull().default(false),
   quietHoursStart: time('quiet_hours_start'),

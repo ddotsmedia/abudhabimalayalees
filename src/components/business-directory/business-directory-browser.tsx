@@ -381,8 +381,8 @@ export function BusinessDirectoryBrowser() {
           <div
             className={`grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 ${isFetching ? 'opacity-60' : ''}`}
           >
-            {data.items.map((business) => (
-              <BusinessCard key={business.id} business={business} />
+            {data.items.map((business, index) => (
+              <BusinessCard key={business.id} business={business} index={index} />
             ))}
           </div>
 

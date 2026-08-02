@@ -74,6 +74,7 @@ export const notificationRouter = createTRPCRouter({
         jobMatch: z.boolean().optional(),
         event: z.boolean().optional(),
         achievement: z.boolean().optional(),
+        review: z.boolean().optional(),
         dailyDigest: z.boolean().optional(),
         weeklyDigest: z.boolean().optional(),
         quietHoursStart: z

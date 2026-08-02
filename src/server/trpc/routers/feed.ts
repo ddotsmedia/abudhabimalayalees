@@ -3,7 +3,7 @@ import { TRPCError } from '@trpc/server';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { createTRPCRouter, protectedProcedure, publicProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { members, feedItems, jobs, businesses, events, posts, classifieds, achievementMilestones } from '@/server/db/schema';
+import { members, feedItems, jobs, businesses, events, posts, classifieds, achievementMilestones, businessReviews } from '@/server/db/schema';
 import { FEED_ITEM_TYPE_VALUES } from '@/server/db/schema/enums';
 
 // Hyper-Personalization Phase 3.3 — task 5's own literal "infinite
@@ -149,5 +149,63 @@ export const feedRouter = createTRPCRouter({
       .limit(20);
 
     return { achievements: rows };
+  }),
+
+  // Animations & Real-time Phase 1 — "activity feed" scoped to what's
+  // real: this app has no generic "post"/like/comment concept anywhere
+  // (checked before writing this — `posts` is admin-authored news/
+  // announcements, not member posts), so this is NOT a live comment/
+  // like stream. It's a merge of 4 genuinely-timestamped public events
+  // this app already has real data for: new published businesses, new
+  // published jobs, new approved reviews, and featured achievements
+  // (reusing `getFeaturedAchievements`'s own query above rather than a
+  // second, differently-curated notion of "achievement" activity).
+  // Poll-refreshed by the client, not a fabricated live push — same
+  // posture as everything else in this phase. See BLOCKERS.md #244.
+  getRecentActivity: publicProcedure.query(async ({ ctx }) => {
+    const LIMIT = 8;
+    const [recentBusinesses, recentJobs, recentReviews, recentAchievements] = await Promise.all([
+      ctx.db
+        .select({ id: businesses.id, name: businesses.name, category: businesses.category, createdAt: businesses.createdAt })
+        .from(businesses)
+        .where(eq(businesses.status, 'published'))
+        .orderBy(desc(businesses.createdAt))
+        .limit(LIMIT),
+      ctx.db
+        .select({ id: jobs.id, title: jobs.title, company: jobs.company, createdAt: jobs.createdAt })
+        .from(jobs)
+        .where(eq(jobs.status, 'published'))
+        .orderBy(desc(jobs.createdAt))
+        .limit(LIMIT),
+      ctx.db
+        .select({ id: businessReviews.id, businessId: businessReviews.businessId, businessName: businesses.name, rating: businessReviews.rating, createdAt: businessReviews.createdAt })
+        .from(businessReviews)
+        .innerJoin(businesses, eq(businesses.id, businessReviews.businessId))
+        .where(eq(businessReviews.moderationStatus, 'approved'))
+        .orderBy(desc(businessReviews.createdAt))
+        .limit(LIMIT),
+      ctx.db
+        .select({ id: achievementMilestones.id, memberName: members.name, achievement: achievementMilestones.title, icon: achievementMilestones.icon, createdAt: achievementMilestones.createdAt })
+        .from(achievementMilestones)
+        .innerJoin(members, eq(members.id, achievementMilestones.memberId))
+        .where(eq(achievementMilestones.isFeatured, true))
+        .orderBy(desc(achievementMilestones.createdAt))
+        .limit(LIMIT),
+    ]);
+
+    type ActivityItem =
+      | { type: 'business'; id: string; createdAt: Date; name: string; category: string }
+      | { type: 'job'; id: string; createdAt: Date; title: string; company: string }
+      | { type: 'review'; id: string; createdAt: Date; businessId: string; businessName: string; rating: number }
+      | { type: 'achievement'; id: string; createdAt: Date; memberName: string; achievement: string; icon: string | null };
+
+    const items: ActivityItem[] = [
+      ...recentBusinesses.map((b): ActivityItem => ({ type: 'business', id: b.id, createdAt: b.createdAt, name: b.name, category: b.category })),
+      ...recentJobs.map((j): ActivityItem => ({ type: 'job', id: j.id, createdAt: j.createdAt, title: j.title, company: j.company })),
+      ...recentReviews.map((r): ActivityItem => ({ type: 'review', id: r.id, createdAt: r.createdAt, businessId: r.businessId, businessName: r.businessName, rating: r.rating })),
+      ...recentAchievements.map((a): ActivityItem => ({ type: 'achievement', id: a.id, createdAt: a.createdAt, memberName: a.memberName, achievement: a.achievement, icon: a.icon })),
+    ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+    return { items: items.slice(0, 20) };
   }),
 });

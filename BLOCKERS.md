@@ -13795,3 +13795,167 @@ instruction and may need revisiting.
      variable names in the client bundle itself aren't greppable by
      name, same limitation as any minified production JS). `git status`
      clean before commit.
+244. **Animations & Real-time Phase 1 (2026-08-02) — Framer Motion +
+     Socket.io brief, declined via `AskUserQuestion` in favor of this
+     app's existing tRPC-polling + `tw-animate-css` stack.** Full
+     framing in PROMPTS.md's own entry for this phase; this entry is
+     the per-item reasoning for every table-naming reconciliation and
+     every scoped-down/skipped piece.
+
+     **Table naming vs. the brief's literal asks.** The brief named
+     `notifications`, `notifications_preferences`, `user_presence`,
+     `chat_messages`. Reconciled against what's real before writing
+     any migration:
+     - `notifications`/`notification_preferences` (singular, no `s`) —
+       **already exist** (migration 0081, Engagement Phase 5). Not
+       recreated. Only an additive `review` enum value + a `review`
+       preference column were added to the real tables.
+     - `user_presence` — no such table was created. `lastActiveAt`
+       landed as a single nullable column on the existing `members`
+       table instead, matching the brief's own hint ("check if there's
+       already a reusable timestamp") and this schema's own convention
+       of per-member state living on `members` itself (`views`,
+       `isFeatured`, etc.) rather than a satellite one-row-per-member
+       table, when there's only ever one column's worth of state.
+     - `chat_messages` — no such table exists or was created. This
+       app's real messaging table is `messages` (+ `conversations`),
+       Classifieds Phase 9.1. `typingUserId`/`typingUntil` landed as
+       two new nullable columns on the existing `conversations` table.
+
+     **Redis reliability check, done before choosing the typing-
+     indicator storage.** The brief's own hint said "check whether
+     Redis is reliably reachable right now." This app already depends
+     on Redis extensively and unconditionally for its BullMQ job queue
+     infrastructure (17 separate worker files under `src/server/jobs`,
+     everything from notification delivery to review auto-approval),
+     so Redis reachability itself isn't in question. The real reason a
+     plain DB column with a TTL check was chosen anyway: it's the
+     *simpler* mechanism for a 2-party, single-active-typer flag with a
+     3-second TTL, matches an already-established pattern in this exact
+     schema (`notification_preferences`' quiet hours, `two_factor.
+     lockedUntil` — both "TTL via timestamp compare, no Redis"), and
+     avoids introducing a second storage system's failure mode for a
+     genuinely tiny piece of state. Not a Redis-availability workaround
+     — a deliberate "simplest tool for this specific job" call.
+
+     **Presence: 2 real states, not 3+.** "Online" (active within the
+     last ~2 minutes, derived from `lastActiveAt` on every read) and
+     implicitly "offline" (everything else). No "away"/"idle"
+     intermediate state — this polling architecture has no signal that
+     would distinguish "idle but tab still open" from "tab closed"
+     beyond the same single timestamp, so a 3rd state would just be
+     cosmetic, not backed by any additional real information.
+
+     **"Now viewing this profile" — deliberately NOT built.** The
+     brief's presence section asked for this alongside online status/
+     last seen. Genuinely different from a simple "is this member
+     currently active" dot: it needs every concurrent viewer of a page
+     to know about every *other* concurrent viewer in real time — a
+     broadcast problem, exactly the class of thing Socket.io exists to
+     solve well and this project explicitly chose not to add this
+     phase. A polling equivalent would mean every viewer's client
+     repeatedly announcing "I'm here" to a shared endpoint and every
+     other viewer polling that same endpoint fast enough to feel live
+     (sub-5s), which is a real design smell for a feature this app's
+     actual traffic will almost never have >1 concurrent viewer to
+     show (recall: production has very few real member/business rows
+     right now, per the native-Postgres-migration finding). Skipped
+     outright rather than half-building something that would mostly
+     render "just you."
+
+     **Delivery status — 2 real states (sent, read), not a fabricated
+     3rd.** Checked `messages`' actual columns (Classifieds Phase 9.1)
+     before assuming anything needed adding: `isRead`/no separate
+     `readAt` beyond that boolean. "Delivered" has no honest meaning in
+     a polling architecture with no persistent connection — a message
+     is "delivered" the instant it's written to the DB, indistinguishable
+     from "sent." Building a 3rd, cosmetic "delivered" tick between
+     "sent" and "read" would be fabricating a distinction this
+     architecture can't actually observe. Not built.
+
+     **Follower/connection counts — confirmed nothing real to count.**
+     Engagement Phase 5's own prior finding (already on record: no
+     connections/follow system exists anywhere in this app) re-checked
+     directly against the current schema before writing the "live
+     counters" section — still true. `members`/`businesses.views` and
+     `feed.getRecentActivity`'s 4 real event types are the only counts/
+     feed items this phase built; no fabricated follower count.
+
+     **Job "application count" — confirmed not a real column.**
+     Grepped `jobs.ts` schema and `jobs.ts` router directly: no
+     `applicationsCount`/`applicantCount` column or derived count
+     exists anywhere. The brief's "live counters" example list named
+     this; not built, since there's nothing real backing it (unlike
+     `views`, which is a real, already-incrementing column).
+
+     **Gesture animations (drag-to-reorder, swipe-to-dismiss beyond the
+     toast's own swipe, long-press) and parallax — deliberately
+     skipped, not half-built.** These need real multi-touch pointer-
+     event gesture-recognition logic — exactly the class of problem a
+     library like Framer Motion (or `react-use-gesture`) exists to
+     handle well (velocity tracking, gesture cancellation, momentum).
+     Hand-rolling a robust version from scratch is a genuinely
+     disproportionate undertaking for this task's scope, and is where
+     the "no new animation library" constraint actually bites for real
+     — unlike the toast's own swipe-to-dismiss (a single-axis,
+     single-gesture, low-stakes dismiss action, genuinely simple to
+     hand-roll with raw touch events, which was built). Parallax on
+     hero sections carries the same "needs careful scroll-linked
+     transform math to not feel janky" reasoning — skipped for the
+     same "would be a fragile, half-built version of what a real
+     library does properly" reasoning, not attempted.
+
+     **Favorite-button pop — one real, working example, not exhaustive.**
+     Built for classifieds' `FavoriteButton` (`classified-card.tsx`),
+     the cleanest, most self-contained instance. The business-directory
+     equivalent (`advanced-search-browser.tsx`) delegates its favorite
+     toggle through an `onToggleFavorite`/`favoritePending` prop pair
+     into a different card sub-component, a real refactor to wire the
+     same local pop-state through — left as a follow-up rather than a
+     rushed prop-threading change to a file this phase didn't otherwise
+     need to touch.
+
+     **Success-checkmark / error-shake — representative real usages,
+     not every confirmation/error moment in the app.** Wired into
+     `notification-preferences-form.tsx`'s save success/error (a real,
+     already-existing confirmation moment) and `conversation-thread.tsx`'s
+     send-message error. This app has dozens of other form-submit
+     success/error states; extending the two new components
+     (`SuccessCheck`, `.animate-shake`) to all of them is mechanical
+     follow-up work, not attempted this phase to keep the diff focused
+     on the phase's own new infrastructure rather than a sweep across
+     every existing form.
+
+     **Heading-audit re-run: 20 flagged pages — confirmed pre-existing,
+     not a regression.** Re-running SEO Phase 5.1/5.2's own
+     `auditAllPages` against the finished build showed 20 flagged pages
+     (register-form.tsx wizard-step heading structure), not the "0/0"
+     baseline SEO Phase 7.9 recorded. Verified this wasn't caused by
+     this phase's own changes by `git stash push -u`-ing every file this
+     phase touched, re-running the audit against clean `HEAD` (identical
+     20 flagged, 0 image-alt flagged), then restoring the stash. None of
+     the flagged files were touched by this phase — a pre-existing drift
+     from some session between SEO Phase 7.9 and now, out of scope for
+     this phase to fix (not an animations/real-time concern), but
+     disclosed here rather than silently ignored.
+
+     **Out of scope, not attempted, same standing reasons as every
+     prior phase:** a Socket.io/custom-server migration (the
+     architectural decision itself, see PROMPTS.md), real Lighthouse/
+     PageSpeed runs (no headless browser in this sandbox, same standing
+     limitation since SEO 5.1).
+
+     **Verification.** Full detail in PROMPTS.md's own entry for this
+     phase — `tsc`/`lint` clean (one real lint fix: `ScrollReveal`'s
+     `set-state-in-effect` violation, fixed via `requestAnimationFrame`
+     deferral), migration applied and confirmed live via direct `psql`
+     (not `docker exec`, per this project's own standing finding that
+     `docker exec psql` can misreport), a throwaway `createCaller`
+     script exercised every new procedure against real synthetic rows
+     with confirmed cleanup, `rm -rf .next && pnpm build` clean across
+     two builds (the second after the `ScrollReveal` hydration fix),
+     `pm2 restart adm-web` with all 16 other shared-VPS PM2 processes
+     confirmed untouched via `pm2 jlist` restart-count comparison, and
+     `adm-web` confirmed still launched via plain `next start`, not a
+     custom server. Live `curl` against the real domain confirmed new
+     CSS/HTML actually shipped.

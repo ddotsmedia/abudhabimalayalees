@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { formatEventDate } from '@/components/events/event-card';
 import { getServerCaller } from '@/lib/trpc/server';
+import { ScrollReveal } from '@/components/scroll-reveal';
 
 // SEO Phase 5.3 -- these two cards had no `href` at all before this phase
 // (their "View Details" button was a plain, non-navigating <Button>, not a
@@ -83,7 +84,7 @@ export async function FeaturedListings() {
         <h2 className="font-heading text-center text-2xl font-semibold text-foreground sm:text-3xl">
           Featured Listings
         </h2>
-        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <ScrollReveal className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STATIC_LISTINGS.map(({ icon: Icon, title, description, href, linkText }) => (
             <Card key={title} className="rounded-lg shadow-sm ring-border">
               <CardHeader>
@@ -130,7 +131,7 @@ export async function FeaturedListings() {
               </Button>
             </CardContent>
           </Card>
-        </div>
+        </ScrollReveal>
       </div>
     </section>
   );

@@ -9,6 +9,7 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { ScrollReveal } from '@/components/scroll-reveal';
 
 // Only link a category where a real page + a genuinely matching filter
 // exists — checked the members/businesses/jobs/events/classifieds/news
@@ -35,7 +36,7 @@ export function PopularCategories() {
         <h2 className="font-heading text-center text-2xl font-semibold text-foreground sm:text-3xl">
           Popular Categories
         </h2>
-        <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-7">
+        <ScrollReveal className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-7">
           {CATEGORIES.map(({ label, icon: Icon, href }) => (
             <Link key={label} href={href}>
               <Card className="relative items-center gap-2.5 rounded-lg py-6 text-center shadow-sm ring-border cursor-pointer transition-transform hover:-translate-y-0.5 hover:shadow-md">
@@ -46,7 +47,7 @@ export function PopularCategories() {
               </Card>
             </Link>
           ))}
-        </div>
+        </ScrollReveal>
       </div>
     </section>
   );

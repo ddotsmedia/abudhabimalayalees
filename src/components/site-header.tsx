@@ -8,6 +8,8 @@ import { UserMenu } from '@/components/auth/user-menu';
 import { LanguageSelector } from '@/components/language-selector';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { NotificationBell } from '@/components/notifications/notification-bell';
+import { NotificationToastLayer } from '@/components/notifications/notification-toast-layer';
+import { PresenceHeartbeat } from '@/components/presence-heartbeat';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -35,6 +37,7 @@ export function SiteHeader() {
   const [open, setOpen] = useState(false);
 
   return (
+    <>
     <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link href="/" className="shrink-0">
@@ -150,5 +153,12 @@ export function SiteHeader() {
         </div>
       )}
     </header>
+    {/* Animations & Real-time Phase 1 — both self-gate on their own
+        session check (same "small client island" posture as
+        NotificationBell right above), rendered once per page here
+        rather than duplicated at every call site. */}
+    <NotificationToastLayer />
+    <PresenceHeartbeat />
+    </>
   );
 }

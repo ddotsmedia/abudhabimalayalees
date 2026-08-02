@@ -17,6 +17,8 @@ import { BusinessVideoPlayer } from '@/components/business-directory/business-vi
 import { SocialLinksDisplay } from '@/components/directory/social-links-display';
 import { ProfileQrButton } from '@/components/directory/profile-qr-button';
 import { BusinessReviewsSection } from '@/components/business-directory/business-reviews-section';
+import { PresenceDot } from '@/components/directory/presence-dot';
+import { LiveViewCount } from '@/components/directory/live-view-count';
 import { BusinessRatingAndBadges } from '@/components/business-directory/review-badges';
 import { VerificationTierBadge } from '@/components/business-directory/verification-tier-badge';
 import { SupplierTypeBadges } from '@/components/business-directory/supplier-type-badges';
@@ -298,6 +300,10 @@ export default async function BusinessDetailPage({
                   </span>
                 </div>
               )}
+              <div className="mt-1.5 flex items-center justify-center gap-3">
+                <PresenceDot kind="business" id={business.id} />
+                <LiveViewCount kind="business" id={business.id} initialViews={business.views} />
+              </div>
               {badges.length > 0 && (
                 <div className="mt-2">
                   <VerificationBadges badges={badges} />

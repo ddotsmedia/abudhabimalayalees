@@ -204,3 +204,52 @@
 .dark .bg-gold.text-foreground {
   color: var(--gold-foreground);
 }
+
+/* Animations & Real-time Phase 1 — CSS-only micro-interaction keyframes.
+   Framer Motion was proposed by the brief and declined (see PROMPTS.md
+   for the full reasoning); tw-animate-css's own `animate-in`/`fade-in`/
+   `slide-in-from-*`/`animate-out`/`fade-out` utilities (already imported
+   at the top of this file, and already used by dropdown-menu.tsx etc.)
+   directly cover the toast layer's slide-in/fade-out, the template.tsx
+   page transition, and the card-grid stagger entrance — no new keyframes
+   needed for any of those. These three are the ones with no tw-animate-
+   css equivalent: an error-shake, a like/favorite-button pop, and a
+   stroke-dasharray "draw on" success checkmark. */
+@keyframes shake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(2px); }
+  30%, 50%, 70% { transform: translateX(-4px); }
+  40%, 60% { transform: translateX(4px); }
+}
+.animate-shake {
+  animation: shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes icon-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+.animate-icon-pop {
+  animation: icon-pop 0.35s ease-out;
+}
+
+@keyframes checkmark-draw {
+  from { stroke-dashoffset: 32; }
+  to { stroke-dashoffset: 0; }
+}
+.animate-checkmark path {
+  stroke-dasharray: 32;
+  stroke-dashoffset: 32;
+  animation: checkmark-draw 0.4s ease-out 0.1s forwards;
+}
+
+/* Respect the OS-level "reduce motion" preference for every custom
+   animation added by this phase — tw-animate-css's own utilities
+   already ship this same guard internally, this extends the same
+   posture to the three hand-rolled keyframes above. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake, .animate-icon-pop, .animate-checkmark path {
+    animation: none;
+  }
+}

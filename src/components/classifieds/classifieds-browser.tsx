@@ -349,8 +349,8 @@ export function ClassifiedsBrowser() {
           <div
             className={`grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 ${isFetching ? 'opacity-60' : ''}`}
           >
-            {data.items.map((item) => (
-              <ClassifiedCard key={item.id} item={item} />
+            {data.items.map((item, index) => (
+              <ClassifiedCard key={item.id} item={item} index={index} />
             ))}
           </div>
 

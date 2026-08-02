@@ -64,12 +64,18 @@ type JobCardData = {
 // a new query. `JobCard` takes only a plain data prop (no function
 // props from its parent to go stale), so `memo` is a safe, real win
 // here -- not a blanket "wrap everything" pass.
-function JobCardImpl({ job }: { job: JobCardData }) {
+// `index` (optional) — Animations & Real-time Phase 1's card-grid
+// stagger entrance, same pattern as BusinessCard/MemberCard.
+function JobCardImpl({ job, index }: { job: JobCardData; index?: number }) {
   const salary = formatSalary(job);
+  const style = index !== undefined ? { animationDelay: `${Math.min(index, 8) * 40}ms` } : undefined;
 
   return (
     <Link href={`/jobs/${job.id}`}>
-      <Card className="h-full rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
+      <Card
+        style={style}
+        className="h-full rounded-lg shadow-sm ring-border transition-transform animate-in fade-in slide-in-from-bottom-2 fill-mode-backwards duration-300 hover:-translate-y-0.5 hover:shadow-md"
+      >
         <CardContent className="flex flex-col gap-2 py-5">
           <div className="flex items-start gap-3">
             <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-gold/10 text-gold">

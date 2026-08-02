@@ -158,6 +158,18 @@ export const members = pgTable('members', {
   // "step to resume from" left to track, and keeping the last real value
   // is simpler than introducing a second null-means-done state.
   registrationStep: integer('registration_step').notNull().default(1),
+  // Animations & Real-time Phase 1 — presence ("online now") signal.
+  // Checked `session.updatedAt` (Better Auth's own table, auth.ts) first
+  // as a reuse candidate: it only advances when a session is refreshed
+  // near expiry (Better Auth's default `updateAge`), not on ordinary
+  // request activity, so it can't answer "active in the last ~2
+  // minutes." This column is written by a client heartbeat
+  // (`presence.heartbeat`, polled every ~30s while a tab is open and
+  // visible), not a per-request middleware touch — see BLOCKERS.md #244
+  // for why the middleware-on-every-call option was rejected (write
+  // amplification on every authenticated tRPC call, for a signal that
+  // only ever needs ~30s freshness).
+  lastActiveAt: timestamp('last_active_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 }, (table) => [

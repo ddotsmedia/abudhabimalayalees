@@ -15,6 +15,9 @@ const PREFERENCE_FIELD: Record<NotificationType, keyof typeof notificationPrefer
   job_match: 'jobMatch',
   event: 'event',
   achievement: 'achievement',
+  // Animations & Real-time Phase 1 — the new 'review' type (see
+  // enums.ts). Same on/off-by-preference gating as every other type.
+  review: 'review',
 };
 
 async function getOrCreatePreferences(db: typeof Db, memberId: string) {

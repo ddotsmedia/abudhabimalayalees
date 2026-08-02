@@ -235,4 +235,34 @@ export const messagesRouter = createTRPCRouter({
         .where(and(eq(messages.conversationId, input.conversationId), eq(messages.receiverId, ctx.userId), eq(messages.isRead, false)));
       return { ok: true };
     }),
+
+  // Animations & Real-time Phase 1 — typing indicator. Called on
+  // keystroke, throttled client-side to roughly once per 1.5s (well
+  // under the 3s TTL, so an actively-typing user's flag never lapses
+  // mid-sentence). A plain DB column with a short TTL
+  // (`typingUntil`), not Redis or a socket event — see the schema
+  // comment on `conversations.typingUntil` for why. Silently a no-op if
+  // this participant already holds the flag (still just an UPDATE),
+  // there's no meaningful race to guard against for a 2-party thread.
+  setTyping: protectedProcedure
+    .input(z.object({ conversationId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      await assertParticipant(ctx.db, input.conversationId, ctx.userId);
+      await ctx.db
+        .update(conversations)
+        .set({ typingUserId: ctx.userId, typingUntil: new Date(Date.now() + 3000) })
+        .where(eq(conversations.id, input.conversationId));
+      return { ok: true };
+    }),
+
+  // Polled by the OTHER participant at the same 2000ms cadence
+  // `getMessages` already uses (see conversation-thread.tsx) — never
+  // reports the caller's own typing state back to themselves.
+  getTypingStatus: protectedProcedure
+    .input(z.object({ conversationId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const convo = await assertParticipant(ctx.db, input.conversationId, ctx.userId);
+      const isTyping = !!(convo.typingUserId && convo.typingUserId !== ctx.userId && convo.typingUntil && convo.typingUntil.getTime() > Date.now());
+      return { isTyping };
+    }),
 });

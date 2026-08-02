@@ -25,6 +25,7 @@ import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { verifyCaptcha, isCaptchaConfigured } from '@/lib/hcaptcha';
 import { computeReviewRiskScore, pickFlaggedReason, formatModerationNotes, LOW_RISK_THRESHOLD, HIGH_RISK_THRESHOLD } from '@/lib/review-spam-detection';
 import { enqueueAutoApprove } from '@/server/jobs/review-moderation';
+import { sendNotification } from '@/lib/notifications';
 import { sendEmail } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { isValidNapPhone, formatUaePhone, evaluateNap, normalizeBusinessName } from '@/lib/nap-validation';
@@ -504,6 +505,23 @@ export const businessesRouter = createTRPCRouter({
         .where(eq(businesses.id, input.id));
 
       return toDetail(row, !!ctx.session?.user);
+    }),
+
+  // Animations & Real-time Phase 1 — "live view counter" polling
+  // target. Deliberately NOT the same call as `getById`: `getById`
+  // increments `views` on every read (see the comment right above),
+  // so a client polling it every ~20s to animate the counter would
+  // itself inflate the very number it's displaying — checked this
+  // before wiring the counter up client-side, same "investigate before
+  // reusing" posture as the nginx findings in Optimization Phase 4/
+  // Advanced Optimization Phase 1. This is a plain, side-effect-free
+  // select; the one real new endpoint this phase adds. See BLOCKERS.md
+  // #244.
+  getViewCount: publicProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db.select({ views: businesses.views }).from(businesses).where(eq(businesses.id, input.id)).limit(1);
+      return { views: row?.views ?? 0 };
     }),
 
   // Registration Phase 4.2 task 2 — "public, shows current status +
@@ -2583,13 +2601,13 @@ export const businessesRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      const [business] = await ctx.db.select({ ownerId: businesses.ownerId, name: businesses.name }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
       if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
       if (business.ownerId === ctx.userId) {
         throw new TRPCError({ code: 'FORBIDDEN', message: "You can't review your own business" });
       }
 
-      const [reviewerUser] = await ctx.db.select({ createdAt: user.createdAt }).from(user).where(eq(user.id, ctx.userId)).limit(1);
+      const [reviewerUser] = await ctx.db.select({ createdAt: user.createdAt, name: user.name }).from(user).where(eq(user.id, ctx.userId)).limit(1);
       if (!reviewerUser) throw new TRPCError({ code: 'NOT_FOUND', message: 'Account not found' });
 
       const { score, reasons } = await computeReviewRiskScore(ctx.db, {
@@ -2631,6 +2649,32 @@ export const businessesRouter = createTRPCRouter({
       // Profile Enhancement Phase 2.6 — "Helpful" keys off reviews
       // written (business_reviews + classified_ratings combined).
       await awardBadgesForUser(ctx.db, ctx.userId);
+
+      // Animations & Real-time Phase 1 — the one notification type the
+      // brief named that this app genuinely had no coverage for ("new
+      // review on business"). Fires on submission, not on approval —
+      // consistent with `profile_view`'s own "notify immediately on the
+      // real action" posture, and it avoids duplicating this same call
+      // across three separate places a review can become approved
+      // (this mutation's own auto-approve enqueue, the auto-approve
+      // worker, and admin.approveReview). Silently skipped if the owner
+      // never completed a member profile (business.ownerId with no
+      // matching members row) — there's nowhere to deliver it. See
+      // BLOCKERS.md #244.
+      if (business.ownerId) {
+        const [ownerMember] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, business.ownerId)).limit(1);
+        if (ownerMember) {
+          await sendNotification(ctx.db, {
+            memberId: ownerMember.id,
+            type: 'review',
+            actorName: reviewerUser.name,
+            title: `${reviewerUser.name} left a ${input.rating}-star review on ${business.name}`,
+            content: input.reviewText || null,
+            link: `/business-directory/${input.businessId}`,
+          });
+        }
+      }
+
       return result;
     }),
 

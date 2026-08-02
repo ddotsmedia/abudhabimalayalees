@@ -1,6 +1,6 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -36,6 +36,12 @@ function FavoriteButton({ classifiedId, isFavorited }: { classifiedId: string; i
   const router = useRouter();
   const { data: session } = authClient.useSession();
   const utils = trpc.useUtils();
+  // Animations & Real-time Phase 1 — "like/favorite-button pop." A
+  // plain local toggle-with-timeout, not driven by the mutation's own
+  // pending/success state (the pop should fire immediately on click for
+  // a snappy feel, not wait on the round trip) — reset after the CSS
+  // animation's own duration so a rapid second click can replay it.
+  const [popping, setPopping] = useState(false);
   const toggleFavorite = trpc.classifieds.favorite.useMutation({
     onSuccess: () => utils.classifieds.invalidate(),
   });
@@ -48,6 +54,8 @@ function FavoriteButton({ classifiedId, isFavorited }: { classifiedId: string; i
       return;
     }
     toggleFavorite.mutate({ classifiedId });
+    setPopping(true);
+    window.setTimeout(() => setPopping(false), 350);
   };
 
   return (
@@ -62,7 +70,7 @@ function FavoriteButton({ classifiedId, isFavorited }: { classifiedId: string; i
       // itself grew.
       className="absolute top-2 right-2 flex size-12 items-center justify-center rounded-full bg-background/80 text-foreground backdrop-blur-sm transition-colors hover:bg-background"
     >
-      <Heart className={`size-4 ${isFavorited ? 'fill-error text-error' : ''}`} strokeWidth={1.75} />
+      <Heart className={`size-4 ${isFavorited ? 'fill-error text-error' : ''} ${popping ? 'animate-icon-pop' : ''}`} strokeWidth={1.75} />
     </button>
   );
 }
@@ -74,13 +82,19 @@ function FavoriteButton({ classifiedId, isFavorited }: { classifiedId: string; i
 // a new query. `ClassifiedCard` takes only a plain data prop (no function
 // props from its parent to go stale), so `memo` is a safe, real win
 // here -- not a blanket "wrap everything" pass.
-function ClassifiedCardImpl({ item }: { item: ClassifiedCardData }) {
+// `index` (optional) — Animations & Real-time Phase 1's card-grid
+// stagger entrance, same pattern as the other three list cards.
+function ClassifiedCardImpl({ item, index }: { item: ClassifiedCardData; index?: number }) {
   const price = formatPrice(item.price);
   const thumbnail = item.photoUrls?.[0] ?? null;
+  const style = index !== undefined ? { animationDelay: `${Math.min(index, 8) * 40}ms` } : undefined;
 
   return (
     <Link href={`/classifieds/${item.id}`}>
-      <Card className="h-full overflow-hidden rounded-lg shadow-sm ring-border transition-transform hover:-translate-y-0.5 hover:shadow-md">
+      <Card
+        style={style}
+        className="h-full overflow-hidden rounded-lg shadow-sm ring-border transition-transform animate-in fade-in slide-in-from-bottom-2 fill-mode-backwards duration-300 hover:-translate-y-0.5 hover:shadow-md"
+      >
         <div className="relative aspect-[4/3] w-full bg-muted">
           {thumbnail ? (
             // Optimization Phase 2 — `fill` since the parent is a sized

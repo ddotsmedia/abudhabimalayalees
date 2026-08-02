@@ -43,6 +43,19 @@ export function ConversationThread({
     onSuccess: () => utils.messages.getConversations.invalidate(),
   });
 
+  // Animations & Real-time Phase 1 — typing indicator, polled at the
+  // same 2000ms cadence as `getMessages` right above (no separate,
+  // out-of-sync timer). `setTyping` is throttled client-side (see
+  // `lastTypingSentRef` below) rather than fired on every keystroke —
+  // the 3s server-side TTL only needs a refresh roughly every 1.5s to
+  // never lapse mid-sentence.
+  const { data: typingStatus } = trpc.messages.getTypingStatus.useQuery(
+    { conversationId: conversationId ?? '' },
+    { enabled: !!conversationId, refetchInterval: 2000 }
+  );
+  const setTyping = trpc.messages.setTyping.useMutation();
+  const lastTypingSentRef = useRef(0);
+
   useEffect(() => {
     if (conversationId && data?.items.some((m) => m.receiverId === currentUserId && !m.isRead)) {
       markAsRead.mutate({ conversationId });
@@ -82,6 +95,16 @@ export function ConversationThread({
     }
   };
 
+  const onContentChange = (value: string) => {
+    setContent(value);
+    if (!conversationId) return;
+    const now = Date.now();
+    if (now - lastTypingSentRef.current > 1500) {
+      lastTypingSentRef.current = now;
+      setTyping.mutate({ conversationId });
+    }
+  };
+
   return (
     <div className="flex h-[60vh] max-h-[480px] flex-col">
       <div className="flex-1 overflow-y-auto px-1 py-2">
@@ -110,10 +133,13 @@ export function ConversationThread({
           </div>
         )}
       </div>
+      {typingStatus?.isTyping && (
+        <p className="animate-in fade-in-0 px-1 pb-1 text-xs text-text-secondary duration-150">Typing&hellip;</p>
+      )}
       <form onSubmit={onSubmit} className="mt-2 flex items-end gap-2 border-t border-border pt-3">
         <Textarea
           value={content}
-          onChange={(e) => setContent(e.target.value)}
+          onChange={(e) => onContentChange(e.target.value)}
           onKeyDown={onKeyDown}
           placeholder="Type a message..."
           rows={1}
@@ -128,7 +154,11 @@ export function ConversationThread({
           <Send className="size-4" />
         </Button>
       </form>
-      {sendMessage.error && <p className="mt-1 text-xs text-error">{sendMessage.error.message}</p>}
+      {sendMessage.error && (
+        <p key={sendMessage.error.message} className="animate-shake mt-1 text-xs text-error">
+          {sendMessage.error.message}
+        </p>
+      )}
     </div>
   );
 }

@@ -541,8 +541,11 @@ export const ACHIEVEMENT_TYPE_VALUES = [
 export const achievementTypeEnum = pgEnum('achievement_type', ACHIEVEMENT_TYPE_VALUES);
 
 // Engagement Phase 5, re-prompted — Feature 4's own literal 7-value
-// notification type list.
-export const NOTIFICATION_TYPE_VALUES = ['endorsement', 'profile_view', 'recommendation', 'message', 'job_match', 'event', 'achievement'] as const;
+// notification type list. 'review' added in Animations & Real-time
+// Phase 1 — the one notification type the brief named ("new review on
+// a business") that this enum genuinely didn't cover yet; additive
+// value only, the 7 original values are untouched. See BLOCKERS.md #244.
+export const NOTIFICATION_TYPE_VALUES = ['endorsement', 'profile_view', 'recommendation', 'message', 'job_match', 'event', 'achievement', 'review'] as const;
 export const notificationTypeEnum = pgEnum('notification_type', NOTIFICATION_TYPE_VALUES);
 
 // Advanced Professional Registration Form — task's own Step 1 role
