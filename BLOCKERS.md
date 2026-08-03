@@ -13959,3 +13959,152 @@ instruction and may need revisiting.
      `adm-web` confirmed still launched via plain `next start`, not a
      custom server. Live `curl` against the real domain confirmed new
      CSS/HTML actually shipped.
+
+245. **PWA & Rich Text Phase 3 (2026-08-03) — PWA library compatibility
+     finding, the `*_text` companion-column reinterpretation, the
+     collaborative-editing skip, and every other ambiguous call made
+     while building.** Full narrative in PROMPTS.md's own entry for
+     this phase; this is the per-decision reasoning.
+
+     **Collaborative editing (WebSocket) — skipped, not re-asked.** The
+     brief's own "Collaborative editing (Optional)" feature needs "real-
+     time sync via WebSocket." This app's PM2 process launches Next's
+     own `next start` binary directly, no custom server — real
+     WebSocket infra was already flagged and declined twice: Classifieds
+     Phase 9.1 (buyer/seller messaging chose polling) and, minutes
+     before this phase started, Animations & Real-time Phase 1
+     (2026-08-02, commit `509ad8a`, BLOCKERS.md #244). Since the brief
+     itself marks this optional and the question has a firm, twice-made
+     answer already, this was skipped outright rather than re-raised via
+     `AskUserQuestion` a third time.
+
+     **PWA library — tested for real, not assumed, then hand-rolled.**
+     `next-pwa@5.6.0`: installed, wired into `next.config.ts`, ran
+     `rm -rf .next && pnpm build` — hard failure: `"This build is using
+     Turbopack, with a webpack config and no turbopack config"` (its
+     entire mechanism is a webpack plugin hook Turbopack never invokes).
+     `@serwist/next@9.5.12`: same hard failure, and its own console
+     warning says outright "you are using `@serwist/next` with `next dev
+     --turbopack`, but it doesn't support Turbopack," pointing at
+     `@serwist/turbopack` as the real successor. Fetched `@serwist/
+     turbopack`'s real docs (not guessed) before testing it too: it
+     genuinely avoids the webpack-config problem, but its real mechanism
+     is a dynamically-recompiled-per-request Route Handler backed by
+     `esbuild` (native or wasm) — meaningfully more runtime surface
+     (a new dependency class, a request-time compile step, its own
+     "experimental" label) than this task's actual scope (basic
+     cache-first/network-first app-shell caching) warrants. This app's
+     own established philosophy already favors hand-rolling over a
+     dependency when the lift is small — the canvas-based signature pad
+     (Business Registration Steps 5-7) and the hand-rolled MOD-97 IBAN
+     checksum are the named precedents in this very brief. Shipped a
+     plain, hand-written `public/sw.js` instead: cache-first for
+     `/_next/static/*` and image assets, network-first for `/api`/
+     `/trpc`, a real `/offline` fallback page, and real Web Push
+     receive/click handlers (`push`/`notificationclick` listeners) —
+     confirmed served (200) at the real domain and emitted correctly
+     into a Turbopack build. All three test packages
+     (`next-pwa`/`@serwist/next`/`@serwist/turbopack`) were removed
+     from `package.json` again after testing — none shipped.
+
+     **`*_text` companion column — reinterpreted as the existing plain
+     column, not a third new one.** The brief's security section asked
+     for "strip HTML to plain text for the `*_text` companion columns"
+     alongside the new `*_html` columns. Adding a literal third column
+     per table (e.g. `businesses.descriptionText` alongside the
+     pre-existing `businesses.description`) would have been redundant —
+     `description`/`reviewText`/`bio` already ARE plain-text columns,
+     already read directly by search filters and by
+     `buildLocalBusinessSchema`/`buildJobPostingSchema`/
+     `buildPersonSchema` (`src/lib/schema.ts`) for JSON-LD, confirmed via
+     grep before deciding this (per the brief's own instruction to
+     "check how existing search queries currently filter... before
+     assuming full-text search needs adjusting"). Decision: keep those
+     existing columns as the authoritative plain-text mirror, re-derived
+     server-side from the sanitized HTML on every write that includes
+     `*Html` (`src/lib/sanitize-html.ts`'s `resolveRichTextFields`),
+     rather than trusting whatever plain value a client sends alongside
+     it. This satisfies the brief's real requirement (search and
+     JSON-LD both need a genuinely current, HTML-free plain value) with
+     zero new redundant columns and zero changes to any file downstream
+     of those columns.
+
+     **Which component owns bio editing — confirmed via grep, not
+     guessed.** The brief named both `/complete-profile` and `/profile`
+     as candidates. `complete-profile-form.tsx` has no `bio` field at
+     all (its two `Textarea`s are unrelated onboarding fields);
+     `profile-form.tsx` (mounted at `/profile`) owns `bio` via
+     `members.updateOwnProfile`. Wired TipTap there.
+
+     **Offline draft queue scope — the two forms the brief's own
+     example names, not a generic system.** "Posted a review/business
+     description edit while offline" maps to `SubmitReviewForm`
+     (business-reviews-section.tsx) and `business-register-form.tsx`'s
+     submit (which is genuinely dual-purpose — it also handles
+     post-registration edits via `updateMyBusiness`, confirmed by grep
+     before treating "business description edit" as covered by this
+     one form). No other mutation in this app gained offline queueing.
+
+     **CAPTCHA token dropped from the queued business-registration
+     payload.** A `hCaptcha` token is single-use and short-lived — a
+     registration queued while offline and retried minutes/hours later
+     via the real `online` event would carry a stale, already-expired
+     token, failing the retry for a reason unrelated to the original
+     offline error. Dropped from the queued payload rather than shipped
+     as a silent, confusing failure mode; disclosed here rather than
+     left undocumented. (hCaptcha itself is unconfigured on this
+     deployment per `.env`, so this doesn't currently bite in practice,
+     but the code handles the configured case correctly regardless.)
+
+     **PWA theme/background color and icons — real brand values, not
+     the brief's placeholders.** `theme_color`/`viewport.themeColor` use
+     this app's real `--gold` token (`#D4AF37`, confirmed in
+     `globals.css`), not the brief's own literal `#0EA5A5` teal — same
+     "use the real brand color" correction Registration Phase 6.2 made
+     for the signature-pad ink color. `background_color` (`#0B0B0B`,
+     near-black) is a new, undictated choice made to match the real
+     logo's own black background for a visually seamless splash screen —
+     not specified anywhere, a sensible default given the actual asset.
+     Icons (`public/icons/*.png`) generated for real from the actual
+     `public/logo.jpeg` via the already-installed `sharp` dependency
+     (`scripts/generate-pwa-icons.ts`), not fabricated placeholders —
+     the source is portrait (1133x1280, not square), so `contain`
+     composited onto a canvas filled with the logo's own black
+     background was used instead of `cover`, which would have cropped
+     real logo content off the top/bottom.
+
+     **AI model — confirmed already Haiku, reused directly.** The
+     session's own "Haiku default AI" rule could have meant adding a
+     new `claude-haiku-*` constant for this feature specifically.
+     Checked `AI_MODEL` (`src/lib/ai/profile-optimizer.ts`) first: it's
+     already `'claude-haiku-4-5-20251001'`, reused by every existing AI
+     lib in this app. `src/lib/ai/rich-text-assist.ts` imports and
+     reuses that exact constant rather than adding a second, possibly-
+     drifting copy.
+
+     **Verification.** Full detail in PROMPTS.md's own entry — `tsc`/
+     `lint` clean (3 real lint fixes, all hitting this codebase's
+     familiar `react-hooks/set-state-in-effect`/`react-hooks/refs`
+     walls, fixed the same way LocaleProvider/dark-mode/ScrollReveal
+     were before: lazy `useState` initializers and effect-scoped ref
+     writes instead of synchronous `setState`/ref-writes in a render or
+     bare effect body), migration applied and confirmed live via direct
+     `psql` (not `docker exec`), a throwaway `createCaller` script
+     exercised every new/changed procedure against real synthetic rows
+     INCLUDING a real stored-XSS payload submitted through the actual
+     mutations (confirmed stripped in both the `*Html` and plain-mirror
+     columns via direct `psql`, not just a sanitizer unit test), `rm -rf
+     .next && pnpm build` clean under Turbopack with a real `sw.js`/
+     `manifest.json` emitted, `pm2 restart adm-web` (restart count 4→5,
+     all 16 other shared-VPS PM2 processes confirmed untouched, still
+     launched via plain `next start`), and live `curl` against
+     `https://abudhabimalayalees.com` confirming `manifest.json`/`sw.js`/
+     `/offline`/icons all `200` and the real theme-color/manifest/
+     apple-touch-icon tags present in the served HTML. The production DB
+     currently has zero real businesses/members/reviews/jobs at all (the
+     native-Postgres-cluster migration wiped prior data, per the
+     standing memory note — reconfirmed live via direct `psql`), so
+     there's no live rich-text content to browse to independently beyond
+     what the `createCaller` script's own real-mutation test already
+     confirmed; disclosed rather than worked around. `git status` clean
+     before commit.
