@@ -18,6 +18,7 @@ import { isValidIban } from '@/lib/iban-validation';
 import { encryptVaultString } from '@/lib/vault-encryption';
 import { isValidUaeLicenseNumberFormat, normalizeLicenseNumber } from '@/lib/uae-license-number';
 import { isSimilarName } from '@/lib/string-similarity';
+import { resolveRichTextFields } from '@/lib/sanitize-html';
 import { mapCategoryTreeToLegacy } from '@/lib/business-category-tree-legacy-map';
 import { setBusinessBadge } from '@/lib/badges';
 import { recomputeVerificationLevel } from '@/lib/verification-level';
@@ -956,6 +957,16 @@ export const businessesRouter = createTRPCRouter({
         // registration flow depends on it being set.
         businessType: z.enum(BUSINESS_TYPE_VALUES).optional(),
         description: z.string().trim().max(4000).optional(),
+        // PWA & Rich Text Phase 3 — the new RichTextEditor's raw
+        // `editor.getHTML()` output. Optional and additive: an old
+        // cached client still sending only `description` above works
+        // completely unchanged. When present, this is authoritative —
+        // sanitized server-side (never trusting the client's own
+        // sanitization) and the resulting plain-text extraction
+        // OVERWRITES `description` above, so search/JSON-LD always
+        // reflect what's actually in `descriptionHtml`, never a stale
+        // or spoofed plain-text value sent alongside it.
+        descriptionHtml: z.string().max(20000).optional(),
         // SEO Phase 4.1 task 3 — NAP phone-format enforcement on this
         // genuinely NEW write only (see src/lib/nap-validation.ts for
         // the exact regex + reasoning). `.optional()` still passes
@@ -1057,6 +1068,8 @@ export const businessesRouter = createTRPCRouter({
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Pick a business category.' });
       }
 
+      const { plain: descriptionPlain, html: descriptionHtml } = resolveRichTextFields(input.description, input.descriptionHtml, 4000);
+
       const [result] = await ctx.db
         .insert(businesses)
         .values({
@@ -1065,7 +1078,8 @@ export const businessesRouter = createTRPCRouter({
           category: legacyCategory,
           categoryId,
           businessType: input.businessType ?? null,
-          description: input.description ?? null,
+          description: descriptionPlain,
+          descriptionHtml,
           phone: input.phone ?? null,
           alternatePhone: input.alternatePhone ?? null,
           whatsapp: input.whatsapp ?? null,
@@ -1343,6 +1357,9 @@ export const businessesRouter = createTRPCRouter({
         name: z.string().trim().min(1).max(200).optional(),
         category: z.enum(BUSINESS_CATEGORY_VALUES).optional(),
         description: z.string().trim().max(4000).optional(),
+        // PWA & Rich Text Phase 3 — same optional/additive/authoritative-
+        // when-present contract as registerBusiness's own field above.
+        descriptionHtml: z.string().max(20000).optional(),
         // SEO Phase 4.1 task 3 — same NAP phone-format enforcement as
         // registerBusiness, applied ONLY when the owner is actually
         // setting/changing `phone` in this call (the `undefined` case,
@@ -1446,10 +1463,29 @@ export const businessesRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, ...patch } = input;
+      const { id, description, descriptionHtml, ...patch } = input;
+
+      // PWA & Rich Text Phase 3 — this is a partial-PATCH mutation
+      // (`undefined` = "leave unchanged," the same convention every
+      // other field here follows), so `description`/`descriptionHtml`
+      // need to be handled outside the plain `...patch` spread: only
+      // touch `descriptionHtml` when it was actually sent (never wipe
+      // out a previously-saved rich description just because an old
+      // client sent a plain-only edit), and when it IS sent, it's
+      // authoritative — `description` gets re-derived from it, not
+      // trusted from whatever plain value came alongside it.
+      const richTextPatch: { description?: string | null; descriptionHtml?: string | null } = {};
+      if (descriptionHtml !== undefined) {
+        const resolved = resolveRichTextFields(description, descriptionHtml, 4000);
+        richTextPatch.description = resolved.plain;
+        richTextPatch.descriptionHtml = resolved.html;
+      } else if (description !== undefined) {
+        richTextPatch.description = description || null;
+      }
+
       const [updated] = await ctx.db
         .update(businesses)
-        .set({ ...patch, updatedAt: new Date() })
+        .set({ ...patch, ...richTextPatch, updatedAt: new Date() })
         .where(and(eq(businesses.id, id), eq(businesses.ownerId, ctx.userId)))
         .returning();
 
@@ -2598,6 +2634,9 @@ export const businessesRouter = createTRPCRouter({
         businessId: z.string().uuid(),
         rating: z.number().int().min(1).max(5),
         reviewText: z.string().trim().max(2000).optional(),
+        // PWA & Rich Text Phase 3 — same optional/additive/authoritative-
+        // when-present contract as businesses.description above.
+        reviewTextHtml: z.string().max(20000).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -2610,9 +2649,16 @@ export const businessesRouter = createTRPCRouter({
       const [reviewerUser] = await ctx.db.select({ createdAt: user.createdAt, name: user.name }).from(user).where(eq(user.id, ctx.userId)).limit(1);
       if (!reviewerUser) throw new TRPCError({ code: 'NOT_FOUND', message: 'Account not found' });
 
+      // PWA & Rich Text Phase 3 — resolved BEFORE risk scoring, so
+      // `computeReviewRiskScore`'s own spam heuristics (link/keyword
+      // detection etc.) run against the real plain-text content the
+      // review will actually store, not raw unsanitized HTML markup
+      // that could skew its detection.
+      const { plain: reviewTextPlain, html: reviewTextHtml } = resolveRichTextFields(input.reviewText, input.reviewTextHtml, 2000);
+
       const { score, reasons } = await computeReviewRiskScore(ctx.db, {
         reviewerId: ctx.userId,
-        reviewText: input.reviewText,
+        reviewText: reviewTextPlain ?? undefined,
         reviewerCreatedAt: reviewerUser.createdAt,
       });
 
@@ -2631,7 +2677,8 @@ export const businessesRouter = createTRPCRouter({
             businessId: input.businessId,
             reviewerId: ctx.userId,
             rating: input.rating,
-            reviewText: input.reviewText || null,
+            reviewText: reviewTextPlain,
+            reviewTextHtml,
             riskScore: score,
             moderationStatus,
             flaggedReason,

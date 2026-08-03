@@ -13,6 +13,7 @@ import {
 } from '@/server/db/schema/enums';
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
 import { checkFirstJobApplicationAchievement } from '@/lib/achievements';
+import { resolveRichTextFields } from '@/lib/sanitize-html';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -144,6 +145,9 @@ export const jobsRouter = createTRPCRouter({
         experienceLevel: z.enum(JOB_EXPERIENCE_LEVEL_VALUES).default('any'),
         skills: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
         description: z.string().trim().min(20).max(8000),
+        // PWA & Rich Text Phase 3 — same optional/additive/authoritative-
+        // when-present contract as businesses.ts's own `descriptionHtml`.
+        descriptionHtml: z.string().max(20000).optional(),
         salaryMin: z.number().int().min(0).optional(),
         salaryMax: z.number().int().min(0).optional(),
         salaryCurrency: z.enum(['AED', 'USD', 'INR']).default('AED'),
@@ -156,6 +160,8 @@ export const jobsRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const { plain: descriptionPlain, html: descriptionHtml } = resolveRichTextFields(input.description, input.descriptionHtml, 8000);
+
       const [created] = await ctx.db
         .insert(jobs)
         .values({
@@ -168,7 +174,8 @@ export const jobsRouter = createTRPCRouter({
           industry: input.industry ?? null,
           experienceLevel: input.experienceLevel,
           skills: input.skills ?? null,
-          description: input.description,
+          description: descriptionPlain ?? input.description,
+          descriptionHtml,
           salaryMin: input.salaryMin ?? null,
           salaryMax: input.salaryMax ?? null,
           salaryCurrency: input.salaryCurrency,
@@ -219,6 +226,10 @@ export const jobsRouter = createTRPCRouter({
         experienceLevel: z.enum(JOB_EXPERIENCE_LEVEL_VALUES).optional(),
         skills: z.array(z.string().trim().min(1).max(40)).max(20).nullable().optional(),
         description: z.string().trim().min(20).max(8000).optional(),
+        // PWA & Rich Text Phase 3 — same "only touched when actually
+        // sent" patch semantics as businesses.updateMyBusiness's own
+        // `descriptionHtml` handling below.
+        descriptionHtml: z.string().max(20000).optional(),
         salaryMin: z.number().int().min(0).nullable().optional(),
         salaryMax: z.number().int().min(0).nullable().optional(),
         salaryVisible: z.boolean().optional(),
@@ -228,10 +239,20 @@ export const jobsRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, ...patch } = input;
+      const { id, description, descriptionHtml, ...patch } = input;
+
+      const richTextPatch: { description?: string; descriptionHtml?: string | null } = {};
+      if (descriptionHtml !== undefined) {
+        const resolved = resolveRichTextFields(description, descriptionHtml, 8000);
+        richTextPatch.description = resolved.plain ?? description;
+        richTextPatch.descriptionHtml = resolved.html;
+      } else if (description !== undefined) {
+        richTextPatch.description = description;
+      }
+
       const [updated] = await ctx.db
         .update(jobs)
-        .set({ ...patch, updatedAt: new Date() })
+        .set({ ...patch, ...richTextPatch, updatedAt: new Date() })
         .where(and(eq(jobs.id, id), eq(jobs.posterId, ctx.userId)))
         .returning();
 

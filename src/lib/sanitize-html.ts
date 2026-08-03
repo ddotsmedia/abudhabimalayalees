@@ -74,3 +74,23 @@ export function htmlToPlainText(html: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
+
+// Shared by every mutation that accepts an optional `*Html` field
+// alongside its existing plain-text field (registerBusiness/
+// updateMyBusiness's `description`/`descriptionHtml`, submitReview's
+// `reviewText`/`reviewTextHtml`, jobs.create/update's `description`/
+// `descriptionHtml`, members.updateOwnProfile's `bio`/`bioHtml`).
+// When `htmlInput` is present it's authoritative: sanitized here, and
+// the plain value is fully re-derived from it (never a client-supplied
+// plain value that could drift from — or be spoofed relative to — the
+// actual sanitized HTML). When absent, the caller's existing plain
+// value passes through unchanged — full backward compatibility with
+// any caller still only sending the plain field.
+export function resolveRichTextFields(plainInput: string | null | undefined, htmlInput: string | null | undefined, maxPlainLength: number): { plain: string | null; html: string | null } {
+  if (htmlInput === undefined || htmlInput === null || htmlInput.trim() === '') {
+    return { plain: plainInput ?? null, html: null };
+  }
+  const html = sanitizeRichTextHtml(htmlInput);
+  const plain = htmlToPlainText(html).slice(0, maxPlainLength);
+  return { plain: plain || null, html: html || null };
+}

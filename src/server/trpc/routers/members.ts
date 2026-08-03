@@ -18,6 +18,7 @@ import { computeCompletenessScore } from '@/lib/profile-completeness';
 import { BIO_MIN_LENGTH, MIN_SKILLS, MIN_SOCIAL_LINKS } from '@/lib/profile-strength';
 import { slugify } from '@/lib/slugify';
 import { isValidHandleFormat, isReservedHandle, suggestHandleBase, suggestHandleFallback } from '@/lib/handle';
+import { resolveRichTextFields } from '@/lib/sanitize-html';
 import { checkRateLimit, checkConfigurableRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { computeAndPersistEngagementMetrics } from '@/lib/engagement-metrics';
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
@@ -865,6 +866,14 @@ export const membersRouter = createTRPCRouter({
           .max(new Date().getFullYear())
           .optional(),
         bio: z.string().trim().max(4000).optional(),
+        // PWA & Rich Text Phase 3 — same optional/additive/authoritative-
+        // when-present contract as businesses.ts's own `descriptionHtml`.
+        // This mutation is a full-replace upsert (every save resends the
+        // whole profile, not a partial patch), so unlike updateMyBusiness/
+        // jobs.update there's no "only touch if explicitly sent" nuance
+        // needed here — `bio` is simply re-derived from `bioHtml`
+        // whenever it's present.
+        bioHtml: z.string().max(20000).optional(),
         education: z.string().trim().max(2000).optional(),
         experience: z.string().trim().max(2000).optional(),
         showOnDirectory: z.boolean().default(true),
@@ -897,6 +906,8 @@ export const membersRouter = createTRPCRouter({
         photoUrl = await uploadBuffer(buffer, key, input.photo.contentType);
       }
 
+      const { plain: bioPlain, html: bioHtml } = resolveRichTextFields(input.bio, input.bioHtml, 4000);
+
       const patch = {
         name: input.name,
         email: input.email ?? null,
@@ -907,7 +918,8 @@ export const membersRouter = createTRPCRouter({
         uaeArea: input.uaeArea ?? null,
         keralaDistrict: input.keralaDistrict ?? null,
         joinedYear: input.joinedYear ?? null,
-        bio: input.bio ?? null,
+        bio: bioPlain,
+        bioHtml,
         education: input.education ?? null,
         experience: input.experience ?? null,
         // Single combined toggle in the UI — showOnDirectory and
