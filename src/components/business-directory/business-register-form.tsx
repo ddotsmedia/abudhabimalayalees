@@ -375,7 +375,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
       setBusinessType(null);
       setSelectedCategory(null);
       setShowAiCategorySuggestion(false);
-      setDescription('');
+      setDescriptionHtml('');
       setPhone('');
       setEmail('');
       setAlternatePhone('');
