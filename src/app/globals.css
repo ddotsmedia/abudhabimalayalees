@@ -1,6 +1,11 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+/* PWA & Rich Text Phase 3 — Tailwind Typography's `prose` classes, used
+   to render sanitized TipTap HTML (business descriptions, reviews, job
+   descriptions, bios) with sane default spacing/typography without
+   hand-rolling CSS for every tag TipTap's StarterKit can produce. */
+@plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:is(.dark *));
 
