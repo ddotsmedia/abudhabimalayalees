@@ -7,6 +7,7 @@
 // "written, run, then the script itself is deleted from the repo but
 // this transcript documents what it exercised" convention every prior
 // phase's own verification pass has used.
+import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db } from '../src/server/db';
