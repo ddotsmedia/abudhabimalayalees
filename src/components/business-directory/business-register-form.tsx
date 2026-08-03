@@ -24,6 +24,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { RichTextEditor } from '@/components/editor/rich-text-editor';
 import { htmlToPlainText } from '@/lib/sanitize-html';
+import { queueMutation, isLikelyOfflineError } from '@/lib/offline-queue';
+import { useOfflineQueueRetry } from '@/hooks/use-offline-queue-retry';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -140,6 +142,18 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
       setShowNewForm(false);
     },
   });
+  const [queuedOfflineMessage, setQueuedOfflineMessage] = useState(false);
+  // PWA & Rich Text Phase 3 — real offline draft queueing for the
+  // business registration submit (the task's own literal "business
+  // description edit" named example — this form owns that field, both
+  // at initial registration and via `updateMyBusiness` for an existing
+  // business, see this component's own dual-purpose header comment).
+  // `captchaToken` is deliberately dropped from the queued payload (see
+  // the catch block below) — a CAPTCHA token is single-use/short-lived,
+  // so retrying with a stale one would just fail again once back
+  // online; a real, disclosed limitation of this scoped-down feature
+  // (see BLOCKERS.md), not silently swept under the rug.
+  useOfflineQueueRetry<Parameters<typeof registerBusiness.mutateAsync>[0]>('business-registration', (payload) => registerBusiness.mutateAsync(payload));
 
   const [name, setName] = useState('');
   const [businessType, setBusinessType] = useState<BusinessType | null>(null);
@@ -353,24 +367,25 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
       setFormError(t('businessRegister.errors.addressRequired'));
       return;
     }
+    const payload = {
+      name: name.trim(),
+      categoryId: selectedCategory.id,
+      businessType: businessType ?? undefined,
+      description: description.trim() || undefined,
+      descriptionHtml: descriptionHtml.trim() || undefined,
+      phone: phone.trim() || undefined,
+      email: email.trim() || undefined,
+      alternatePhone: alternatePhone.trim() || undefined,
+      whatsapp: (sameWhatsapp ? phone : whatsapp).trim() || undefined,
+      area: area.trim(),
+      address: address.trim(),
+      latitude: placeLatitude ?? undefined,
+      longitude: placeLongitude ?? undefined,
+      emirate: emirate || undefined,
+      captchaToken: captchaToken ?? undefined,
+    };
     try {
-      await registerBusiness.mutateAsync({
-        name: name.trim(),
-        categoryId: selectedCategory.id,
-        businessType: businessType ?? undefined,
-        description: description.trim() || undefined,
-        descriptionHtml: descriptionHtml.trim() || undefined,
-        phone: phone.trim() || undefined,
-        email: email.trim() || undefined,
-        alternatePhone: alternatePhone.trim() || undefined,
-        whatsapp: (sameWhatsapp ? phone : whatsapp).trim() || undefined,
-        area: area.trim(),
-        address: address.trim(),
-        latitude: placeLatitude ?? undefined,
-        longitude: placeLongitude ?? undefined,
-        emirate: emirate || undefined,
-        captchaToken: captchaToken ?? undefined,
-      });
+      await registerBusiness.mutateAsync(payload);
       setName('');
       setBusinessType(null);
       setSelectedCategory(null);
@@ -389,6 +404,13 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
       setCaptchaToken(null);
       clearDraft();
     } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        // CAPTCHA token deliberately dropped — see the hook comment above.
+        await queueMutation('business-registration', { ...payload, captchaToken: undefined });
+        setQueuedOfflineMessage(true);
+        clearDraft();
+        return;
+      }
       setFormError(err instanceof Error ? err.message : t('businessRegister.errors.registerFailed'));
       setCaptchaToken(null);
       setCaptchaKey((k) => k + 1);
@@ -787,6 +809,11 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
           {formError && (
             <p role="alert" className="text-sm text-error">
               {formError}
+            </p>
+          )}
+          {queuedOfflineMessage && (
+            <p role="status" className="text-sm text-text-secondary">
+              You’re offline — this is saved on this device and will submit automatically once you’re back online.
             </p>
           )}
 

@@ -11,6 +11,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StarRow } from '@/components/classifieds/classified-rating';
 import { RichTextEditor } from '@/components/editor/rich-text-editor';
 import { RichTextContent } from '@/components/editor/rich-text-content';
+import { queueMutation, isLikelyOfflineError } from '@/lib/offline-queue';
+import { useOfflineQueueRetry } from '@/hooks/use-offline-queue-retry';
 
 // Business Directory Phase 1.2 task 3 — owner-only, only on a review
 // that's already `approved` (see businesses.respondToReview's own
@@ -48,10 +50,13 @@ function OwnerReplyForm({ reviewId }: { reviewId: string }) {
   );
 }
 
+type SubmitReviewInput = Parameters<ReturnType<typeof trpc.businesses.submitReview.useMutation>['mutateAsync']>[0];
+
 function SubmitReviewForm({ businessId }: { businessId: string }) {
   const utils = trpc.useUtils();
   const [rating, setRating] = useState(0);
   const [reviewTextHtml, setReviewTextHtml] = useState('');
+  const [queuedOffline, setQueuedOffline] = useState(false);
   const submitReview = trpc.businesses.submitReview.useMutation({
     onSuccess: () => {
       utils.businesses.getReviews.invalidate({ businessId });
@@ -60,10 +65,27 @@ function SubmitReviewForm({ businessId }: { businessId: string }) {
     },
   });
 
-  const onSubmit = (e: FormEvent) => {
+  // PWA & Rich Text Phase 3 — real offline draft queueing for review
+  // submission (the task's own literal named example). Retries queued
+  // reviews via this exact mutateAsync call, so a successful retry goes
+  // through the same server-side sanitization/moderation path as a
+  // normal online submission — no separate "offline review" code path.
+  useOfflineQueueRetry<SubmitReviewInput>('review', (payload) => submitReview.mutateAsync(payload));
+
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (rating < 1) return;
-    submitReview.mutate({ businessId, rating, reviewTextHtml: reviewTextHtml.trim() || undefined });
+    const payload: SubmitReviewInput = { businessId, rating, reviewTextHtml: reviewTextHtml.trim() || undefined };
+    try {
+      await submitReview.mutateAsync(payload);
+    } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        await queueMutation('review', payload);
+        setQueuedOffline(true);
+        setRating(0);
+        setReviewTextHtml('');
+      }
+    }
   };
 
   if (submitReview.isSuccess) {
@@ -74,12 +96,20 @@ function SubmitReviewForm({ businessId }: { businessId: string }) {
     );
   }
 
+  if (queuedOffline) {
+    return (
+      <p className="rounded-lg border border-border bg-background p-3 text-sm text-text-secondary">
+        You’re offline — your review is saved on this device and will submit automatically once you’re back online.
+      </p>
+    );
+  }
+
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-2">
       <p className="text-sm font-medium text-foreground">Write a review</p>
       <StarRow value={rating} size="size-6" interactive onChange={setRating} />
       <RichTextEditor value={reviewTextHtml} onChange={setReviewTextHtml} maxLength={2000} placeholder="Share your experience with this business (optional)" ariaLabel="Review text" />
-      {submitReview.error && <p className="text-sm text-error">{submitReview.error.message}</p>}
+      {submitReview.error && !isLikelyOfflineError(submitReview.error) && <p className="text-sm text-error">{submitReview.error.message}</p>}
       <Button type="submit" size="sm" disabled={rating < 1 || submitReview.isPending} className="w-fit bg-gold text-foreground hover:bg-gold/85">
         {submitReview.isPending ? 'Submitting...' : 'Submit review'}
       </Button>
