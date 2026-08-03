@@ -95,7 +95,11 @@ export function CitationDirectoryChecklist({ business }: { business: MyBusiness 
           ))}
         </div>
       )}
-      {update.error && <p className="text-sm text-error">{update.error.message}</p>}
+      {update.error && (
+        <p role="alert" className="text-sm text-error">
+          {update.error.message}
+        </p>
+      )}
     </div>
   );
 }

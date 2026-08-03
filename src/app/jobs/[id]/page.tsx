@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -12,6 +13,7 @@ import { getPageMetadata } from '@/lib/metadata';
 import { ApplyTrackingLink } from '@/components/jobs/apply-tracking-link';
 import { buildJobPostingSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 import { RichTextContent } from '@/components/editor/rich-text-content';
+import { ShareButton } from '@/components/ui/share-button';
 
 const EXPERIENCE_LABELS: Record<string, string> = {
   entry: 'Entry level',
@@ -60,6 +62,14 @@ export default async function JobDetailPage({
 
   if (!job) notFound();
 
+  // Top 5 Priority Technologies session -- jobs/[id] had no share
+  // affordance at all (confirmed via grep: `ShareProfileButton` is
+  // member-profile-only). Same real-request-host pattern
+  // `/directory/[id]` already uses for its own `shareUrl`.
+  const requestHeaders = await headers();
+  const host = requestHeaders.get('host') ?? 'abudhabimalayalees.com';
+  const shareUrl = `https://${host}/jobs/${id}`;
+
   const salary = formatSalary(job);
   // SEO Phase 7.5 -- wrapped so a generation bug skips the schema block
   // instead of crashing the whole page (SEO Phase 7.3 task 5 posture).
@@ -71,9 +81,12 @@ export default async function JobDetailPage({
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
-          <Link href="/jobs" className="text-sm text-gold hover:underline">
-            &larr; Back to jobs board
-          </Link>
+          <div className="flex items-center justify-between gap-3">
+            <Link href="/jobs" className="text-sm text-gold hover:underline">
+              &larr; Back to jobs board
+            </Link>
+            <ShareButton url={shareUrl} title={job.title} text={`${job.title} at ${job.company}`} />
+          </div>
 
           <div className="mt-6 flex flex-col gap-4 rounded-lg border border-border bg-card p-8 shadow-sm">
             <div className="flex items-start gap-4">

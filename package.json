@@ -22,7 +22,10 @@
     "db:migrate-events-mongo": "tsx src/server/db/migrate-events-from-mongo.ts",
     "db:seed:skills": "tsx src/server/db/seed-skills.ts",
     "db:seed:badges": "tsx src/server/db/seed-badges.ts",
-    "db:seed:professions": "tsx src/server/db/seed-professions.ts"
+    "db:seed:professions": "tsx src/server/db/seed-professions.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1083.0",
@@ -45,6 +48,7 @@
     "bullmq": "^5.79.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "date-fns": "^4.4.0",
     "drizzle-orm": "^0.45.2",
     "exceljs": "^4.4.0",
     "ioredis": "^5.11.1",
@@ -80,6 +84,9 @@
     "@next/bundle-analyzer": "16.2.10",
     "@tailwindcss/postcss": "^4",
     "@tailwindcss/typography": "^0.5.20",
+    "@testing-library/jest-dom": "^7.0.0",
+    "@testing-library/react": "^16.3.2",
+    "@testing-library/user-event": "^14.6.1",
     "@types/node": "^20",
     "@types/papaparse": "^5.3.16",
     "@types/pg": "^8.20.0",
@@ -87,12 +94,17 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/web-push": "^3.6.4",
+    "@vitejs/plugin-react": "^6.0.5",
+    "@vitest/coverage-v8": "^4.1.10",
     "dotenv": "^17.4.2",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
     "eslint-config-next": "16.2.10",
+    "jsdom": "^30.0.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.0",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vite-tsconfig-paths": "^6.1.1",
+    "vitest": "^4.1.10"
   }
 }

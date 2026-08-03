@@ -1,7 +1,8 @@
 import { memo } from 'react';
 import Link from 'next/link';
-import { Briefcase, MapPin, Wallet } from 'lucide-react';
+import { Briefcase, Clock, MapPin, Wallet } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
+import { formatRelativeTime } from '@/lib/date-utils';
 
 export const JOB_TYPE_VALUES = [
   'full_time',
@@ -55,6 +56,11 @@ type JobCardData = {
   salaryCurrency: string;
   salaryPeriod: string;
   salaryVisible: boolean;
+  // Top 5 Priority Technologies session -- "posted X ago," the brief's
+  // own named job-card use case for the new date-fns-backed
+  // `formatRelativeTime`. `jobs.list` already selects `createdAt` (see
+  // jobs.ts) -- it just wasn't surfaced on the card until now.
+  createdAt: string | Date;
 };
 
 // SEO Phase 7.9 -- JobCard is rendered up to 12 times per page (`PAGE_SIZE
@@ -107,6 +113,10 @@ function JobCardImpl({ job, index }: { job: JobCardData; index?: number }) {
               {salary}
             </span>
           )}
+          <span className="flex items-center gap-1 text-xs text-text-secondary">
+            <Clock className="size-3.5" />
+            Posted {formatRelativeTime(job.createdAt)}
+          </span>
         </CardContent>
       </Card>
     </Link>

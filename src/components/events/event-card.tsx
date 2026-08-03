@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { CalendarDays, MapPin, Wallet } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
+import { formatDate } from '@/lib/date-utils';
 
 export const EVENT_CATEGORY_LABELS: Record<string, string> = {
   cultural: 'Cultural',
@@ -12,13 +13,11 @@ export const EVENT_CATEGORY_LABELS: Record<string, string> = {
   other: 'Other',
 };
 
+// Top 5 Priority Technologies session -- was a raw `toLocaleDateString`
+// call; now goes through the shared date-fns-backed `formatDate`
+// (src/lib/date-utils.ts), same "Mon, 3 Aug 2026" shape as before.
 export function formatEventDate(startDate: string | Date) {
-  return new Date(startDate).toLocaleDateString('en-AE', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  return formatDate(startDate, 'EEE, d MMM yyyy');
 }
 
 export function formatEventPrice(event: { isFree: boolean; priceAmount: string | null; priceCurrency: string | null }) {

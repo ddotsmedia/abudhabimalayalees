@@ -36,7 +36,8 @@ export function AdminCitationExplorer() {
             <button
               type="button"
               onClick={() => setOpenId(open ? null : b.id)}
-              className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+              aria-expanded={open}
+              className="flex w-full items-center justify-between gap-2 rounded-lg px-4 py-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <span>
                 <span className="font-medium text-foreground">{b.name}</span>

@@ -102,7 +102,12 @@ function SpecializationTagsEditor({ businessId }: { businessId: string }) {
           {current.map((tag) => (
             <li key={tag} className="flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs text-foreground">
               {tag}
-              <button type="button" aria-label={`Remove ${tag}`} onClick={() => removeTag(tag)} className="text-text-secondary hover:text-error">
+              <button
+                type="button"
+                aria-label={`Remove ${tag}`}
+                onClick={() => removeTag(tag)}
+                className="rounded-full text-text-secondary outline-none hover:text-error focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
                 <X className="size-3" />
               </button>
             </li>
@@ -216,7 +221,8 @@ function PriceTierEditor({ businessId }: { businessId: string }) {
               setSaved(false);
               update.mutate({ id: businessId, priceTier: t });
             }}
-            className={`flex flex-col items-center gap-0.5 rounded-lg border p-2.5 text-center transition-colors ${current === t ? 'border-gold bg-gold/10' : 'border-border'}`}
+            aria-pressed={current === t}
+            className={`flex flex-col items-center gap-0.5 rounded-lg border p-2.5 text-center outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 ${current === t ? 'border-gold bg-gold/10' : 'border-border'}`}
           >
             <span className="font-heading text-base font-semibold text-foreground">{PRICE_TIER_COPY[t].symbol}</span>
             <span className="text-xs text-foreground">{PRICE_TIER_COPY[t].label}</span>
@@ -290,7 +296,12 @@ function ServiceAreasEditor({ businessId, latitude, longitude }: { businessId: s
           {currentAreas.map((area) => (
             <li key={area} className="flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs text-foreground">
               {area}
-              <button type="button" aria-label={`Remove ${area}`} onClick={() => removeArea(area)} className="text-text-secondary hover:text-error">
+              <button
+                type="button"
+                aria-label={`Remove ${area}`}
+                onClick={() => removeArea(area)}
+                className="rounded-full text-text-secondary outline-none hover:text-error focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
                 <X className="size-3" />
               </button>
             </li>

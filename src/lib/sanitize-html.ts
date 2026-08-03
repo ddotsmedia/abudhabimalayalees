@@ -25,6 +25,22 @@ const ALLOWED_TAGS = [
 
 const ALLOWED_ATTR = ['href', 'target', 'rel', 'src', 'alt', 'width', 'height', 'class'];
 
+// Top 5 Priority Technologies session — a real bug this session's own
+// new `sanitize-html.test.ts` caught: this file's own header comment
+// claimed "every sanitized anchor gets rel='noopener noreferrer' forced
+// on regardless of what the editor sent," but no such enforcement
+// actually existed — `ADD_ATTR: ['target']` only allows the `target`
+// attribute through; it doesn't set `rel`. A `target="_blank"` link
+// with no (or a stripped) `rel` is a real reverse-tabnabbing vector
+// (the opened page gets `window.opener` access back to this site).
+// DOMPurify's own `afterSanitizeAttributes` hook is the documented way
+// to enforce this — registered once at module load, not per-call.
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  if (node.tagName === 'A' && node.getAttribute('target') === '_blank') {
+    node.setAttribute('rel', 'noopener noreferrer');
+  }
+});
+
 export function sanitizeRichTextHtml(html: string): string {
   if (!html) return '';
   const clean = DOMPurify.sanitize(html, {
@@ -35,11 +51,6 @@ export function sanitizeRichTextHtml(html: string): string {
     // URI-scheme allowlist already blocks these, this is just explicit
     // about it rather than relying only on the library default.
     ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel):|[^a-z]|[a-z+.-]+(?:[^a-z+.:-]|$))/i,
-    // `target="_blank"` links TipTap's own Link extension can produce
-    // need `rel="noopener noreferrer"` to not be a reverse-tabnabbing
-    // vector — DOMPurify doesn't add this automatically, so every
-    // sanitized anchor gets it forced on regardless of what the editor
-    // sent.
     ADD_ATTR: ['target'],
   });
   return clean;

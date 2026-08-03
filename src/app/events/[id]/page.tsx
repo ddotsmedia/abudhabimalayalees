@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -10,6 +11,7 @@ import { EVENT_CATEGORY_LABELS, formatEventDate, formatEventPrice } from '@/comp
 import { getServerCaller } from '@/lib/trpc/server';
 import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
 import { buildEventSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
+import { ShareButton } from '@/components/ui/share-button';
 
 // SEO Phase 7.4 — this route had NO metadata export at all before this
 // phase (confirmed via grep — the one real gap this brief's own page
@@ -54,6 +56,13 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
 
   if (!event) notFound();
 
+  // Top 5 Priority Technologies session -- events/[id] had no share
+  // affordance at all. Same real-request-host pattern `/directory/[id]`
+  // and this session's own `jobs/[id]` wiring already use.
+  const requestHeaders = await headers();
+  const host = requestHeaders.get('host') ?? 'abudhabimalayalees.com';
+  const shareUrl = `https://${host}/events/${id}`;
+
   // SEO Phase 7.5 — same `resolveContentImage` call this page's own
   // `generateMetadata` above already makes for `og:image`, reused here
   // (not re-derived) for the Event schema's own `image` field.
@@ -66,9 +75,12 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
-          <Link href="/events" className="text-sm text-gold hover:underline">
-            &larr; Back to events
-          </Link>
+          <div className="flex items-center justify-between gap-3">
+            <Link href="/events" className="text-sm text-gold hover:underline">
+              &larr; Back to events
+            </Link>
+            <ShareButton url={shareUrl} title={event.title} text={event.venue ?? event.city ?? undefined} />
+          </div>
 
           <div className="mt-6 overflow-hidden rounded-lg border border-border bg-card shadow-sm">
             {event.featuredImage ? (

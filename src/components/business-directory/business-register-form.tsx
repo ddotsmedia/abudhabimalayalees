@@ -1822,7 +1822,7 @@ function CertificationsEditor({ businessId }: { businessId: string }) {
                   aria-label={`Move ${cert.name} up`}
                   disabled={index === 0 || reorderCertifications.isPending}
                   onClick={() => moveRow(index, -1)}
-                  className="text-text-secondary hover:text-gold disabled:opacity-30"
+                  className="rounded text-text-secondary outline-none hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-30"
                 >
                   <ChevronUp className="size-4" />
                 </button>
@@ -1831,7 +1831,7 @@ function CertificationsEditor({ businessId }: { businessId: string }) {
                   aria-label={`Move ${cert.name} down`}
                   disabled={index === rows.length - 1 || reorderCertifications.isPending}
                   onClick={() => moveRow(index, 1)}
-                  className="text-text-secondary hover:text-gold disabled:opacity-30"
+                  className="rounded text-text-secondary outline-none hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-30"
                 >
                   <ChevronDown className="size-4" />
                 </button>
@@ -1839,7 +1839,7 @@ function CertificationsEditor({ businessId }: { businessId: string }) {
                   type="button"
                   aria-label={`Remove ${cert.name}`}
                   onClick={() => deleteCertification.mutate({ id: cert.id })}
-                  className="text-text-secondary hover:text-error"
+                  className="rounded text-text-secondary outline-none hover:text-error focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   <Trash2 className="size-4" />
                 </button>

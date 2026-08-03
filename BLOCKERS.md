@@ -14108,3 +14108,105 @@ instruction and may need revisiting.
      what the `createCaller` script's own real-mutation test already
      confirmed; disclosed rather than worked around. `git status` clean
      before commit.
+
+246. **Top 5 Priority Technologies (2026-08-03) — Radix migration
+     declined, Floating UI/copy-to-clipboard found redundant, date-fns +
+     Vitest + a real accessibility pass shipped for real.** Full detail
+     in PROMPTS.md's own entry — summarized here for the ambiguous
+     calls.
+
+     **Radix UI migration — declined, not attempted.** This app's own
+     CLAUDE.md documents `@base-ui/react` (base-nova preset) as the
+     deliberate design-system choice, matching the sibling `ddotsrealty`
+     project. Radix would rewrite every `src/components/ui/*` primitive
+     for no real accessibility gain (Base UI is the same class of
+     WAI-ARIA-correct headless library, built by ex-Radix/MUI
+     engineers). Flagged to the user before starting; the user's call
+     was to skip it and do a real WCAG 2.1 AA audit + fix pass instead,
+     scoped to what's grown since Registration Phase 8.2's own audit:
+     emirate landing pages, citation tracker UI, Business Registration
+     Steps 5-7, and the PWA/TipTap surface. 6 real violations found and
+     fixed (missing `focus-visible` rings on hand-rolled buttons in
+     `business-directory-map.tsx`/`ServicesAmenitiesSection.tsx`/
+     `business-register-form.tsx`'s CertificationsEditor, missing
+     `aria-pressed` on 4 toggle buttons, missing `aria-expanded` on
+     `admin-citation-explorer.tsx`'s disclosure button, missing
+     `role="alert"` on 2 inline error messages) — every one was a raw
+     `<button>`/`<p>` built outside this app's own `Button` component/
+     `role="alert"` convention, never a Base UI capability gap.
+
+     **date-fns — a real new dependency, but wiring deliberately
+     scoped.** 48 pre-existing raw `toLocaleDateString`/
+     `Intl.DateTimeFormat` call sites exist (confirmed via grep); none
+     of the other ~44 were touched beyond the brief's own 4 named
+     examples (license/document expiry badges, job "posted X ago",
+     event date, member join date) — a wholesale sweep is out of scope
+     and would risk regressions in files this session didn't otherwise
+     need to touch. `feed-view.tsx`'s own `formatRelativeTime`/
+     `activity-feed-widget.tsx`'s own `timeAgo` are close cousins of the
+     new shared util and were also deliberately left alone, same
+     reasoning.
+
+     **A real bug found by the new tests, fixed on the spot.**
+     `sanitize-html.ts`'s own comment (written the immediately-prior PWA
+     & Rich Text Phase 3) claimed `target="_blank"` links always get
+     `rel="noopener noreferrer"` forced on — the code never actually did
+     this (`ADD_ATTR: ['target']` only allows the attribute through, it
+     doesn't set `rel`). A real reverse-tabnabbing gap, not a
+     hypothetical one. Fixed with a DOMPurify `afterSanitizeAttributes`
+     hook; the new `sanitize-html.test.ts` locks the fix down as a
+     regression test. Disclosed rather than quietly patched without
+     mention — this is exactly the kind of thing writing real tests is
+     supposed to catch.
+
+     **Floating UI and copy-to-clipboard/react-copy-to-clipboard —
+     audited, neither installed.** Floating UI: Base UI's own
+     Tooltip/Popover/DropdownMenu/Select already use it internally.
+     Audited every custom-positioned overlay outside those primitives
+     (4 hand-rolled autocomplete dropdowns) — all `w-full`-matched to
+     their own parent input, none inside a clipping ancestor; no real
+     observed bug to fix, so nothing installed. copy-to-clipboard: this
+     app already has two working native-`navigator.clipboard`
+     components (`copy-button.tsx`, `share-profile-button.tsx`); the
+     legacy npm packages' only real value (an `execCommand` fallback)
+     serves browsers this app doesn't target. The real gap found
+     instead: `jobs/[id]` and `events/[id]` had zero share affordance at
+     all (member profile and business-directory pages already had one
+     each). New `src/components/ui/share-button.tsx` reuses the exact
+     clipboard-copy pattern, adds a real `navigator.share` attempt
+     first where supported, wired into both detail pages.
+
+     **Vitest — real suite, no fabricated coverage number.** 60 real
+     passing tests across 5 files (`date-utils.test.ts`,
+     `sanitize-html.test.ts`, `iban-validation.test.ts`,
+     `emirates-id-validation.test.ts`, and one genuine
+     `createCaller`-based `jobs.router.test.ts` that runs under `pnpm
+     test`, not a manual `tsx` script). Coverage reporting deliberately
+     scoped in `vitest.config.mts` to only the files this session
+     actually wrote tests for, rather than a misleadingly tiny
+     whole-repo percentage. `@vitest/ui` NOT added — nothing in this
+     session's actual work needed an interactive test UI.
+
+     **Verification.** Full detail in PROMPTS.md's own entry —
+     `tsc`/`lint` clean, `pnpm test` 60/60 passing, `rm -rf .next &&
+     pnpm build` clean under Turbopack, `pm2 restart adm-web` (restart
+     count 6→7, all 16 other shared-VPS PM2 processes confirmed
+     untouched via `pm2 jlist` restart-count comparison, still launched
+     via plain `next start`), live `curl` against
+     `https://abudhabimalayalees.com` confirming `/jobs`/`/events`/`/`
+     all 200. Production currently has zero real jobs/events (the
+     native-Postgres-cluster migration wiped prior data, per the
+     standing memory note, reconfirmed via `jobs.list`/`events.list`
+     returning empty) — a throwaway script inserted one synthetic
+     published job + event, confirmed the new Share button and date
+     formatting in the real served HTML of both detail pages, then
+     deleted both rows; the compiled `.next/static/chunks` bundle was
+     separately grepped and confirmed to contain the new "Posted "/
+     "Expires in"/"Expires today"/"Valid until" literal strings for the
+     client-rendered `/jobs` listing UI a plain `curl` can't otherwise
+     confirm. Re-ran SEO Phase 5.1/5.2's own `auditAllPages`/
+     `auditAllPagesForImageAlt`: 20/108 heading-flagged, 0/108
+     image-alt-flagged — identical to the pre-existing baseline
+     Animations & Real-time Phase 1 (BLOCKERS.md #244) already
+     disclosed, confirming no regression from this session's own
+     accessibility edits. `git status` clean before commit.

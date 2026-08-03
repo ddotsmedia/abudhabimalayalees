@@ -6,18 +6,18 @@ import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { LicenseOCRDisplay, type OcrFieldConfidence, type OcrFieldItem } from '@/components/business-directory/LicenseOCRDisplay';
+import { getExpiryStatus } from '@/lib/date-utils';
 
 export type LicenseFieldsState = { businessName: string; licenseNumber: string; issuer: string; expiryDate: string };
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const SIX_MONTHS_DAYS = 182;
 
-function daysUntil(dateStr: string): number | null {
-  const parsed = new Date(dateStr);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return Math.round((parsed.getTime() - Date.now()) / MS_PER_DAY);
-}
-
+// Top 5 Priority Technologies session -- the actual "expired / N days
+// until expiry" math (was this file's own hand-rolled `daysUntil`) now
+// lives once, shared, in `getExpiryStatus` (src/lib/date-utils.ts).
+// This file keeps its own richer presentation on top (month-rounding,
+// the specific "please upload/renew" copy below) rather than the
+// shared util's own generic label.
 function formatMonthsOrDays(days: number): string {
   if (days < 30) return `${days} day${days === 1 ? '' : 's'}`;
   const months = Math.round(days / 30);
@@ -84,9 +84,10 @@ export function ExtractedDataEditor({
     enteredBusinessName.trim().length > 0 &&
     fields.businessName.trim().toLowerCase() !== enteredBusinessName.trim().toLowerCase();
 
-  const remainingDays = fields.expiryDate ? daysUntil(fields.expiryDate) : null;
-  const expired = remainingDays != null && remainingDays < 0;
-  const expiringSoon = remainingDays != null && remainingDays >= 0 && remainingDays <= SIX_MONTHS_DAYS;
+  const expiryStatus = fields.expiryDate ? getExpiryStatus(fields.expiryDate, SIX_MONTHS_DAYS) : null;
+  const remainingDays = expiryStatus?.daysRemaining ?? null;
+  const expired = expiryStatus?.status === 'expired';
+  const expiringSoon = expiryStatus?.status === 'expiring-soon';
 
   // Best-effort heuristic (see this component's own header comment) —
   // this app has no structured per-license "issuing emirate" field to

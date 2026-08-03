@@ -30,6 +30,7 @@ import { PresenceDot } from '@/components/directory/presence-dot';
 import { LiveViewCount } from '@/components/directory/live-view-count';
 import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
 import { buildPersonSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
+import { formatDate } from '@/lib/date-utils';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata;
 // `restricted`/`bio`/`uaeArea` pass straight through the same
@@ -247,7 +248,20 @@ export default async function MemberDetailPage({
                   </span>
                 )}
                 {member.keralaDistrict && <span>&middot; {member.keralaDistrict}</span>}
-                {member.joinedYear && <span>&middot; Member since {member.joinedYear}</span>}
+                {/* Top 5 Priority Technologies session -- `joinedYear`
+                    (a free-text, self-reported "year I joined the
+                    community" field) stays the primary line when a
+                    member has filled it in; the real app-registration
+                    `member.createdAt` (always present, never masked by
+                    applyVisibility) is a genuine fallback for the many
+                    members who never set it, using the new date-fns
+                    `formatDate` util rather than a fresh
+                    `toLocaleDateString` call. */}
+                {member.joinedYear ? (
+                  <span>&middot; Member since {member.joinedYear}</span>
+                ) : (
+                  member.createdAt && <span>&middot; Member since {formatDate(member.createdAt, 'MMM yyyy')}</span>
+                )}
               </div>
             )}
 

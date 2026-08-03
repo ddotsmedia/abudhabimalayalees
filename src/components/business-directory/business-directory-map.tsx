@@ -109,7 +109,7 @@ function BusinessPreviewCard({ item, onClose }: { item: MapBusiness; onClose: ()
             type="button"
             onClick={onClose}
             aria-label="Close preview"
-            className="-mt-1 -mr-1 flex size-6 shrink-0 items-center justify-center rounded-full text-text-secondary hover:bg-muted"
+            className="-mt-1 -mr-1 flex size-6 shrink-0 items-center justify-center rounded-full text-text-secondary outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <X className="size-3.5" />
           </button>
@@ -427,7 +427,8 @@ export function BusinessDirectoryMap({ filters, onRadiusFilterChange }: { filter
           <button
             type="button"
             onClick={onToggleHeat}
-            className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm hover:opacity-90"
+            aria-pressed={heatVisible}
+            className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/50"
             style={heatVisible ? { borderColor: TEAL, color: TEAL } : undefined}
           >
             <Flame className="size-3.5" />
@@ -443,7 +444,8 @@ export function BusinessDirectoryMap({ filters, onRadiusFilterChange }: { filter
                 setPickingRadius((v) => !v);
               }
             }}
-            className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm hover:opacity-90"
+            aria-pressed={pickingRadius || !!radiusCenter}
+            className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/50"
             style={pickingRadius || radiusCenter ? { borderColor: TEAL, color: TEAL } : undefined}
           >
             <Crosshair className="size-3.5" />
@@ -456,7 +458,8 @@ export function BusinessDirectoryMap({ filters, onRadiusFilterChange }: { filter
                   key={km}
                   type="button"
                   onClick={() => setRadiusKm(km)}
-                  className="rounded-md px-2 py-1 text-xs font-medium"
+                  aria-pressed={radiusKm === km}
+                  className="rounded-md px-2 py-1 text-xs font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                   style={radiusKm === km ? { backgroundColor: TEAL, color: 'white' } : undefined}
                 >
                   {km}km

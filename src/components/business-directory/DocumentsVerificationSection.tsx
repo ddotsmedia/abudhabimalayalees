@@ -5,20 +5,16 @@ import { UploadCloud, FileText, Loader2, CheckCircle2, AlertCircle, ShieldCheck 
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { formatDate } from '@/lib/date-utils';
+import { ExpiryBadge } from '@/components/ui/expiry-badge';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'application/pdf'] as const;
 const MAX_BYTES = 10 * 1024 * 1024;
-
-// A plain top-level helper (not a component/hook) so this repo's React
-// Compiler lint rule (react-hooks/purity, "cannot call impure function
-// during render") doesn't flag the `Date.now()` call — same reasoning
-// `ExtractedDataEditor.tsx`'s own `daysUntil` helper already established
-// for an identical expiry check.
-function isPastDate(iso: string | null | undefined): boolean {
-  if (!iso) return false;
-  const parsed = new Date(iso);
-  return !Number.isNaN(parsed.getTime()) && parsed.getTime() < Date.now();
-}
+// Documents here (CR/VAT/bank statement/ID/insurance) typically renew
+// annually -- a 30-day warning window flags an upcoming renewal with
+// enough lead time without nagging months in advance, same reasoning
+// `getExpiryStatus`'s own default already uses.
+const EXPIRY_WARN_DAYS = 30;
 
 // Business Registration Steps 3-4 — Step 4's unified document manager.
 // "Trade License" is deliberately NOT one of this component's own
@@ -184,7 +180,6 @@ function DocumentTypeSlot({
   };
 
   const nameMismatch = doc?.ocrExtractedData?.businessName && businessName && !doc.ocrExtractedData.businessName.toLowerCase().includes(businessName.toLowerCase().split(' ')[0]);
-  const isExpired = isPastDate(doc?.ocrExtractedData?.expiryDate);
   const typeMismatch = doc?.aiDetectedType && doc.aiDetectedType !== documentType;
 
   return (
@@ -258,7 +253,12 @@ function DocumentTypeSlot({
               {doc.ocrExtractedData.businessName && <p>Business name: {doc.ocrExtractedData.businessName}</p>}
               {doc.ocrExtractedData.licenseNumber && <p>Reference #: {doc.ocrExtractedData.licenseNumber}</p>}
               {doc.ocrExtractedData.issuer && <p>Issuer: {doc.ocrExtractedData.issuer}</p>}
-              {doc.ocrExtractedData.expiryDate && <p>Expiry: {doc.ocrExtractedData.expiryDate}</p>}
+              {doc.ocrExtractedData.expiryDate && (
+                <p className="flex flex-wrap items-center gap-2">
+                  Expiry: {formatDate(doc.ocrExtractedData.expiryDate)}
+                  <ExpiryBadge date={doc.ocrExtractedData.expiryDate} warnWithinDays={EXPIRY_WARN_DAYS} />
+                </p>
+              )}
               {doc.ocrExtractedData.confidence != null && <p>Confidence: {Math.round(doc.ocrExtractedData.confidence)}%</p>}
             </div>
           ) : (
@@ -268,11 +268,6 @@ function DocumentTypeSlot({
           {nameMismatch && (
             <p className="flex items-center gap-1 text-xs text-error">
               <AlertCircle className="size-3.5" /> Business name on the document differs from &quot;{businessName}&quot;.
-            </p>
-          )}
-          {isExpired && (
-            <p className="flex items-center gap-1 text-xs text-error">
-              <AlertCircle className="size-3.5" /> This document appears to be expired.
             </p>
           )}
           {typeMismatch && (
