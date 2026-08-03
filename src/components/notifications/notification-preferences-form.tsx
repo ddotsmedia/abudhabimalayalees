@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SuccessCheck } from '@/components/ui/success-check';
+import { PushSubscriptionToggle } from '@/components/notifications/push-subscription-toggle';
 
 const TOGGLE_FIELDS = [
   { key: 'endorsement' as const, label: 'Endorsements' },
@@ -198,6 +199,8 @@ function PreferencesForm({ initialData }: { initialData: PreferencesData }) {
           </>
         )}
       </div>
+
+      <PushSubscriptionToggle />
 
       {updatePreferences.error && (
         <p key={updatePreferences.error.message} className="animate-shake text-sm text-error">

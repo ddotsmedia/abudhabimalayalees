@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, BarChart3, ScrollText, Mail, FileBarChart, Settings, IdCard } from 'lucide-react';
+import { LayoutDashboard, Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, BarChart3, ScrollText, Mail, FileBarChart, Settings, IdCard, Download, WifiOff } from 'lucide-react';
 
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/admin', icon: LayoutDashboard },
@@ -28,6 +28,9 @@ const NAV_ITEMS = [
   { label: 'Churn Risk', href: '/admin/churn-risk', icon: TrendingDown },
   // SEO Phase 4.1 task 2 — NAP consistency audit.
   { label: 'SEO Audit', href: '/admin/seo-audit', icon: SearchCheck },
+  // PWA & Rich Text Phase 3 — real install/offline-usage stats.
+  { label: 'PWA Install Stats', href: '/admin/pwa/install-stats', icon: Download },
+  { label: 'PWA Offline Usage', href: '/admin/pwa/offline-usage', icon: WifiOff },
   { label: 'Bulk Import', href: '/admin/import', icon: Upload },
   { label: 'Audit Log', href: '/admin/audit-log', icon: ScrollText },
   { label: 'Email Campaigns', href: '/admin/email', icon: Mail },
