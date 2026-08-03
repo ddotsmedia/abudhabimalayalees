@@ -24,7 +24,7 @@ import sharp from 'sharp';
 // rather than a second, hand-cropped source.
 const LOGO_PATH = path.join(process.cwd(), 'public', 'logo.jpeg');
 const OUT_DIR = path.join(process.cwd(), 'public', 'icons');
-const BLACK: sharp.Color = { r: 0, g: 0, b: 0, alpha: 1 };
+const BLACK = { r: 0, g: 0, b: 0, alpha: 1 };
 
 async function makeIcon(size: number, filename: string, insetRatio = 0) {
   const inner = Math.round(size * (1 - insetRatio * 2));
