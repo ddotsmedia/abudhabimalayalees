@@ -94,6 +94,20 @@ export const businesses = pgTable(
   // unaffected by this column's existence.
   categoryId: uuid('category_id').references(() => businessCategories.id, { onDelete: 'set null' }),
   description: text('description'),
+  // PWA & Rich Text Phase 3 — sanitized (isomorphic-dompurify, tight
+  // allowlist matching TipTap's own configured extensions) HTML from
+  // the new RichTextEditor, additive alongside the existing plain
+  // `description` above (never dropped/renamed — see BLOCKERS.md).
+  // `description` itself keeps being kept in sync as the HTML-stripped
+  // plain-text mirror on every write through the rich editor, so
+  // search (`ilike`/`websearch_to_tsquery` filters on `description`)
+  // and `buildLocalBusinessSchema`'s JSON-LD (schema.org requires a
+  // plain-text `description`, never markup) both keep working
+  // unchanged with zero other files touched — this is what the task's
+  // own "*_text companion column" requirement collapses to here rather
+  // than a third, redundant column duplicating what `description`
+  // already is.
+  descriptionHtml: text('description_html'),
   logoUrl: text('logo_url'),
   // SEO Phase 5.2 -- required alt text whenever a NEW logo is uploaded via
   // the owner-facing businesses.uploadLogo mutation (same conditional-

@@ -31,6 +31,13 @@ export const jobs = pgTable('jobs', {
   experienceLevel: jobExperienceLevelEnum('experience_level').notNull().default('any'),
   skills: text('skills').array(),
   description: text('description').notNull(),
+  // PWA & Rich Text Phase 3 — sanitized rich-text HTML from the new
+  // shared RichTextEditor, additive alongside `description` (kept as
+  // the HTML-stripped plain-text mirror — `buildJobPostingSchema`
+  // (src/lib/schema.ts) reads `description` directly for JSON-LD,
+  // which must stay plain text per schema.org's own spec, so it needs
+  // no changes).
+  descriptionHtml: text('description_html'),
   salaryMin: integer('salary_min'),
   salaryMax: integer('salary_max'),
   salaryCurrency: varchar('salary_currency', { length: 10 }).notNull().default('AED'),

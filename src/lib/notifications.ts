@@ -1,8 +1,9 @@
 import { eq } from 'drizzle-orm';
 import type { db as Db } from '@/server/db';
-import { notificationPreferences, notifications } from '@/server/db/schema';
+import { notificationPreferences, notifications, members } from '@/server/db/schema';
 import type { NOTIFICATION_TYPE_VALUES } from '@/server/db/schema/enums';
 import { notificationDeliveryQueue } from '@/server/jobs/queue';
+import { sendPushToMember, isPushConfigured } from '@/lib/push-notifications';
 
 export type NotificationType = (typeof NOTIFICATION_TYPE_VALUES)[number];
 
@@ -84,6 +85,26 @@ async function createNotificationRow(db: typeof Db, input: SendNotificationInput
     content: input.content ?? null,
     link: input.link ?? null,
   });
+
+  // PWA & Rich Text Phase 3 — real Web Push fan-out, wired into this
+  // one real choke point (both `sendNotification` and
+  // `deliverQueuedNotification` funnel through here) rather than a
+  // second, disconnected push-sending system. `isPushConfigured()` is
+  // checked first specifically to skip the extra `members` lookup
+  // entirely on a deployment with no VAPID keys provisioned (every
+  // deployment so far, per BLOCKERS.md) — not just deferring to
+  // `sendPushToMember`'s own internal no-op, to avoid a wasted query on
+  // every single notification this app ever creates.
+  if (isPushConfigured()) {
+    const [memberRow] = await db.select({ userId: members.userId }).from(members).where(eq(members.id, input.memberId)).limit(1);
+    if (memberRow?.userId) {
+      await sendPushToMember(db, memberRow.userId, {
+        title: input.title,
+        body: input.content ?? '',
+        url: input.link ?? '/notifications',
+      });
+    }
+  }
 }
 
 // Task's own `notification.sendNotification` — checks the per-type

@@ -25,6 +25,12 @@ export const businessReviews = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     rating: integer('rating').notNull(),
     reviewText: text('review_text'),
+    // PWA & Rich Text Phase 3 — sanitized rich-text HTML from the new
+    // shared RichTextEditor, additive alongside `reviewText` (kept as
+    // the HTML-stripped plain-text mirror on every write through the
+    // rich editor — same "existing plain column doubles as the *_text
+    // companion" reasoning as businesses.descriptionHtml above it).
+    reviewTextHtml: text('review_text_html'),
     // Task 3's `business.respondToReview` — one reply per review (no
     // threading concept anywhere in this brief), so a nullable pair of
     // columns on the review itself rather than a second table.

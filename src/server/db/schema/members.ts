@@ -22,6 +22,12 @@ export const members = pgTable('members', {
   membershipStatus: membershipStatusEnum('membership_status').notNull().default('active'),
   joinedYear: integer('joined_year'),
   bio: text('bio'),
+  // PWA & Rich Text Phase 3 — sanitized rich-text HTML from the new
+  // shared RichTextEditor, additive alongside `bio` (kept as the
+  // HTML-stripped plain-text mirror — `buildPersonSchema`
+  // (src/lib/schema.ts) reads `bio` as its `summary` input directly
+  // for JSON-LD, which must stay plain text, so it needs no changes).
+  bioHtml: text('bio_html'),
   // Profile Enhancement Phase 1.4 — plain free-text fields, not a
   // multi-entry work-history/education-history system (no such concept
   // exists anywhere else in this schema, and building one would be a
