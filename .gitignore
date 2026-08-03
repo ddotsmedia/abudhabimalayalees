@@ -44,3 +44,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .seed-credentials.local.md
+
+# Playwright E2E (BLOCKERS.md #247)
+/test-results
+/playwright-report
+/blob-report
+/playwright/.cache

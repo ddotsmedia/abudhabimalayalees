@@ -14210,3 +14210,183 @@ instruction and may need revisiting.
      Animations & Real-time Phase 1 (BLOCKERS.md #244) already
      disclosed, confirming no regression from this session's own
      accessibility edits. `git status` clean before commit.
+
+247. **Playwright E2E Testing (2026-08-03) — real specs against the live
+     domain (no separate test DB exists here), a genuine registration-
+     wizard bug found by writing the professional-registration spec, and
+     the admin-operations spec built but credential-gated pending the
+     user's own password reset.**
+
+     **The brief's example code didn't match this app — verified by
+     reading the real source before writing anything.** The task's own
+     literal `input[name="fullName"]`/6-step-single-page-form/
+     `data-testid="business-card"` examples don't exist anywhere in this
+     app (grepped for `data-testid` across `src/components` — none).
+     Real routes and selectors used instead, taken directly from:
+     `src/components/auth/steps/*.tsx` (role-selection-step.tsx through
+     preferences-confirmation-step.tsx — `/register` genuinely IS a real
+     6-step wizard, built in the earlier "Advanced Professional
+     Registration Form" phase, so the brief's "6 steps" framing happened
+     to be right even though its field names weren't),
+     `business-register-form.tsx` (a real single scrollable page with a
+     2-*section* `FormProgress`, not a paginated wizard — "the real
+     business-register-form.tsx has no step/wizard machinery at all,"
+     per the "Advanced Business Registration Form, round 2" phase's own
+     comment), `CategoryTreeSelect.tsx`/`BusinessTypeCards.tsx`,
+     `advanced-search-browser.tsx` (real placeholder "Search businesses,
+     products, services..."), `jobs/[id]/page.tsx` +
+     `apply-tracking-link.tsx`, and `admin-businesses-manager.tsx`/
+     `admin-reviews-manager.tsx`.
+
+     **Job application — no in-app apply form exists, confirmed rather
+     than fabricated.** `job.applyMethod` is `'internal' | 'email' |
+     'external_url'`; the `'internal'` branch's own real copy reads "In-
+     app applications aren't available yet — check back soon." The spec
+     tests what's real instead: the external-apply link (opens the
+     poster's own `applyUrl` in a new tab) and its fire-and-forget
+     `jobs.trackApplyClick` mutation.
+
+     **No separate test/staging DB — ran against the real live domain
+     with tagged synthetic data + guaranteed cleanup, same discipline
+     every prior verification phase already established.** `DATABASE_URL`
+     in `.env` is the only one that exists; `pnpm dev` would hit the
+     exact same production Postgres, so the brief's own
+     `webServer: { command: 'pnpm dev' }` assumption gives no real
+     safety here. `playwright.config.ts` sets
+     `baseURL: 'https://abudhabimalayalees.com'` with no `webServer`
+     block (PM2's `adm-web` already owns port 3000 on this shared VPS).
+     Every synthetic row is tagged (`PLAYWRIGHT-TEST-` business/job
+     names, `playwright-test-<tag>-<timestamp>@example.com` accounts)
+     and deleted in the test's own `finally`/`afterAll` (business before
+     account — `businesses.ownerId` and `members.userId` are both real
+     `onDelete: 'set null'` FKs, never cascade, confirmed by reading
+     every schema file with a `businesses.id`/`members.id` FK before
+     writing `e2e/helpers/db.ts`; every CHILD table under those two,
+     by contrast, genuinely is cascade). `e2e/global-setup.ts`/
+     `global-teardown.ts` seed and remove one throwaway published job +
+     business for the search/apply specs to read (production currently
+     has zero real published jobs/businesses — the native-Postgres-
+     cluster migration wiped prior data, reconfirmed via a direct
+     `psql -h 127.0.0.1 -p 5438` count before writing the suite) —
+     same "throwaway script inserts synthetic data, deletes it after"
+     pattern BLOCKERS.md #244 already used for jobs/events, just wired
+     into Playwright's own hooks. Every synthetic row reconfirmed gone
+     via a direct `psql` recount after the final run (0 rows in all
+     three: `user`/`businesses`/`jobs` matching the test prefixes).
+
+     **A real, reproducible bug found by writing the professional-
+     registration spec — not fixed in this task, disclosed instead.**
+     The full-6-step-wizard test reliably fails at the Step 2 to Step 3
+     transition ("Skip import, fill manually" doesn't stick). Root
+     cause, confirmed by reading the code and 3 real network traces (not
+     guessed): `RegisterForm`'s own "resume where you left off" render-
+     phase effect watches `members.getOwnProfile` and force-calls
+     `setStep(profile.data.registrationStep)` whenever that query's data
+     reference changes. The `QueryClient` is constructed with no
+     `defaultOptions` (`new QueryClient()`, `src/lib/trpc/client.tsx`),
+     so React Query's default `staleTime: 0` applies — every step
+     component from Step 3 onward independently calls
+     `trpc.members.getOwnProfile.useQuery()` on mount (PersonalDetailsStep,
+     SkillsStep, ExperienceEducationStep, PreferencesConfirmationStep
+     all do), which triggers an immediate background refetch sharing the
+     same cache key as `RegisterForm`'s own query. Step 2's skip button
+     never calls a mutation to bump `registrationStep` server-side (only
+     Steps 3/4/5/6's own Continue buttons do, each for their own step),
+     so that refetch returns the server's stale `registrationStep: 2`
+     and the render-phase watcher snaps the wizard straight back to Step
+     2 the instant Step 3 mounts — deterministic, not flaky (reproduced
+     identically on a clean retry; NOT a timing/race a human typing
+     slower would avoid, since the refetch fires on Step 3's own mount,
+     not on how fast Step 2 was left). Left unfixed per this task's own
+     scope (E2E test suite + optional `data-testid` additions only, no
+     app-logic changes) — the test is correctly written against the real
+     intended UX and correctly fails; masking it with a workaround would
+     have hidden a real defect instead of surfacing one. Flagged here for
+     a future phase to actually fix (likely: Steps 2/4/5's own
+     "Continue"/"Skip" handlers should call `members.updateRegistrationStep`
+     before `onNext()`, the same pattern Steps 4/5 already use for their
+     own Continue buttons — Step 2 skipped it since it truly saves
+     nothing of its own, but that's exactly what leaves the server's step
+     stale).
+
+     **Admin operations — built for real, credential-gated, honestly
+     disclosed as still pending.** A real `admin@abudhabimalayalees.com`
+     account exists in production (id `vbmZt73IrugN5XJCW3OHjzOSSgEAaVkL`
+     — the "no admin session obtainable" gap disclosed across ~6 prior
+     phases was about never having its password, not the role not
+     existing). This session triggered a real password reset via Better
+     Auth's own `POST /api/auth/request-password-reset` (confirmed in
+     the live PM2 log: "[auth] Password reset requested for
+     admin@abudhabimalayalees.com..."), and the user is completing it
+     via the real email link. `e2e/admin-operations.spec.ts` is built
+     against the real `/admin/businesses`/`/admin/reviews` UI (real
+     heading "Businesses", real "Search name or area..." placeholder,
+     real per-row Approve/Reject buttons, real "Approve selected"/
+     "Reject selected" batch buttons on Reviews), reads credentials from
+     `process.env.E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD`, and
+     `test.skip()`s the whole describe block when either is unset — so
+     the suite as a whole passes cleanly without them. Still pending the
+     user's own follow-up; genuinely untestable this session.
+
+     **A real, pre-existing nginx-level finding, unrelated to this
+     app's own code — disclosed, not fixed.** `/etc/nginx/sites-
+     enabled/abudhabimalayalees.com` has `location /api/auth { limit_req
+     zone=login burst=3 nodelay; ... }` against a zone defined
+     `rate=5r/m` (`nginx.conf`) — far tighter than this app's own,
+     already-documented 3-signups-per-hour Redis limiter
+     (`src/lib/auth.ts`), and scoped to ALL of `/api/auth/*`, including
+     `/api/auth/get-session`, which fires on nearly every page load via
+     `authClient.useSession()`. Two of this suite's early signup
+     attempts got a real HTTP 503 from this nginx layer (confirmed via
+     `/var/log/nginx/access.log` timestamps lining up exactly, and via
+     the app's own Redis `register:<ip>` counter staying at 1 across
+     both — proof the request never reached the app's own rate-limit
+     hook at all). The exact same `/api/auth/get-session` 503 was
+     independently observed in the SAME day's nginx access log from an
+     unrelated real visitor IP (176.205.2.179) at four different times —
+     this is a real, pre-existing production reliability gap affecting
+     genuine traffic, not something this test suite caused, and out of
+     scope to touch here (shared nginx config, not this app's own code,
+     and a `limit_req` zone tuning change deserves its own reviewed
+     phase, not a drive-by edit during an E2E-testing task). Flagged for
+     a future phase.
+
+     **Scope, scaled down from the brief's literal ask, and why.**
+     Chromium desktop + Chromium-based "Mobile Chrome" (Pixel 5)
+     emulation only — Firefox/WebKit's own system-dependency installs
+     skipped to keep this shared VPS's (~16 other PM2 processes)
+     package footprint minimal, per the task's own instruction.
+     `playwright.config.ts`'s `mobile-chrome` project is `testMatch`-
+     scoped to only the read-only specs (`job-application.spec.ts`,
+     `search-filter.spec.ts`) — running the account-creating specs a
+     second time under a second project would double real signups
+     consumed against the real 3/hour/IP limit for zero extra coverage.
+     `retries: 0` globally, same reasoning — a retried signup test burns
+     a second real slot for what might be a flaky blip, not a real bug
+     (ended up mattering: this session used its own real hourly signup
+     slots diagnosing the 503/registration-wizard findings above, by
+     hand, outside the config's own retry mechanism, specifically so a
+     bad retry loop couldn't burn the budget unsupervised).
+
+     **Verification — real numbers, not fabricated 100%.** `pnpm tsc
+     --noEmit` and `pnpm eslint e2e playwright.config.ts` both clean.
+     Final real run: **business-registration.spec.ts 2/2 passed**
+     (redirect-to-login + full registration-through-settings-card-
+     follow-up, verified isolated to control signup budget),
+     **professional-registration.spec.ts 1/2 passed** (Step 1 UI passes;
+     the full-wizard test fails on the real bug documented above —
+     reproduced twice, root-caused via 3 real network traces, not a
+     test-code bug), **job-application.spec.ts 2/2 passed on both
+     projects** (4/4 total), **search-filter.spec.ts 3/3 passed on both
+     projects** (6/6 total), **admin-operations.spec.ts 2 skipped**
+     (credentials pending). Every synthetic row created across all runs
+     (real accounts, real businesses, the 1 seeded job/business fixture
+     pair) reconfirmed deleted via a direct `psql -h 127.0.0.1 -p 5438`
+     recount after the final run — 0 rows in `user`/`businesses`/`jobs`
+     matching every test prefix used. No app source touched beyond
+     `.gitignore` (Playwright artifact dirs) and `package.json`
+     (`test:e2e` script + `@playwright/test` devDependency) — no
+     `data-testid` additions ended up being needed (every real
+     interactive element had a stable real label/id/role already), so
+     no build/`pm2 restart` cycle was required. `git status` clean
+     before commit.
