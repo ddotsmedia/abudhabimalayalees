@@ -82,7 +82,6 @@ export function RichTextEditor({ value, onChange, placeholder, maxLength, classN
     if (value !== editor.getHTML()) {
       editor.commands.setContent(value, { emitUpdate: false });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, editor]);
 
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
