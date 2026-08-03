@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ChevronDown, Menu, Search, X } from 'lucide-react';
+import { ChevronDown, Menu, X } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import { UserMenu } from '@/components/auth/user-menu';
 import { LanguageSelector } from '@/components/language-selector';
@@ -10,6 +10,7 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { NotificationBell } from '@/components/notifications/notification-bell';
 import { NotificationToastLayer } from '@/components/notifications/notification-toast-layer';
 import { PresenceHeartbeat } from '@/components/presence-heartbeat';
+import { GlobalSearchTrigger } from '@/components/search/global-search-autocomplete';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -70,13 +71,10 @@ export function SiteHeader() {
         </nav>
 
         <div className="hidden items-center gap-3 md:flex">
-          <button
-            type="button"
-            aria-label="Search"
-            className="flex size-8 items-center justify-center rounded-lg text-foreground/70 transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <Search className="size-4.5" />
-          </button>
+          {/* Algolia Search Engine (BLOCKERS.md #248) — this was a dead
+              button (no onClick, no href) before this change; now opens
+              the real cross-entity autocomplete search overlay. */}
+          <GlobalSearchTrigger variant="desktop" />
           <NotificationBell />
           <ThemeToggle />
           <LanguageSelector />
@@ -135,17 +133,10 @@ export function SiteHeader() {
             </div>
           </nav>
           <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
-            <button
-              type="button"
-              aria-label="Search"
-              // SEO Phase 6.2 task 4 -- was size-9 (36px); this copy of
-              // the search button lives inside the mobile expanded menu
-              // (the desktop one above, inside `hidden md:flex`, is
-              // never mobile-visible and was left alone).
-              className="flex size-12 items-center justify-center rounded-lg text-foreground/70 hover:bg-muted"
-            >
-              <Search className="size-4.5" />
-            </button>
+            {/* Algolia Search Engine (BLOCKERS.md #248) — same real
+                overlay as the desktop trigger above, was also dead
+                before this change. */}
+            <GlobalSearchTrigger variant="mobile" />
             <ThemeToggle />
             <LanguageSelector />
             <UserMenu />

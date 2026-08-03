@@ -29,6 +29,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@algolia/autocomplete-js": "^1.19.9",
+    "@algolia/autocomplete-preset-algolia": "^1.19.9",
     "@aws-sdk/client-s3": "^3.1083.0",
     "@base-ui/react": "^1.6.0",
     "@hcaptcha/react-hcaptcha": "^2.0.2",
@@ -45,6 +47,7 @@
     "@trpc/next": "^11.18.0",
     "@trpc/react-query": "^11.18.0",
     "@trpc/server": "^11.18.0",
+    "algoliasearch": "^5.56.0",
     "better-auth": "^1.6.23",
     "bullmq": "^5.79.3",
     "class-variance-authority": "^0.7.1",
@@ -68,6 +71,7 @@
     "react-dom": "19.2.4",
     "react-hook-form": "^7.81.0",
     "react-icons": "^5.7.0",
+    "react-instantsearch": "^7.41.0",
     "react-markdown": "^10.1.0",
     "recharts": "^2.15.4",
     "resend": "^6.17.1",

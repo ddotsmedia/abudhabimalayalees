@@ -38,6 +38,9 @@ import {
   // SEO Phase 7.7 -- the new citation-tracking table, for the admin
   // citation overview widget below.
   businessCitations,
+  // Algolia Search Engine (BLOCKERS.md #248) -- the new cross-entity
+  // search analytics log, for getSearchAnalyticsSummary below.
+  searchAnalyticsLog,
 } from '@/server/db/schema';
 import { CITATION_STATUS_VALUES } from '@/server/db/schema/business-citations';
 import {
@@ -1016,6 +1019,81 @@ export const adminRouter = createTRPCRouter({
         poorCount: Number(r.poorCount),
       })),
       windowDays: 7,
+    };
+  }),
+
+  // Algolia Search Engine (BLOCKERS.md #248) -- real search-analytics
+  // reporting over the new `search_analytics_log` table (see that
+  // table's own schema comment for the full "why a genuinely separate
+  // table from search_query_log" reasoning). Same "recomputed fresh,
+  // nothing pre-rolled-up," 7-day-window posture as
+  // `getWebVitalsSummary` right above. Feeds a new section on
+  // /admin/seo-audit rather than a whole new admin page, per this
+  // app's own established "add a section to the existing admin tooling
+  // page" pattern (see e.g. that same page's Core Web Vitals/Local SEO
+  // Dashboard sections). "No-results searches" is deliberately shown
+  // separately from "popular searches" -- it's a real, actionable
+  // content/inventory gap signal (a real query real visitors typed
+  // that this app currently can't answer), and a query can be both
+  // frequent AND zero-result at once, which is the strongest version
+  // of that signal. This works entirely off this app's own real,
+  // already-shipped native search (search.advancedSearch/jobs.list/
+  // members.list) -- zero Algolia dependency, populated regardless of
+  // whether Algolia is ever configured.
+  getSearchAnalyticsSummary: adminProcedure.query(async ({ ctx }) => {
+    const windowCondition = sql`${searchAnalyticsLog.createdAt} >= now() - interval '7 days'`;
+
+    const [popularRows, noResultsRows, trendRows, totalRow] = await Promise.all([
+      ctx.db
+        .select({
+          entityType: searchAnalyticsLog.entityType,
+          searchQuery: searchAnalyticsLog.searchQuery,
+          searchCount: count(),
+          avgResultCount: sql<number>`avg(${searchAnalyticsLog.resultCount})`,
+        })
+        .from(searchAnalyticsLog)
+        .where(and(windowCondition, isNotNull(searchAnalyticsLog.searchQuery)))
+        .groupBy(searchAnalyticsLog.entityType, searchAnalyticsLog.searchQuery)
+        .orderBy(desc(count()))
+        .limit(15),
+      ctx.db
+        .select({
+          entityType: searchAnalyticsLog.entityType,
+          searchQuery: searchAnalyticsLog.searchQuery,
+          searchCount: count(),
+        })
+        .from(searchAnalyticsLog)
+        .where(and(windowCondition, isNotNull(searchAnalyticsLog.searchQuery), eq(searchAnalyticsLog.resultCount, 0)))
+        .groupBy(searchAnalyticsLog.entityType, searchAnalyticsLog.searchQuery)
+        .orderBy(desc(count()))
+        .limit(15),
+      ctx.db
+        .select({
+          day: sql<string>`to_char(${searchAnalyticsLog.createdAt}, 'YYYY-MM-DD')`,
+          searchCount: count(),
+        })
+        .from(searchAnalyticsLog)
+        .where(windowCondition)
+        .groupBy(sql`to_char(${searchAnalyticsLog.createdAt}, 'YYYY-MM-DD')`)
+        .orderBy(sql`to_char(${searchAnalyticsLog.createdAt}, 'YYYY-MM-DD')`),
+      ctx.db.select({ total: count() }).from(searchAnalyticsLog).where(windowCondition),
+    ]);
+
+    return {
+      windowDays: 7,
+      totalSearches: totalRow[0]?.total ?? 0,
+      popular: popularRows.map((r) => ({
+        entityType: r.entityType,
+        query: r.searchQuery ?? '',
+        searchCount: Number(r.searchCount),
+        avgResultCount: Math.round(Number(r.avgResultCount) * 10) / 10,
+      })),
+      noResults: noResultsRows.map((r) => ({
+        entityType: r.entityType,
+        query: r.searchQuery ?? '',
+        searchCount: Number(r.searchCount),
+      })),
+      trend: trendRows.map((r) => ({ day: r.day, searchCount: Number(r.searchCount) })),
     };
   }),
 

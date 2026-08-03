@@ -14,6 +14,8 @@ import {
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
 import { checkFirstJobApplicationAchievement } from '@/lib/achievements';
 import { resolveRichTextFields } from '@/lib/sanitize-html';
+import { indexJob, deleteJobFromIndex } from '@/lib/algolia';
+import { logSearchAnalytics } from '@/lib/search-analytics';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -78,6 +80,13 @@ export const jobsRouter = createTRPCRouter({
       ]);
 
       const total = totalRows[0]?.total ?? 0;
+      // Algolia Search Engine (BLOCKERS.md #248) — logs every real
+      // free-text search through this app's own native jobs.list path
+      // (not every bare browse/filter-only call) into the new
+      // search_analytics_log table, including zero-result ones.
+      if (input.search) {
+        void logSearchAnalytics(ctx.db, 'job', input.search, total);
+      }
       return {
         items: rows,
         page: input.page,
@@ -190,6 +199,7 @@ export const jobsRouter = createTRPCRouter({
 
       // Profile Enhancement Phase 2.6 — "Job Poster".
       await awardBadgesForUser(ctx.db, ctx.userId);
+      void indexJob(created.id);
       return created;
     }),
 
@@ -257,6 +267,7 @@ export const jobsRouter = createTRPCRouter({
         .returning();
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
+      void indexJob(updated.id);
       return updated;
     }),
 
@@ -270,6 +281,7 @@ export const jobsRouter = createTRPCRouter({
         .returning({ id: jobs.id });
 
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
+      void deleteJobFromIndex(input.id);
       return deleted;
     }),
 

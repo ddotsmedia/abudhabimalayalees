@@ -26,6 +26,8 @@ import { recomputeAllProfileEmbeddings } from '@/lib/profile-embeddings/recomput
 import { cosineSimilarity } from '@/lib/profile-embeddings/tfidf';
 import { generateRecommendationsForMember } from '@/lib/recommendations/generate';
 import { generateFeedForMember } from '@/lib/feed/generate';
+import { indexMember, deleteMemberFromIndex } from '@/lib/algolia';
+import { logSearchAnalytics } from '@/lib/search-analytics';
 import { generateCareerSuggestions as generateCareerSuggestionsFromAi, isAiConfigured as isCareerAiConfigured } from '@/lib/ai/career-path';
 import { generateLinkedInImportSuggestions, isAiConfigured as isImportAiConfigured } from '@/lib/ai/linkedin-import';
 import { recomputeTrustScore, tierForScore } from '@/lib/trust-score';
@@ -292,6 +294,13 @@ export const membersRouter = createTRPCRouter({
       });
 
       const total = totalRows[0]?.total ?? 0;
+      // Algolia Search Engine (BLOCKERS.md #248) — logs every real
+      // free-text search through this app's own native members.list
+      // path (not every bare area/skill-filter browse) into the new
+      // search_analytics_log table, including zero-result ones.
+      if (input.search) {
+        void logSearchAnalytics(ctx.db, 'member', input.search, total);
+      }
       return {
         items,
         page: input.page,
@@ -715,6 +724,14 @@ export const membersRouter = createTRPCRouter({
         .returning();
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile before setting its visibility' });
+      // Algolia Search Engine (BLOCKERS.md #248) — a visibility change
+      // is the one real trigger that can flip a profile's public-index
+      // eligibility without touching any other field `indexMember`
+      // itself re-checks (showOnDirectory/isPubliclyVisible/
+      // profileVisibility==='public'); re-running it here removes a
+      // profile from the public index the moment it goes members-
+      // only/private, not just whenever it's next edited.
+      void indexMember(updated.id);
       return updated;
     }),
 
@@ -1134,6 +1151,15 @@ export const membersRouter = createTRPCRouter({
       // Engagement Phase 5, re-prompted — task 3's own "Profile 100%
       // complete" trigger.
       await checkProfileCompleteAchievement(ctx.db, result.id, score);
+      // Algolia Search Engine (BLOCKERS.md #248) — this is the one
+      // real "create-on-save/badges/embeddings/recommendations/feed/
+      // trust side-effect cascade" mutation (this procedure's own
+      // header comment) that every registration wizard step and full
+      // profile edit ultimately goes through, so it's the single real
+      // hook point that keeps the profiles index in sync on both
+      // create and update. Inert (no-op) without real Algolia
+      // credentials.
+      void indexMember(result.id);
       return result;
     }),
 
@@ -1621,6 +1647,10 @@ export const membersRouter = createTRPCRouter({
         .returning();
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
+      // Algolia Search Engine (BLOCKERS.md #248) — an admin can flip
+      // isPubliclyVisible/showOnDirectory here directly, same
+      // index-eligibility fields `indexMember` itself re-checks.
+      void indexMember(updated.id);
       return updated;
     }),
 
@@ -1633,6 +1663,7 @@ export const membersRouter = createTRPCRouter({
         .returning({ id: members.id });
 
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
+      void deleteMemberFromIndex(input.id);
       return deleted;
     }),
 

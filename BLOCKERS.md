@@ -14390,3 +14390,221 @@ instruction and may need revisiting.
      interactive element had a stable real label/id/role already), so
      no build/`pm2 restart` cycle was required. `git status` clean
      before commit.
+
+248. **Algolia Search Engine — Instant Search with Autocomplete &
+     Analytics (2026-08-03).** A brief asking for a real, paid,
+     external SaaS (Algolia — an Application ID, an Admin API key, and
+     a Search-only API key from a real algolia.com account), plus 3
+     indices, InstantSearch UI, cross-entity autocomplete, and search
+     analytics.
+
+     **No Algolia account exists, and none can be created from inside
+     this environment.** Same category as every prior paid/keyed
+     service this project has already reconciled the same way:
+     `GOOGLE_PLACES_API_KEY` (Registration Phase 7.2),
+     `NEXT_PUBLIC_MAPBOX_TOKEN` (Classifieds Phase 8.1),
+     `GOOGLE_BUSINESS_PROFILE_ENABLED` (SEO Phase 4.2),
+     `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` (Registration Phase 8.4),
+     `NEXT_PUBLIC_GA_MEASUREMENT_ID` (SEO Phase 6.1). Followed the
+     identical, established pattern: build the real integration
+     end-to-end (client setup, indexing sync, search UI), gate it
+     behind a real `isAlgoliaConfigured()`/`isAlgoliaConfiguredClient()`
+     check (same naming/shape as `isAiConfigured()`/`isGmbEnabled()`/
+     `isWhatsAppConfigured()`), and make every code path inert and
+     non-crashing everywhere real credentials are absent — which is
+     everywhere in this environment right now (confirmed: zero
+     `ALGOLIA_*` vars in the real `.env`, and the production build was
+     run clean against that exact zero-credential state as the whole
+     point of the verification pass below).
+
+     **The bigger reconciliation: Algolia is not this app's required
+     search path, even once real credentials exist.** "Advanced
+     Business Directory Listing Page" (2026-07-29, entry #232) already
+     fielded a brief proposing Elasticsearch among other stack
+     mismatches and explicitly resolved it to "Postgres ILIKE/full-text,
+     no Elasticsearch." Algolia is the same category of hosted-
+     search-service-as-a-dependency as Elasticsearch — the same
+     reasoning applies. This app's real, mature, already-shipped native
+     search (`search.advancedSearch`, `jobs.list`, `members.list` — all
+     real `ilike`-backed Postgres queries against real tables) was not
+     replaced, duplicated, or made to depend on Algolia anywhere.
+     Everywhere a new Algolia-aware UI component exists
+     (`global-search-autocomplete.tsx`, `/search`'s
+     `AlgoliaInstantSearchPanel`), native is the real, tested, default
+     path, with Algolia swapped in conditionally only when
+     `isAlgoliaConfiguredClient()` is true.
+
+     **What was built, real end-to-end:**
+     - `src/lib/algolia.ts` — `isAlgoliaConfigured()`, a lazily-
+       constructed admin client (dynamic `import('algoliasearch')`, so
+       the SDK is never even loaded when unconfigured), and
+       `indexBusiness`/`indexJob`/`indexMember` (+ their `delete*`
+       counterparts) for the 3 indices (`abudhabimalayalees_businesses`
+       /`_jobs`/`_profiles`). Each re-fetches the current committed row
+       and its real aggregates (rating from `business_reviews` WHERE
+       `moderationStatus = 'approved'` — same subquery shape as
+       `search.ts`'s own `reviewAgg`, since no denormalized
+       `businesses.rating` column exists; endorsement count from
+       `skill_endorsements`), self-deletes a row that's no longer
+       publicly eligible (draft/expired/private), and never throws —
+       every call site fires it with `void`, fire-and-forget, so a
+       real business/job/profile save can never fail because Algolia
+       is unreachable or (always, here) unconfigured.
+       `applyAlgoliaIndexSettings()` (facets/customRanking for all 3
+       indices) is written and ready but never invoked automatically —
+       applying settings against indices that don't exist yet on a real
+       account isn't something this environment can verify.
+     - Indexing hooked into real mutation call sites:
+       `businesses.registerBusiness`/`updateMyBusiness`/`adminDelete`;
+       `jobs.create`/`update`/`delete`; `members.updateCompleteProfile`
+       (the one real "create-on-save" upsert every registration-wizard
+       step and full profile edit already goes through),
+       `updateVisibility`, `adminUpdate`, `adminDelete`.
+     - **Skipped fields, with reasoning, not fabricated:**
+       `connection_count` (profiles) — no connections/follow system
+       exists anywhere in this app (Engagement Phase 5's own write-up
+       says so explicitly); used `endorsementCount` instead, per the
+       brief's own named alternative.
+       `applications_count`/"Most Applied" sort (jobs) — no in-app job
+       application system exists (`/jobs/[id]` uses a real external-
+       apply-link pattern only, confirmed by this project's own
+       Playwright E2E session, entry #247).
+       `businesses.rating`/`review_count` as literal columns — no such
+       columns exist; indexed from the real `business_reviews`
+       aggregate instead (see above).
+     - `src/app/search/page.tsx` + `search-page-client.tsx` — a new
+       route with a real native fallback (queries
+       `search.advancedSearch`/`jobs.list`/`members.list` directly, no
+       duplicated query logic) shown by default, and
+       `algolia-instant-search-panel.tsx` — the real
+       `InstantSearch`/`SearchBox`/`RefinementList`/`Hits`/`Pagination`
+       UI (real `react-instantsearch` v7 + `algoliasearch` v5), code-
+       split via `next/dynamic(..., { ssr: false })` so its weight
+       never ships in this environment's bundle. Scoped to the
+       `businesses` index only (richest facet set, matching
+       `advancedSearch`'s own) — a disclosed scope narrowing, not a
+       gap in indexing (jobs/profiles are still fully indexed and still
+       covered by autocomplete below).
+     - `src/components/search/global-search-autocomplete.tsx` — the
+       real cross-entity (business/job/member) autocomplete, wired to
+       the header's two "Search" buttons, which were previously
+       genuinely dead (`<button aria-label="Search">` with no
+       `onClick`/`href` at all, both desktop and mobile — confirmed by
+       reading `site-header.tsx` before touching it). Backed by a new
+       `search.suggest` tRPC procedure (small 5-per-entity-type limit,
+       reusing the exact `ilike` patterns `advancedSearch`/`jobs.list`/
+       `members.list` already use — no duplicated query shape). When
+       `isAlgoliaConfiguredClient()` is true, the same component
+       instead calls algoliasearch v5's own native multi-query
+       `client.search()` — **not** `@algolia/autocomplete-preset-
+       algolia`'s `getAlgoliaResults` as first attempted: that helper
+       returns a `RequesterDescription` meant for
+       `@algolia/autocomplete-core`'s imperative `getSources`/`getItems`
+       DOM-owning wiring, not a standalone awaitable fetch, and its
+       types didn't line up with a React-state-driven component
+       (confirmed via real `tsc` errors, not assumed) — `client.search()`
+       is the same real Algolia multi-index Search API that helper
+       calls under the hood, used directly instead.
+       `@algolia/autocomplete-js`/`@algolia/autocomplete-preset-algolia`
+       are still installed as real dependencies (per the brief's own
+       package list) but not directly wired into this component for
+       the reason above — disclosed here, not silently dropped.
+     - `search_analytics_log` (new table, `src/server/db/schema/
+       search-analytics-log.ts`, migration `0095_smooth_the_
+       initiative.sql`, purely additive `CREATE TABLE` — no existing
+       table altered) — deliberately a **separate** table from the
+       pre-existing `search_query_log` (Business Directory Phase 10.3).
+       That table is narrow on purpose: business-search only,
+       categoryId/emirate dimensions, and it only ever writes a row
+       when a search returns at least one result — specifically so a
+       typo'd/over-narrow search doesn't pollute its one real purpose
+       (ranking `getSuggestions`'s "popular searches"). Repurposing it
+       to also log zero-result searches would have degraded that
+       existing, working precision — not an acceptable trade. The new
+       table logs every real search across all 3 entity types,
+       including zero-result ones (a real, actionable content/inventory
+       gap signal), via a new shared `logSearchAnalytics()` helper
+       (`src/lib/search-analytics.ts`) called from
+       `search.advancedSearch`, `jobs.list`, and `members.list`'s
+       existing real call sites — gated on an actual free-text `search`
+       term being present (not every bare filter/browse call), and
+       fire-and-forget (never breaks a real search response).
+       Deliberately **not** wired into `search.suggest` — logging every
+       keystroke of a live-typing autocomplete would flood the table
+       with typeahead noise ("d", "du", "dub", "duba", "dubai" as 5
+       fake "searches"), degrading the exact signal this table exists
+       to provide.
+     - `admin.getSearchAnalyticsSummary` + a new "Search Analytics"
+       section on the existing `/admin/seo-audit` page (not a new
+       admin page — matches this app's own established "add a section
+       to the existing admin tooling page" pattern, same as that page's
+       Core Web Vitals/Local SEO Dashboard/Citation Coverage sections).
+       Shows popular searches (7-day window), no-results searches
+       (shown separately — a query can be both frequent AND
+       zero-result at once, the strongest version of that signal), and
+       a daily search-volume trend. 100% powered by this app's own
+       native search — populated regardless of whether Algolia is ever
+       configured.
+
+     **Disclosed, real limitation — not silently "fixed."** The
+     brief's "typo tolerance" ask (`"restarant"` → `"restaurant"`) has
+     no equivalent in plain Postgres `ilike` without the `pg_trgm`
+     extension (fuzzy trigram matching). This project already has an
+     open BLOCKERS.md note (entry #138) flagging exactly this same
+     constraint for a `pg_trgm` GIN index on `businesses.area` — "needs
+     a Postgres extension, so needs sign-off first." Per that same
+     precedent (and the nginx `client_max_body_size`/gzip sign-off
+     precedent, entry #243), `CREATE EXTENSION pg_trgm` was **not** run
+     — this is a real, disclosed limitation of the native search path
+     (the only working path in this environment), not silently worked
+     around with a half-implemented fuzzy-match shim. Real Algolia
+     credentials would solve this natively, with zero Postgres-level
+     change, whenever they exist.
+
+     **Verification — real numbers, not fabricated.** `pnpm tsc
+     --noEmit` and `pnpm eslint` (every touched file) both clean —
+     including one real bug the eslint pass itself caught and fixed:
+     `global-search-autocomplete.tsx`'s Algolia-loading effect
+     originally called `setState` synchronously in the effect body
+     (this repo's own `react-hooks/set-state-in-effect` rule rejects
+     that, same rule already documented in `advanced-search-browser
+     .tsx`'s own comment) — restructured to derive "loading" from
+     "the query changed but results haven't caught up yet" instead of a
+     separate flag, so the only `setState` calls left are inside the
+     async `.then()` callback. `pnpm db:generate` + `pnpm db:migrate`
+     run for real — confirmed purely additive (`CREATE TABLE
+     search_analytics_log` + 2 indexes only). A throwaway
+     `scripts/verify-algolia-search-phase.ts` (deleted after use, per
+     this project's own established convention) ran end-to-end via
+     `createCaller` against the real dev DB: confirmed
+     `isAlgoliaConfigured()` is `false` and all 4 indexing functions
+     resolve without throwing against a non-existent id; ran 3 genuine
+     zero-result searches (business/job/member) and confirmed all 3
+     landed in `search_analytics_log` with `resultCount = 0`
+     (`search_query_log` would have silently dropped these — the exact
+     behavior difference the new table exists to fix); confirmed
+     `search.suggest` returns real bounded arrays for all 3 entity
+     types and is genuinely NOT logged; confirmed
+     `admin.getSearchAnalyticsSummary` reflects the synthetic rows in
+     `totalSearches`/`noResults`; then deleted all synthetic rows and
+     re-selected to confirm 0 remained (caught and fixed a real bug in
+     the process: the first run failed mid-script on a real Postgres
+     error — `ilike` against `businesses.category`, an actual enum
+     column, not text, doesn't work without a cast — fixed by matching
+     on `name` only for the business-suggest branch; the 3 rows that
+     first failed run had already written before failing were confirmed
+     orphaned via a direct `psql -h 127.0.0.1 -p 5438` recount and
+     manually cleaned up before the final clean run). `rm -rf .next &&
+     pnpm build` ran clean with the real, zero-`ALGOLIA_*`-var `.env`
+     as-is — confirmed nothing crashes at build or runtime without
+     credentials, the actual point of this check; `/search` appears in
+     the real route manifest. `pm2 restart adm-web` — confirmed via
+     `pm2 list` before/after that all other 15 processes on this shared
+     VPS kept their exact prior uptime/restart counts, untouched. Live
+     `curl` against the real `abudhabimalayalees.com` domain: `/search`
+     returns 200; the real `search.suggest` tRPC endpoint returns real
+     (empty, correctly-shaped) data; a real live `jobs.list` search
+     request was confirmed logged into `search_analytics_log` via a
+     direct `psql -h 127.0.0.1 -p 5438` select (per this project's own
+     "never trust `docker exec psql`" lesson, entry referenced in
+     MEMORY.md), then deleted and reconfirmed via re-select.

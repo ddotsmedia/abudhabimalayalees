@@ -1,13 +1,14 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, products, productCategories, businessReviews, savedSearches, searchQueryLog, featuredBusinesses, businessFavorites, searchHistory } from '@/server/db/schema';
+import { businesses, products, productCategories, businessReviews, savedSearches, searchQueryLog, featuredBusinesses, businessFavorites, searchHistory, jobs, members } from '@/server/db/schema';
 import { UAE_EMIRATE_VALUES, SUPPLIER_TYPE_VALUES, BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
 import { AMENITY_VALUES } from '@/lib/business-amenities';
 import { nowInUae, computeHoursStatus } from '@/lib/business-hours';
 import { parseBusinessSearchQuery } from '@/lib/ai/business-search-parser';
+import { logSearchAnalytics } from '@/lib/search-analytics';
 
 // Advanced Business Directory Listing Page — task's own literal price
 // bucket labels ($/$$/$$$/$$$$), bucketed off the cheapest active
@@ -540,6 +541,15 @@ export const searchRouter = createTRPCRouter({
       });
     }
 
+    // Algolia Search Engine (BLOCKERS.md #248) — a genuinely separate
+    // log from `searchQueryLog` above (see search_analytics_log's own
+    // schema comment for the full "why a second table" reasoning):
+    // logs every real free-text search here, including zero-result
+    // ones, which `searchQueryLog` deliberately never does.
+    if (input.searchQuery) {
+      void logSearchAnalytics(ctx.db, 'business', input.searchQuery, total);
+    }
+
     const NEW_BADGE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
     const nowMs = Date.now();
 
@@ -748,6 +758,76 @@ export const searchRouter = createTRPCRouter({
       densityResults.push({ categoryId: c.id, categoryName: c.name, categorySlug: c.slug, emirate: top.emirate, count: top.count, label: `${c.name} in ${top.emirate}` });
     }
     return [...fromLog, ...densityResults].slice(0, 6);
+  }),
+
+  // Algolia Search Engine (BLOCKERS.md #248) — the real, always-working
+  // cross-entity (business/job/member) autocomplete backing
+  // src/components/search/global-search-autocomplete.tsx. Distinct
+  // from `getSuggestions` above (that one only ever suggests
+  // category/emirate combos for the business-directory search bar,
+  // sourced from `searchQueryLog`'s own popularity data) — this is a
+  // genuine live typeahead across all 3 searchable entity types this
+  // app has, reusing the exact same ilike patterns
+  // search.advancedSearch/jobs.list/members.list already use rather
+  // than a new query shape. Small per-type limit (5, matching the
+  // brief's own number) keeps this cheap enough to call on every
+  // keystroke. Deliberately NOT logged to `search_analytics_log` —
+  // logging every keystroke of a live-typing autocomplete would flood
+  // that table with typeahead noise (e.g. "d", "du", "dub", "duba",
+  // "dubai" as 5 separate "searches") that isn't real search intent;
+  // the deliberate, submitted searches through advancedSearch/
+  // jobs.list/members.list above are what that table's "popular
+  // searches" / "no-results searches" analytics actually needs to
+  // stay meaningful. When real Algolia credentials exist,
+  // global-search-autocomplete.tsx prefers `getAlgoliaResults` instead
+  // of this procedure — but this is the real, tested, working default,
+  // with zero external dependency, regardless of Algolia's
+  // configuration state.
+  suggest: publicProcedure.input(z.object({ query: z.string().trim().min(1).max(100) })).query(async ({ ctx, input }) => {
+    const SUGGEST_LIMIT = 5;
+    const term = `%${input.query}%`;
+    const notExpiredJob = or(isNull(jobs.expiresAt), gte(jobs.expiresAt, new Date()));
+
+    const [businessRows, jobRows, memberRows] = await Promise.all([
+      ctx.db
+        .select({ id: businesses.id, name: businesses.name, logoUrl: businesses.logoUrl, category: businesses.category, emirate: businesses.emirate })
+        .from(businesses)
+        // `businesses.category` is a real Postgres enum
+        // (`business_category`), not text — `ilike` against it fails
+        // with a real `operator does not exist: business_category ~~*
+        // unknown` error (caught by this phase's own verification
+        // script), so matching stays on `name` only, same as
+        // `members.list`'s own free-text search never matching against
+        // its own enum columns either.
+        .where(and(eq(businesses.status, 'published'), ilike(businesses.name, term)))
+        .orderBy(desc(businesses.isFeatured), asc(businesses.name))
+        .limit(SUGGEST_LIMIT),
+      ctx.db
+        .select({ id: jobs.id, title: jobs.title, company: jobs.company, area: jobs.area })
+        .from(jobs)
+        .where(and(eq(jobs.status, 'published'), notExpiredJob!, or(ilike(jobs.title, term), ilike(jobs.company, term))!))
+        .orderBy(desc(jobs.createdAt))
+        .limit(SUGGEST_LIMIT),
+      ctx.db
+        .select({ id: members.id, name: members.name, occupation: members.occupation, photo: members.photo })
+        .from(members)
+        .where(
+          and(
+            eq(members.showOnDirectory, true),
+            eq(members.isPubliclyVisible, true),
+            eq(members.profileVisibility, 'public'),
+            or(ilike(members.name, term), ilike(members.occupation, term))!
+          )
+        )
+        .orderBy(desc(members.isFeatured), asc(members.name))
+        .limit(SUGGEST_LIMIT),
+    ]);
+
+    return {
+      businesses: businessRows,
+      jobs: jobRows,
+      members: memberRows,
+    };
   }),
 
   // Task 4 -- "users can save frequent searches ... reuse via saved

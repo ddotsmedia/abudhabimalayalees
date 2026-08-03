@@ -18,6 +18,7 @@ import { isValidIban } from '@/lib/iban-validation';
 import { encryptVaultString } from '@/lib/vault-encryption';
 import { isValidUaeLicenseNumberFormat, normalizeLicenseNumber } from '@/lib/uae-license-number';
 import { isSimilarName } from '@/lib/string-similarity';
+import { indexBusiness, deleteBusinessFromIndex } from '@/lib/algolia';
 import { resolveRichTextFields } from '@/lib/sanitize-html';
 import { mapCategoryTreeToLegacy } from '@/lib/business-category-tree-legacy-map';
 import { setBusinessBadge } from '@/lib/badges';
@@ -1116,6 +1117,7 @@ export const businessesRouter = createTRPCRouter({
       } catch (err) {
         console.error('[registerBusiness] failed to clear registration draft:', err);
       }
+      void indexBusiness(result.id);
       return result;
     }),
 
@@ -1511,6 +1513,7 @@ export const businessesRouter = createTRPCRouter({
         await enqueueGmbSync(id).catch((err) => console.error('[businesses.updateMyBusiness] failed to enqueue gmb sync:', err));
       }
 
+      void indexBusiness(updated.id);
       return updated;
     }),
 
@@ -2571,6 +2574,7 @@ export const businessesRouter = createTRPCRouter({
         .returning({ id: businesses.id });
 
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      void deleteBusinessFromIndex(input.id);
       return deleted;
     }),
 

@@ -77,3 +77,4 @@ export * from './professions';
 export * from './business-categories';
 export * from './business-citations';
 export * from './pwa';
+export * from './search-analytics-log';

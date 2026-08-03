@@ -13877,3 +13877,142 @@ devDependency) — every real interactive element already had a stable
 real label/id/role, so no `data-testid` additions ended up being
 needed, and therefore no build/`pm2 restart adm-web` cycle was required
 for this task.
+
+## Algolia Search Engine — Instant Search with Autocomplete & Analytics (2026-08-03)
+
+The brief: install `algoliasearch`/`react-instantsearch`, create 3
+Algolia indices (businesses, jobs, profiles) with specific facet/sort
+fields, build `InstantSearch`/`SearchBox`/`RefinementList`/`Hits`/
+`Pagination` UI, an `@algolia/autocomplete-js` cross-entity autocomplete,
+server-side indexing hooked into create/update/delete mutations, and
+search analytics (a `search_logs` table, popular/no-results/trend admin
+queries).
+
+### Up front: Algolia requires real external credentials this environment doesn't have
+
+Algolia is a real, paid, external SaaS requiring an Application ID, a
+Search-only API key, and an Admin API key from a real algolia.com
+account — none of which can be created from inside this environment.
+This is the exact same category this project has already reconciled
+repeatedly for other paid/keyed services: Google Places
+(`GOOGLE_PLACES_API_KEY`, Registration Phase 7.2), Mapbox
+(`NEXT_PUBLIC_MAPBOX_TOKEN`, Classifieds Phase 8.1), Google Business
+Profile (`GOOGLE_BUSINESS_PROFILE_ENABLED`, SEO Phase 4.2), hCaptcha
+(`NEXT_PUBLIC_HCAPTCHA_SITE_KEY`, Registration Phase 8.4), GA4
+(`NEXT_PUBLIC_GA_MEASUREMENT_ID`, SEO Phase 6.1). Followed the same
+established pattern exactly: build the real integration end-to-end,
+gate every path behind a real `isAlgoliaConfigured()`/
+`isAlgoliaConfiguredClient()` check, and make it inert and non-crashing
+everywhere real credentials are absent — which is everywhere in this
+environment, confirmed by running the production build against the
+real `.env` with zero `ALGOLIA_*` vars set.
+
+### The bigger reconciliation: native search stays the required default, Algolia or not
+
+"Advanced Business Directory Listing Page" (2026-07-29) already fielded
+a brief proposing Elasticsearch and explicitly resolved it to "Postgres
+ILIKE/full-text, no Elasticsearch" — Algolia is the same category of
+hosted-search-service-as-a-dependency, and the same reasoning applies.
+This app's real, mature, already-shipped native search
+(`search.advancedSearch`, `jobs.list`, `members.list`) was not touched
+in its query logic, not replaced, and not made to depend on Algolia
+anywhere. Every new Algolia-aware UI component
+(`global-search-autocomplete.tsx`, `/search`'s
+`AlgoliaInstantSearchPanel`) uses the real native path as its default,
+tested, always-working behavior, swapping in real Algolia data only
+when `isAlgoliaConfiguredClient()` is true.
+
+### What was built, real end-to-end
+
+- `src/lib/algolia.ts` — `isAlgoliaConfigured()` + `indexBusiness`/
+  `indexJob`/`indexMember` (+ `delete*` counterparts) for the 3 real
+  indices, each re-fetching the current committed row and its real
+  aggregates (rating from `business_reviews` — no denormalized
+  `businesses.rating` column exists; endorsement count from
+  `skill_endorsements` — no connections/follow system exists, so
+  `connection_count` was skipped per the brief's own named alternative;
+  `applications_count`/"Most Applied" was skipped too — no in-app job
+  application system exists, confirmed by the prior Playwright E2E
+  session). Fire-and-forget everywhere (`void indexX(...)`) — never
+  throws, never blocks a real mutation.
+- Indexing hooked into the real mutations: `businesses.registerBusiness`
+  /`updateMyBusiness`/`adminDelete`; `jobs.create`/`update`/`delete`;
+  `members.updateCompleteProfile`/`updateVisibility`/`adminUpdate`/
+  `adminDelete`.
+- `src/app/search/page.tsx` — a new route with a real native fallback
+  (default, always) and a real `InstantSearch`/`SearchBox`/
+  `RefinementList`/`Hits`/`Pagination` panel (`react-instantsearch` v7 +
+  `algoliasearch` v5, code-split via `next/dynamic(ssr:false)`), scoped
+  to the businesses index (richest facets) as a disclosed scope
+  narrowing.
+- `src/components/search/global-search-autocomplete.tsx` — a real
+  cross-entity autocomplete wired to the site header's two "Search"
+  buttons, which were confirmed genuinely dead (no `onClick`/`href` at
+  all) before this change. Backed by a new `search.suggest` tRPC
+  procedure (native default) that prefers algoliasearch v5's native
+  `client.search()` when configured — not
+  `@algolia/autocomplete-preset-algolia`'s `getAlgoliaResults`, which
+  turned out (via real `tsc` errors) to be built for
+  `@algolia/autocomplete-core`'s imperative DOM wiring, not a
+  standalone React-driven fetch; disclosed in BLOCKERS.md rather than
+  silently swapped.
+- `search_analytics_log` (new table, purely additive migration) — a
+  deliberately **separate** table from the pre-existing
+  `search_query_log` (which only logs a business search when it returns
+  at least one result, for its own "popular searches" suggestion
+  feature — widening that table's behavior would have degraded it).
+  The new table logs every real search across all 3 entity types,
+  including zero-result ones, via a shared `logSearchAnalytics()`
+  helper wired into `search.advancedSearch`/`jobs.list`/`members.list`'s
+  real call sites — deliberately not wired into `search.suggest`
+  (autocomplete keystrokes are typeahead noise, not real search
+  intent).
+- `admin.getSearchAnalyticsSummary` + a new "Search Analytics" section
+  on the existing `/admin/seo-audit` page (not a new page — matches
+  this app's own established pattern) — popular searches, no-results
+  searches (a real content/inventory gap signal), and a volume trend.
+  100% native, populated regardless of Algolia's configuration state.
+
+### Disclosed limitation, not silently patched
+
+The brief's typo-tolerance ask has no equivalent in plain Postgres
+`ilike` without the `pg_trgm` extension. This project already has an
+open BLOCKERS.md note (#138) flagging the exact same constraint for a
+different index, requiring explicit sign-off first — same posture as
+the nginx config sign-off precedent (#243). `CREATE EXTENSION pg_trgm`
+was not run. Disclosed as a real, current limitation of the native
+path; real Algolia credentials would solve it natively whenever they
+exist.
+
+### Verification — real numbers, not fabricated
+
+`pnpm tsc --noEmit` and `pnpm eslint` (every touched file) both clean —
+including a real bug the lint pass itself caught: a synchronous
+`setState` call inside an effect (this repo's own
+`react-hooks/set-state-in-effect` rule), fixed by deriving "loading"
+state instead of storing it separately. `pnpm db:generate` + `pnpm
+db:migrate` ran for real — confirmed purely additive (one new table,
+two indexes). A throwaway `scripts/verify-algolia-search-phase.ts`
+(deleted after use) ran end-to-end against the real dev DB via
+`createCaller`: confirmed `isAlgoliaConfigured()` is `false` and every
+indexing function no-ops safely; ran 3 genuine zero-result searches
+(business/job/member) and confirmed all 3 landed in
+`search_analytics_log` with `resultCount = 0`; confirmed
+`search.suggest` returns real bounded results and is genuinely not
+logged; confirmed `admin.getSearchAnalyticsSummary` reflects the
+synthetic data; deleted every synthetic row and re-selected to confirm
+0 remained (this run also caught and fixed a real Postgres bug: `ilike`
+against `businesses.category`, an actual enum column, fails without a
+cast — fixed by matching on `name` only; 3 rows orphaned by that first
+failed run were found via a direct `psql -h 127.0.0.1 -p 5438` recount
+and cleaned up separately). `rm -rf .next && pnpm build` ran clean
+against the real `.env` with zero `ALGOLIA_*` vars set — the actual
+point of the check, confirming nothing crashes without credentials.
+`pm2 restart adm-web` — confirmed via `pm2 list` before/after that all
+other 15 processes on this shared VPS kept their exact prior
+uptime/restart counts. Live `curl` against the real
+`abudhabimalayalees.com` domain confirmed `/search` returns 200, the
+real `search.suggest` tRPC endpoint returns real data, and a real live
+`jobs.list` search request was confirmed logged into
+`search_analytics_log` via a direct `psql -h 127.0.0.1 -p 5438` select,
+then deleted and reconfirmed via re-select.

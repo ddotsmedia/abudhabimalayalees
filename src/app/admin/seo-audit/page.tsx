@@ -69,7 +69,7 @@ export const metadata: Metadata = { title: 'SEO Audit — NAP Consistency | Abu 
 export default async function AdminSeoAuditPage() {
   const ctx = await createTRPCContext({ headers: await headers() });
   const caller = createCaller(ctx);
-  const [audit, headingAudit, imageAltAudit, vitals, mobileAudit, jsonLdAudit, localSeoDashboard, citationOverview] = await Promise.all([
+  const [audit, headingAudit, imageAltAudit, vitals, mobileAudit, jsonLdAudit, localSeoDashboard, citationOverview, searchAnalytics] = await Promise.all([
     caller.admin.getNapAudit(),
     caller.admin.getHeadingAudit(),
     caller.admin.getImageAltAudit(),
@@ -79,6 +79,10 @@ export default async function AdminSeoAuditPage() {
     // SEO Phase 7.7 — Local SEO Dashboard widgets (task 4).
     caller.admin.getLocalSeoDashboard(),
     caller.admin.getCitationOverview(),
+    // Algolia Search Engine (BLOCKERS.md #248) — real search-analytics
+    // reporting, same "section on this existing admin tooling page"
+    // pattern as every widget above.
+    caller.admin.getSearchAnalyticsSummary(),
   ]);
 
   return (
@@ -642,6 +646,92 @@ export default async function AdminSeoAuditPage() {
           <ExternalLink className="size-3.5" />
         </Link>
       </div>
+
+      <h2 className="mt-12 font-heading text-lg font-semibold text-foreground">Search Analytics</h2>
+      <p className="mt-1 max-w-2xl text-sm text-text-secondary">
+        Real search activity from the last {searchAnalytics.windowDays} days ({searchAnalytics.totalSearches} total
+        searches), logged from this app&apos;s own native search across businesses, jobs, and member profiles —{' '}
+        <code className="rounded bg-muted px-1 py-0.5 text-xs">search_analytics_log</code>, a genuinely new table
+        distinct from the pre-existing <code className="rounded bg-muted px-1 py-0.5 text-xs">search_query_log</code>{' '}
+        (that one only logs a business search that returned at least one result, for its own separate &quot;popular
+        searches&quot; suggestion feature — see BLOCKERS.md #248). This table logs every real search, including
+        zero-result ones, across all 3 searchable entity types, regardless of whether Algolia is ever configured.
+      </p>
+
+      {searchAnalytics.totalSearches === 0 ? (
+        <div className="mt-6 flex flex-col items-center gap-3 rounded-lg border border-border py-16 text-center">
+          <AlertTriangle className="size-10 text-text-secondary" strokeWidth={1.5} />
+          <p className="text-text-secondary">No searches logged yet in the last {searchAnalytics.windowDays} days.</p>
+        </div>
+      ) : (
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="rounded-lg border border-border p-4">
+            <h3 className="font-medium text-foreground">Popular searches</h3>
+            <p className="mt-1 text-xs text-text-secondary">Most-searched queries, all entity types.</p>
+            {searchAnalytics.popular.length === 0 ? (
+              <p className="mt-4 text-sm text-text-secondary">No repeated searches yet.</p>
+            ) : (
+              <ul className="mt-3 flex flex-col gap-2">
+                {searchAnalytics.popular.map((row, i) => (
+                  <li key={`${row.entityType}-${row.query}-${i}`} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="truncate text-foreground">
+                      {row.query} <span className="text-xs text-text-secondary">({row.entityType})</span>
+                    </span>
+                    <span className="shrink-0 text-text-secondary">{row.searchCount}&times;</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="rounded-lg border border-border p-4">
+            <h3 className="font-medium text-foreground">No-results searches</h3>
+            <p className="mt-1 text-xs text-text-secondary">
+              Real queries with zero matches — a content/inventory gap signal, not a bug report.
+            </p>
+            {searchAnalytics.noResults.length === 0 ? (
+              <div className="mt-4 flex items-center gap-2 text-sm text-success">
+                <CheckCircle2 className="size-4" />
+                No zero-result searches in this window.
+              </div>
+            ) : (
+              <ul className="mt-3 flex flex-col gap-2">
+                {searchAnalytics.noResults.map((row, i) => (
+                  <li key={`${row.entityType}-${row.query}-${i}`} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="truncate text-foreground">
+                      {row.query} <span className="text-xs text-text-secondary">({row.entityType})</span>
+                    </span>
+                    <span className="shrink-0 text-error">{row.searchCount}&times;</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="rounded-lg border border-border p-4">
+            <h3 className="font-medium text-foreground">Search volume trend</h3>
+            <p className="mt-1 text-xs text-text-secondary">Searches per day, all entity types combined.</p>
+            {searchAnalytics.trend.length === 0 ? (
+              <p className="mt-4 text-sm text-text-secondary">No trend data yet.</p>
+            ) : (
+              <div className="mt-3 flex flex-col gap-1.5">
+                {searchAnalytics.trend.map((row) => {
+                  const maxCount = Math.max(...searchAnalytics.trend.map((r) => r.searchCount), 1);
+                  return (
+                    <div key={row.day} className="flex items-center gap-2 text-xs">
+                      <span className="w-20 shrink-0 text-text-secondary">{row.day}</span>
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full bg-gold" style={{ width: `${Math.max(4, (row.searchCount / maxCount) * 100)}%` }} />
+                      </div>
+                      <span className="w-6 text-right text-text-secondary">{row.searchCount}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
