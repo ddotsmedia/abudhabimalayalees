@@ -27,17 +27,20 @@ export function PushSubscriptionToggle() {
   const subscribe = trpc.pwa.subscribe.useMutation();
   const unsubscribe = trpc.pwa.unsubscribe.useMutation();
   const [subscription, setSubscription] = useState<PushSubscription | null>(null);
-  const [checked, setChecked] = useState(false);
+  // Lazy initializer reads `supported` synchronously at mount (not an
+  // effect) — an unsupported browser is "checked" from the very first
+  // render, so the effect below never needs to call `setChecked`
+  // itself for that branch (this codebase's `react-hooks/set-state-
+  // in-effect` rule rejects a synchronous setState in an effect body —
+  // same wall LocaleProvider/dark-mode/ScrollReveal hit before).
+  const [checked, setChecked] = useState(() => !(typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window));
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   const supported = typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window;
 
   useEffect(() => {
-    if (!supported) {
-      setChecked(true);
-      return;
-    }
+    if (!supported) return;
     navigator.serviceWorker.ready
       .then((reg) => reg.pushManager.getSubscription())
       .then((sub) => setSubscription(sub))
@@ -59,7 +62,12 @@ export function PushSubscriptionToggle() {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+        // `Uint8Array`'s type parameter (`ArrayBufferLike` vs `ArrayBuffer`)
+        // doesn't structurally satisfy DOM lib's `BufferSource` in this
+        // TypeScript/lib version — a real, narrow lib-typing mismatch,
+        // not a runtime concern (the Push API accepts any BufferSource
+        // at runtime).
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource,
       });
       const json = sub.toJSON();
       await subscribe.mutateAsync({
