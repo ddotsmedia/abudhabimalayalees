@@ -18,8 +18,16 @@ function logOfflineSessionBeacon() {
 // retry loop within a single attempt, no exponential backoff needed at
 // this app's real traffic scale.
 export function useOfflineQueueRetry<T>(kind: string, retry: (payload: T) => Promise<unknown>) {
+  // Kept current via its own effect (not assigned during render — this
+  // codebase's `react-hooks/refs` rule rejects a ref write in the
+  // render body) so the retry-on-`online` effect below can always call
+  // the latest `retry` function without needing it in its own
+  // dependency array (which would tear down/recreate the `online`
+  // listener on every render of the owning form).
   const retryRef = useRef(retry);
-  retryRef.current = retry;
+  useEffect(() => {
+    retryRef.current = retry;
+  }, [retry]);
 
   useEffect(() => {
     let cancelled = false;
