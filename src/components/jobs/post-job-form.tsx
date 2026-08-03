@@ -5,9 +5,10 @@ import { useRouter } from 'next/navigation';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { RichTextEditor } from '@/components/editor/rich-text-editor';
+import { htmlToPlainText } from '@/lib/sanitize-html';
 import {
   Select,
   SelectContent,
@@ -45,7 +46,10 @@ export function PostJobForm() {
   const [industry, setIndustry] = useState('');
   const [experienceLevel, setExperienceLevel] = useState<(typeof EXPERIENCE_VALUES)[number]>('any');
   const [skillsInput, setSkillsInput] = useState('');
-  const [description, setDescription] = useState('');
+  // PWA & Rich Text Phase 3 — same pattern as business-register-form.tsx:
+  // `description` is now derived plain text from the editor's HTML.
+  const [descriptionHtml, setDescriptionHtml] = useState('');
+  const description = htmlToPlainText(descriptionHtml);
   const [salaryMin, setSalaryMin] = useState('');
   const [salaryMax, setSalaryMax] = useState('');
   const [salaryVisible, setSalaryVisible] = useState(false);
@@ -86,6 +90,7 @@ export function PostJobForm() {
           .filter(Boolean)
           .slice(0, 20),
         description: description.trim(),
+        descriptionHtml: descriptionHtml.trim() || undefined,
         salaryMin: salaryMin ? Number(salaryMin) : undefined,
         salaryMax: salaryMax ? Number(salaryMax) : undefined,
         salaryVisible,
@@ -167,7 +172,7 @@ export function PostJobForm() {
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="description">Description</Label>
-        <Textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} rows={6} required />
+        <RichTextEditor value={descriptionHtml} onChange={setDescriptionHtml} maxLength={8000} placeholder="Describe the role, responsibilities, and requirements…" ariaLabel="Job description" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

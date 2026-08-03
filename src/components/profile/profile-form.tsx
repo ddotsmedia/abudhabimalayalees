@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { RichTextEditor } from '@/components/editor/rich-text-editor';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { UAE_AREA_VALUES } from '@/server/db/schema/enums';
@@ -37,6 +38,7 @@ type MemberProfile = {
   keralaDistrict: string | null;
   joinedYear: number | null;
   bio: string | null;
+  bioHtml: string | null;
   education: string | null;
   experience: string | null;
   showOnDirectory: boolean;
@@ -100,7 +102,12 @@ function ProfileFormFields({
   );
   const [keralaDistrict, setKeralaDistrict] = useState(profile?.keralaDistrict ?? '');
   const [joinedYear, setJoinedYear] = useState(profile?.joinedYear ? String(profile.joinedYear) : '');
-  const [bio, setBio] = useState(profile?.bio ?? '');
+  // PWA & Rich Text Phase 3 — replaces plain `bio` state with the new
+  // RichTextEditor's HTML output, seeded from the previously-saved
+  // `bioHtml` when present, else wrapping the legacy plain `bio` in a
+  // single paragraph so an existing plain-text bio still shows up
+  // correctly in the new editor rather than appearing empty.
+  const [bioHtml, setBioHtml] = useState(profile?.bioHtml ?? (profile?.bio ? `<p>${profile.bio.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>` : ''));
   const [education, setEducation] = useState(profile?.education ?? '');
   const [experience, setExperience] = useState(profile?.experience ?? '');
   const [showOnDirectory, setShowOnDirectory] = useState(profile?.showOnDirectory ?? true);
@@ -146,7 +153,7 @@ function ProfileFormFields({
         uaeArea: uaeArea || undefined,
         keralaDistrict: keralaDistrict.trim() || undefined,
         joinedYear: joinedYear ? Number(joinedYear) : undefined,
-        bio: bio.trim() || undefined,
+        bioHtml: bioHtml.trim() || undefined,
         education: education.trim() || undefined,
         experience: experience.trim() || undefined,
         showOnDirectory,
@@ -266,7 +273,7 @@ function ProfileFormFields({
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="bio">Bio</Label>
-        <Textarea id="bio" value={bio} onChange={(e) => setBio(e.target.value)} rows={4} maxLength={4000} />
+        <RichTextEditor value={bioHtml} onChange={setBioHtml} maxLength={4000} placeholder="Tell the community about yourself…" ariaLabel="Bio" />
       </div>
 
       <div className="flex flex-col gap-1.5">

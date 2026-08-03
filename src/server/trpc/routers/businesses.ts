@@ -2735,6 +2735,7 @@ export const businessesRouter = createTRPCRouter({
           id: businessReviews.id,
           rating: businessReviews.rating,
           reviewText: businessReviews.reviewText,
+          reviewTextHtml: businessReviews.reviewTextHtml,
           ownerReplyText: businessReviews.ownerReplyText,
           ownerRepliedAt: businessReviews.ownerRepliedAt,
           createdAt: businessReviews.createdAt,

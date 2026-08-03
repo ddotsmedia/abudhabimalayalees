@@ -11,6 +11,7 @@ import { getServerCaller } from '@/lib/trpc/server';
 import { getPageMetadata } from '@/lib/metadata';
 import { ApplyTrackingLink } from '@/components/jobs/apply-tracking-link';
 import { buildJobPostingSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
+import { RichTextContent } from '@/components/editor/rich-text-content';
 
 const EXPERIENCE_LABELS: Record<string, string> = {
   entry: 'Entry level',
@@ -141,7 +142,11 @@ export default async function JobDetailPage({
               </div>
             )}
 
-            <p className="whitespace-pre-line text-sm text-foreground/90">{job.description}</p>
+            {job.descriptionHtml ? (
+              <RichTextContent html={job.descriptionHtml} className="text-sm text-foreground/90" />
+            ) : (
+              <p className="whitespace-pre-line text-sm text-foreground/90">{job.description}</p>
+            )}
 
             <div className="border-t border-border pt-4">
               {job.applyMethod === 'external_url' && job.applyUrl ? (

@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StarRow } from '@/components/classifieds/classified-rating';
+import { RichTextEditor } from '@/components/editor/rich-text-editor';
+import { RichTextContent } from '@/components/editor/rich-text-content';
 
 // Business Directory Phase 1.2 task 3 — owner-only, only on a review
 // that's already `approved` (see businesses.respondToReview's own
@@ -49,19 +51,19 @@ function OwnerReplyForm({ reviewId }: { reviewId: string }) {
 function SubmitReviewForm({ businessId }: { businessId: string }) {
   const utils = trpc.useUtils();
   const [rating, setRating] = useState(0);
-  const [reviewText, setReviewText] = useState('');
+  const [reviewTextHtml, setReviewTextHtml] = useState('');
   const submitReview = trpc.businesses.submitReview.useMutation({
     onSuccess: () => {
       utils.businesses.getReviews.invalidate({ businessId });
       setRating(0);
-      setReviewText('');
+      setReviewTextHtml('');
     },
   });
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (rating < 1) return;
-    submitReview.mutate({ businessId, rating, reviewText: reviewText.trim() || undefined });
+    submitReview.mutate({ businessId, rating, reviewTextHtml: reviewTextHtml.trim() || undefined });
   };
 
   if (submitReview.isSuccess) {
@@ -76,7 +78,7 @@ function SubmitReviewForm({ businessId }: { businessId: string }) {
     <form onSubmit={onSubmit} className="flex flex-col gap-2">
       <p className="text-sm font-medium text-foreground">Write a review</p>
       <StarRow value={rating} size="size-6" interactive onChange={setRating} />
-      <Textarea value={reviewText} onChange={(e) => setReviewText(e.target.value)} placeholder="Share your experience with this business (optional)" rows={3} />
+      <RichTextEditor value={reviewTextHtml} onChange={setReviewTextHtml} maxLength={2000} placeholder="Share your experience with this business (optional)" ariaLabel="Review text" />
       {submitReview.error && <p className="text-sm text-error">{submitReview.error.message}</p>}
       <Button type="submit" size="sm" disabled={rating < 1 || submitReview.isPending} className="w-fit bg-gold text-foreground hover:bg-gold/85">
         {submitReview.isPending ? 'Submitting...' : 'Submit review'}
@@ -120,7 +122,11 @@ export function BusinessReviewsSection({ businessId, businessOwnerId }: { busine
                 <span className="text-sm font-medium text-foreground">{r.reviewerName}</span>
                 <StarRow value={r.rating} />
               </div>
-              {r.reviewText && <p className="mt-1.5 text-sm text-foreground/90">{r.reviewText}</p>}
+              {r.reviewTextHtml ? (
+                <RichTextContent html={r.reviewTextHtml} className="mt-1.5 text-sm text-foreground/90" />
+              ) : (
+                r.reviewText && <p className="mt-1.5 text-sm text-foreground/90">{r.reviewText}</p>
+              )}
               <p className="mt-1 text-xs text-text-secondary">{new Date(r.createdAt).toLocaleDateString('en-GB')}</p>
 
               {r.ownerReplyText ? (

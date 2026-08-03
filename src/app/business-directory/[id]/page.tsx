@@ -32,6 +32,7 @@ import { InquiryButton } from '@/components/business-directory/inquiry-button';
 import { BusinessComparisonPicker } from '@/components/business-directory/business-comparison-picker';
 import { getServerLocale } from '@/lib/i18n/server';
 import { translate } from '@/lib/i18n/translate';
+import { RichTextContent } from '@/components/editor/rich-text-content';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata.
 // `getById` already gates to `status: 'published'` (see businesses.ts),
@@ -320,8 +321,10 @@ export default async function BusinessDetailPage({
               )}
             </div>
 
-            {business.description && (
-              <p className="max-w-md text-sm text-foreground/90">{business.description}</p>
+            {business.descriptionHtml ? (
+              <RichTextContent html={business.descriptionHtml} className="max-w-md text-sm text-foreground/90" />
+            ) : (
+              business.description && <p className="max-w-md text-sm text-foreground/90">{business.description}</p>
             )}
 
             <SocialLinksDisplay links={socialLinks} />

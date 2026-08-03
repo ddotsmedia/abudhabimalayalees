@@ -23,6 +23,7 @@ import { TimelineSection } from '@/components/directory/timeline-section';
 import { EarnedBadges } from '@/components/directory/earned-badges';
 import { SimilarProfilesSection } from '@/components/directory/similar-profiles-section';
 import { TrustScoreCard } from '@/components/directory/trust-score-card';
+import { RichTextContent } from '@/components/editor/rich-text-content';
 import { EndorsedSkillsSection } from '@/components/directory/endorsed-skills-section';
 import { AchievementsSection } from '@/components/directory/achievements-section';
 import { PresenceDot } from '@/components/directory/presence-dot';
@@ -266,7 +267,11 @@ export default async function MemberDetailPage({
               </Link>
             )}
 
-            {!member.restricted && member.bio && <p className="max-w-md text-sm text-foreground/90">{member.bio}</p>}
+            {!member.restricted && member.bioHtml ? (
+              <RichTextContent html={member.bioHtml} className="max-w-md text-sm text-foreground/90" />
+            ) : (
+              !member.restricted && member.bio && <p className="max-w-md text-sm text-foreground/90">{member.bio}</p>
+            )}
 
             {!member.restricted && member.videoIntroUrl && (
               <VideoIntroAutoplayPlayer videoUrl={member.videoIntroUrl} videoThumbnailUrl={member.videoIntroThumbnailUrl} />

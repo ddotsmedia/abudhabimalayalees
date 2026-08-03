@@ -22,6 +22,8 @@ import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { RichTextEditor } from '@/components/editor/rich-text-editor';
+import { htmlToPlainText } from '@/lib/sanitize-html';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -148,7 +150,17 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
   // `onSubmit`'s own check below).
   const [selectedCategory, setSelectedCategory] = useState<SelectedCategory | null>(null);
   const [showAiCategorySuggestion, setShowAiCategorySuggestion] = useState(false);
-  const [description, setDescription] = useState('');
+  // PWA & Rich Text Phase 3 — replaces the old plain `description`
+  // state with the new RichTextEditor's raw HTML output. `description`
+  // (plain) is now a derived value (`htmlToPlainText`), computed at the
+  // few points that need it (draft snapshot, submit payload) rather
+  // than tracked as a second state — the server re-derives the
+  // authoritative plain text from `descriptionHtml` anyway once it's
+  // present (see businesses.ts's own `resolveRichTextFields` call), so
+  // this client-side derivation only needs to be "close enough" for
+  // the draft-resume/empty-check logic below.
+  const [descriptionHtml, setDescriptionHtml] = useState('');
+  const description = htmlToPlainText(descriptionHtml);
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   // Business Registration Steps 3-4 — Step 3's "Secondary phone
@@ -246,7 +258,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
     name,
     businessType,
     selectedCategory,
-    description,
+    descriptionHtml,
     phone,
     email,
     area,
@@ -261,7 +273,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
     if (typeof snapshot.name === 'string') setName(snapshot.name);
     if (snapshot.businessType) setBusinessType(snapshot.businessType as BusinessType);
     if (snapshot.selectedCategory) setSelectedCategory(snapshot.selectedCategory as SelectedCategory);
-    if (typeof snapshot.description === 'string') setDescription(snapshot.description);
+    if (typeof snapshot.descriptionHtml === 'string') setDescriptionHtml(snapshot.descriptionHtml);
     if (typeof snapshot.phone === 'string') setPhone(snapshot.phone);
     if (typeof snapshot.email === 'string') setEmail(snapshot.email);
     if (typeof snapshot.area === 'string') setArea(snapshot.area);
@@ -275,7 +287,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
   const saveDraftNow = async () => {
     const snapshot = buildDraftSnapshot();
     // Nothing worth resuming yet — an all-empty form isn't a draft.
-    if (!snapshot.name && !snapshot.selectedCategory && !snapshot.description) return;
+    if (!snapshot.name && !snapshot.selectedCategory && !snapshot.descriptionHtml) return;
     setIsSavingDraft(true);
     try {
       localStorage.setItem(LOCAL_DRAFT_KEY, JSON.stringify(snapshot));
@@ -347,6 +359,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
         categoryId: selectedCategory.id,
         businessType: businessType ?? undefined,
         description: description.trim() || undefined,
+        descriptionHtml: descriptionHtml.trim() || undefined,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
         alternatePhone: alternatePhone.trim() || undefined,
@@ -646,7 +659,8 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
                     <button
                       type="button"
                       onClick={() => {
-                        setDescription(aiDescription.data!.description!);
+                        const escaped = aiDescription.data!.description!.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                        setDescriptionHtml(`<p>${escaped}</p>`);
                         setAiDescriptionRequested(false);
                       }}
                       className="w-fit rounded-full px-2.5 py-1 font-medium text-white"
@@ -667,8 +681,13 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
                 pre-existing business description already stored past
                 500 -- this is a new, tighter UI-level cap for a NEW
                 registration only, not a retroactive column shrink. */}
-            <Textarea id="bizDescription" value={description} onChange={(e) => setDescription(e.target.value.slice(0, 500))} rows={3} maxLength={500} />
-            <p className="self-end text-xs text-text-secondary">{description.length}/500</p>
+            <RichTextEditor
+              value={descriptionHtml}
+              onChange={setDescriptionHtml}
+              maxLength={500}
+              placeholder="Describe your business…"
+              ariaLabel={t('businessRegister.description')}
+            />
           </div>
 
           {/* Advanced Business Registration Form, round 2 -- Step 2's
