@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Eye, Users, TrendingUp, Minus, Download, UserRound } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Eye, Users, TrendingUp, Minus, Download, UserRound, Award } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, Line, LineChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -20,6 +20,7 @@ const TABS = [
   { key: 'overview' as const, label: 'Overview' },
   { key: 'views' as const, label: 'Who Viewed Your Profile' },
   { key: 'occupations' as const, label: 'Top Visitor Industries' },
+  { key: 'skills' as const, label: 'My Skills' },
 ];
 
 function formatChartDate(iso: string) {
@@ -48,13 +49,14 @@ function downloadCsv(csv: string, filename: string) {
 
 // Engagement Phase 5, re-prompted — Feature 1.
 export function AnalyticsSection() {
-  const [tab, setTab] = useState<'overview' | 'views' | 'occupations'>('overview');
+  const [tab, setTab] = useState<'overview' | 'views' | 'occupations' | 'skills'>('overview');
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [page, setPage] = useState(0);
   const utils = trpc.useUtils();
 
   const { data: analytics, isLoading: analyticsLoading } = trpc.members.getProfileAnalytics.useQuery({ days });
   const { data: viewsData, isLoading: viewsLoading } = trpc.members.getProfileViews.useQuery({ days, limit: 20, offset: page * 20 });
+  const { data: skillBreakdown, isLoading: skillsLoading } = trpc.members.getSkillEndorsementBreakdown.useQuery(undefined, { enabled: tab === 'skills' });
   const exportCsv = trpc.members.exportProfileViewsCSV.useQuery({ days }, { enabled: false });
 
   const handleExport = async () => {
@@ -210,6 +212,51 @@ export function AnalyticsSection() {
                   ))}
                 </tbody>
               </table>
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === 'skills' && (
+        <div className="flex flex-col gap-6">
+          {skillsLoading ? (
+            <Skeleton className="h-64 rounded-lg" />
+          ) : !skillBreakdown || skillBreakdown.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 py-16 text-center">
+              <Award className="size-8 text-text-secondary" strokeWidth={1.5} />
+              <p className="text-text-secondary">No endorsements yet. Ask a fellow member to endorse one of your skills.</p>
+            </div>
+          ) : (
+            <>
+              <div className="rounded-lg border border-border bg-card p-4 shadow-sm sm:p-6">
+                <h2 className="mb-4 font-heading text-base font-medium text-foreground">Endorsements per skill</h2>
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={skillBreakdown} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" className="stroke-border" horizontal={false} />
+                      <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <YAxis type="category" dataKey="skill" width={120} tick={{ fontSize: 11 }} />
+                      <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} formatter={(v: number) => [v, 'Endorsements']} />
+                      <Bar dataKey="count" fill="#c9a13b" radius={[0, 3, 3, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-border bg-card p-4 shadow-sm sm:p-6">
+                <h2 className="mb-4 font-heading text-base font-medium text-foreground">Skills breakdown</h2>
+                <div className="h-72 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <RadarChart data={skillBreakdown} margin={{ top: 8, right: 24, left: 24, bottom: 8 }}>
+                      <PolarGrid className="stroke-border" />
+                      <PolarAngleAxis dataKey="skill" tick={{ fontSize: 11 }} />
+                      <PolarRadiusAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+                      <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} formatter={(v: number) => [v, 'Endorsements']} />
+                      <Radar name="Endorsements" dataKey="count" stroke="#c9a13b" fill="#c9a13b" fillOpacity={0.35} />
+                    </RadarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
             </>
           )}
         </div>

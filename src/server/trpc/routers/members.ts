@@ -2207,6 +2207,28 @@ export const membersRouter = createTRPCRouter({
       };
     }),
 
+  // ECharts dashboards brief's "My Endorsements Trend"/"Skills Breakdown"
+  // (bar + radar) — real endorsement counts per skill for the current
+  // member, from the existing `skill_endorsements` table (Engagement
+  // Phase 5). Soft-deleted (revoked) endorsements are excluded, same
+  // "deletedAt IS NULL" convention that table's own unique index uses.
+  // Top 10, not the full catalog — a radar with more than ~10 axes is
+  // unreadable regardless of the underlying data.
+  getSkillEndorsementBreakdown: protectedProcedure.query(async ({ ctx }) => {
+    const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    if (!member) return [];
+
+    const rows = await ctx.db
+      .select({ skill: skillEndorsements.skill, total: count() })
+      .from(skillEndorsements)
+      .where(and(eq(skillEndorsements.endorsedMemberId, member.id), sql`${skillEndorsements.deletedAt} is null`))
+      .groupBy(skillEndorsements.skill)
+      .orderBy(desc(count()))
+      .limit(10);
+
+    return rows.map((r) => ({ skill: r.skill, count: r.total }));
+  }),
+
   exportProfileViewsCSV: protectedProcedure
     .input(z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30) }))
     .query(async ({ ctx, input }) => {
