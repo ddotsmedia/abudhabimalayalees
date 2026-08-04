@@ -14016,3 +14016,65 @@ real `search.suggest` tRPC endpoint returns real data, and a real live
 `jobs.list` search request was confirmed logged into
 `search_analytics_log` via a direct `psql -h 127.0.0.1 -p 5438` select,
 then deleted and reconfirmed via re-select.
+
+## Dashboard Analytics Gap-Fill — ECharts Brief (2026-08-04)
+
+Brief asked for Apache ECharts dashboards (admin/user/business-owner,
+~15 chart components, new tRPC routers). Gap-audited first: this app
+already has extensive recharts-based analytics (`/admin/analytics`,
+`/profile/analytics`, `/dashboard`, `/classifieds/analytics`), and
+adding ECharts would run a second charting library alongside the
+established one for mostly-overlapping chart types. Flagged the
+conflict via `AskUserQuestion`; user chose gap-fill only — no new
+dependency, build the genuinely missing chart types (funnel, gauge,
+bubble/scatter, radar, two distribution pies) with recharts. Full
+write-up, including what was deliberately skipped and why, in
+BLOCKERS.md #249.
+
+### What was built, real end-to-end
+
+- `adminAnalyticsRouter`: `getMemberAreaDistribution` (Abu Dhabi
+  sub-district breakdown, honestly *not* labeled "by emirate"),
+  `getBusinessEmirateDistribution` (admin-scoped, real 7-emirate data),
+  `getCategoryBreakdown` (business count × avg rating × review count,
+  scatter/bubble), `getConversionFunnel` (signup → email verified →
+  profile ≥50% → first activity, using `profileViews.viewerMemberId`
+  as the real activity signal), `getMarketplaceVolumeComparison`
+  (current vs. prior 30 days, feeding a gauge — no fabricated MRR
+  target).
+- `members.getSkillEndorsementBreakdown` — real per-skill endorsement
+  counts, feeding a new "My Skills" tab (bar + radar) on
+  `/profile/analytics`.
+- All 5 new admin charts added to `admin-analytics.tsx` below the
+  existing 4-chart grid; every chart reuses this app's existing
+  dataviz-skill-validated 8-slot categorical palette (already used by
+  `profile-strength-pie-chart.tsx`) rather than inventing new colors.
+
+### Disclosed limitation, not silently patched
+
+Skipped, with reasoning (BLOCKERS.md #249 has the full detail): a
+literal UAE geographic heatmap (real lat/lng coverage is sparse — no
+Google Places key configured), "Job Applications Flow" with
+Pending/Accepted/Rejected statuses (no application-management system
+exists, only click-intent tracking), and a standalone
+`/business-dashboard` route (no such route exists in this app's IA,
+and most of that dashboard's brief items — customer locations,
+per-business revenue — have no backing data anywhere in this schema).
+
+### Verification — real numbers, not fabricated
+
+`pnpm tsc --noEmit` and `pnpm eslint` (all 4 touched files) clean. A
+throwaway `scripts/verify-dashboard-gaps.ts` (deleted after use) ran
+end-to-end against the real dev DB via `createCaller`: synthetic
+user/member/business/review/endorsement rows inserted, all 6 new
+procedures confirmed returning correct values matching that synthetic
+data exactly, a non-admin caller confirmed FORBIDDEN on the new admin
+procedures, then every synthetic row deleted and re-selected to
+confirm 0 remained. `rm -rf .next && pnpm build` ran clean both before
+push and after the real `git pull` on the VPS. `pm2 restart adm-web`
+— confirmed via `pm2 list` before/after that all other 15 processes on
+this shared VPS kept their exact prior uptime/restart counts. Live
+`curl` against the real `abudhabimalayalees.com` domain: `/admin
+/analytics` and `/profile/analytics` both correctly 307 (auth-gated),
+`/` returns 200, and the real `adminAnalytics.getConversionFunnel`
+tRPC endpoint returns a clean 401 UNAUTHORIZED rather than a 500.

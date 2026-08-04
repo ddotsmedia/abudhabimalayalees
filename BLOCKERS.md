@@ -14608,3 +14608,105 @@ instruction and may need revisiting.
      direct `psql -h 127.0.0.1 -p 5438` select (per this project's own
      "never trust `docker exec psql`" lesson, entry referenced in
      MEMORY.md), then deleted and reconfirmed via re-select.
+
+249. **"Apache ECharts Dashboards" brief (2026-08-04) — named a second
+     charting library conflicting with the app's established `recharts`
+     choice, and much of its scope was already shipped.** The brief
+     asked to install `echarts`/`echarts-for-react` and build ~15 chart
+     components (admin/user/business-owner dashboards) from scratch.
+     `/admin/analytics` already had real recharts-based User Growth,
+     Business Registration, and Job Postings trend charts (Admin Panel
+     Upgrade phase); `/profile/analytics`, `/dashboard`, and
+     `/classifieds/analytics` already covered profile views and seller
+     analytics. Flagged the library conflict via `AskUserQuestion`
+     before writing any code, same posture as entry #246's Radix-vs-
+     Base-UI flag — user chose **gap-fill only**: no new dependency,
+     build just the genuinely missing chart *types* (funnel, gauge,
+     bubble/scatter, radar, two distribution pies) with recharts.
+
+     **Real gaps closed, all backed by real data already in this
+     schema** (`adminAnalyticsRouter` + `members` router, no
+     migration — every column/table already existed):
+     - `getMemberAreaDistribution` — **not** relabeled "by emirate":
+       `members.uaeArea` is a closed enum of Abu Dhabi sub-districts
+       (Al Ain/Musaffah/Khalifa City/etc, see enums.ts's own comment),
+       not a multi-emirate breakdown. Calling it "by emirate" would
+       have misrepresented what this column actually captures — same
+       "don't fabricate breadth the data doesn't have" posture as entry
+       #241's NAP disclosure.
+     - `getBusinessEmirateDistribution` — the real 7-emirate data
+       (`businesses.emirate`), admin-scoped (any status) sibling of the
+       existing public `analytics.getBusinessesByEmirate` (published-
+       only, used by the directory's own filter buttons).
+     - `getCategoryBreakdown` — business count × avg approved-review
+       rating × approved-review count per category, feeding a
+       scatter/bubble chart.
+     - `getConversionFunnel` — signup → email verified → profile ≥50%
+       complete (same threshold entry #116's account-activation gate
+       already uses) → first activity. "First activity" deliberately
+       reads `profileViews.viewerMemberId` (a real acting-member
+       signal), not `memberViewLog` (a passive "was viewed" counter
+       with zero viewer identity) — the two tables look
+       interchangeable by name but aren't, and the wrong one would have
+       silently measured nothing.
+     - `getMarketplaceVolumeComparison` — current vs. prior 30-day
+       marketplace volume, feeding a gauge. No fabricated "MRR target"
+       exists anywhere in this app (same disclosed gap as
+       `getMarketplaceVolume`'s own "Marketplace Transaction Volume,
+       not Revenue" relabeling) — period-over-period comparison is the
+       only honest gauge signal available.
+     - `members.getSkillEndorsementBreakdown` — real per-skill
+       endorsement counts (`skill_endorsements`, excluding soft-deleted
+       rows) for the current member, feeding a new "My Skills" tab
+       (bar + radar) on `/profile/analytics`.
+
+     **Deliberately not built, disclosed rather than faked:** a literal
+     UAE geographic heatmap (mapbox-gl is already a dependency, but
+     real business `latitude`/`longitude` coverage is sparse — no
+     Google Places key configured since Registration Phase 7.2 — so a
+     true density heatmap would mostly be blank; the emirate pie above
+     is the honest granularity this data actually supports); "Job
+     Applications Flow" with Pending/Accepted/Rejected statuses (this
+     app has no application-management system at all, only
+     `job_application_clicks` as an apply-*intent* signal, per
+     `job-application-clicks.ts`'s own documented scope — fabricating
+     accept/reject states would misrepresent a feature that doesn't
+     exist); and a standalone `/business-dashboard` route (no such
+     route exists in this app's IA — business owners already work from
+     `/business-settings/*` — and most of that dashboard's brief items
+     have no backing data: no customer/location entity, no
+     subscription/revenue system for individual businesses).
+
+     **Palette**: every new chart reuses this app's existing dataviz-
+     skill-validated 8-slot categorical palette (the same hexes already
+     used by `profile-strength-pie-chart.tsx`) rather than inventing
+     new colors — "Not set"/"Other" buckets fold into the muted gray
+     instead of consuming a categorical slot, matching that component's
+     own convention.
+
+     **Verification.** `pnpm tsc --noEmit` and `pnpm eslint` (all 4
+     touched files) both clean. A throwaway
+     `scripts/verify-dashboard-gaps.ts` (deleted after use) ran against
+     the real dev DB via `createCaller`: inserted synthetic
+     user/member/business/review/endorsement rows (two members, one
+     business, one review, one cross-member endorsement — a real CHECK
+     constraint correctly rejected a self-endorse attempt during
+     drafting, fixed by using two distinct members), confirmed all 5
+     new `adminAnalytics` procedures and the new `members` procedure
+     return correct real values matching the synthetic data exactly
+     (area/emirate counts, category avg rating 4.0/1 review,
+     funnel counts distinguishing the completed-profile member from the
+     incomplete one, real 0/0 volume comparison with no transactions),
+     confirmed a non-admin caller is correctly FORBIDDEN on the new
+     admin procedures, then deleted every synthetic row and re-selected
+     to confirm 0 remained. `rm -rf .next && pnpm build` ran clean
+     twice (once pre-push against the working tree, once post-`git
+     pull` on the exact pushed commit). `pm2 restart adm-web` —
+     confirmed via `pm2 list` before/after that all other 15 processes
+     on this shared VPS kept their exact prior uptime/restart counts.
+     Live `curl` against the real `abudhabimalayalees.com` domain:
+     `/admin/analytics` and `/profile/analytics` both correctly 307
+     (auth-gated, unauthenticated), `/` returns 200, and the real
+     `adminAnalytics.getConversionFunnel` tRPC endpoint returns a clean
+     401 UNAUTHORIZED rather than a 500 — confirming the deployed code
+     path is live and enforcing auth, not crashing.
