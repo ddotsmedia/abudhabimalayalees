@@ -14078,3 +14078,95 @@ this shared VPS kept their exact prior uptime/restart counts. Live
 /analytics` and `/profile/analytics` both correctly 307 (auth-gated),
 `/` returns 200, and the real `adminAnalytics.getConversionFunnel`
 tRPC endpoint returns a clean 401 UNAUTHORIZED rather than a 500.
+
+## Playwright E2E Testing, round 2 (2026-08-04)
+
+Gap-audited the real `e2e/` suite from BLOCKERS.md #247 (2026-08-03)
+against the app's actual routes before writing anything: its 5 specs
+covered professional/business registration, job apply-click,
+search/filter, and admin (correctly skipped, no credentials). Genuinely
+missing: login/logout, forgot-password, classifieds (browse, posting,
+and the buyer/seller messaging from Classifieds Phase 9.1), events
+browse, members directory browse/404, and `/notifications`' route
+gating. Full write-up, including two real infra findings this round
+surfaced, in BLOCKERS.md #250.
+
+### What was built
+
+- `e2e/public-workflows.spec.ts` — 8 tests needing **zero** real
+  signups: login form render, wrong-credentials real alert,
+  forgot-password's real "Check your email" confirmation, both
+  `/classifieds/new` and `/notifications` redirecting an anonymous
+  visitor to `/login`, classifieds/events/directory browse pages, and a
+  nonexistent member id real-404ing.
+- `e2e/account-lifecycle.spec.ts` — every scenario that genuinely needs
+  a real session, bundled into **one** real signup (not one per
+  scenario): logout via the real `UserMenu` dropdown → confirmed the
+  session is actually gone by re-hitting `/notifications` → real
+  re-login → `/notifications`' real empty state for a fresh account →
+  posting a real classified through `/classifieds/new` → confirming
+  `MessageSellerButton` is correctly absent for the listing's own owner
+  → a fresh incognito `browser.newContext()` (not a second signup)
+  confirming the same button **is** visible to an anonymous non-owner
+  and correctly redirects to `/login` on click.
+- `helpers/constants.ts`/`db.ts`/`global-teardown.ts` gained
+  `TEST_CLASSIFIED_TITLE_PREFIX`/`cleanupTestClassifiedsByTitle`,
+  mirroring #247's own job/business helpers, as a safety-net sweep.
+
+### Why one signup, not four
+
+#247's existing account-creating specs already spend 2 of the app's
+real `3, 60*60` `register:${ip}` limit per suite run. A naive one-
+signup-per-new-workflow design (login lifecycle, classifieds, buyer/
+seller messaging as separate specs) would have pushed a full run to 4+
+signups and guaranteed a failure — the exact failure mode
+`playwright.config.ts`'s own `retries: 0` comment already warns about.
+Messaging specifically was scoped down to what a single account can
+prove: the owner-side gate (button correctly absent) plus the
+anonymous-non-owner gate (button visible, redirects to login) — real,
+two-party message *sending* would need a second real account and was
+not attempted.
+
+### Two real findings, disclosed not fixed
+
+1. **Nginx's `login` zone (`rate=5r/m`, `burst=3`, first found in #247)
+   throttles far more than signup traffic.** `SiteHeader`'s `UserMenu`
+   calls `/api/auth/get-session` on every page navigation — confirmed
+   live in Nginx's own `error.log` firing from plain page loads with no
+   sign-in involved. `public-workflows.spec.ts`'s forgot-password test
+   passes standalone but reliably 503s run after the file's other 7
+   tests. Not fixed — touching Nginx needs sign-off per CLAUDE.md's
+   standing rule. Flagged for the user: this is very likely already
+   causing occasional real-visitor 503s during ordinary fast browsing,
+   not just this test suite.
+2. **Headless Chromium itself crashed twice on this shared VPS**
+   ("This page couldn't load") when `account-lifecycle.spec.ts`
+   originally visited `/` before opening the user menu — traced via the
+   failed run's own `trace.zip`: every captured request was a clean
+   `200`, and the crash followed a burst of simultaneous Next.js
+   `<Link>`-prefetch requests the homepage's large nav/footer triggers.
+   A real headless-browser resource-contention issue on this small
+   shared VPS, not an app or Nginx bug (nothing in Nginx's error log
+   either time). Worked around by using `/profile` instead of `/` for
+   that step — same real dropdown, far fewer prefetchable links.
+
+### Verification — honestly partial
+
+`pnpm tsc --noEmit` clean project-wide. `public-workflows.spec.ts`'s 8
+tests all pass individually (finding #1 above is the file's own one
+flaky case, disclosed in its own header comment, not a bug).
+`search-filter`/`job-application`/`admin-operations` specs (no signup
+needed) re-ran clean after this round's helper edits — no regression to
+#247's shared fixtures. **`account-lifecycle.spec.ts` has not yet
+completed one full clean run**: this round's own debugging (fixing the
+dropdown selector, then the homepage-crash) consumed all 3 real
+signups this session had left, confirmed via a direct account-free
+probe (`POST /api/auth/sign-up/email` → `"Try again in 48 minutes"`).
+Every step it exercises has real partial evidence (3/3 signups
+succeeded; the fixed dropdown opened correctly before the unrelated
+homepage crash; every selector was read from real source, same as
+elsewhere in this round) but a single successful pass end-to-end is
+genuinely pending the real rate-limit cooldown — see BLOCKERS.md #250
+for exactly what to re-run once it clears. No `pnpm build`/`pm2
+restart` this round: every change lives under `e2e/`, which the running
+app never imports.

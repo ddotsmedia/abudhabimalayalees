@@ -14710,3 +14710,111 @@ instruction and may need revisiting.
      `adminAnalytics.getConversionFunnel` tRPC endpoint returns a clean
      401 UNAUTHORIZED rather than a 500 — confirming the deployed code
      path is live and enforcing auth, not crashing.
+
+250. **Playwright E2E Testing, round 2 (2026-08-04) — gap-audited entry
+     #247's suite, added 2 new spec files, and found the 5r/m Nginx
+     `login` zone (already known from #247) is worse than previously
+     scoped.** Gap-audit first: #247's 5 specs covered professional/
+     business registration, job apply-click, search/filter, and admin
+     (correctly `test.skip()`'d, no credentials). Genuinely uncovered:
+     login/logout, forgot-password, classifieds (browse/post/buyer-
+     seller messaging — Classifieds Phase 9.1), events browse, members
+     directory browse/404, and `/notifications`' route gating. Every
+     selector below was read from the real component source first
+     (`login-form.tsx`, `forgot-password-form.tsx`, `user-menu.tsx`,
+     `post-classified-form.tsx`, `message-seller-button.tsx`,
+     `classifieds/[id]/page.tsx`, `events-browser.tsx`, `en.json`'s
+     `directory` keys, `middleware.ts`'s `PROTECTED_PREFIXES`), same
+     discipline as #247's own specs.
+
+     **Signup-budget discipline, the actual design constraint.** #247's
+     2 existing account-creating specs already spend 2 of the app's real
+     `3, 60*60` `register:${ip}` limit (`src/lib/auth.ts`) per suite run.
+     That left exactly 1 slot for every new authenticated scenario this
+     round needed (logout/login lifecycle, `/notifications`, posting a
+     real classified). Rather than one signup per new spec file (which
+     would 4x the run), `e2e/account-lifecycle.spec.ts` bundles all of
+     them into ONE real account, verified via a fresh incognito
+     `browser.newContext()` (not a second signup) for the anonymous,
+     non-owner "Message Seller" gating check. `e2e/public-workflows.spec.ts`
+     holds everything reachable with **zero** signups (8 tests: login
+     form render, wrong-credentials alert, forgot-password confirmation,
+     both `/classifieds/new` and `/notifications` redirect-gating,
+     classifieds/events/directory browse, a nonexistent-member 404).
+     Added `TEST_CLASSIFIED_TITLE_PREFIX` + `cleanupTestClassifiedsByTitle`
+     (mirrors #247's own job/business helpers) to `helpers/constants.ts`/
+     `db.ts`/`global-teardown.ts` as a safety-net sweep, even though
+     `classifieds.posterId` is a real `onDelete: 'cascade'` FK — deleting
+     the synthetic user already removes its listings, confirmed by
+     reading `classifieds.ts`'s own schema before relying on it.
+
+     **Real finding #1 — the #247-documented Nginx `login` zone
+     (`rate=5r/m`, `burst=3`) throttles far more than signup traffic.**
+     `SiteHeader`'s `UserMenu` calls `/api/auth/get-session` on **every**
+     page navigation, not just real sign-in attempts — confirmed live via
+     Nginx's own `error.log` (`limiting requests ... zone "login"`)
+     firing repeatedly from plain `page.goto()` calls to `/classifieds`,
+     `/directory`, `/events` with no login/signup involved at all. The
+     same `public-workflows.spec.ts` forgot-password test passes cleanly
+     in isolation (`-g 'forgot-password flow'`) but reliably 503s when
+     run after the file's other 7 tests' page loads — a real, reproducible
+     capacity problem, not test flakiness. Disclosed in the spec file
+     itself (not silently retried — this suite's own `retries: 0`
+     convention from #247 treats a rate-limit-shaped failure as a real
+     signal). **Not fixed**: touching Nginx needs explicit sign-off per
+     the standing "no session touches Nginx" rule in CLAUDE.md. Flagged
+     for the user: either move `/api/auth/get-session` out of the
+     `login` zone (it's a passive read, not a credential attempt) or
+     raise `rate=5r/m`/`burst=3` — this is very likely already causing
+     occasional real-user 503s on ordinary fast browsing, not just this
+     suite.
+
+     **Real finding #2 — headless Chromium crashed outright (twice) on
+     this shared VPS, unrelated to the app.** `account-lifecycle.spec.ts`
+     originally navigated to `/` before opening the user-menu dropdown;
+     twice, Chromium's own network/render process died mid-test ("This
+     page couldn't load") with the test timeout the only symptom. Traced
+     via the failed run's own `trace.zip` network log: every captured
+     request through the crash was a clean `200`, and the last ~15
+     requests before the silence were a simultaneous burst of Next.js
+     `<Link>`-prefetch RSC fetches the public homepage's large nav/footer
+     link count triggers — a real headless-browser resource-contention
+     failure on a small shared VPS (this app + Postgres + Redis + 15
+     other PM2 processes), not an Nginx/app-level error (nothing in
+     Nginx's error log during either crash). Worked around, not fixed
+     (nothing to fix in this app): the spec now uses `/profile` instead
+     of `/` for that step — same real `UserMenu`, far fewer prefetchable
+     links.
+
+     **Verification — honestly partial, disclosed not fabricated.**
+     `pnpm tsc --noEmit` clean across the whole project including both
+     new spec files. `public-workflows.spec.ts`'s 8 tests all pass when
+     run individually; the file's own one flaky test is the disclosed
+     Nginx finding above, not a bug. `search-filter.spec.ts`/
+     `job-application.spec.ts`/`admin-operations.spec.ts` (the existing
+     specs needing no signup) re-ran clean after this round's
+     `helpers/db.ts`/`global-teardown.ts` edits, confirming no
+     regression to #247's shared fixtures. **`account-lifecycle.spec.ts`
+     itself has not yet completed one full clean run**: 3 real signups
+     were consumed by this round's own debugging (the dropdown-selector
+     fix and the homepage-crash fix each needed a fresh account to
+     reproduce against), which — combined with #247's 2 existing specs —
+     exhausted the real `3/hour/IP` register limit for this session
+     (confirmed via a direct, account-free probe: `POST /api/auth/sign-up/
+     email` returned `"Too many registration attempts... Try again in 48
+     minutes."`). Every individual step this spec exercises has real
+     evidence behind it from those partial runs (signup succeeded 3/3
+     times; the fixed dropdown selector opened the real menu with no
+     error before the unrelated homepage crash; `/classifieds/new`'s
+     form fields and the `Message Seller` `!isOwner` gate were confirmed
+     by direct source reading, same as every other selector in this
+     round) — but a single successful end-to-end pass is genuinely
+     pending the real rate-limit cooldown, not silently assumed. Whoever
+     picks this up next: `npx playwright test e2e/account-lifecycle.spec.ts`
+     once the register limit clears (or run the whole suite once, since
+     that's still exactly 3 real signups: #247's 2 + this file's 1).
+     `rm -rf .next && pnpm build` was intentionally NOT re-run / no
+     `pm2 restart` — every change this round lives under `e2e/`, which
+     ships in the repo but is never imported by the running app, so
+     there is no application code to deploy.
+     path is live and enforcing auth, not crashing.

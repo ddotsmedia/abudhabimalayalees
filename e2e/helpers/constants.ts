@@ -6,6 +6,7 @@
 export const TEST_EMAIL_PREFIX = 'playwright-test-';
 export const TEST_BUSINESS_NAME_PREFIX = 'PLAYWRIGHT-TEST-';
 export const TEST_JOB_TITLE_PREFIX = 'PLAYWRIGHT-TEST-';
+export const TEST_CLASSIFIED_TITLE_PREFIX = 'PLAYWRIGHT-TEST-';
 
 // The one real admin account already confirmed to exist in production
 // (admin@abudhabimalayalees.com — see BLOCKERS.md's admin-verification-

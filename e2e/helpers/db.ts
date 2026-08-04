@@ -59,6 +59,22 @@ export async function cleanupTestJobsByTitle(titlePrefix: string): Promise<void>
   }
 }
 
+// `classifieds.posterId` is a real `onDelete: 'cascade'` FK (unlike
+// `members.userId`/`businesses.ownerId`), so `cleanupTestAccountByEmail`
+// already removes every listing a synthetic account created the moment
+// its `user` row goes. This is only a safety-net sweep (matching
+// `cleanupTestBusinessesByName`/`cleanupTestJobsByTitle`'s own role in
+// global-teardown.ts) for the case a spec's own account cleanup never
+// runs at all (e.g. a hard crash before the `finally` block).
+export async function cleanupTestClassifiedsByTitle(titlePrefix: string): Promise<void> {
+  const sql = client();
+  try {
+    await sql`DELETE FROM classifieds WHERE title LIKE ${titlePrefix + '%'}`;
+  } finally {
+    await sql.end();
+  }
+}
+
 export async function insertSyntheticJob(input: {
   posterId: string;
   title: string;
