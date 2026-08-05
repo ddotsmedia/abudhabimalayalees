@@ -76,9 +76,18 @@ export async function SiteFooter() {
             <div key={col.title} className="flex flex-col gap-2.5">
               <span className="text-sm font-semibold text-foreground">{col.title}</span>
               {col.links.map((link) => (
+                // Issue #252 — footer renders on every page and its 10
+                // links all sat in the viewport-prefetch default, so
+                // scrolling (or even a tall viewport) fired a burst of
+                // concurrent Next.js Link prefetch requests that twice
+                // crashed headless Chromium outright on this shared VPS
+                // (see e2e/account-lifecycle.spec.ts's own comment on
+                // the same crash). Below-the-fold nav doesn't need
+                // instant-navigation prefetch, so it's disabled here.
                 <Link
                   key={link.href}
                   href={link.href}
+                  prefetch={false}
                   className="text-sm text-text-secondary transition-colors hover:text-gold"
                 >
                   {link.label}

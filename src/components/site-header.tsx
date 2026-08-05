@@ -61,8 +61,13 @@ export function SiteHeader() {
               <ChevronDown className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
+              {/* Issue #252 — these stay mounted (just hidden) once the
+                  dropdown has opened once, so they were part of the same
+                  viewport-prefetch burst that crashed headless Chromium
+                  on this shared VPS (see site-footer.tsx's comment on
+                  the same root cause). Secondary nav, no prefetch. */}
               {MORE_LINKS.map((link) => (
-                <DropdownMenuItem key={link.href} render={<Link href={link.href} />}>
+                <DropdownMenuItem key={link.href} render={<Link href={link.href} prefetch={false} />}>
                   {link.label}
                 </DropdownMenuItem>
               ))}
@@ -105,11 +110,19 @@ export function SiteHeader() {
 
       {open && (
         <div className="border-t border-border bg-card px-4 pb-4 md:hidden">
+          {/* Issue #252 — this whole panel duplicates PRIMARY_LINKS +
+              MORE_LINKS (10 links) and mounts fresh every time the
+              hamburger opens, adding to the same viewport-prefetch
+              burst that crashed headless Chromium on this shared VPS
+              (see site-footer.tsx's comment on the same root cause).
+              It's a secondary, already-open-menu surface, not the
+              primary desktop nav, so prefetch is off here too. */}
           <nav className="flex flex-col gap-1 pt-3">
             {PRIMARY_LINKS.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
+                prefetch={false}
                 onClick={() => setOpen(false)}
                 className="rounded-lg px-2 py-2.5 text-sm font-medium text-foreground/80 hover:bg-muted hover:text-foreground"
               >
@@ -124,6 +137,7 @@ export function SiteHeader() {
                 <Link
                   key={link.href}
                   href={link.href}
+                  prefetch={false}
                   onClick={() => setOpen(false)}
                   className="block rounded-lg px-2 py-2.5 text-sm font-medium text-foreground/80 hover:bg-muted hover:text-foreground"
                 >
