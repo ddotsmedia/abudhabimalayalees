@@ -14817,4 +14817,30 @@ instruction and may need revisiting.
      `pm2 restart` — every change this round lives under `e2e/`, which
      ships in the repo but is never imported by the running app, so
      there is no application code to deploy.
+
+251. **"Algolia Search Engine — Instant Search with Autocomplete &
+     Analytics" (2026-08-05) arrived a second time, verbatim-matching
+     title, zero code changes made.** Gap-audited before touching
+     anything (same discipline as the SEO-track collisions, entries
+     #235-241): grepped for every Algolia file, confirmed real indexing
+     call sites wired into every business/job/member create/update/
+     delete mutation, the real `/search` InstantSearch-panel-with-
+     native-fallback route, the header autocomplete, and the
+     `/admin/seo-audit` Search Analytics section — all of it is #248's
+     own work (2026-08-03), unchanged and still live. This is **100%
+     redundant, not partially**, unlike every SEO-track collision before
+     it. Confirmed `ALGOLIA_APP_ID`/`ALGOLIA_ADMIN_API_KEY` are still
+     absent from `.env` — the integration is exactly as inert-but-ready
+     as #248 left it. Asked the user directly via `AskUserQuestion`
+     (real external-paid-service credentials and a real Postgres
+     extension are both squarely "the user's call, not a coding
+     ambiguity to default through" — same posture as every prior
+     `isXConfigured()` gate and the pg_trgm/nginx sign-off precedents):
+     no real Algolia credentials yet, and explicitly declined enabling
+     `pg_trgm` (entry #248's own disclosed typo-tolerance gap) for now.
+     **Nothing built, nothing to verify, no build/deploy step** — this
+     entry exists purely so a third arrival of this same brief doesn't
+     re-spend a full gap-audit from scratch; check `.env` for the two
+     `ALGOLIA_*` vars first, and if still absent, this entry (plus #248)
+     is still the complete, current answer.
      path is live and enforcing auth, not crashing.

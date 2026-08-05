@@ -14170,3 +14170,16 @@ genuinely pending the real rate-limit cooldown — see BLOCKERS.md #250
 for exactly what to re-run once it clears. No `pnpm build`/`pm2
 restart` this round: every change lives under `e2e/`, which the running
 app never imports.
+
+## Algolia Search Engine — second arrival, confirmed fully redundant (2026-08-05)
+
+Same brief title as the 2026-08-03 phase (BLOCKERS.md #248), verbatim.
+Gap-audited before writing anything: every piece the title names —
+real Algolia indexing on every business/job/member mutation, the
+`/search` InstantSearch panel with native fallback, header autocomplete,
+`/admin/seo-audit`'s Search Analytics section — is already live,
+unchanged since #248. `ALGOLIA_APP_ID`/`ALGOLIA_ADMIN_API_KEY` are still
+unset. Asked the user directly: no real Algolia credentials yet, and
+`pg_trgm` (the one disclosed gap #248 left open) stays off. **Zero code
+changes** — see BLOCKERS.md #251 for the full audit trail, so a third
+arrival of this same brief doesn't repeat the exercise.
