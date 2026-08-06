@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { ChevronDown, Menu, X } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import { UserMenu } from '@/components/auth/user-menu';
-import { LanguageSelector } from '@/components/language-selector';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { NotificationBell } from '@/components/notifications/notification-bell';
 import { NotificationToastLayer } from '@/components/notifications/notification-toast-layer';
@@ -94,13 +93,12 @@ export function SiteHeader() {
           <GlobalSearchTrigger variant="desktop" />
           <NotificationBell />
           <ThemeToggle />
-          <LanguageSelector />
           <UserMenu />
         </div>
 
         {/* Engagement Phase 5, re-prompted — kept visible on mobile
             (outside the collapsed hamburger menu) rather than buried
-            inside it, unlike search/theme/language: a red unread dot a
+            inside it, unlike search/theme: a red unread dot a
             member can't see until they open the menu defeats the
             point of a bell icon. Session rule "mobile-first". */}
         <div className="flex items-center gap-1 md:hidden">
@@ -168,7 +166,6 @@ export function SiteHeader() {
                 before this change. */}
             <GlobalSearchTrigger variant="mobile" />
             <ThemeToggle />
-            <LanguageSelector />
             <UserMenu />
           </div>
         </div>

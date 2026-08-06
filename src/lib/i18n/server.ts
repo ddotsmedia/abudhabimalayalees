@@ -12,14 +12,15 @@ import { DEFAULT_LOCALE, isLocale, RTL_LOCALES, LOCALE_COOKIE, type Locale } fro
 // SEO Phase 7.1 — `queryOverride` is a real, optional param (a page's own
 // `?lang=` search param, read by that page's own `page.tsx`/
 // `generateMetadata` and passed in here), NOT read from `next/headers`
-// itself — a request-scoped override for hreflang's alternate-URL
-// scheme (see BLOCKERS.md for why this app uses `?lang=` query params
-// rather than `/en//ar//ml/` path prefixes). Deliberately does NOT set a
-// cookie or otherwise persist — a crawler (or anyone) hitting `?lang=ar`
-// gets that one response in Arabic; it has no effect on any other
-// request, unlike `LocaleProvider`'s own `setLocale` (a real, deliberate
-// user action) which does persist. Falls back to the cookie (the normal,
-// non-hreflang case) exactly as before when no override is given.
+// itself — a request-scoped override that originally supported
+// hreflang's alternate-URL scheme for `ar`/`ml` (see BLOCKERS.md for why
+// this app used `?lang=` query params rather than `/en//ar//ml/` path
+// prefixes). Now that the site is English-only (multi-locale switcher
+// removed, dictionaries.ts's own `isLocale` only ever accepts `'en'`),
+// this is effectively inert — `?lang=ar` and `?lang=ml` no longer
+// override anything and just fall through to the cookie/default below —
+// left in place rather than ripped out since it's harmless and the
+// call sites (page.tsx/generateMetadata) still pass it through.
 export async function getServerLocale(queryOverride?: string): Promise<Locale> {
   if (isLocale(queryOverride)) return queryOverride;
   const store = await cookies();
