@@ -24,6 +24,14 @@ const PRIMARY_LINKS = [
   { label: 'Businesses', href: '/business-directory' },
   { label: 'Industries', href: '/industries' },
   { label: 'Jobs', href: '/jobs' },
+  // Expose Business Registration — deliberately last and visually
+  // distinct (see the `highlight` flag both nav renders below key off
+  // of) from the neighboring "Businesses" link: that one browses the
+  // existing directory (/business-directory), this one is the real
+  // self-service signup flow (/business-register, Registration Phase
+  // 3.1) — different destinations, kept apart to avoid the two reading
+  // as duplicates.
+  { label: 'For Businesses', href: '/business-register', highlight: true },
 ];
 
 const MORE_LINKS = [
@@ -50,7 +58,11 @@ export function SiteHeader() {
             <Link
               key={link.href}
               href={link.href}
-              className="text-sm font-medium text-foreground/80 transition-colors hover:text-gold"
+              className={
+                'highlight' in link && link.highlight
+                  ? 'text-sm font-semibold text-gold transition-colors hover:text-gold/80'
+                  : 'text-sm font-medium text-foreground/80 transition-colors hover:text-gold'
+              }
             >
               {link.label}
             </Link>
@@ -124,7 +136,11 @@ export function SiteHeader() {
                 href={link.href}
                 prefetch={false}
                 onClick={() => setOpen(false)}
-                className="rounded-lg px-2 py-2.5 text-sm font-medium text-foreground/80 hover:bg-muted hover:text-foreground"
+                className={
+                  'highlight' in link && link.highlight
+                    ? 'rounded-lg px-2 py-2.5 text-sm font-semibold text-gold hover:bg-muted'
+                    : 'rounded-lg px-2 py-2.5 text-sm font-medium text-foreground/80 hover:bg-muted hover:text-foreground'
+                }
               >
                 {link.label}
               </Link>
