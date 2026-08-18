@@ -9,6 +9,7 @@ import { TrustStrip } from '@/components/home/trust-strip';
 import { NearbyBusinesses } from '@/components/home/nearby-businesses';
 import { BrowseByIndustry } from '@/components/home/browse-by-industry';
 import { TopBusinesses } from '@/components/home/top-businesses';
+import { ForBusinessesSection } from '@/components/home/for-businesses-section';
 import { getSetting } from '@/lib/settings';
 import { resolveContentImage } from '@/lib/metadata';
 import { buildOrganizationSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
@@ -69,6 +70,10 @@ export default async function Home() {
         <Suspense fallback={null}>
           <BrowseByIndustry />
         </Suspense>
+        {/* Expose Business Registration — fully static (no query), so
+            no Suspense boundary needed like the data-fetching sections
+            above. */}
+        <ForBusinessesSection />
         <TrustStrip />
       </main>
       <SiteFooter />

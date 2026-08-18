@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { Tag, Briefcase, User, ExternalLink, Heart, BarChart3, MessageCircle, Receipt, CalendarCheck, FileText, Sparkles } from 'lucide-react';
+import { Tag, Briefcase, User, ExternalLink, Heart, BarChart3, MessageCircle, Receipt, CalendarCheck, FileText, Sparkles, Building2 } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
+import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MyClassifiedsSection } from '@/components/dashboard/my-classifieds-section';
@@ -47,6 +48,16 @@ const SECTIONS = [
 export function DashboardView() {
   const { data: session } = authClient.useSession();
   const [active, setActive] = useState<(typeof SECTIONS)[number]['key']>('classifieds');
+  // Expose Business Registration — every signed-in dashboard visitor has
+  // already completed the professional registration wizard (that's the
+  // only way to reach /dashboard, see register-form.tsx's own
+  // registrationStep gate), so "Professional users" doesn't need a
+  // separate role check here; the real distinction the task asked for
+  // is "not business owners", which businesses.getMyBusinesses (real
+  // ownerId-scoped query, businesses.ts) answers directly. Hidden while
+  // loading/errored rather than defaulting to visible, so an
+  // already-registered owner never sees a flash of this button.
+  const myBusinesses = trpc.businesses.getMyBusinesses.useQuery();
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
@@ -82,6 +93,12 @@ export function DashboardView() {
             <Sparkles className="size-4" />
             My Feed
           </Button>
+          {myBusinesses.data?.length === 0 && (
+            <Button variant="outline" render={<Link href="/business-register" />}>
+              <Building2 className="size-4" />
+              Register Business
+            </Button>
+          )}
         </div>
       </div>
 

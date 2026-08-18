@@ -36,6 +36,19 @@ const COLUMNS = [
       { label: 'Terms of Service', href: '/terms' },
     ],
   },
+  {
+    // Expose Business Registration — real routes only: /business-register
+    // is the self-service signup form (Registration Phase 3.1),
+    // /business-directory the existing browse page, /jobs/new the real
+    // job-posting form (confirmed in src/app/jobs/new/page.tsx) rather
+    // than an invented "post a job from the business side" flow.
+    title: 'Business',
+    links: [
+      { label: 'Register Your Business', href: '/business-register' },
+      { label: 'Browse Businesses', href: '/business-directory' },
+      { label: 'Post a Job', href: '/jobs/new' },
+    ],
+  },
 ];
 
 const SOCIALS = [
@@ -60,7 +73,11 @@ export async function SiteFooter() {
   return (
     <footer className="bg-card px-4 pt-12 sm:px-6">
       <div className="mx-auto max-w-6xl">
-        <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 md:grid-cols-4">
+        {/* Mobile-first: 1 block/row on the smallest screens, growing to
+            fit the new 5th (Business) block only once there's room —
+            was md:grid-cols-4 for exactly 4 blocks (logo/contact +
+            Explore + Community + Legal); now 5. */}
+        <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
           <div className="flex flex-col gap-3">
             <Logo />
             <p className="max-w-xs text-sm text-text-secondary">{tagline ?? DEFAULT_TAGLINE}</p>

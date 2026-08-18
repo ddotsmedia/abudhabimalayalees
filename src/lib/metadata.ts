@@ -90,14 +90,13 @@ const ELLIPSIS = '…';
 const TWITTER_CREATOR = '@abudhabimalayalees';
 
 // SEO Phase 7.4 — Facebook/OpenGraph's own documented `og:locale` format
-// (language_TERRITORY, not a bare BCP-47 tag) for this app's real
-// 3-locale union. `ar_AE`/`ml_IN` are real, correct territory pairings
-// for this app's actual audience (UAE-based Arabic/Malayalam readers),
-// not arbitrary defaults.
+// (language_TERRITORY, not a bare BCP-47 tag). English-only site
+// (multi-locale switcher removed — `ar_AE`/`ml_IN` used to sit here too)
+// so this is now a single-entry map; kept as a map rather than a
+// literal so `OG_LOCALE_MAP[input.locale ?? 'en']` below doesn't need
+// its own separate change.
 const OG_LOCALE_MAP: Record<Locale, string> = {
   en: 'en_US',
-  ar: 'ar_AE',
-  ml: 'ml_IN',
 };
 
 // SEO Phase 7.4 — Next emits no `<meta name="robots">` tag at all unless
@@ -219,27 +218,24 @@ function toAbsoluteUrl(url: string): string {
   return `${getSiteUrl()}${url.startsWith('/') ? url : `/${url}`}`;
 }
 
-// SEO Phase 7.1 — hreflang alternates for the `?lang=` query-param
-// scheme (see BLOCKERS.md for why this app uses that instead of
-// `/en//ar//ml/` path prefixes — no locale-prefixed routing exists
-// anywhere in this codebase, a deliberate Registration Phase 8.1
-// decision this feature doesn't reverse). English is both this app's
-// `DEFAULT_LOCALE` and the bare, no-param URL, so `x-default` and `en`
-// deliberately point at the exact same target — standard practice when
-// the site's default version IS also a real, self-contained language
-// version, not a separate generic fallback. `ar`/`ml` point at the same
-// path with `?lang=ar`/`?lang=ml` appended — each is genuinely
-// self-referential once rendered (task 4): the alternates SET returned
-// here is identical regardless of which of the 3 variants is currently
-// being viewed, per Google's own hreflang spec (every page in a
-// language cluster lists the same full set, including itself).
+// SEO Phase 7.1 — hreflang alternates. Used to list `ar`/`ml` variants
+// (`?lang=ar`/`?lang=ml` on the same path — see BLOCKERS.md for why this
+// app used query params instead of `/en//ar//ml/` path prefixes) before
+// the multi-locale switcher was removed for the English-only site;
+// those locales no longer exist as real, renderable page variants (see
+// dictionaries.ts's own `isLocale`), so listing them here would violate
+// Google's hreflang requirement that every listed alternate be a real,
+// distinct-language version of the page, not just a URL that happens to
+// still respond. English is both this app's `DEFAULT_LOCALE` and the
+// bare, no-param URL, so `x-default` and `en` deliberately point at the
+// exact same target — standard practice when the site's default version
+// IS also a real, self-contained language version, not a separate
+// generic fallback.
 export function buildHreflangAlternates(path: string): Record<string, string> {
   const base = toAbsoluteUrl(path);
   return {
     'x-default': base,
     en: base,
-    ar: `${base}?lang=ar`,
-    ml: `${base}?lang=ml`,
   };
 }
 
@@ -755,7 +751,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // Detail page — canonicalizes to its OWN real id URL, never the
         // `/business-directory` list page (the exact "wrong target"
         // mistake the task warns against).
-        // SEO Phase 7.1 task 3 — hreflang alternates (en/ar/ml/x-default).
+        // SEO Phase 7.1 task 3 — hreflang alternates (en/x-default only; see buildHreflangAlternates's own comment).
         alternates: { canonical: toAbsoluteUrl(input.path), languages: buildHreflangAlternates(input.path) },
         robots: DEFAULT_ROBOTS,
       };
@@ -817,7 +813,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         twitter: buildTwitter({ title, description, image: input.image }),
         // Detail page — canonicalizes to its own /classifieds/[id] URL,
         // never the /classifieds list page.
-        // SEO Phase 7.1 task 3 — hreflang alternates (en/ar/ml/x-default).
+        // SEO Phase 7.1 task 3 — hreflang alternates (en/x-default only; see buildHreflangAlternates's own comment).
         alternates: { canonical: toAbsoluteUrl(input.path), languages: buildHreflangAlternates(input.path) },
         robots: DEFAULT_ROBOTS,
       };
@@ -947,8 +943,9 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         openGraph: buildOpenGraph({ title, description, path: input.path, image: null, type: 'website', locale: input.locale }),
         twitter: buildTwitter({ title, description, image: null }),
         // Detail page — canonicalizes to its own /categories/[slug] URL.
-        // SEO Phase 7.1 task 3 — hreflang alternates (en/ar/ml/x-default),
-        // unchanged from what that page's own generateMetadata already
+        // SEO Phase 7.1 task 3 — hreflang alternates (en/x-default only,
+        // see buildHreflangAlternates's own comment), unchanged
+        // otherwise from what that page's own generateMetadata already
         // hand-set before this migration.
         alternates: { canonical: toAbsoluteUrl(input.path), languages: buildHreflangAlternates(input.path) },
         robots: DEFAULT_ROBOTS,

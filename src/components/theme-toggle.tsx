@@ -7,7 +7,8 @@ import { useTheme } from 'next-themes';
 const noopSubscribe = () => () => {};
 
 // Registration Phase 8.3 task 1 — moon/sun toggle in SiteHeader (desktop
-// + mobile, same placement as Phase 8.1's LanguageSelector). `resolvedTheme`
+// + mobile, same placement Phase 8.1's LanguageSelector used before it
+// was removed for the English-only site). `resolvedTheme`
 // (not `theme`) is what actually reflects "system" after next-themes
 // resolves it against the OS preference — toggling should flip *away*
 // from whatever is currently rendered, not from the literal (possibly

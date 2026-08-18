@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { PartyPopper } from 'lucide-react';
+import { Building2, PartyPopper } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -124,6 +124,18 @@ export function PreferencesConfirmationStep({ onBack }: StepProps) {
           </Button>
           <Button render={<Link href="/directory" />} variant="outline">
             Connect with professionals
+          </Button>
+          {/* Expose Business Registration — real post-signup upsell,
+              same success screen this step already renders (not a
+              separate /register/success route, which doesn't exist in
+              this app; registration completion is this component's own
+              completedScore state). Optional, so it's styled the same
+              secondary "outline" weight as the other two links here,
+              below the primary "Browse jobs" CTA. */}
+          <p className="mt-1 text-xs text-text-secondary">Own a business in Abu Dhabi?</p>
+          <Button render={<Link href="/business-register" />} variant="outline">
+            <Building2 className="size-4" />
+            Register your business
           </Button>
         </div>
       </div>
