@@ -29,7 +29,7 @@ import {
 import { Users, Building2, Briefcase, Eye, Award, Heart, TrendingUp, MapPin, Store, Filter, Gauge as GaugeIcon } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Card, CardContent } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ChartCard } from '@/components/admin/chart-card';
 
 function formatDay(iso: string) {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -49,20 +49,6 @@ const STATUS_WARNING = '#fab219';
 const STATUS_CRITICAL = '#d03b3b';
 // Ordinal blue ramp (light→dark, dataviz skill's funnel-stage spec).
 const FUNNEL_RAMP = ['#6da7ec', '#3987e5', '#256abf', '#184f95'];
-
-function ChartCard({ icon: Icon, title, loading, empty, children }: { icon: React.ElementType; title: string; loading: boolean; empty: boolean; children: React.ReactNode }) {
-  return (
-    <Card className="rounded-lg shadow-sm ring-border">
-      <CardContent className="py-5">
-        <div className="mb-4 flex items-center gap-2">
-          <Icon className="size-4 text-gold" strokeWidth={1.75} />
-          <h3 className="font-heading text-base font-medium text-foreground">{title}</h3>
-        </div>
-        {loading ? <Skeleton className="h-64 rounded-lg" /> : empty ? <p className="py-16 text-center text-sm text-text-secondary">No data yet.</p> : <div className="h-64 w-full">{children}</div>}
-      </CardContent>
-    </Card>
-  );
-}
 
 // Admin Panel Upgrade — real growth/engagement charts, distinct from the
 // existing dashboard tile counts (lifetime totals only). "Revenue" is
