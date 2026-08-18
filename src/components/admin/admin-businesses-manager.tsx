@@ -29,12 +29,14 @@ const VERIFICATION_STATUS_LABELS: Record<VerificationStatus, string> = {
   pending: 'Pending',
   verified: 'Verified',
   rejected: 'Rejected',
+  suspended: 'Suspended',
 };
 const VERIFICATION_STATUS_COLORS: Record<VerificationStatus, string> = {
   unverified: 'text-text-secondary',
   pending: 'text-amber-600',
   verified: 'text-gold',
   rejected: 'text-error',
+  suspended: 'text-error',
 };
 
 // Business Directory Phase 8.1 — the trust-tier column, distinct from
@@ -453,6 +455,17 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
   const setAddressVerification = trpc.admin.setAddressVerification.useMutation({
     onSuccess: () => utils.businesses.adminList.invalidate(),
   });
+  // Admin Panel V2 Phase 1A — distinct from verifyBusiness above: this
+  // takes an already-verified business down (or restores it), not a
+  // pending-request approve/reject. Closes the dialog either way, same
+  // as verifyBusiness (an admin acting on this expects to see the
+  // status change land).
+  const setSuspension = trpc.admin.setBusinessSuspension.useMutation({
+    onSuccess: () => {
+      utils.businesses.adminList.invalidate();
+      onDone();
+    },
+  });
 
   return (
     <div className="mt-4 flex flex-col gap-4">
@@ -509,21 +522,44 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
         <Textarea id="verification-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} maxLength={2000} />
       </div>
       {verifyBusiness.error && <p className="text-sm text-error">{verifyBusiness.error.message}</p>}
-      <div className="flex gap-2">
-        <Button
-          variant="destructive"
-          disabled={verifyBusiness.isPending}
-          onClick={() => verifyBusiness.mutate({ businessId: business.id, approved: false, notes: notes.trim() || undefined })}
-        >
-          Reject
-        </Button>
-        <Button
-          disabled={verifyBusiness.isPending}
-          className="bg-gold text-foreground hover:bg-gold/85"
-          onClick={() => verifyBusiness.mutate({ businessId: business.id, approved: true, notes: notes.trim() || undefined })}
-        >
-          Approve
-        </Button>
+      {setSuspension.error && <p className="text-sm text-error">{setSuspension.error.message}</p>}
+      <div className="flex flex-wrap gap-2">
+        {business.verificationStatus === 'verified' && (
+          <Button
+            variant="destructive"
+            disabled={setSuspension.isPending}
+            onClick={() => setSuspension.mutate({ businessId: business.id, suspended: true, notes: notes.trim() || undefined })}
+          >
+            Suspend
+          </Button>
+        )}
+        {business.verificationStatus === 'suspended' && (
+          <Button
+            disabled={setSuspension.isPending}
+            className="bg-gold text-foreground hover:bg-gold/85"
+            onClick={() => setSuspension.mutate({ businessId: business.id, suspended: false, notes: notes.trim() || undefined })}
+          >
+            Reactivate
+          </Button>
+        )}
+        {(business.verificationStatus === 'pending' || business.verificationStatus === 'unverified' || business.verificationStatus === 'rejected') && (
+          <>
+            <Button
+              variant="destructive"
+              disabled={verifyBusiness.isPending}
+              onClick={() => verifyBusiness.mutate({ businessId: business.id, approved: false, notes: notes.trim() || undefined })}
+            >
+              Reject
+            </Button>
+            <Button
+              disabled={verifyBusiness.isPending}
+              className="bg-gold text-foreground hover:bg-gold/85"
+              onClick={() => verifyBusiness.mutate({ businessId: business.id, approved: true, notes: notes.trim() || undefined })}
+            >
+              Approve
+            </Button>
+          </>
+        )}
       </div>
     </div>
   );

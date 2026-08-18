@@ -21,6 +21,9 @@ const ACHIEVEMENT_DEFINITIONS: Record<AchievementType, { title: string; descript
   trust_score_100: { title: 'Trust Score 100', description: 'Your trust score reached a perfect 100.', icon: '👑' },
   event_attended: { title: 'Event Attended', description: 'You attended a community event.', icon: '🎊' },
   business_listed: { title: 'Business Listed', description: 'You listed your first business.', icon: '🏢' },
+  // Admin Panel V2 Phase 1A — two real gaps closed (see enums.ts).
+  job_posted: { title: 'Job Posted', description: 'You posted your first job listing.', icon: '💼' },
+  first_review_written: { title: 'First Review', description: 'You wrote your first business review.', icon: '📝' },
 };
 
 // `unique(memberId, type)` (see achievement-milestones.ts's own schema
@@ -98,6 +101,20 @@ export async function checkTrustScoreAchievements(db: typeof Db, memberId: strin
 
 export async function checkBusinessListedAchievement(db: typeof Db, memberId: string): Promise<void> {
   await awardAchievement(db, memberId, 'business_listed');
+}
+
+// Admin Panel V2 Phase 1A — same "call unconditionally, the unique
+// constraint makes it a no-op after the first real occurrence" pattern
+// as checkBusinessListedAchievement above, not a count-based check like
+// first_job_application (there's no existing "jobs posted" counter
+// table to query, and none is needed — the row itself already proves
+// "at least one").
+export async function checkJobPostedAchievement(db: typeof Db, memberId: string): Promise<void> {
+  await awardAchievement(db, memberId, 'job_posted');
+}
+
+export async function checkFirstReviewAchievement(db: typeof Db, memberId: string): Promise<void> {
+  await awardAchievement(db, memberId, 'first_review_written');
 }
 
 // `event_attended` is real in the schema/enum (task's own literal type)

@@ -140,7 +140,11 @@ export const verifiedByMethodEnum = pgEnum('verified_by_method', VERIFIED_BY_MET
 // reason. The `business` badge from Phase 4.1 stays as the *display*
 // mechanism (kept in sync by admin.verifyBusiness), this is the richer
 // workflow state behind it. See BLOCKERS.md.
-export const BUSINESS_VERIFICATION_STATUS_VALUES = ['unverified', 'pending', 'verified', 'rejected'] as const;
+// Admin Panel V2 Phase 1A — 'suspended' added (additive) for taking
+// down an already-verified business (policy violation, complaint,
+// etc.) without re-running the pending approve/reject request flow.
+// See admin.setBusinessSuspension.
+export const BUSINESS_VERIFICATION_STATUS_VALUES = ['unverified', 'pending', 'verified', 'rejected', 'suspended'] as const;
 export const businessVerificationStatusEnum = pgEnum('business_verification_status', BUSINESS_VERIFICATION_STATUS_VALUES);
 
 // Registration Phase 4.3 — compliance audits. pii_protection/
@@ -537,6 +541,13 @@ export const ACHIEVEMENT_TYPE_VALUES = [
   'trust_score_100',
   'event_attended',
   'business_listed',
+  // Admin Panel V2 Phase 1A — two real gaps in the existing 12-value
+  // list: posting a job listing had no milestone (only *applying* to
+  // one did, via first_job_application), and neither did writing a
+  // review. Additive, same one-time-only unique(memberId, type)
+  // semantics as every other value here.
+  'job_posted',
+  'first_review_written',
 ] as const;
 export const achievementTypeEnum = pgEnum('achievement_type', ACHIEVEMENT_TYPE_VALUES);
 

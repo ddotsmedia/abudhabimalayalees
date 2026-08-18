@@ -12,7 +12,7 @@ import {
   jobStatusEnum,
 } from '@/server/db/schema/enums';
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
-import { checkFirstJobApplicationAchievement } from '@/lib/achievements';
+import { checkFirstJobApplicationAchievement, checkJobPostedAchievement } from '@/lib/achievements';
 import { resolveRichTextFields } from '@/lib/sanitize-html';
 import { indexJob, deleteJobFromIndex } from '@/lib/algolia';
 import { logSearchAnalytics } from '@/lib/search-analytics';
@@ -199,6 +199,11 @@ export const jobsRouter = createTRPCRouter({
 
       // Profile Enhancement Phase 2.6 — "Job Poster".
       await awardBadgesForUser(ctx.db, ctx.userId);
+      // Admin Panel V2 Phase 1A — "Job Posted" achievement, same
+      // resolve-member-then-check shape as businesses.ts's
+      // checkBusinessListedAchievement call site.
+      const [posterMember] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (posterMember) await checkJobPostedAchievement(ctx.db, posterMember.id);
       void indexJob(created.id);
       return created;
     }),

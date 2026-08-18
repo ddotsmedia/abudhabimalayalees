@@ -349,6 +349,66 @@ export const adminRouter = createTRPCRouter({
       return result;
     }),
 
+  // Admin Panel V2 Phase 1A — a distinct action from verifyBusiness's own
+  // pending-request approve/reject above: suspending takes an ALREADY
+  // verified business down (policy violation, complaint, etc.) without
+  // re-running the request-review flow, and reactivating restores it.
+  // Mirrors verifyBusiness's own badge-sync + tier-recompute +
+  // owner-notify shape. Guarded both directions so this can't be used
+  // as a shortcut around the real pending-approval flow (suspend only
+  // from 'verified', reactivate only from 'suspended').
+  setBusinessSuspension: adminProcedure
+    .input(
+      z.object({
+        businessId: z.string().uuid(),
+        suspended: z.boolean(),
+        notes: z.string().trim().max(2000).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [current] = await ctx.db.select({ verificationStatus: businesses.verificationStatus }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+      if (!current) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+      if (input.suspended && current.verificationStatus !== 'verified') {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Only a verified business can be suspended' });
+      }
+      if (!input.suspended && current.verificationStatus !== 'suspended') {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Business is not suspended' });
+      }
+
+      const [result] = await ctx.db
+        .update(businesses)
+        .set({
+          verificationStatus: input.suspended ? 'suspended' : 'verified',
+          verificationNotes: input.notes ?? null,
+          verifiedAt: new Date(),
+          verifiedByAdminId: ctx.userId,
+          updatedAt: new Date(),
+        })
+        .where(eq(businesses.id, input.businessId))
+        .returning();
+
+      if (!result) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+
+      // Suspending pulls the public "Verified Business" badge; reactivating restores it.
+      await setBusinessBadge(ctx.db, input.businessId, 'business', !input.suspended);
+      await recomputeVerificationLevel(ctx.db, input.businessId);
+
+      if (result.ownerId) {
+        const [owner] = await ctx.db.select({ email: user.email }).from(user).where(eq(user.id, result.ownerId)).limit(1);
+        if (owner?.email) {
+          const subject = input.suspended ? 'Your business verification has been suspended' : 'Your business verification has been reinstated';
+          const html = input.suspended
+            ? `<p><strong>${result.name}</strong>'s verification has been suspended.</p>${
+                input.notes ? `<p>Reason: ${input.notes}</p>` : ''
+              }<p>Contact us if you believe this is a mistake.</p>`
+            : `<p>Good news — <strong>${result.name}</strong>'s verification has been reinstated. The Verified Business badge is live again.</p>`;
+          await sendEmail({ to: owner.email, subject, html });
+        }
+      }
+
+      return result;
+    }),
+
   // Business Directory Phase 8.1 — Premium tier's own distinguishing
   // signal ("business address verified via site visit or ID check," no
   // existing concept anywhere in this codebase covers it). Deliberately

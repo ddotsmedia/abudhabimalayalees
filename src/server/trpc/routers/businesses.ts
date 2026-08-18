@@ -32,7 +32,7 @@ import { sendEmail } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { isValidNapPhone, formatUaePhone, evaluateNap, normalizeBusinessName } from '@/lib/nap-validation';
 import { resolveGmbLink } from '@/lib/citation-tracker';
-import { checkBusinessListedAchievement } from '@/lib/achievements';
+import { checkBusinessListedAchievement, checkFirstReviewAchievement } from '@/lib/achievements';
 import { isGmbEnabled, buildGmbAuthorizationUrl } from '@/lib/google-business-profile';
 import { performGmbSync, enqueueGmbSync } from '@/server/jobs/gmb-sync';
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
@@ -2700,6 +2700,12 @@ export const businessesRouter = createTRPCRouter({
       // Profile Enhancement Phase 2.6 — "Helpful" keys off reviews
       // written (business_reviews + classified_ratings combined).
       await awardBadgesForUser(ctx.db, ctx.userId);
+      // Admin Panel V2 Phase 1A — "First Review" achievement, same
+      // resolve-member-then-check shape as checkBusinessListedAchievement
+      // above. Awarded on submission like the badge above, not gated on
+      // moderation approval — same posture as the notification below.
+      const [reviewerMember] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (reviewerMember) await checkFirstReviewAchievement(ctx.db, reviewerMember.id);
 
       // Animations & Real-time Phase 1 — the one notification type the
       // brief named that this app genuinely had no coverage for ("new
