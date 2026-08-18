@@ -1,8 +1,10 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
+import { Toaster } from 'sonner';
 import { auth } from '@/lib/auth';
 import { AdminSidebar } from '@/components/admin/admin-sidebar';
+import { AdminCommandPalette } from '@/components/admin/command-palette';
 
 // SEO Phase 1.1 task 2 — ONE shared metadata entry covering all 15
 // admin subpages via this layout, not 15 individual `generateMetadata`
@@ -40,6 +42,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="flex min-h-screen flex-col sm:flex-row">
       <AdminSidebar />
       <main className="min-w-0 flex-1 bg-background">{children}</main>
+      {/* Admin Panel Upgrade V2 — layered on top of the real auth gate
+          above, not a replacement for it. Toaster/CommandPalette are
+          both 'use client' components imported into this server
+          layout, same pattern as every other client-in-server-tree
+          component elsewhere in this app. */}
+      <AdminCommandPalette />
+      <Toaster position="top-right" richColors />
     </div>
   );
 }

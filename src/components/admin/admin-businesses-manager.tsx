@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { Search, Pencil, Trash2, Building2, ShieldCheck } from 'lucide-react';
+import { toast } from 'sonner';
+import type { ColumnDef } from '@tanstack/react-table';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -13,6 +15,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { BUSINESS_CATEGORY_VALUES, BUSINESS_VERIFICATION_STATUS_VALUES, BUSINESS_VERIFICATION_LEVEL_VALUES } from '@/server/db/schema/enums';
 import { ComplianceCheckList } from '@/components/admin/compliance-check-list';
+import { AdminDataTable } from '@/components/admin/admin-data-table';
 
 const STATUS_VALUES = ['draft', 'published'] as const;
 const LICENSE_STATUS_LABELS: Record<'none' | 'pending' | 'verified', string> = {
@@ -103,11 +106,103 @@ export function AdminBusinessesManager() {
     onSuccess: () => {
       utils.businesses.adminList.invalidate();
       setEditing(null);
+      toast.success('Business updated');
     },
+    onError: (err) => toast.error(err.message),
   });
   const deleteBusiness = trpc.businesses.adminDelete.useMutation({
-    onSuccess: () => utils.businesses.adminList.invalidate(),
+    onSuccess: () => {
+      utils.businesses.adminList.invalidate();
+      toast.success('Business deleted');
+    },
+    onError: (err) => toast.error(err.message),
   });
+
+  // Admin Panel Upgrade V2 — column defs for the shared AdminDataTable.
+  // Splits the old single crammed status line (category · area · status
+  // · verification · tier · license) into real columns.
+  const columns: ColumnDef<Business, unknown>[] = [
+    {
+      id: 'name',
+      accessorKey: 'name',
+      header: 'Name',
+      cell: ({ row }) => <p className="truncate font-medium text-foreground">{row.original.name}</p>,
+    },
+    {
+      id: 'category',
+      accessorKey: 'category',
+      header: 'Category',
+      cell: ({ row }) => (
+        <div>
+          <p className="text-foreground capitalize">{row.original.category}</p>
+          <p className="text-xs text-text-secondary">{row.original.area ?? 'no area'}</p>
+        </div>
+      ),
+    },
+    {
+      id: 'status',
+      accessorKey: 'status',
+      header: 'Status',
+      cell: ({ row }) => <span className={row.original.status === 'published' ? 'text-gold' : 'text-foreground'}>{row.original.status}</span>,
+    },
+    {
+      id: 'verificationStatus',
+      accessorKey: 'verificationStatus',
+      header: 'Verification',
+      cell: ({ row }) => {
+        const b = row.original;
+        return (
+          <div>
+            <span className={VERIFICATION_STATUS_COLORS[b.verificationStatus]}>{VERIFICATION_STATUS_LABELS[b.verificationStatus]}</span>
+            <p className={`text-xs ${VERIFICATION_LEVEL_COLORS[b.verificationLevel]}`}>{VERIFICATION_LEVEL_LABELS[b.verificationLevel]}</p>
+            {b.licenseStatus !== 'none' && <p className={`text-xs ${b.licenseStatus === 'verified' ? 'text-gold' : 'text-amber-600'}`}>{LICENSE_STATUS_LABELS[b.licenseStatus]}</p>}
+          </div>
+        );
+      },
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      enableSorting: false,
+      cell: ({ row }) => {
+        const b = row.original;
+        return (
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={() => setReviewingVerification(b)}>
+              <ShieldCheck className="size-3.5" />
+              {b.verificationStatus === 'pending' ? 'Review' : 'Verification'}
+            </Button>
+            {b.licenseStatus !== 'none' && (
+              <Button variant="outline" size="sm" onClick={() => setReviewingLicense(b)}>
+                <ShieldCheck className="size-3.5" />
+                License
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={() => setReviewingCompliance(b)}>
+              <ShieldCheck className="size-3.5" />
+              Compliance
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setEditing(b)}>
+              <Pencil className="size-3.5" />
+              Edit
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => {
+                if (confirm(`Delete business "${b.name}"? This cannot be undone.`)) {
+                  deleteBusiness.mutate({ id: b.id });
+                }
+              }}
+            >
+              <Trash2 className="size-3.5" />
+              Delete
+            </Button>
+          </div>
+        );
+      },
+    },
+  ];
 
   return (
     <div className="px-4 py-8 sm:px-6 sm:py-10">
@@ -127,83 +222,7 @@ export function AdminBusinessesManager() {
         />
       </div>
 
-      {isLoading ? (
-        <div className="mt-6 flex flex-col gap-2">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-16 rounded-lg" />
-          ))}
-        </div>
-      ) : !data || data.items.length === 0 ? (
-        <div className="mt-16 flex flex-col items-center gap-3 text-center">
-          <Building2 className="size-10 text-text-secondary" strokeWidth={1.5} />
-          <p className="text-text-secondary">No businesses match.</p>
-        </div>
-      ) : (
-        <div className="mt-6 flex flex-col gap-2">
-          {data.items.map((b) => (
-            <div
-              key={b.id}
-              className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="min-w-0">
-                <p className="truncate font-medium text-foreground">{b.name}</p>
-                <p className="truncate text-sm text-text-secondary">
-                  {b.category} · {b.area ?? 'no area'} ·{' '}
-                  <span className={b.status === 'published' ? 'text-gold' : ''}>{b.status}</span>
-                  {' · Verification: '}
-                  <span className={VERIFICATION_STATUS_COLORS[b.verificationStatus]}>
-                    {VERIFICATION_STATUS_LABELS[b.verificationStatus]}
-                  </span>
-                  {' · Tier: '}
-                  <span className={VERIFICATION_LEVEL_COLORS[b.verificationLevel]}>
-                    {VERIFICATION_LEVEL_LABELS[b.verificationLevel]}
-                  </span>
-                  {b.licenseStatus !== 'none' && (
-                    <>
-                      {' · '}
-                      <span className={b.licenseStatus === 'verified' ? 'text-gold' : 'text-amber-600'}>
-                        {LICENSE_STATUS_LABELS[b.licenseStatus]}
-                      </span>
-                    </>
-                  )}
-                </p>
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <Button variant="outline" size="sm" onClick={() => setReviewingVerification(b)}>
-                  <ShieldCheck className="size-3.5" />
-                  {b.verificationStatus === 'pending' ? 'Review' : 'Verification'}
-                </Button>
-                {b.licenseStatus !== 'none' && (
-                  <Button variant="outline" size="sm" onClick={() => setReviewingLicense(b)}>
-                    <ShieldCheck className="size-3.5" />
-                    Review license
-                  </Button>
-                )}
-                <Button variant="outline" size="sm" onClick={() => setReviewingCompliance(b)}>
-                  <ShieldCheck className="size-3.5" />
-                  Compliance
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => setEditing(b)}>
-                  <Pencil className="size-3.5" />
-                  Edit
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => {
-                    if (confirm(`Delete business "${b.name}"? This cannot be undone.`)) {
-                      deleteBusiness.mutate({ id: b.id });
-                    }
-                  }}
-                >
-                  <Trash2 className="size-3.5" />
-                  Delete
-                </Button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      <AdminDataTable columns={columns} data={data?.items ?? []} loading={isLoading} emptyMessage="No businesses match." emptyIcon={Building2} />
 
       {data && data.totalPages > 1 && (
         <div className="mt-6 flex items-center justify-center gap-3">

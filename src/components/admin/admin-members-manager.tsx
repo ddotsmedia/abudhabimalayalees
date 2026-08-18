@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { Search, Pencil, Trash2, Users, UserRound, ShieldCheck } from 'lucide-react';
+import { toast } from 'sonner';
+import type { ColumnDef } from '@tanstack/react-table';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -14,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { UAE_AREA_VALUES } from '@/server/db/schema/enums';
 import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
 import { ComplianceCheckList } from '@/components/admin/compliance-check-list';
+import { AdminDataTable } from '@/components/admin/admin-data-table';
 
 const MEMBERSHIP_TYPE_VALUES = ['general', 'life', 'honorary'] as const;
 const MEMBERSHIP_STATUS_VALUES = ['active', 'inactive', 'pending'] as const;
@@ -61,11 +64,102 @@ export function AdminMembersManager() {
     onSuccess: () => {
       utils.members.adminList.invalidate();
       setEditing(null);
+      toast.success('Member updated');
     },
+    onError: (err) => toast.error(err.message),
   });
   const deleteMember = trpc.members.adminDelete.useMutation({
-    onSuccess: () => utils.members.adminList.invalidate(),
+    onSuccess: () => {
+      utils.members.adminList.invalidate();
+      toast.success('Member deleted');
+    },
+    onError: (err) => toast.error(err.message),
   });
+
+  // Admin Panel Upgrade V2 — column defs for the shared AdminDataTable.
+  // Kept inline (not memoized) since `data`/`editing`/mutations are all
+  // stable per-render references from tRPC/React hooks already; the
+  // manager files elsewhere in this app don't memoize their JSX either.
+  const columns: ColumnDef<Member, unknown>[] = [
+    {
+      id: 'name',
+      accessorKey: 'name',
+      header: 'Name',
+      cell: ({ row }) => {
+        const m = row.original;
+        return (
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
+              {m.photo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={m.photo} alt={m.photoAltText || m.name} className="size-full object-cover" />
+              ) : (
+                <UserRound className="size-4" strokeWidth={1.75} />
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-center gap-1.5 truncate font-medium text-foreground">
+                {m.name}
+                {m.careerLevel && (
+                  <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-foreground">{CAREER_LEVEL_LABELS[m.careerLevel]}</span>
+                )}
+              </p>
+              <p className="truncate text-xs text-text-secondary">{m.email ?? 'no email'}</p>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      id: 'uaeArea',
+      accessorKey: 'uaeArea',
+      header: 'Area',
+      cell: ({ row }) => <span className="text-foreground">{row.original.uaeArea ?? 'no area'}</span>,
+    },
+    {
+      id: 'membershipStatus',
+      accessorKey: 'membershipStatus',
+      header: 'Status',
+      cell: ({ row }) => (
+        <div>
+          <p className="text-foreground capitalize">{row.original.membershipStatus}</p>
+          <p className="text-xs text-text-secondary capitalize">{row.original.membershipType}</p>
+        </div>
+      ),
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      enableSorting: false,
+      cell: ({ row }) => {
+        const m = row.original;
+        return (
+          <div className="flex shrink-0 gap-2">
+            <Button variant="outline" size="sm" onClick={() => setReviewingCompliance(m)}>
+              <ShieldCheck className="size-3.5" />
+              Compliance
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setEditing(m)}>
+              <Pencil className="size-3.5" />
+              Edit
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => {
+                if (confirm(`Delete member "${m.name}"? This cannot be undone.`)) {
+                  deleteMember.mutate({ id: m.id });
+                }
+              }}
+            >
+              <Trash2 className="size-3.5" />
+              Delete
+            </Button>
+          </div>
+        );
+      },
+    },
+  ];
 
   return (
     <div className="px-4 py-8 sm:px-6 sm:py-10">
@@ -85,73 +179,7 @@ export function AdminMembersManager() {
         />
       </div>
 
-      {isLoading ? (
-        <div className="mt-6 flex flex-col gap-2">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-16 rounded-lg" />
-          ))}
-        </div>
-      ) : !data || data.items.length === 0 ? (
-        <div className="mt-16 flex flex-col items-center gap-3 text-center">
-          <Users className="size-10 text-text-secondary" strokeWidth={1.5} />
-          <p className="text-text-secondary">No members match.</p>
-        </div>
-      ) : (
-        <div className="mt-6 flex flex-col gap-2">
-          {data.items.map((m) => (
-            <div
-              key={m.id}
-              className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
-                  {m.photo ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={m.photo} alt={m.photoAltText || m.name} className="size-full object-cover" />
-                  ) : (
-                    <UserRound className="size-5" strokeWidth={1.75} />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-1.5 truncate font-medium text-foreground">
-                    {m.name}
-                    {m.careerLevel && (
-                      <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-foreground">
-                        {CAREER_LEVEL_LABELS[m.careerLevel]}
-                      </span>
-                    )}
-                  </p>
-                  <p className="truncate text-sm text-text-secondary">
-                    {m.email ?? 'no email'} · {m.uaeArea ?? 'no area'} · {m.membershipStatus}
-                  </p>
-                </div>
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <Button variant="outline" size="sm" onClick={() => setReviewingCompliance(m)}>
-                  <ShieldCheck className="size-3.5" />
-                  Compliance
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => setEditing(m)}>
-                  <Pencil className="size-3.5" />
-                  Edit
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => {
-                    if (confirm(`Delete member "${m.name}"? This cannot be undone.`)) {
-                      deleteMember.mutate({ id: m.id });
-                    }
-                  }}
-                >
-                  <Trash2 className="size-3.5" />
-                  Delete
-                </Button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      <AdminDataTable columns={columns} data={data?.items ?? []} loading={isLoading} emptyMessage="No members match." emptyIcon={Users} />
 
       {data && data.totalPages > 1 && (
         <div className="mt-6 flex items-center justify-center gap-3">

@@ -2,16 +2,18 @@
 
 import { useEffect, useState } from 'react';
 import { Search, Pencil, Trash2, Briefcase } from 'lucide-react';
+import { toast } from 'sonner';
+import type { ColumnDef } from '@tanstack/react-table';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { JOB_TYPE_VALUES } from '@/components/jobs/job-card';
+import { AdminDataTable } from '@/components/admin/admin-data-table';
 
 const STATUS_VALUES = ['draft', 'published', 'closed', 'expired'] as const;
 
@@ -47,11 +49,78 @@ export function AdminJobsManager() {
     onSuccess: () => {
       utils.jobs.adminList.invalidate();
       setEditing(null);
+      toast.success('Job updated');
     },
+    onError: (err) => toast.error(err.message),
   });
   const deleteJob = trpc.jobs.adminDelete.useMutation({
-    onSuccess: () => utils.jobs.adminList.invalidate(),
+    onSuccess: () => {
+      utils.jobs.adminList.invalidate();
+      toast.success('Job deleted');
+    },
+    onError: (err) => toast.error(err.message),
   });
+
+  // Admin Panel Upgrade V2 — column defs for the shared AdminDataTable.
+  const columns: ColumnDef<Job, unknown>[] = [
+    {
+      id: 'title',
+      accessorKey: 'title',
+      header: 'Title',
+      cell: ({ row }) => (
+        <div className="min-w-0">
+          <p className="truncate font-medium text-foreground">{row.original.title}</p>
+          <p className="truncate text-xs text-text-secondary">{row.original.company}</p>
+        </div>
+      ),
+    },
+    {
+      id: 'area',
+      accessorKey: 'area',
+      header: 'Area',
+      cell: ({ row }) => <span className="text-foreground">{row.original.area}</span>,
+    },
+    {
+      id: 'employmentType',
+      accessorKey: 'employmentType',
+      header: 'Type',
+      cell: ({ row }) => <span className="text-foreground capitalize">{row.original.employmentType}</span>,
+    },
+    {
+      id: 'status',
+      accessorKey: 'status',
+      header: 'Status',
+      cell: ({ row }) => <span className={row.original.status === 'published' ? 'text-gold' : 'text-foreground'}>{row.original.status}</span>,
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      enableSorting: false,
+      cell: ({ row }) => {
+        const j = row.original;
+        return (
+          <div className="flex shrink-0 gap-2">
+            <Button variant="outline" size="sm" onClick={() => setEditing(j)}>
+              <Pencil className="size-3.5" />
+              Edit
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => {
+                if (confirm(`Delete job "${j.title}"? This cannot be undone.`)) {
+                  deleteJob.mutate({ id: j.id });
+                }
+              }}
+            >
+              <Trash2 className="size-3.5" />
+              Delete
+            </Button>
+          </div>
+        );
+      },
+    },
+  ];
 
   return (
     <div className="px-4 py-8 sm:px-6 sm:py-10">
@@ -71,54 +140,7 @@ export function AdminJobsManager() {
         />
       </div>
 
-      {isLoading ? (
-        <div className="mt-6 flex flex-col gap-2">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-16 rounded-lg" />
-          ))}
-        </div>
-      ) : !data || data.items.length === 0 ? (
-        <div className="mt-16 flex flex-col items-center gap-3 text-center">
-          <Briefcase className="size-10 text-text-secondary" strokeWidth={1.5} />
-          <p className="text-text-secondary">No jobs match.</p>
-        </div>
-      ) : (
-        <div className="mt-6 flex flex-col gap-2">
-          {data.items.map((j) => (
-            <div
-              key={j.id}
-              className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="min-w-0">
-                <p className="truncate font-medium text-foreground">
-                  {j.title} <span className="text-text-secondary">@ {j.company}</span>
-                </p>
-                <p className="truncate text-sm text-text-secondary">
-                  {j.area} · <span className={j.status === 'published' ? 'text-gold' : ''}>{j.status}</span>
-                </p>
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <Button variant="outline" size="sm" onClick={() => setEditing(j)}>
-                  <Pencil className="size-3.5" />
-                  Edit
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => {
-                    if (confirm(`Delete job "${j.title}"? This cannot be undone.`)) {
-                      deleteJob.mutate({ id: j.id });
-                    }
-                  }}
-                >
-                  <Trash2 className="size-3.5" />
-                  Delete
-                </Button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      <AdminDataTable columns={columns} data={data?.items ?? []} loading={isLoading} emptyMessage="No jobs match." emptyIcon={Briefcase} />
 
       {data && data.totalPages > 1 && (
         <div className="mt-6 flex items-center justify-center gap-3">
