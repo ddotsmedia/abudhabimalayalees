@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Briefcase, Clock, MapPin, Wallet } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { formatRelativeTime } from '@/lib/date-utils';
+import { BookmarkButton } from '@/components/bookmarks/bookmark-button';
 
 export const JOB_TYPE_VALUES = [
   'full_time',
@@ -77,49 +78,52 @@ function JobCardImpl({ job, index }: { job: JobCardData; index?: number }) {
   const style = index !== undefined ? { animationDelay: `${Math.min(index, 8) * 40}ms` } : undefined;
 
   return (
-    <Link href={`/jobs/${job.id}`}>
-      <Card
-        style={style}
-        className="h-full rounded-lg shadow-sm ring-border transition-transform animate-in fade-in slide-in-from-bottom-2 fill-mode-backwards duration-300 hover:-translate-y-0.5 hover:shadow-md"
-      >
-        <CardContent className="flex flex-col gap-2 py-5">
-          <div className="flex items-start gap-3">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-gold/10 text-gold">
-              <Briefcase className="size-5" strokeWidth={1.75} />
-            </span>
-            <div className="min-w-0">
-              {/* SEO Phase 5.1 -- job title is real content, not decoration;
-                  same "card grid = sibling h2 entries" treatment as the other
-                  three card types. */}
-              <h2 className="truncate font-heading text-base font-semibold text-foreground">{job.title}</h2>
-              <p className="truncate text-sm text-text-secondary">{job.company}</p>
+    <div className="relative h-full">
+      <BookmarkButton contentType="job" contentId={job.id} />
+      <Link href={`/jobs/${job.id}`}>
+        <Card
+          style={style}
+          className="h-full rounded-lg shadow-sm ring-border transition-transform animate-in fade-in slide-in-from-bottom-2 fill-mode-backwards duration-300 hover:-translate-y-0.5 hover:shadow-md"
+        >
+          <CardContent className="flex flex-col gap-2 py-5">
+            <div className="flex items-start gap-3">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-gold/10 text-gold">
+                <Briefcase className="size-5" strokeWidth={1.75} />
+              </span>
+              <div className="min-w-0">
+                {/* SEO Phase 5.1 -- job title is real content, not decoration;
+                    same "card grid = sibling h2 entries" treatment as the other
+                    three card types. */}
+                <h2 className="truncate font-heading text-base font-semibold text-foreground">{job.title}</h2>
+                <p className="truncate text-sm text-text-secondary">{job.company}</p>
+              </div>
             </div>
-          </div>
-          <div className="flex flex-wrap gap-1.5 text-xs">
-            <span className="rounded-full bg-muted px-2 py-0.5 text-text-secondary">
-              {JOB_TYPE_LABELS[job.employmentType] ?? job.employmentType}
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              <span className="rounded-full bg-muted px-2 py-0.5 text-text-secondary">
+                {JOB_TYPE_LABELS[job.employmentType] ?? job.employmentType}
+              </span>
+              <span className="rounded-full bg-muted px-2 py-0.5 text-text-secondary">
+                {JOB_REMOTE_LABELS[job.remoteType] ?? job.remoteType}
+              </span>
+            </div>
+            <span className="flex items-center gap-1 text-xs text-text-secondary">
+              <MapPin className="size-3.5" />
+              {job.area}
             </span>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-text-secondary">
-              {JOB_REMOTE_LABELS[job.remoteType] ?? job.remoteType}
+            {salary && (
+              <span className="flex items-center gap-1 text-xs font-medium text-gold">
+                <Wallet className="size-3.5" />
+                {salary}
+              </span>
+            )}
+            <span className="flex items-center gap-1 text-xs text-text-secondary">
+              <Clock className="size-3.5" />
+              Posted {formatRelativeTime(job.createdAt)}
             </span>
-          </div>
-          <span className="flex items-center gap-1 text-xs text-text-secondary">
-            <MapPin className="size-3.5" />
-            {job.area}
-          </span>
-          {salary && (
-            <span className="flex items-center gap-1 text-xs font-medium text-gold">
-              <Wallet className="size-3.5" />
-              {salary}
-            </span>
-          )}
-          <span className="flex items-center gap-1 text-xs text-text-secondary">
-            <Clock className="size-3.5" />
-            Posted {formatRelativeTime(job.createdAt)}
-          </span>
-        </CardContent>
-      </Card>
-    </Link>
+          </CardContent>
+        </Card>
+      </Link>
+    </div>
   );
 }
 

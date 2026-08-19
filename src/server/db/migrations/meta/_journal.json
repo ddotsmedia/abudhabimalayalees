@@ -680,6 +680,13 @@
       "when": 1787079351249,
       "tag": "0096_woozy_fenris",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1787106517473,
+      "tag": "0097_special_blindfold",
+      "breakpoints": true
     }
   ]
 }

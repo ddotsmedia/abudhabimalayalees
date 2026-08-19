@@ -40,6 +40,7 @@ import { seoRouter } from '@/server/trpc/routers/seo';
 import { presenceRouter } from '@/server/trpc/routers/presence';
 import { richTextRouter } from '@/server/trpc/routers/rich-text';
 import { pwaRouter } from '@/server/trpc/routers/pwa';
+import { bookmarksRouter } from '@/server/trpc/routers/bookmarks';
 
 export const appRouter = createTRPCRouter({
   auth: authRouter,
@@ -83,6 +84,7 @@ export const appRouter = createTRPCRouter({
   presence: presenceRouter,
   richText: richTextRouter,
   pwa: pwaRouter,
+  bookmarks: bookmarksRouter,
 });
 
 export type AppRouter = typeof appRouter;
