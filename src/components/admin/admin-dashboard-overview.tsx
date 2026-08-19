@@ -5,6 +5,7 @@ import { ArrowRight, Briefcase, Users } from 'lucide-react';
 import { AreaChart, Area, CartesianGrid, LineChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { trpc } from '@/lib/trpc/client';
 import { ChartCard } from '@/components/admin/chart-card';
+import { useAdminLiveStore } from '@/lib/stores/admin-live-store';
 
 function formatDay(iso: string) {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -23,6 +24,9 @@ function formatDay(iso: string) {
 export function AdminDashboardOverview() {
   const { data: userGrowth, isLoading: loadingUsers } = trpc.adminAnalytics.getUserGrowth.useQuery();
   const { data: jobPostings, isLoading: loadingJobs } = trpc.adminAnalytics.getJobPostings.useQuery();
+  // Live Analytics (SSE) — reads the connection status the admin layout's
+  // AdminLiveSync already maintains; doesn't open its own EventSource.
+  const liveConnected = useAdminLiveStore((s) => s.connected);
 
   const userGrowthData = userGrowth?.map((d) => ({ ...d, label: formatDay(d.day) })) ?? [];
   const jobData = jobPostings?.map((d) => ({ ...d, label: formatDay(d.week) })) ?? [];
@@ -30,7 +34,15 @@ export function AdminDashboardOverview() {
   return (
     <div className="mt-8">
       <div className="flex items-center justify-between">
-        <h2 className="font-heading text-lg font-semibold text-foreground">Trends</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="font-heading text-lg font-semibold text-foreground">Trends</h2>
+          {liveConnected && (
+            <span className="flex items-center gap-1 text-xs font-medium text-gold">
+              <span className="size-1.5 animate-pulse rounded-full bg-gold" />
+              Live
+            </span>
+          )}
+        </div>
         <Link href="/admin/analytics" className="flex items-center gap-1 text-sm font-medium text-gold hover:underline">
           View full analytics
           <ArrowRight className="size-3.5" strokeWidth={2} />

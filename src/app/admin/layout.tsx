@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 import { auth } from '@/lib/auth';
 import { AdminSidebar } from '@/components/admin/admin-sidebar';
 import { AdminCommandPalette } from '@/components/admin/command-palette';
+import { AdminLiveSync } from '@/components/admin/admin-live-sync';
 
 // SEO Phase 1.1 task 2 — ONE shared metadata entry covering all 15
 // admin subpages via this layout, not 15 individual `generateMetadata`
@@ -49,6 +50,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           component elsewhere in this app. */}
       <AdminCommandPalette />
       <Toaster position="top-right" richColors />
+      <AdminLiveSync />
     </div>
   );
 }
