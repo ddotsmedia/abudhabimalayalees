@@ -979,7 +979,13 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
       // The static community homepage — this is not a business page, so
       // no business name/category is invented here, just the real
       // community-directory content this app actually is.
-      const title = truncateTitle(`Abu Dhabi Malayalees Community${TITLE_SUFFIX}`);
+      // Fix Site Metadata task — was `Abu Dhabi Malayalees Community${TITLE_SUFFIX}`,
+      // which rendered as "Abu Dhabi Malayalees Community - Abu Dhabi
+      // Malayalees" (confirmed live via curl before this change) since
+      // TITLE_SUFFIX already appends SITE_NAME — redundant on the one
+      // page that IS the site. SITE_NAME alone, no suffix, matches this
+      // task's literal target title exactly.
+      const title = truncateTitle(SITE_NAME);
       const description = truncateDescription(
         'Directory, classifieds, jobs, news, and events for the Malayalee community in Abu Dhabi, UAE.'
       );
