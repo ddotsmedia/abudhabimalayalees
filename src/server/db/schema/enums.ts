@@ -293,6 +293,15 @@ export const serviceBookingStatusEnum = pgEnum('service_booking_status', SERVICE
 export const BUSINESS_VERIFICATION_LEVEL_VALUES = ['unverified', 'basic', 'advanced', 'premium'] as const;
 export const businessVerificationLevelEnum = pgEnum('business_verification_level', BUSINESS_VERIFICATION_LEVEL_VALUES);
 
+// FEATURE: Verification System + Digital Badges — the 4 genuinely new
+// business attributes with no existing concept anywhere in this schema
+// (see business-attribute-badges.ts for the full scoping rationale).
+// Distinct in kind from BUSINESS_VERIFICATION_LEVEL_VALUES above (a
+// compliance/trust tier) — these are self-declared/admin-verified
+// identity and recognition attributes.
+export const BUSINESS_ATTRIBUTE_BADGE_VALUES = ['woman_owned', 'minority_owned', 'eco_friendly', 'award_winner'] as const;
+export const businessAttributeBadgeTypeEnum = pgEnum('business_attribute_badge_type', BUSINESS_ATTRIBUTE_BADGE_VALUES);
+
 // Business Directory Phase 8.2 -- supplier types/tags. Not a real Postgres
 // enum for the column itself (task 1's own "supplier_types JSONB array" --
 // these values live inside a jsonb array on `businesses`, not their own

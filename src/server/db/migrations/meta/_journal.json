@@ -687,6 +687,13 @@
       "when": 1787106517473,
       "tag": "0097_special_blindfold",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1787237976728,
+      "tag": "0098_thin_trish_tilby",
+      "breakpoints": true
     }
   ]
 }

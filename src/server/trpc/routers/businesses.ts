@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, ne, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, businessDocuments, businessLocations, businessOwners, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites, businessCategories, businessRegistrationDrafts, type LegalAgreements } from '@/server/db/schema';
+import { businesses, businessDocuments, businessLocations, businessOwners, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites, businessCategories, businessRegistrationDrafts, businessAttributeBadges, type LegalAgreements } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_TYPE_VALUES, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES, BUSINESS_OWNER_DESIGNATION_VALUES, PRICE_TIER_VALUES } from '@/server/db/schema/enums';
 import { AMENITY_VALUES } from '@/lib/business-amenities';
@@ -2837,6 +2837,15 @@ export const businessesRouter = createTRPCRouter({
         employeeCount: business.employeeCount,
       };
     }),
+
+  // FEATURE: Verification System + Digital Badges — public read of the
+  // 4 real attribute badges (admin.assignBadge/removeBadge in
+  // admin-business-badges.ts manage them). Same standalone-query
+  // pattern as getCredentialsSummary above, not folded into `getById`'s
+  // own already-large response.
+  getAttributeBadges: publicProcedure.input(z.object({ businessId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    return ctx.db.select({ badgeType: businessAttributeBadges.badgeType }).from(businessAttributeBadges).where(eq(businessAttributeBadges.businessId, input.businessId));
+  }),
 
   // SEO Phase 2.1 -- `priceRange` (task 3, optional, "if pricing
   // available") reconciled to a real min/max aggregate over this

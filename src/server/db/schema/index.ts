@@ -69,6 +69,7 @@ export * from './achievement-milestones';
 export * from './notifications';
 export * from './business-favorites';
 export * from './bookmarks';
+export * from './business-attribute-badges';
 export * from './business-view-snapshots';
 export * from './search-history';
 export * from './admin-audit-logs';

@@ -13,7 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { BUSINESS_CATEGORY_VALUES, BUSINESS_VERIFICATION_STATUS_VALUES, BUSINESS_VERIFICATION_LEVEL_VALUES } from '@/server/db/schema/enums';
+import { BUSINESS_CATEGORY_VALUES, BUSINESS_VERIFICATION_STATUS_VALUES, BUSINESS_VERIFICATION_LEVEL_VALUES, BUSINESS_ATTRIBUTE_BADGE_VALUES } from '@/server/db/schema/enums';
 import { ComplianceCheckList } from '@/components/admin/compliance-check-list';
 import { AdminDataTable } from '@/components/admin/admin-data-table';
 
@@ -561,6 +561,66 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
           </>
         )}
       </div>
+
+      <div className="border-t border-border pt-4">
+        <AttributeBadgeManager businessId={business.id} />
+      </div>
+    </div>
+  );
+}
+
+const ATTRIBUTE_BADGE_LABELS: Record<(typeof BUSINESS_ATTRIBUTE_BADGE_VALUES)[number], string> = {
+  woman_owned: 'Woman-Owned',
+  minority_owned: 'Minority-Owned',
+  eco_friendly: 'Eco-Friendly',
+  award_winner: 'Award Winner',
+};
+
+// FEATURE: Verification System + Digital Badges — reuses the existing
+// per-business verification dialog (found via the existing search +
+// paginated table above) rather than a new unpaginated page listing
+// every business at once, which doesn't scale and isn't how any other
+// admin business action in this file works.
+function AttributeBadgeManager({ businessId }: { businessId: string }) {
+  const utils = trpc.useUtils();
+  const { data: current, isLoading } = trpc.adminBusinessBadges.getBusinessBadges.useQuery({ businessId });
+  const assign = trpc.adminBusinessBadges.assignBadge.useMutation({ onSuccess: () => utils.adminBusinessBadges.getBusinessBadges.invalidate({ businessId }) });
+  const remove = trpc.adminBusinessBadges.removeBadge.useMutation({ onSuccess: () => utils.adminBusinessBadges.getBusinessBadges.invalidate({ businessId }) });
+
+  const currentTypes = new Set(current?.map((b) => b.badgeType) ?? []);
+  const available = BUSINESS_ATTRIBUTE_BADGE_VALUES.filter((t) => !currentTypes.has(t));
+
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm font-medium text-foreground">Attribute badges</p>
+      {isLoading ? (
+        <Skeleton className="h-8 rounded-lg" />
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {current && current.length > 0 ? (
+            current.map((b) => (
+              <span key={b.badgeType} className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
+                {ATTRIBUTE_BADGE_LABELS[b.badgeType]}
+                <button type="button" onClick={() => remove.mutate({ businessId, badgeType: b.badgeType })} disabled={remove.isPending} className="text-text-secondary hover:text-error">
+                  &times;
+                </button>
+              </span>
+            ))
+          ) : (
+            <p className="text-xs text-text-secondary">None assigned.</p>
+          )}
+        </div>
+      )}
+      {available.length > 0 && (
+        <div className="mt-1 flex flex-wrap gap-2">
+          {available.map((type) => (
+            <Button key={type} variant="outline" size="sm" disabled={assign.isPending} onClick={() => assign.mutate({ businessId, badgeType: type })}>
+              + {ATTRIBUTE_BADGE_LABELS[type]}
+            </Button>
+          ))}
+        </div>
+      )}
+      {(assign.error || remove.error) && <p className="text-sm text-error">{(assign.error ?? remove.error)?.message}</p>}
     </div>
   );
 }

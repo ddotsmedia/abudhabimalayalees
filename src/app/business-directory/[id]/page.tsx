@@ -22,6 +22,7 @@ import { LiveViewCount } from '@/components/directory/live-view-count';
 import { BusinessRatingAndBadges } from '@/components/business-directory/review-badges';
 import { VerificationTierBadge } from '@/components/business-directory/verification-tier-badge';
 import { SupplierTypeBadges } from '@/components/business-directory/supplier-type-badges';
+import { AttributeBadges } from '@/components/business-directory/attribute-badges';
 import { CredentialsCardGrid } from '@/components/business-directory/credentials-badges';
 import { CertificationsGrid } from '@/components/business-directory/certifications-grid';
 import { BulkOrderSpecialistBadge, BulkOrderTierTable } from '@/components/business-directory/bulk-order-info';
@@ -423,6 +424,11 @@ export default async function BusinessDetailPage({
                 trust/quality signal, so SupplierTypeBadges uses its own
                 visually distinct (slate, not gold) chip style. */}
             <SupplierTypeBadges types={business.supplierTypes} />
+            {/* FEATURE: Verification System + Digital Badges — the 4
+                genuinely new attribute badges, same "own visually
+                distinct chip style, placed near not merged into" posture
+                as SupplierTypeBadges right above. */}
+            <AttributeBadges businessId={business.id} />
             {/* Business Directory Phase 9.3 task 3 -- "shows 'Bulk Order
                 Specialist' badge if enabled," placed in the same
                 trust-signal card as the verification tier / review /
