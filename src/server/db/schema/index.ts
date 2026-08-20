@@ -72,6 +72,7 @@ export * from './bookmarks';
 export * from './business-attribute-badges';
 export * from './business-tour-scenes';
 export * from './review-helpful-votes';
+export * from './business-profile-views';
 export * from './business-view-snapshots';
 export * from './search-history';
 export * from './admin-audit-logs';

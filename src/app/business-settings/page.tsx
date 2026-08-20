@@ -62,6 +62,11 @@ export default async function BusinessSettingsPage() {
             <Link href="/business-settings/citations" className="mt-1 block text-sm text-gold hover:underline">
               Citation tracker (Google Maps, Facebook, Yelp & more) &rarr;
             </Link>
+            {/* FEATURE: Business Analytics Dashboard — same hub-link
+                convention as every sub-route above. */}
+            <Link href="/business-settings/analytics" className="mt-1 block text-sm text-gold hover:underline">
+              View analytics (views, inquiries, conversions) &rarr;
+            </Link>
           </div>
           <BusinessSocialLinksManager />
 

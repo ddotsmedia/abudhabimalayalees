@@ -2,7 +2,7 @@ import { pgTable, uuid, varchar, text, timestamp, index } from 'drizzle-orm/pg-c
 import { businesses } from './businesses';
 import { products } from './products';
 import { members } from './members';
-import { inquirySourceEnum } from './enums';
+import { inquirySourceEnum, inquiryOutcomeEnum } from './enums';
 
 // Business Directory Phase 11.3 -- a general lead-capture inquiry,
 // genuinely distinct from Business Directory Phase 9.2's own
@@ -37,6 +37,9 @@ export const inquiries = pgTable(
     // the CTA was opened from, real referrer-derived signal (see
     // `InquiryButton`'s own comment), not a guess.
     source: inquirySourceEnum('source').notNull().default('business_page'),
+    // FEATURE: Business Analytics Dashboard — owner-set outcome, the
+    // real basis for a conversion rate (see enums.ts's own comment).
+    outcome: inquiryOutcomeEnum('outcome').notNull().default('pending'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   (table) => [

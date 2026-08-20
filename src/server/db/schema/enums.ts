@@ -398,6 +398,16 @@ export const INQUIRY_SOURCE_VALUES = ['business_page', 'product_page', 'search']
 export const inquirySourceEnum = pgEnum('inquiry_source', INQUIRY_SOURCE_VALUES);
 export type InquirySource = (typeof INQUIRY_SOURCE_VALUES)[number];
 
+// FEATURE: Business Analytics Dashboard — the real "conversion" signal
+// this app can honestly support: the business owner marking what
+// actually happened with an inquiry, not an automated guess. Backs a
+// real conversion rate (won / total in range) instead of the literal
+// brief's own `lead_conversion_tracking` table, which had no real
+// source of truth for `converted`/`conversionValue` anywhere — nothing
+// in this app can observe a UAE business's real-world sale.
+export const INQUIRY_OUTCOME_VALUES = ['pending', 'contacted', 'won', 'lost'] as const;
+export const inquiryOutcomeEnum = pgEnum('inquiry_outcome', INQUIRY_OUTCOME_VALUES);
+
 // Business Directory Phase 12.1 -- task 1's own literal 3-value list.
 // Kept here in enums.ts, not colocated in featured-businesses.ts, same
 // reasoning as `INQUIRY_SOURCE_VALUES` right above it: the admin
