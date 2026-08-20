@@ -14,6 +14,7 @@ import { buildLocalBusinessSchema, buildServiceSchema, safeBuildSchema, toJsonLd
 import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
 import { BusinessVideoPlayer } from '@/components/business-directory/business-video-player';
+import { BusinessTourSection } from '@/components/business-directory/business-tour-section';
 import { SocialLinksDisplay } from '@/components/directory/social-links-display';
 import { ProfileQrButton } from '@/components/directory/profile-qr-button';
 import { BusinessReviewsSection } from '@/components/business-directory/business-reviews-section';
@@ -364,6 +365,13 @@ export default async function BusinessDetailPage({
               />
             </div>
           )}
+
+          {/* FEATURE: 360° Virtual Tours — same "no gallery section
+              exists, place after video" reasoning as BusinessVideoPlayer
+              right above. */}
+          <div className="mt-4">
+            <BusinessTourSection businessId={business.id} />
+          </div>
 
           {/* Business Directory Phase 11.1 task 3 -- the rich "About"
               section, placed right after the video and before the

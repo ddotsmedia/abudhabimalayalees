@@ -6,6 +6,7 @@ import { auth } from '@/lib/auth';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessVideoManager } from '@/components/business-directory/business-video-manager';
+import { BusinessTourManager } from '@/components/business-directory/business-tour-manager';
 
 export const metadata: Metadata = { title: 'Business Media | Abu Dhabi Malayalees' };
 
@@ -33,6 +34,15 @@ export default async function BusinessMediaSettingsPage() {
             </Link>
           </div>
           <BusinessVideoManager />
+
+          {/* FEATURE: 360° Virtual Tours — same page as video since both
+              are business self-service media, no separate settings page
+              needed for a feature this size. */}
+          <div>
+            <h2 className="font-heading text-xl font-semibold text-foreground">Virtual Tour</h2>
+            <p className="mt-1 text-text-secondary">Upload 360° panorama photos to build a virtual tour of your business.</p>
+          </div>
+          <BusinessTourManager />
         </div>
       </main>
       <SiteFooter />

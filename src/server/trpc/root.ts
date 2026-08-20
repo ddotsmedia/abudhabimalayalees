@@ -42,6 +42,7 @@ import { richTextRouter } from '@/server/trpc/routers/rich-text';
 import { pwaRouter } from '@/server/trpc/routers/pwa';
 import { bookmarksRouter } from '@/server/trpc/routers/bookmarks';
 import { adminBusinessBadgesRouter } from '@/server/trpc/routers/admin-business-badges';
+import { businessToursRouter } from '@/server/trpc/routers/business-tours';
 
 export const appRouter = createTRPCRouter({
   auth: authRouter,
@@ -87,6 +88,7 @@ export const appRouter = createTRPCRouter({
   pwa: pwaRouter,
   bookmarks: bookmarksRouter,
   adminBusinessBadges: adminBusinessBadgesRouter,
+  businessTours: businessToursRouter,
 });
 
 export type AppRouter = typeof appRouter;
