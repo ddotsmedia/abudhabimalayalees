@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { MessageSquareWarning, ShieldAlert } from 'lucide-react';
+import { MessageSquareWarning, ShieldAlert, Sparkles } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -112,6 +112,11 @@ export function AdminReviewsManager() {
                     {r.moderationStatus === 'flagged' && (
                       <span className="rounded-full bg-error/15 px-2.5 py-1 text-xs font-medium text-error">Flagged</span>
                     )}
+                    {/* FEATURE: Enhanced Review System — real signal, computed
+                        at submission from a completed service booking. */}
+                    {r.isVerifiedBooking && (
+                      <span className="rounded-full bg-gold/15 px-2.5 py-1 text-xs font-medium text-gold-text">Verified booking</span>
+                    )}
                     <StarRow value={r.rating} size="size-3.5" />
                   </div>
                   <p className="mt-1 text-xs text-text-secondary">
@@ -119,6 +124,16 @@ export function AdminReviewsManager() {
                   </p>
                   {r.reviewText && <p className="mt-1.5 text-sm text-foreground/90">{r.reviewText}</p>}
                   {r.moderationNotes && <p className="mt-1.5 text-xs text-text-secondary italic">{r.moderationNotes}</p>}
+                  {/* FEATURE: Enhanced Review System — the optional AI second
+                      opinion for borderline-risk reviews only; null (nothing
+                      rendered) whenever ANTHROPIC_API_KEY is unset, same as
+                      this app's other AI features. */}
+                  {r.aiAdvisoryNote && (
+                    <p className="mt-1.5 flex items-start gap-1 text-xs text-text-secondary italic">
+                      <Sparkles className="mt-0.5 size-3 shrink-0 text-gold" strokeWidth={1.75} />
+                      AI note: {r.aiAdvisoryNote}
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="flex justify-end gap-2">

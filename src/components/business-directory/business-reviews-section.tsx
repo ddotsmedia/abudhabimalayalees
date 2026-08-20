@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { MessageSquare } from 'lucide-react';
+import { MessageSquare, ShieldCheck, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
@@ -47,6 +47,40 @@ function OwnerReplyForm({ reviewId }: { reviewId: string }) {
         </Button>
       </div>
     </form>
+  );
+}
+
+// FEATURE: Enhanced Review System — self-contained (owns its own
+// mutation), same pattern as BookmarkButton elsewhere in this app.
+// Signed-out visitors see the counts but not clickable buttons — voting
+// requires an account, same bar as submitting a review itself.
+function HelpfulVoteButtons({ reviewId, helpfulCount, unhelpfulCount, myVote, canVote }: { reviewId: string; helpfulCount: number; unhelpfulCount: number; myVote: boolean | null; canVote: boolean }) {
+  const utils = trpc.useUtils();
+  const toggleVote = trpc.businesses.toggleHelpfulVote.useMutation({
+    onSuccess: () => utils.businesses.getReviews.invalidate(),
+  });
+
+  return (
+    <div className="mt-2 flex items-center gap-3 text-xs text-text-secondary">
+      <button
+        type="button"
+        disabled={!canVote || toggleVote.isPending}
+        onClick={() => toggleVote.mutate({ reviewId, isHelpful: true })}
+        className={`flex items-center gap-1 rounded-full px-2 py-1 ${myVote === true ? 'bg-gold/15 text-gold-text' : 'hover:bg-muted'} disabled:cursor-default`}
+      >
+        <ThumbsUp className="size-3.5" strokeWidth={1.75} />
+        Helpful{helpfulCount > 0 ? ` (${helpfulCount})` : ''}
+      </button>
+      <button
+        type="button"
+        disabled={!canVote || toggleVote.isPending}
+        onClick={() => toggleVote.mutate({ reviewId, isHelpful: false })}
+        className={`flex items-center gap-1 rounded-full px-2 py-1 ${myVote === false ? 'bg-muted text-foreground' : 'hover:bg-muted'} disabled:cursor-default`}
+      >
+        <ThumbsDown className="size-3.5" strokeWidth={1.75} />
+        {unhelpfulCount > 0 ? `(${unhelpfulCount})` : ''}
+      </button>
+    </div>
   );
 }
 
@@ -149,7 +183,18 @@ export function BusinessReviewsSection({ businessId, businessOwnerId }: { busine
           reviews.map((r) => (
             <div key={r.id} className="rounded-lg border border-border bg-background p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-medium text-foreground">{r.reviewerName}</span>
+                <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                  {r.reviewerName}
+                  {/* FEATURE: Enhanced Review System — real signal, computed
+                      server-side from a completed service booking, never
+                      self-reported. */}
+                  {r.isVerifiedBooking && (
+                    <span className="flex items-center gap-0.5 rounded-full bg-gold/15 px-1.5 py-0.5 text-[10px] font-medium text-gold-text">
+                      <ShieldCheck className="size-2.5" strokeWidth={2} />
+                      Verified booking
+                    </span>
+                  )}
+                </span>
                 <StarRow value={r.rating} />
               </div>
               {r.reviewTextHtml ? (
@@ -158,6 +203,7 @@ export function BusinessReviewsSection({ businessId, businessOwnerId }: { busine
                 r.reviewText && <p className="mt-1.5 text-sm text-foreground/90">{r.reviewText}</p>
               )}
               <p className="mt-1 text-xs text-text-secondary">{new Date(r.createdAt).toLocaleDateString('en-GB')}</p>
+              <HelpfulVoteButtons reviewId={r.id} helpfulCount={r.helpfulCount} unhelpfulCount={r.unhelpfulCount} myVote={r.myVote} canVote={!!viewerId} />
 
               {r.ownerReplyText ? (
                 <div className="mt-2 rounded-lg bg-gold/10 p-3">

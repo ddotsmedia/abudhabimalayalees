@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, ne, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
-import { businesses, businessDocuments, businessLocations, businessOwners, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites, businessCategories, businessRegistrationDrafts, businessAttributeBadges, type LegalAgreements } from '@/server/db/schema';
+import { businesses, businessDocuments, businessLocations, businessOwners, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites, businessCategories, businessRegistrationDrafts, businessAttributeBadges, reviewHelpfulVotes, type LegalAgreements } from '@/server/db/schema';
 import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_TYPE_VALUES, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES, BUSINESS_OWNER_DESIGNATION_VALUES, PRICE_TIER_VALUES } from '@/server/db/schema/enums';
 import { AMENITY_VALUES } from '@/lib/business-amenities';
@@ -33,6 +33,7 @@ import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsap
 import { isValidNapPhone, formatUaePhone, evaluateNap, normalizeBusinessName } from '@/lib/nap-validation';
 import { resolveGmbLink } from '@/lib/citation-tracker';
 import { checkBusinessListedAchievement, checkFirstReviewAchievement } from '@/lib/achievements';
+import { checkReviewAuthenticity } from '@/lib/ai/review-authenticity-checker';
 import { isGmbEnabled, buildGmbAuthorizationUrl } from '@/lib/google-business-profile';
 import { performGmbSync, enqueueGmbSync } from '@/server/jobs/gmb-sync';
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
@@ -2653,6 +2654,11 @@ export const businessesRouter = createTRPCRouter({
       const [reviewerUser] = await ctx.db.select({ createdAt: user.createdAt, name: user.name }).from(user).where(eq(user.id, ctx.userId)).limit(1);
       if (!reviewerUser) throw new TRPCError({ code: 'NOT_FOUND', message: 'Account not found' });
 
+      // FEATURE: Enhanced Review System — resolved early so both the
+      // verified-booking check below and the achievement check further
+      // down reuse the same row instead of two separate lookups.
+      const [reviewerMember] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+
       // PWA & Rich Text Phase 3 — resolved BEFORE risk scoring, so
       // `computeReviewRiskScore`'s own spam heuristics (link/keyword
       // detection etc.) run against the real plain-text content the
@@ -2673,6 +2679,33 @@ export const businessesRouter = createTRPCRouter({
       const moderationStatus = score > HIGH_RISK_THRESHOLD ? ('flagged' as const) : ('pending' as const);
       const flaggedReason = moderationStatus === 'flagged' ? pickFlaggedReason(reasons) : null;
 
+      // FEATURE: Enhanced Review System — a real, server-computed signal
+      // (a completed service_bookings row between this reviewer and this
+      // business), never client-submitted like the literal brief's own
+      // self-reported boolean.
+      let isVerifiedBooking = false;
+      if (reviewerMember) {
+        const [bookingRow] = await ctx.db
+          .select({ id: serviceBookings.id })
+          .from(serviceBookings)
+          .innerJoin(services, eq(services.id, serviceBookings.serviceId))
+          .where(and(eq(services.businessId, input.businessId), eq(serviceBookings.memberId, reviewerMember.id), eq(serviceBookings.status, 'completed')))
+          .limit(1);
+        isVerifiedBooking = !!bookingRow;
+      }
+
+      // FEATURE: Enhanced Review System — the optional AI second opinion,
+      // only for the risk scorer's own borderline zone (real reviews
+      // above HIGH_RISK_THRESHOLD are already flagged, real reviews
+      // below LOW_RISK_THRESHOLD are already auto-approved — an AI call
+      // adds nothing for either clear-cut case, only real per-call cost).
+      // Returns null (no-op) when ANTHROPIC_API_KEY is unset, same as
+      // this app's other 11 AI features.
+      const aiAdvisoryNote =
+        score >= LOW_RISK_THRESHOLD && score <= HIGH_RISK_THRESHOLD
+          ? await checkReviewAuthenticity({ rating: input.rating, reviewText: reviewTextPlain ?? '', ruleBasedReasons: reasons.map((r) => r.label) })
+          : null;
+
       let result;
       try {
         [result] = await ctx.db
@@ -2687,6 +2720,8 @@ export const businessesRouter = createTRPCRouter({
             moderationStatus,
             flaggedReason,
             moderationNotes: formatModerationNotes(reasons, score),
+            isVerifiedBooking,
+            aiAdvisoryNote,
           })
           .returning();
       } catch (err) {
@@ -2704,7 +2739,6 @@ export const businessesRouter = createTRPCRouter({
       // resolve-member-then-check shape as checkBusinessListedAchievement
       // above. Awarded on submission like the badge above, not gated on
       // moderation approval — same posture as the notification below.
-      const [reviewerMember] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
       if (reviewerMember) await checkFirstReviewAchievement(ctx.db, reviewerMember.id);
 
       // Animations & Real-time Phase 1 — the one notification type the
@@ -2740,7 +2774,7 @@ export const businessesRouter = createTRPCRouter({
   getReviews: publicProcedure
     .input(z.object({ businessId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
-      return ctx.db
+      const rows = await ctx.db
         .select({
           id: businessReviews.id,
           rating: businessReviews.rating,
@@ -2750,11 +2784,74 @@ export const businessesRouter = createTRPCRouter({
           ownerRepliedAt: businessReviews.ownerRepliedAt,
           createdAt: businessReviews.createdAt,
           reviewerName: user.name,
+          // FEATURE: Enhanced Review System.
+          isVerifiedBooking: businessReviews.isVerifiedBooking,
         })
         .from(businessReviews)
         .innerJoin(user, eq(user.id, businessReviews.reviewerId))
         .where(and(eq(businessReviews.businessId, input.businessId), eq(businessReviews.moderationStatus, 'approved')))
         .orderBy(desc(businessReviews.createdAt));
+
+      if (rows.length === 0) return [];
+
+      // FEATURE: Enhanced Review System — live-counted per review
+      // (see review-helpful-votes.ts for why this isn't a stored
+      // counter column), plus the viewer's own vote when signed in, so
+      // the client can render which button is already active.
+      const reviewIds = rows.map((r) => r.id);
+      const [voteCounts, myVotes] = await Promise.all([
+        ctx.db
+          .select({ reviewId: reviewHelpfulVotes.reviewId, isHelpful: reviewHelpfulVotes.isHelpful, total: count() })
+          .from(reviewHelpfulVotes)
+          .where(inArray(reviewHelpfulVotes.reviewId, reviewIds))
+          .groupBy(reviewHelpfulVotes.reviewId, reviewHelpfulVotes.isHelpful),
+        ctx.userId
+          ? ctx.db
+              .select({ reviewId: reviewHelpfulVotes.reviewId, isHelpful: reviewHelpfulVotes.isHelpful })
+              .from(reviewHelpfulVotes)
+              .where(and(inArray(reviewHelpfulVotes.reviewId, reviewIds), eq(reviewHelpfulVotes.userId, ctx.userId)))
+          : Promise.resolve([]),
+      ]);
+
+      const myVoteByReview = new Map(myVotes.map((v) => [v.reviewId, v.isHelpful]));
+
+      return rows.map((r) => {
+        const counts = voteCounts.filter((v) => v.reviewId === r.id);
+        return {
+          ...r,
+          helpfulCount: Number(counts.find((v) => v.isHelpful)?.total ?? 0),
+          unhelpfulCount: Number(counts.find((v) => !v.isHelpful)?.total ?? 0),
+          myVote: myVoteByReview.has(r.id) ? myVoteByReview.get(r.id)! : null,
+        };
+      });
+    }),
+
+  // FEATURE: Enhanced Review System — one vote per (review, user).
+  // Voting the same value again removes the vote (toggle-off);
+  // switching value updates it; no prior vote inserts one. Real
+  // reviewer-verification note: `businessReviews.reviewerId` FKs to
+  // `user`, not `members` — a viewer without a completed member
+  // profile can still vote, same auth bar as the review submission
+  // form itself (protectedProcedure, not a members-only gate).
+  toggleHelpfulVote: protectedProcedure
+    .input(z.object({ reviewId: z.string().uuid(), isHelpful: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db
+        .select({ id: reviewHelpfulVotes.id, isHelpful: reviewHelpfulVotes.isHelpful })
+        .from(reviewHelpfulVotes)
+        .where(and(eq(reviewHelpfulVotes.reviewId, input.reviewId), eq(reviewHelpfulVotes.userId, ctx.userId)))
+        .limit(1);
+
+      if (existing && existing.isHelpful === input.isHelpful) {
+        await ctx.db.delete(reviewHelpfulVotes).where(eq(reviewHelpfulVotes.id, existing.id));
+        return { myVote: null };
+      }
+      if (existing) {
+        await ctx.db.update(reviewHelpfulVotes).set({ isHelpful: input.isHelpful }).where(eq(reviewHelpfulVotes.id, existing.id));
+        return { myVote: input.isHelpful };
+      }
+      await ctx.db.insert(reviewHelpfulVotes).values({ reviewId: input.reviewId, userId: ctx.userId, isHelpful: input.isHelpful });
+      return { myVote: input.isHelpful };
     }),
 
   // Business Directory Phase 1.3 — unbriefed but necessary: task 3's
