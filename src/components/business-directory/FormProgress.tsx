@@ -28,14 +28,14 @@ export function FormProgress({ steps, currentStep }: { steps: string[]; currentS
           return (
             <span key={label} className="flex items-center gap-1">
               {index > 0 && <span aria-hidden className="opacity-50">/</span>}
-              <span className={isCurrent ? 'font-semibold text-foreground' : isDone ? 'text-gold-text' : undefined}>{label}</span>
+              <span className={isCurrent ? 'font-semibold text-foreground' : isDone ? 'text-emerald-900' : undefined}>{label}</span>
             </span>
           );
         })}
       </div>
       <div className="flex items-center gap-2">
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-          <div className="h-full rounded-full bg-gold transition-all duration-200 ease-out" style={{ width: `${percent}%` }} />
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-full rounded-full bg-gradient-to-r from-emerald-900 to-indigo-500 transition-all duration-200 ease-out" style={{ width: `${percent}%` }} />
         </div>
         <span className="shrink-0 text-xs font-medium text-text-secondary">
           Step {currentStep} of {steps.length} — {percent}%
