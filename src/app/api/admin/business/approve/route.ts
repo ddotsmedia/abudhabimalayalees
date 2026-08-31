@@ -53,16 +53,15 @@ export async function POST(request: NextRequest) {
     await db.update(businesses)
       .set({
         verificationStatus: newVerificationStatus,
-        updatedAt: new Date().toISOString(),
+        updatedAt: new Date(),
       })
       .where(eq(businesses.id, body.businessId));
 
-    if (body.action === "approve") {
+    if (body.action === "approve" && business.email) {
       await sendApprovalNotification(business.email, {
-        businessName: business.name,
-        ownerName: business.ownerId || "Business Owner",
+        businessName: business.name || undefined,
       });
-    } else {
+    } else if (body.action === "reject" && business.email) {
       await sendRejectionNotification(business.email, body.reason!);
     }
 
