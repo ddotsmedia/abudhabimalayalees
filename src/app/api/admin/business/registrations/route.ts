@@ -10,83 +10,54 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get("search") || "";
 
     if (!["all", "pending", "verified", "rejected"].includes(filter)) {
-      return NextResponse.json(
-        { success: false, error: "Invalid filter value" },
-        { status: 400 }
+      return NextResponse.json({ success: false, error: "Invalid filter" }, { status: 400 });
+    }
+
+    const rows = await db.select({
+      id: businesses.id,
+      name: businesses.name,
+      email: businesses.email,
+      phone: businesses.phone,
+      category: businesses.category,
+      description: businesses.description,
+      website: businesses.website,
+      whatsapp: businesses.whatsapp,
+      address: businesses.address,
+      emirate: businesses.emirate,
+      verificationStatus: businesses.verificationStatus,
+      createdAt: businesses.createdAt,
+    }).from(businesses);
+
+    // Filter in-memory
+    let filtered = rows;
+    
+    if (filter !== "all") {
+      const statusMap = { pending: "unverified", verified: "verified", rejected: "rejected" };
+      const targetStatus = statusMap[filter as keyof typeof statusMap];
+      filtered = filtered.filter((r) => r.verificationStatus === targetStatus);
+    }
+
+    if (search.trim()) {
+      const term = search.toLowerCase();
+      filtered = filtered.filter((r) =>
+        (r.name?.toLowerCase().includes(term) || false) ||
+        (r.email?.toLowerCase().includes(term) || false)
       );
     }
 
-    const statusMap: Record<string, string> = { 
-      pending: "unverified", 
-      verified: "verified", 
-      rejected: "rejected" 
-    };
-
-    let baseQuery = db
-      .select({
-        id: businesses.id,
-        name: businesses.name,
-        email: businesses.email,
-        phone: businesses.phone,
-        category: businesses.category,
-        description: businesses.description,
-        website: businesses.website,
-        whatsapp: businesses.whatsapp,
-        address: businesses.address,
-        emirate: businesses.emirate,
-        verificationStatus: businesses.verificationStatus,
-        createdAt: businesses.createdAt,
-      })
-      .from(businesses);
-
-    // Build query with conditions
-    if (filter !== "all" && search.trim()) {
-      const statusValue = statusMap[filter];
-      const searchTerm = `%${search.trim()}%`;
-      baseQuery = baseQuery.where(
-        and(
-          eq(businesses.verificationStatus, statusValue as any),
-          or(
-            ilike(businesses.name, searchTerm),
-            ilike(businesses.email, searchTerm)
-          )
-        )
-      );
-    } else if (filter !== "all") {
-      const statusValue = statusMap[filter];
-      baseQuery = baseQuery.where(eq(businesses.verificationStatus, statusValue as any));
-    } else if (search.trim()) {
-      const searchTerm = `%${search.trim()}%`;
-      baseQuery = baseQuery.where(
-        or(
-          ilike(businesses.name, searchTerm),
-          ilike(businesses.email, searchTerm)
-        )
-      );
-    }
-
-    const rows = await baseQuery;
-
-    // Sort by createdAt DESC
-    rows.sort((a, b) => {
+    filtered.sort((a, b) => {
       const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
       const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
       return bTime - aTime;
     });
 
-    return NextResponse.json(
-      {
-        success: true,
-        registrations: rows,
-        total: rows.length,
-      },
-      { status: 200 }
-    );
+    return NextResponse.json({
+      success: true,
+      registrations: filtered,
+      total: filtered.length,
+    });
   } catch (error) {
-    console.error("Error fetching business registrations:", error);
-    return NextResponse.json(
-      { success: false, error: "Server error" },
-      { status: 500 }
-    );
+    console.error("Error:", error);
+    return NextResponse.json({ success: false, error: "Server error" }, { status: 500 });
   }
 }
