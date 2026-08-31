@@ -46,19 +46,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const newStatus = body.action === "approve" ? "approved" : "rejected";
+    const newVerificationStatus = (body.action === "approve" ? "verified" : "rejected") as const;
 
     await db.update(businesses)
       .set({
-        status: newStatus,
+        verificationStatus: newVerificationStatus,
         updatedAt: new Date().toISOString(),
       })
       .where(eq(businesses.id, body.businessId));
 
     if (body.action === "approve") {
       await sendApprovalNotification(business.email, {
-        businessName: business.businessName,
-        ownerName: business.firstName + " " + business.lastName,
+        businessName: business.name,
+        ownerName: business.ownerId || "Business Owner",
       });
     } else {
       await sendRejectionNotification(business.email, body.reason!);
@@ -69,9 +69,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        message: `Business ${body.action === "approve" ? "approved" : "rejected"} successfully`,
+        message: `Business ${body.action === "approve" ? "verified" : "rejected"} successfully`,
         businessId: body.businessId,
-        status: newStatus,
+        verificationStatus: newVerificationStatus,
       },
       { status: 200 }
     );
