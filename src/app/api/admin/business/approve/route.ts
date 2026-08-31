@@ -10,6 +10,8 @@ interface ApprovalInput {
   reason?: string;
 }
 
+type VerificationStatus = "verified" | "rejected";
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json() as ApprovalInput;
@@ -46,7 +48,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const newVerificationStatus = (body.action === "approve" ? "verified" : "rejected") as const;
+    const newVerificationStatus: VerificationStatus = body.action === "approve" ? "verified" : "rejected";
 
     await db.update(businesses)
       .set({
