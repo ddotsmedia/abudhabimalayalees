@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/server/db";
 import { businesses } from "@/server/db/schema/businesses";
-import { ilike, or, desc } from "drizzle-orm";
+import { ilike, or, eq } from "drizzle-orm";
 
 export async function GET(request: NextRequest) {
   try {
@@ -16,49 +16,43 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    let rows: any[] = [];
+    const statusMap = { pending: "unverified", verified: "verified", rejected: "rejected" };
+    
+    let query = db.select({
+      id: businesses.id,
+      name: businesses.name,
+      email: businesses.email,
+      phone: businesses.phone,
+      category: businesses.category,
+      description: businesses.description,
+      website: businesses.website,
+      whatsapp: businesses.whatsapp,
+      address: businesses.address,
+      emirate: businesses.emirate,
+      verificationStatus: businesses.verificationStatus,
+      createdAt: businesses.createdAt,
+    }).from(businesses);
 
-    if (filter === "all") {
-      rows = await db.select({
-        id: businesses.id,
-        name: businesses.name,
-        email: businesses.email,
-        phone: businesses.phone,
-        category: businesses.category,
-        description: businesses.description,
-        website: businesses.website,
-        whatsapp: businesses.whatsapp,
-        address: businesses.address,
-        emirate: businesses.emirate,
-        verificationStatus: businesses.verificationStatus,
-        createdAt: businesses.createdAt,
-      }).from(businesses);
-    } else {
-      const statusMap = { pending: "unverified", verified: "verified", rejected: "rejected" };
-      rows = await db.select({
-        id: businesses.id,
-        name: businesses.name,
-        email: businesses.email,
-        phone: businesses.phone,
-        category: businesses.category,
-        description: businesses.description,
-        website: businesses.website,
-        whatsapp: businesses.whatsapp,
-        address: businesses.address,
-        emirate: businesses.emirate,
-        verificationStatus: businesses.verificationStatus,
-        createdAt: businesses.createdAt,
-      }).from(businesses).where((t) => (t.verificationStatus as any) === statusMap[filter as keyof typeof statusMap]);
+    // Apply filter using where
+    if (filter !== "all") {
+      const statusValue = statusMap[filter as keyof typeof statusMap];
+      query = query.where(eq(businesses.verificationStatus, statusValue as any));
     }
 
+    // Apply search
     if (search.trim()) {
-      const searchTerm = search.trim().toLowerCase();
-      rows = rows.filter((r) =>
-        (r.name?.toLowerCase().includes(searchTerm) || false) ||
-        (r.email?.toLowerCase().includes(searchTerm) || false)
+      const searchTerm = `%${search.trim()}%`;
+      query = query.where(
+        or(
+          ilike(businesses.name, searchTerm),
+          ilike(businesses.email, searchTerm)
+        )
       );
     }
 
+    const rows = await query;
+
+    // Sort in-memory by createdAt DESC
     rows.sort((a, b) => {
       const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
       const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
