@@ -16,33 +16,48 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const statusMap = { pending: "unverified", verified: "verified", rejected: "rejected" };
-    
-    let query = db.select({
-      id: businesses.id,
-      name: businesses.name,
-      email: businesses.email,
-      phone: businesses.phone,
-      category: businesses.category,
-      description: businesses.description,
-      website: businesses.website,
-      whatsapp: businesses.whatsapp,
-      address: businesses.address,
-      emirate: businesses.emirate,
-      verificationStatus: businesses.verificationStatus,
-      createdAt: businesses.createdAt,
-    }).from(businesses);
+    const statusMap: Record<string, string> = { 
+      pending: "unverified", 
+      verified: "verified", 
+      rejected: "rejected" 
+    };
 
-    // Apply filter using where
-    if (filter !== "all") {
-      const statusValue = statusMap[filter as keyof typeof statusMap];
-      query = query.where(eq(businesses.verificationStatus, statusValue as any));
-    }
+    let baseQuery = db
+      .select({
+        id: businesses.id,
+        name: businesses.name,
+        email: businesses.email,
+        phone: businesses.phone,
+        category: businesses.category,
+        description: businesses.description,
+        website: businesses.website,
+        whatsapp: businesses.whatsapp,
+        address: businesses.address,
+        emirate: businesses.emirate,
+        verificationStatus: businesses.verificationStatus,
+        createdAt: businesses.createdAt,
+      })
+      .from(businesses);
 
-    // Apply search
-    if (search.trim()) {
+    // Build query with conditions
+    if (filter !== "all" && search.trim()) {
+      const statusValue = statusMap[filter];
       const searchTerm = `%${search.trim()}%`;
-      query = query.where(
+      baseQuery = baseQuery.where(
+        and(
+          eq(businesses.verificationStatus, statusValue as any),
+          or(
+            ilike(businesses.name, searchTerm),
+            ilike(businesses.email, searchTerm)
+          )
+        )
+      );
+    } else if (filter !== "all") {
+      const statusValue = statusMap[filter];
+      baseQuery = baseQuery.where(eq(businesses.verificationStatus, statusValue as any));
+    } else if (search.trim()) {
+      const searchTerm = `%${search.trim()}%`;
+      baseQuery = baseQuery.where(
         or(
           ilike(businesses.name, searchTerm),
           ilike(businesses.email, searchTerm)
@@ -50,9 +65,9 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const rows = await query;
+    const rows = await baseQuery;
 
-    // Sort in-memory by createdAt DESC
+    // Sort by createdAt DESC
     rows.sort((a, b) => {
       const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
       const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
