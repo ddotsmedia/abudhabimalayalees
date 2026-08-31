@@ -1,0 +1,85 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/server/db";
+import { businesses } from "@/server/db/schema/businesses";
+import { sendApprovalNotification, sendRejectionNotification } from "@/services/email-service";
+import { eq } from "drizzle-orm";
+
+interface ApprovalInput {
+  businessId: string;
+  action: "approve" | "reject";
+  reason?: string;
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json() as ApprovalInput;
+
+    if (!body.businessId || !body.action) {
+      return NextResponse.json(
+        { success: false, error: "Missing required fields: businessId, action" },
+        { status: 400 }
+      );
+    }
+
+    if (!["approve", "reject"].includes(body.action)) {
+      return NextResponse.json(
+        { success: false, error: "Action must be approve or reject" },
+        { status: 400 }
+      );
+    }
+
+    if (body.action === "reject" && !body.reason?.trim()) {
+      return NextResponse.json(
+        { success: false, error: "Rejection reason is required" },
+        { status: 400 }
+      );
+    }
+
+    const business = await db.query.businesses.findFirst({
+      where: (fields) => eq(fields.id, body.businessId),
+    });
+
+    if (!business) {
+      return NextResponse.json(
+        { success: false, error: "Business not found" },
+        { status: 404 }
+      );
+    }
+
+    const newStatus = body.action === "approve" ? "approved" : "rejected";
+
+    await db.update(businesses)
+      .set({
+        status: newStatus,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(businesses.id, body.businessId));
+
+    if (body.action === "approve") {
+      await sendApprovalNotification(business.email, {
+        businessName: business.businessName,
+        ownerName: business.firstName + " " + business.lastName,
+      });
+    } else {
+      await sendRejectionNotification(business.email, body.reason!);
+    }
+
+    console.log(`Business ${body.action}ed: ${body.businessId}`);
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: `Business ${body.action === "approve" ? "approved" : "rejected"} successfully`,
+        businessId: body.businessId,
+        status: newStatus,
+      },
+      { status: 200 }
+    );
+  } catch (error) {
+    console.error("Error in business approval:", error);
+    return NextResponse.json(
+      { success: false, error: "Server error" },
+      { status: 500 }
+    );
+  }
+}
