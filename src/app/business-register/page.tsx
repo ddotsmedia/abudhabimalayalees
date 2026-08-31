@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { auth } from '@/lib/auth';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
-import { BusinessRegisterForm } from '@/components/business-directory/business-register-form';
+import BusinessRegisterSimpleForm from '@/components/business-directory/business-register-simple-form';
 import { BusinessRegisterHeading } from '@/components/business-directory/business-register-heading';
 
 export const metadata: Metadata = { title: 'Register Your Business | Abu Dhabi Malayalees' };
@@ -27,7 +27,7 @@ export default async function BusinessRegisterPage() {
           <div>
             <BusinessRegisterHeading />
           </div>
-          <BusinessRegisterForm />
+          <BusinessRegisterSimpleForm />
         </div>
       </main>
       <SiteFooter />
