@@ -1,24 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/server/db";
 import { businesses } from "@/server/db/schema/businesses";
-import { eq, ilike, or } from "drizzle-orm";
-
-interface RegistrationRow {
-  id: string;
-  firstName: string | null;
-  lastName: string | null;
-  email: string | null;
-  phone: string | null;
-  businessName: string | null;
-  businessCategory: string | null;
-  abuDhabiLocation: string | null;
-  description: string | null;
-  website: string | null;
-  whatsappNumber: string | null;
-  address: string | null;
-  verificationStatus: string;
-  createdAt: Date | null;
-}
+import { ilike, or } from "drizzle-orm";
 
 export async function GET(request: NextRequest) {
   try {
@@ -35,24 +18,29 @@ export async function GET(request: NextRequest) {
 
     let query = db.select({
       id: businesses.id,
-      firstName: businesses.firstName,
-      lastName: businesses.lastName,
+      name: businesses.name,
       email: businesses.email,
       phone: businesses.phone,
-      businessName: businesses.name,
-      businessCategory: businesses.category,
-      abuDhabiLocation: businesses.emirate,
+      category: businesses.category,
       description: businesses.description,
       website: businesses.website,
-      whatsappNumber: businesses.whatsappNumber,
+      whatsapp: businesses.whatsapp,
       address: businesses.address,
+      emirate: businesses.emirate,
       verificationStatus: businesses.verificationStatus,
       createdAt: businesses.createdAt,
     }).from(businesses);
 
     // Apply filter
     if (filter !== "all") {
-      query = query.where(eq(businesses.verificationStatus, filter as any));
+      query = query.where((t) => {
+        const col = t.verificationStatus;
+        return filter === "pending"
+          ? (col as any) === "unverified"
+          : filter === "verified"
+            ? (col as any) === "verified"
+            : (col as any) === "rejected";
+      });
     }
 
     // Apply search
@@ -66,8 +54,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Order by createdAt DESC
-    const rows = await query.orderBy((t) => ({ createdAt: t.createdAt ? "desc" : "asc" }));
+    // Order by createdAt DESC, then by id
+    const rows = await query.orderBy(
+      (t) => [t.createdAt ? "desc" : "asc", t.id]
+    );
 
     return NextResponse.json(
       {
