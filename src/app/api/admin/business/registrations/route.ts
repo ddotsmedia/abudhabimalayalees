@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/server/db";
 import { businesses } from "@/server/db/schema/businesses";
-import { ilike, or } from "drizzle-orm";
+import { ilike, or, desc } from "drizzle-orm";
 
 export async function GET(request: NextRequest) {
   try {
@@ -16,48 +16,54 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    let query = db.select({
-      id: businesses.id,
-      name: businesses.name,
-      email: businesses.email,
-      phone: businesses.phone,
-      category: businesses.category,
-      description: businesses.description,
-      website: businesses.website,
-      whatsapp: businesses.whatsapp,
-      address: businesses.address,
-      emirate: businesses.emirate,
-      verificationStatus: businesses.verificationStatus,
-      createdAt: businesses.createdAt,
-    }).from(businesses);
+    let rows: any[] = [];
 
-    // Apply filter
-    if (filter !== "all") {
-      query = query.where((t) => {
-        const col = t.verificationStatus;
-        return filter === "pending"
-          ? (col as any) === "unverified"
-          : filter === "verified"
-            ? (col as any) === "verified"
-            : (col as any) === "rejected";
-      });
+    if (filter === "all") {
+      rows = await db.select({
+        id: businesses.id,
+        name: businesses.name,
+        email: businesses.email,
+        phone: businesses.phone,
+        category: businesses.category,
+        description: businesses.description,
+        website: businesses.website,
+        whatsapp: businesses.whatsapp,
+        address: businesses.address,
+        emirate: businesses.emirate,
+        verificationStatus: businesses.verificationStatus,
+        createdAt: businesses.createdAt,
+      }).from(businesses);
+    } else {
+      const statusMap = { pending: "unverified", verified: "verified", rejected: "rejected" };
+      rows = await db.select({
+        id: businesses.id,
+        name: businesses.name,
+        email: businesses.email,
+        phone: businesses.phone,
+        category: businesses.category,
+        description: businesses.description,
+        website: businesses.website,
+        whatsapp: businesses.whatsapp,
+        address: businesses.address,
+        emirate: businesses.emirate,
+        verificationStatus: businesses.verificationStatus,
+        createdAt: businesses.createdAt,
+      }).from(businesses).where((t) => (t.verificationStatus as any) === statusMap[filter as keyof typeof statusMap]);
     }
 
-    // Apply search
     if (search.trim()) {
-      const searchTerm = `%${search.trim()}%`;
-      query = query.where(
-        or(
-          ilike(businesses.name, searchTerm),
-          ilike(businesses.email, searchTerm)
-        )
+      const searchTerm = search.trim().toLowerCase();
+      rows = rows.filter((r) =>
+        (r.name?.toLowerCase().includes(searchTerm) || false) ||
+        (r.email?.toLowerCase().includes(searchTerm) || false)
       );
     }
 
-    // Order by createdAt DESC, then by id
-    const rows = await query.orderBy(
-      (t) => [t.createdAt ? "desc" : "asc", t.id]
-    );
+    rows.sort((a, b) => {
+      const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return bTime - aTime;
+    });
 
     return NextResponse.json(
       {
