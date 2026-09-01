@@ -1,6 +1,6 @@
 "use client";
+
 import { useState } from "react";
-import { Loader } from "lucide-react";
 
 interface FormData {
   firstName: string;
@@ -22,23 +22,77 @@ interface FormErrors {
   [key: string]: string;
 }
 
-const BUSINESS_CATEGORIES = ["Retail", "Wholesale", "Services", "Technology", "Healthcare", "Education", "Real Estate", "Hospitality", "Manufacturing", "Other"];
-const ABU_DHABI_LOCATIONS = ["Abu Dhabi City", "Al Ain", "Mussafah", "Madinat Zayed", "Al Falah", "Al Wagan", "Khalifa City", "Other"];
+const BUSINESS_CATEGORIES = [
+  "Retail",
+  "Wholesale",
+  "Services",
+  "Technology",
+  "Healthcare",
+  "Education",
+  "Real Estate",
+  "Hospitality",
+  "Manufacturing",
+  "Other",
+];
+
+const ABU_DHABI_LOCATIONS = [
+  "Abu Dhabi City",
+  "Al Ain",
+  "Mussafah",
+  "Madinat Zayed",
+  "Al Falah",
+  "Al Wagan",
+  "Khalifa City",
+  "Other",
+];
+
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_REGEX = /^\+?971\d{9}$/;
 
 export default function BusinessRegisterSimpleForm() {
-  const [formData, setFormData] = useState<FormData>({ firstName: "", lastName: "", email: "", phone: "", mobile: "", businessName: "", businessCategory: "", abuDhabiLocation: "", description: "", website: "", whatsappNumber: "", address: "", termsAccepted: false });
+  const [formData, setFormData] = useState<FormData>({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+    mobile: "",
+    businessName: "",
+    businessCategory: "",
+    abuDhabiLocation: "",
+    description: "",
+    website: "",
+    whatsappNumber: "",
+    address: "",
+    termsAccepted: false,
+  });
+
   const [errors, setErrors] = useState<FormErrors>({});
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [apiError, setApiError] = useState("");
 
   const validateField = (field: string, value: string): string => {
-    if (field === "email") { if (!value.trim()) return "Email is required"; if (!EMAIL_REGEX.test(value)) return "Invalid email format"; return ""; }
-    if (["phone", "mobile", "whatsappNumber"].includes(field)) { if (value && !PHONE_REGEX.test(value.replace(/\s/g, ""))) return "Phone must be +971XXXXXXXXX format"; return ""; }
-    if (["firstName", "lastName", "businessName"].includes(field)) { if (!value.trim()) return field + " is required"; return ""; }
-    if (field === "description") { if (value && (value.length < 10 || value.length > 1000)) return "Description must be 10-1000 characters"; return ""; }
+    if (field === "email") {
+      if (!value.trim()) return "Email is required";
+      if (!EMAIL_REGEX.test(value)) return "Invalid email format";
+      return "";
+    }
+    if (["phone", "mobile", "whatsappNumber"].includes(field)) {
+      if (value && !PHONE_REGEX.test(value.replace(/\s/g, ""))) {
+        return "Phone must be +971XXXXXXXXX";
+      }
+      return "";
+    }
+    if (["firstName", "lastName", "businessName"].includes(field)) {
+      if (!value.trim()) return field + " is required";
+      return "";
+    }
+    if (field === "description") {
+      if (value && (value.length < 10 || value.length > 1000)) {
+        return "Description must be 10-1000 characters";
+      }
+      return "";
+    }
     return "";
   };
 
@@ -46,16 +100,33 @@ export default function BusinessRegisterSimpleForm() {
     const { name, value, type } = e.target;
     const fieldValue = type === "checkbox" ? (e.target as HTMLInputElement).checked : value;
     setFormData((prev) => ({ ...prev, [name]: fieldValue }));
+
     if (errors[name]) {
       const newError = type === "checkbox" ? "" : validateField(name, value);
-      setErrors((prev) => { const updated = { ...prev }; if (newError) { updated[name] = newError; } else { delete updated[name]; } return updated; });
+      setErrors((prev) => {
+        const updated = { ...prev };
+        if (newError) {
+          updated[name] = newError;
+        } else {
+          delete updated[name];
+        }
+        return updated;
+      });
     }
   };
 
   const handleBlur = (e: any) => {
     const { name, value } = e.target;
     const error = validateField(name, value);
-    setErrors((prev) => { const updated = { ...prev }; if (error) { updated[name] = error; } else { delete updated[name]; } return updated; });
+    setErrors((prev) => {
+      const updated = { ...prev };
+      if (error) {
+        updated[name] = error;
+      } else {
+        delete updated[name];
+      }
+      return updated;
+    });
   };
 
   const validateForm = (): boolean => {
@@ -78,6 +149,7 @@ export default function BusinessRegisterSimpleForm() {
     e.preventDefault();
     setApiError("");
     if (!validateForm()) return;
+
     try {
       setLoading(true);
       const response = await fetch("/api/business/register", {
@@ -98,19 +170,413 @@ export default function BusinessRegisterSimpleForm() {
           address: formData.address.trim() || undefined,
         }),
       });
+
       const data = await response.json();
-      if (!response.ok) { setApiError(data.error || "Registration failed"); return; }
+      if (!response.ok) {
+        setApiError(data.error || "Registration failed");
+        return;
+      }
+
       setSuccess(true);
-      setFormData({ firstName: "", lastName: "", email: "", phone: "", mobile: "", businessName: "", businessCategory: "", abuDhabiLocation: "", description: "", website: "", whatsappNumber: "", address: "", termsAccepted: false });
     } catch (error) {
       setApiError("Network error");
-      console.error("Error:", error);
     } finally {
       setLoading(false);
     }
   };
 
-  if (success) return (<div className="max-w-2xl mx-auto p-6 bg-white rounded-lg shadow"><div className="text-center"><div className="text-6xl mb-4">✓</div><h2 className="text-2xl font-bold text-green-600 mb-2">Registration Submitted!</h2><p className="text-gray-600">Thank you for registering. Admin will review shortly.</p></div></div>);
+  if (success) {
+    return (
+      <div style={{ maxWidth: "600px", margin: "0 auto", padding: "2rem" }}>
+        <div style={{ textAlign: "center" }}>
+          <div style={{ fontSize: "3rem", marginBottom: "1rem" }}>✓</div>
+          <h2 style={{ fontSize: "1.5rem", fontWeight: "bold", color: "#1D9E75", marginBottom: "0.5rem" }}>
+            Registration Submitted!
+          </h2>
+          <p style={{ color: "#666" }}>Thank you for registering. Admin will review shortly.</p>
+        </div>
+      </div>
+    );
+  }
 
-  return (<form onSubmit={handleSubmit} className="max-w-2xl mx-auto p-6 bg-white rounded-lg shadow"><h1 className="text-3xl font-bold text-gray-900 mb-8">Register Your Business</h1>{apiError && <div className="mb-6 p-4 bg-red-100 text-red-700 rounded-lg">{apiError}</div>}<div className="mb-8 pb-8 border-b"><h2 className="text-xl font-semibold text-gray-900 mb-6">Owner Information</h2><div className="grid grid-cols-2 gap-4 mb-4"><div><label className="block text-sm font-medium text-gray-700 mb-1">First Name *</label><input type="text" name="firstName" value={formData.firstName} onChange={handleChange} className={"w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-[var(--color-secondary)] " + (errors.firstName ? "border-red-500" : "border-gray-300")} />{errors.firstName && <p className="mt-1 text-sm text-red-500">{errors.firstName}</p>}</div><div><label className="block text-sm font-medium text-gray-700 mb-1">Last Name *</label><input type="text" name="lastName" value={formData.lastName} onChange={handleChange} className={"w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-[var(--color-secondary)] " + (errors.lastName ? "border-red-500" : "border-gray-300")} />{errors.lastName && <p className="mt-1 text-sm text-red-500">{errors.lastName}</p>}</div></div><div className="mb-4"><label className="block text-sm font-medium text-gray-700 mb-1">Email *</label><input type="email" name="email" value={formData.email} onChange={handleChange} className={"w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-[var(--color-secondary)] " + (errors.email ? "border-red-500" : "border-gray-300")} />{errors.email && <p className="mt-1 text-sm text-red-500">{errors.email}</p>}</div><div className="grid grid-cols-2 gap-4"><div><label className="block text-sm font-medium text-gray-700 mb-1">Phone *</label><input type="tel" name="phone" value={formData.phone} onChange={handleChange} className={"w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-[var(--color-secondary)] " + (errors.phone ? "border-red-500" : "border-gray-300")} />{errors.phone && <p className="mt-1 text-sm text-red-500">{errors.phone}</p>}</div><div><label className="block text-sm font-medium text-gray-700 mb-1">Mobile</label><input type="tel" name="mobile" value={formData.mobile} onChange={handleChange} className={"w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-[var(--color-secondary)] " + (errors.mobile ? "border-red-500" : "border-gray-300")} />{errors.mobile && <p className="mt-1 text-sm text-red-500">{errors.mobile}</p>}</div></div></div><div className="mb-8 pb-8 border-b"><h2 className="text-xl font-semibold text-gray-900 mb-6">Business Information</h2><div className="mb-4"><label className="block text-sm font-medium text-gray-700 mb-1">Business Name *</label><input type="text" name="businessName" value={formData.businessName} onChange={handleChange} className={"w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-[var(--color-secondary)] " + (errors.businessName ? "border-red-500" : "border-gray-300")} />{errors.businessName && <p className="mt-1 text-sm text-red-500">{errors.businessName}</p>}</div><div className="grid grid-cols-2 gap-4 mb-4"><div><label className="block text-sm font-medium text-gray-700 mb-1">Category *</label><select name="businessCategory" value={formData.businessCategory} onChange={handleChange} className={"w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-[var(--color-secondary)] " + (errors.businessCategory ? "border-red-500" : "border-gray-300")}><option value="">Select category</option>{BUSINESS_CATEGORIES.map((cat) => (<option key={cat} value={cat}>{cat}</option>))}</select>{errors.businessCategory && <p className="mt-1 text-sm text-red-500">{errors.businessCategory}</p>}</div><div><label className="block text-sm font-medium text-gray-700 mb-1">Abu Dhabi Location *</label><select name="abuDhabiLocation" value={formData.abuDhabiLocation} onChange={handleChange} className={"w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-[var(--color-secondary)] " + (errors.abuDhabiLocation ? "border-red-500" : "border-gray-300")}><option value="">Select location</option>{ABU_DHABI_LOCATIONS.map((loc) => (<option key={loc} value={loc}>{loc}</option>))}</select>{errors.abuDhabiLocation && <p className="mt-1 text-sm text-red-500">{errors.abuDhabiLocation}</p>}</div></div></div><div className="mb-8"><label className="flex items-center"><input type="checkbox" name="termsAccepted" checked={formData.termsAccepted} onChange={handleChange} className="w-4 h-4" /><span className="ml-3 text-sm">I accept Terms & Conditions *</span></label>{errors.termsAccepted && <p className="mt-1 text-sm text-red-500">{errors.termsAccepted}</p>}</div><button type="submit" disabled={loading} className="w-full bg-blue-500 text-white py-3 rounded-lg font-semibold hover:bg-blue-600 disabled:bg-gray-400">{loading ? "Submitting..." : "Submit Registration"}</button></form>);
+  return (
+    <div style={{ maxWidth: "600px", margin: "0 auto" }}>
+      {/* Header */}
+      <div
+        style={{
+          background: "linear-gradient(135deg, #378ADD, #1D9E75)",
+          padding: "2rem 1.5rem",
+          display: "flex",
+          alignItems: "center",
+          gap: "12px",
+          borderRadius: "12px 12px 0 0",
+        }}
+      >
+        <i className="ti ti-briefcase" style={{ fontSize: "28px", color: "white" }}></i>
+        <div>
+          <h1 style={{ color: "white", fontSize: "22px", fontWeight: "500", margin: 0 }}>
+            Register your business
+          </h1>
+          <p style={{ color: "white", fontSize: "14px", opacity: 0.9, margin: 0 }}>
+            Get listed on Abu Dhabi Malayalees. Takes 2 minutes.
+          </p>
+        </div>
+      </div>
+
+      {/* Form Container */}
+      <form
+        onSubmit={handleSubmit}
+        style={{
+          background: "var(--surface-2, #f9f9f9)",
+          border: "0.5px solid var(--border, #e0e0e0)",
+          borderRadius: "0 0 12px 12px",
+          overflow: "hidden",
+          padding: "2rem",
+        }}
+      >
+        {apiError && <div style={{ color: "#dc2626", marginBottom: "1rem", padding: "0.75rem" }}>{apiError}</div>}
+
+        {/* Section 1: Owner Information */}
+        <div style={{ marginBottom: "2rem", paddingBottom: "2rem", borderBottom: "1px solid var(--border, #e0e0e0)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "1rem" }}>
+            <i className="ti ti-user" style={{ fontSize: "18px", color: "#378ADD" }}></i>
+            <h2 style={{ fontSize: "14px", fontWeight: "500", margin: 0 }}>Owner information</h2>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "1rem" }}>
+            <div>
+              <label style={{ display: "block", marginBottom: "0.5rem", fontSize: "14px", fontWeight: "500" }}>
+                First Name *
+              </label>
+              <input
+                type="text"
+                name="firstName"
+                value={formData.firstName}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                style={{
+                  width: "100%",
+                  padding: "0.5rem",
+                  border: `1px solid ${errors.firstName ? "#dc2626" : "var(--border, #e0e0e0)"}`,
+                  borderRadius: "6px",
+                  transition: "border-color 0.2s",
+                }}
+                placeholder="John"
+              />
+              {errors.firstName && <p style={{ color: "#dc2626", fontSize: "12px", marginTop: "0.25rem" }}>{errors.firstName}</p>}
+            </div>
+            <div>
+              <label style={{ display: "block", marginBottom: "0.5rem", fontSize: "14px", fontWeight: "500" }}>
+                Last Name *
+              </label>
+              <input
+                type="text"
+                name="lastName"
+                value={formData.lastName}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                style={{
+                  width: "100%",
+                  padding: "0.5rem",
+                  border: `1px solid ${errors.lastName ? "#dc2626" : "var(--border, #e0e0e0)"}`,
+                  borderRadius: "6px",
+                }}
+                placeholder="Doe"
+              />
+              {errors.lastName && <p style={{ color: "#dc2626", fontSize: "12px", marginTop: "0.25rem" }}>{errors.lastName}</p>}
+            </div>
+          </div>
+          <div style={{ marginBottom: "1rem" }}>
+            <label style={{ display: "block", marginBottom: "0.5rem", fontSize: "14px", fontWeight: "500" }}>
+              Email *
+            </label>
+            <input
+              type="email"
+              name="email"
+              value={formData.email}
+              onChange={handleChange}
+              onBlur={handleBlur}
+              style={{
+                width: "100%",
+                padding: "0.5rem",
+                border: `1px solid ${errors.email ? "#dc2626" : "var(--border, #e0e0e0)"}`,
+                borderRadius: "6px",
+              }}
+              placeholder="john@example.com"
+            />
+            {errors.email && <p style={{ color: "#dc2626", fontSize: "12px", marginTop: "0.25rem" }}>{errors.email}</p>}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+            <div>
+              <label style={{ display: "block", marginBottom: "0.5rem", fontSize: "14px", fontWeight: "500" }}>
+                Phone *
+              </label>
+              <input
+                type="tel"
+                name="phone"
+                value={formData.phone}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                style={{
+                  width: "100%",
+                  padding: "0.5rem",
+                  border: `1px solid ${errors.phone ? "#dc2626" : "var(--border, #e0e0e0)"}`,
+                  borderRadius: "6px",
+                }}
+                placeholder="+971XXXXXXXXX"
+              />
+              {errors.phone && <p style={{ color: "#dc2626", fontSize: "12px", marginTop: "0.25rem" }}>{errors.phone}</p>}
+            </div>
+            <div>
+              <label style={{ display: "block", marginBottom: "0.5rem", fontSize: "14px", fontWeight: "500" }}>
+                Mobile
+              </label>
+              <input
+                type="tel"
+                name="mobile"
+                value={formData.mobile}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                style={{
+                  width: "100%",
+                  padding: "0.5rem",
+                  border: `1px solid ${errors.mobile ? "#dc2626" : "var(--border, #e0e0e0)"}`,
+                  borderRadius: "6px",
+                }}
+                placeholder="+971XXXXXXXXX"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Section 2: Business Details */}
+        <div style={{ marginBottom: "2rem", paddingBottom: "2rem", borderBottom: "1px solid var(--border, #e0e0e0)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "1rem" }}>
+            <i className="ti ti-building" style={{ fontSize: "18px", color: "#378ADD" }}></i>
+            <h2 style={{ fontSize: "14px", fontWeight: "500", margin: 0 }}>Business details</h2>
+          </div>
+          <div style={{ marginBottom: "1rem" }}>
+            <label style={{ display: "block", marginBottom: "0.5rem", fontSize: "14px", fontWeight: "500" }}>
+              Business Name *
+            </label>
+            <input
+              type="text"
+              name="businessName"
+              value={formData.businessName}
+              onChange={handleChange}
+              onBlur={handleBlur}
+              style={{
+                width: "100%",
+                padding: "0.5rem",
+                border: `1px solid ${errors.businessName ? "#dc2626" : "var(--border, #e0e0e0)"}`,
+                borderRadius: "6px",
+              }}
+              placeholder="Your Business Name"
+            />
+            {errors.businessName && <p style={{ color: "#dc2626", fontSize: "12px", marginTop: "0.25rem" }}>{errors.businessName}</p>}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "1rem" }}>
+            <div>
+              <label style={{ display: "block", marginBottom: "0.5rem", fontSize: "14px", fontWeight: "500" }}>
+                Category *
+              </label>
+              <select
+                name="businessCategory"
+                value={formData.businessCategory}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                style={{
+                  width: "100%",
+                  padding: "0.5rem",
+                  border: `1px solid ${errors.businessCategory ? "#dc2626" : "var(--border, #e0e0e0)"}`,
+                  borderRadius: "6px",
+                }}
+              >
+                <option value="">Select category</option>
+                {BUSINESS_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+              {errors.businessCategory && <p style={{ color: "#dc2626", fontSize: "12px", marginTop: "0.25rem" }}>{errors.businessCategory}</p>}
+            </div>
+            <div>
+              <label style={{ display: "block", marginBottom: "0.5rem", fontSize: "14px", fontWeight: "500" }}>
+                Abu Dhabi Location *
+              </label>
+              <select
+                name="abuDhabiLocation"
+                value={formData.abuDhabiLocation}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                style={{
+                  width: "100%",
+                  padding: "0.5rem",
+                  border: `1px solid ${errors.abuDhabiLocation ? "#dc2626" : "var(--border, #e0e0e0)"}`,
+                  borderRadius: "6px",
+                }}
+              >
+                <option value="">Select location</option>
+                {ABU_DHABI_LOCATIONS.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {loc}
+                  </option>
+                ))}
+              </select>
+              {errors.abuDhabiLocation && <p style={{ color: "#dc2626", fontSize: "12px", marginTop: "0.25rem" }}>{errors.abuDhabiLocation}</p>}
+            </div>
+          </div>
+          <div>
+            <label style={{ display: "block", marginBottom: "0.5rem", fontSize: "14px", fontWeight: "500" }}>
+              Business Description
+            </label>
+            <textarea
+              name="description"
+              value={formData.description}
+              onChange={handleChange}
+              onBlur={handleBlur}
+              rows={4}
+              style={{
+                width: "100%",
+                padding: "0.5rem",
+                border: `1px solid ${errors.description ? "#dc2626" : "var(--border, #e0e0e0)"}`,
+                borderRadius: "6px",
+                fontFamily: "inherit",
+              }}
+              placeholder="Describe your business..."
+            />
+            {errors.description && <p style={{ color: "#dc2626", fontSize: "12px", marginTop: "0.25rem" }}>{errors.description}</p>}
+          </div>
+        </div>
+
+        {/* Section 3: Contact & Address */}
+        <div style={{ marginBottom: "2rem", paddingBottom: "2rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "1rem" }}>
+            <i className="ti ti-phone" style={{ fontSize: "18px", color: "#378ADD" }}></i>
+            <h2 style={{ fontSize: "14px", fontWeight: "500", margin: 0 }}>Contact & address (optional)</h2>
+          </div>
+          <div style={{ marginBottom: "1rem" }}>
+            <label style={{ display: "block", marginBottom: "0.5rem", fontSize: "14px", fontWeight: "500" }}>
+              Website
+            </label>
+            <input
+              type="url"
+              name="website"
+              value={formData.website}
+              onChange={handleChange}
+              style={{
+                width: "100%",
+                padding: "0.5rem",
+                border: "1px solid var(--border, #e0e0e0)",
+                borderRadius: "6px",
+              }}
+              placeholder="https://example.com"
+            />
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "1rem" }}>
+            <div>
+              <label style={{ display: "block", marginBottom: "0.5rem", fontSize: "14px", fontWeight: "500" }}>
+                WhatsApp Number
+              </label>
+              <input
+                type="tel"
+                name="whatsappNumber"
+                value={formData.whatsappNumber}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                style={{
+                  width: "100%",
+                  padding: "0.5rem",
+                  border: `1px solid ${errors.whatsappNumber ? "#dc2626" : "var(--border, #e0e0e0)"}`,
+                  borderRadius: "6px",
+                }}
+                placeholder="+971XXXXXXXXX"
+              />
+            </div>
+            <div>
+              <label style={{ display: "block", marginBottom: "0.5rem", fontSize: "14px", fontWeight: "500" }}>
+                Address
+              </label>
+              <input
+                type="text"
+                name="address"
+                value={formData.address}
+                onChange={handleChange}
+                style={{
+                  width: "100%",
+                  padding: "0.5rem",
+                  border: "1px solid var(--border, #e0e0e0)",
+                  borderRadius: "6px",
+                }}
+                placeholder="Street address"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Terms Checkbox */}
+        <div style={{ marginBottom: "2rem" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <input
+              type="checkbox"
+              name="termsAccepted"
+              checked={formData.termsAccepted}
+              onChange={handleChange}
+              style={{ cursor: "pointer" }}
+            />
+            <span style={{ fontSize: "14px" }}>I accept the Terms & Conditions *</span>
+          </label>
+          {errors.termsAccepted && <p style={{ color: "#dc2626", fontSize: "12px", marginTop: "0.25rem" }}>{errors.termsAccepted}</p>}
+        </div>
+
+        {/* Submit Button */}
+        <button
+          type="submit"
+          disabled={loading}
+          style={{
+            width: "100%",
+            height: "48px",
+            background: loading ? "#999" : "linear-gradient(135deg, #378ADD, #1D9E75)",
+            color: "white",
+            border: "none",
+            borderRadius: "6px",
+            fontSize: "16px",
+            fontWeight: "500",
+            cursor: loading ? "not-allowed" : "pointer",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "8px",
+            transition: "opacity 0.2s",
+            opacity: loading ? 0.8 : 1,
+          }}
+        >
+          {loading ? (
+            <>
+              <span style={{ animation: "spin 1s linear infinite", display: "inline-block" }}>⌛</span>
+              Submitting...
+            </>
+          ) : (
+            <>
+              <i className="ti ti-check" style={{ fontSize: "18px" }}></i>
+              Register business
+            </>
+          )}
+        </button>
+      </form>
+
+      <style>{`
+        @keyframes spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        input:focus, select:focus, textarea:focus {
+          outline: none;
+          border-color: #378ADD !important;
+          box-shadow: 0 0 0 3px rgba(55, 138, 221, 0.1);
+        }
+        @import url('https://cdn.jsdelivr.net/npm/@tabler/icons@latest/tabler-icons.css');
+      `}</style>
+    </div>
+  );
 }
