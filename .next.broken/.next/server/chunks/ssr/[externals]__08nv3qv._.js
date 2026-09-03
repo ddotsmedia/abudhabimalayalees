@@ -1,0 +1,3 @@
+module.exports=[814747,(a,b,c)=>{b.exports=a.x("path",()=>require("path"))},224361,(a,b,c)=>{b.exports=a.x("util",()=>require("util"))},688947,(a,b,c)=>{b.exports=a.x("stream",()=>require("stream"))},522734,(a,b,c)=>{b.exports=a.x("fs",()=>require("fs"))},446786,(a,b,c)=>{b.exports=a.x("os",()=>require("os"))},427699,(a,b,c)=>{b.exports=a.x("events",()=>require("events"))},500874,(a,b,c)=>{b.exports=a.x("buffer",()=>require("buffer"))},792509,(a,b,c)=>{b.exports=a.x("url",()=>require("url"))}];
+
+//# sourceMappingURL=%5Bexternals%5D__08nv3qv._.js.map

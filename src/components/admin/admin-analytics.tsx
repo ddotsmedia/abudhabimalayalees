@@ -44,7 +44,7 @@ const FALLBACK_COLORS: ChartColors = {
   '--text-secondary': '#6B6154',
   '--border': '#E7E2D9',
   '--card': '#FFFFFF',
-  '--gold': '#D4AF37',
+  '--gold': '#0066CC',
 };
 
 // ECharts/zrender can't parse `var(--foo)` or `oklch(...)` the way CSS

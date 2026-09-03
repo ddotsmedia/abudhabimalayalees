@@ -1,0 +1,3 @@
+{
+  "/api/businesses/upload-license/route": "app/api/businesses/upload-license/route.js"
+}

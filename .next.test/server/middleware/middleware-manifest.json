@@ -1,0 +1,64 @@
+{
+  "sorted_middleware": [],
+  "middleware": {
+    "/": {
+      "files": [
+        "server/edge/chunks/0t8g_next_dist_esm_build_templates_edge-wrapper_1_r_ldd.js",
+        "server/edge/chunks/[root-of-the-server]__0wq4j_3._.js",
+        "server/edge/chunks/0gee_next_dist_esm_build_templates_edge-wrapper_1nr1pud.js"
+      ],
+      "name": "middleware",
+      "page": "/",
+      "entrypoint": "server/edge/chunks/0gee_next_dist_esm_build_templates_edge-wrapper_1nr1pud.js",
+      "matchers": [
+        {
+          "regexp": "/:nextData(_next/data/[^/]{1,})?/dashboard/:path*{(\\.json|\\.rsc|\\.segments/.+\\.segment\\.rsc)}?",
+          "originalSource": "/dashboard/:path*"
+        },
+        {
+          "regexp": "/:nextData(_next/data/[^/]{1,})?/admin/:path*{(\\.json|\\.rsc|\\.segments/.+\\.segment\\.rsc)}?",
+          "originalSource": "/admin/:path*"
+        },
+        {
+          "regexp": "/:nextData(_next/data/[^/]{1,})?/jobs/new{(\\.json|\\.rsc|\\.segments/.+\\.segment\\.rsc)}?",
+          "originalSource": "/jobs/new"
+        },
+        {
+          "regexp": "/:nextData(_next/data/[^/]{1,})?/classifieds/new{(\\.json|\\.rsc|\\.segments/.+\\.segment\\.rsc)}?",
+          "originalSource": "/classifieds/new"
+        },
+        {
+          "regexp": "/:nextData(_next/data/[^/]{1,})?/classifieds/bulk{(\\.json|\\.rsc|\\.segments/.+\\.segment\\.rsc)}?",
+          "originalSource": "/classifieds/bulk"
+        },
+        {
+          "regexp": "/:nextData(_next/data/[^/]{1,})?/profile/:path*{(\\.json|\\.rsc|\\.segments/.+\\.segment\\.rsc)}?",
+          "originalSource": "/profile/:path*"
+        },
+        {
+          "regexp": "/:nextData(_next/data/[^/]{1,})?/account/:path*{(\\.json|\\.rsc|\\.segments/.+\\.segment\\.rsc)}?",
+          "originalSource": "/account/:path*"
+        },
+        {
+          "regexp": "/:nextData(_next/data/[^/]{1,})?/notifications{(\\.json|\\.rsc|\\.segments/.+\\.segment\\.rsc)}?",
+          "originalSource": "/notifications"
+        },
+        {
+          "regexp": "/:nextData(_next/data/[^/]{1,})?/settings/:path*{(\\.json|\\.rsc|\\.segments/.+\\.segment\\.rsc)}?",
+          "originalSource": "/settings/:path*"
+        }
+      ],
+      "wasm": [],
+      "assets": [],
+      "env": {
+        "__NEXT_BUILD_ID": "tXpeYrxoMCaV_ffX-jVY_",
+        "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY": "QJSLYwsiIjKoF9ut2O8rw9GhWwGtDRuBig1ElqOxxMs=",
+        "__NEXT_PREVIEW_MODE_ID": "632d4bad4d9479d415e4680bf6c14382",
+        "__NEXT_PREVIEW_MODE_ENCRYPTION_KEY": "f01243ba9283e7c36a2ae5c700ff2271ff0d8c934b21174845ed79230e669534",
+        "__NEXT_PREVIEW_MODE_SIGNING_KEY": "d0389349fada7830505fef9ef2142c65924c36370714c5a7bb04ef0169e07f69"
+      }
+    }
+  },
+  "instrumentation": null,
+  "functions": {}
+}

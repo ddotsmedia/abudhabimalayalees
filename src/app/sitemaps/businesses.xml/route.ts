@@ -1,3 +1,4 @@
+export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { getSiteUrl, getSitemapBusinesses, buildUrlsetXml, XML_RESPONSE_HEADERS } from '@/lib/sitemap';
 

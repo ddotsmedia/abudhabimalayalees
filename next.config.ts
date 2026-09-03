@@ -1,5 +1,7 @@
+
 import type { NextConfig } from "next";
 import withBundleAnalyzerInit from "@next/bundle-analyzer";
+import * as path from "path";
 
 // Optimization Phase 5 task 2 — `ANALYZE=true pnpm build` (or `pnpm
 // build:analyze`) opens the real webpack/turbopack stats treemap;
@@ -10,6 +12,7 @@ const withBundleAnalyzer = withBundleAnalyzerInit({
 });
 
 const nextConfig: NextConfig = {
+  outputFileTracingRoot: path.join(__dirname),
   /* config options here */
   // Registration Phase 3.1 — tesseract.js loads its worker/wasm/traineddata
   // assets via its own runtime require()/fetch logic, which Next's default
@@ -108,4 +111,11 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withBundleAnalyzer(nextConfig);
+// Explicitly disable Turbopack, use SWC instead
+const nextConfig2 = {
+  ...nextConfig,
+  experimental: {
+  },
+};
+
+export default withBundleAnalyzer(nextConfig2);

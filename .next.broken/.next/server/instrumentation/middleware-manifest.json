@@ -1,0 +1,12 @@
+{
+  "sorted_middleware": [],
+  "middleware": {},
+  "instrumentation": {
+    "files": [
+      "server/edge/chunks/Desktop_abudhabimalayalees_work_abudhabimalayalees_0-tcjhl._.js",
+      "server/edge/chunks/04q5_next_dist_esm_build_templates_edge-wrapper_0z9xb4e.js"
+    ],
+    "name": "instrumentation"
+  },
+  "functions": {}
+}

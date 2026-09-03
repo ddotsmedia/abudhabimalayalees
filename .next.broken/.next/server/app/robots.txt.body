@@ -1,0 +1,23 @@
+User-Agent: *
+Allow: /
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /account
+Disallow: /api
+Crawl-delay: 1
+
+User-Agent: MJ12bot
+Disallow: /
+
+User-Agent: AhrefsBot
+Disallow: /
+
+User-Agent: SemrushBot
+Disallow: /
+
+User-Agent: DotBot
+Disallow: /
+
+Host: https://abudhabimalayalees.com
+Sitemap: https://abudhabimalayalees.com/sitemap.xml
+Sitemap: https://abudhabimalayalees.com/sitemap_index.xml

@@ -1,0 +1,29 @@
+{
+  "node": {
+    "7f59c36ee045a3c7fa2406b0d5cfc684ce5f47a800": {
+      "workers": {
+        "app/directory/[id]/page": {
+          "moduleId": 529796,
+          "async": false,
+          "exportedName": "SRC_ROOT",
+          "filename": "src/lib/source-scan.ts"
+        }
+      },
+      "exportedName": "SRC_ROOT",
+      "filename": "src/lib/source-scan.ts"
+    },
+    "7fddc2eeb6502a07ca0a3ba4699d8ae4b08a47a435": {
+      "workers": {
+        "app/directory/[id]/page": {
+          "moduleId": 529796,
+          "async": false,
+          "exportedName": "APP_ROOT",
+          "filename": "src/lib/source-scan.ts"
+        }
+      },
+      "exportedName": "APP_ROOT",
+      "filename": "src/lib/source-scan.ts"
+    }
+  },
+  "edge": {}
+}
