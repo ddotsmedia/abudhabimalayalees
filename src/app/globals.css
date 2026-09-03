@@ -64,24 +64,24 @@
 }
 
 :root {
-  --background: #FAF8F4;
+  --background: #FFFFFF;
   --foreground: #1E1E1E;
   --card: #FFFFFF;
   --card-foreground: #1E1E1E;
   --popover: #FFFFFF;
   --popover-foreground: #1E1E1E;
-  --primary: #D4AF37;
-  --primary-foreground: #1E1E1E;
-  --secondary: #E7C57A;
-  --secondary-foreground: #1E1E1E;
-  --muted: #F2F2F2;
-  --muted-foreground: #6B6154;
-  --accent: #F2F2F2;
-  --accent-foreground: #1E1E1E;
+  --primary: #0066CC;
+  --primary-foreground: #FFFFFF;
+  --secondary: #2563EB;
+  --secondary-foreground: #FFFFFF;
+  --muted: #F0F0F0;
+  --muted-foreground: #666666;
+  --accent: #2563EB;
+  --accent-foreground: #FFFFFF;
   --destructive: #C62828;
-  --border: #E7E2D9;
-  --input: #E7E2D9;
-  --ring: #D4AF37;
+  --border: #E0E0E0;
+  --input: #E0E0E0;
+  --ring: #0066CC;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -90,45 +90,20 @@
   --radius: 0.875rem;
   --sidebar: #FFFFFF;
   --sidebar-foreground: #1E1E1E;
-  --sidebar-primary: #D4AF37;
-  --sidebar-primary-foreground: #1E1E1E;
-  --sidebar-accent: #F2F2F2;
+  --sidebar-primary: #0066CC;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #F0F0F0;
   --sidebar-accent-foreground: #1E1E1E;
-  --sidebar-border: #E7E2D9;
-  --sidebar-ring: #D4AF37;
+  --sidebar-border: #E0E0E0;
+  --sidebar-ring: #0066CC;
 
-  --gold: #D4AF37;
-  --gold-secondary: #E7C57A;
-  --text-secondary: #6B6154;
+  --gold: #0066CC;
+  --gold-secondary: #2563EB;
+  --text-secondary: #666666;
   --success: #2E7D32;
   --error: #C62828;
-  /* Registration Phase 8.2 — `--gold` is only WCAG AA-compliant (4.5:1+)
-     as a *background* with dark text on top (e.g. buttons); as plain
-     text/link/icon color on this app's light backgrounds it measures
-     ~2.1:1, a real contrast failure. This is the same brand hue darkened
-     until it clears 4.5:1 against both --background and --card (~5.8:1
-     and ~6.2:1 respectively) — use `text-gold-text` wherever gold was
-     previously used as foreground text, never `text-gold`. */
-  --gold-text: #7A5D1A;
-  /* Registration Phase 8.3 — task 3's own "gold accent = unchanged":
-     every `bg-gold` button in this app pairs it with literal
-     `text-foreground` for its label (dark text on gold, ~7.9:1, correct
-     in light mode). `--foreground` itself must flip light-on-dark in
-     dark mode for ordinary body text, which would silently break every
-     one of those buttons (light text on light-gold background) the
-     moment dark mode is ever actually toggled. `--gold-foreground` is a
-     fixed dark color, deliberately NOT overridden in `.dark` below, so
-     gold's own text pairing never changes with theme — see the
-     `.bg-gold.text-foreground` override at the bottom of this file for
-     how existing call sites pick it up with no per-file changes. */
-  --gold-foreground: #1E1E1E;
-  /* LLH Privilege Card Registration redesign — unlike `--gold`, `--success`
-     itself DOES change value between themes (dark green here, a lighter
-     green in `.dark` below, each individually checked for 4.5:1 as plain
-     text — see the `.dark` block's own comment). A single fixed foreground
-     can't pair safely with both, so this flips per-theme instead: white on
-     `#2E7D32` (~5.1:1) here, dark text on the lighter dark-mode green
-     (~10.9:1) there — see `.dark` below. */
+  --gold-text: #0066CC;
+  --gold-foreground: #FFFFFF;
   --success-foreground: #FFFFFF;
 }
 
