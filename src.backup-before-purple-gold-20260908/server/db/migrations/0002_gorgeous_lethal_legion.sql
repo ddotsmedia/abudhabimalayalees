@@ -1,0 +1,2 @@
+CREATE TYPE "public"."uae_area" AS ENUM('Abu Dhabi City', 'Al Ain', 'Al Dhafra', 'Musaffah', 'Khalifa City', 'Mohammed Bin Zayed City', 'Ruwais', 'Other');--> statement-breakpoint
+ALTER TABLE "members" ALTER COLUMN "uae_area" SET DATA TYPE "public"."uae_area" USING "uae_area"::"public"."uae_area";

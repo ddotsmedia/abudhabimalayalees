@@ -1,0 +1,2 @@
+CREATE TYPE "public"."business_entity_type" AS ENUM('sole_proprietor', 'llc', 'retail', 'manufacturing', 'partnership', 'online', 'startup', 'other');--> statement-breakpoint
+ALTER TABLE "businesses" ADD COLUMN "business_type" "business_entity_type";

@@ -1,0 +1,235 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+/* PWA & Rich Text Phase 3 — Tailwind Typography's `prose` classes, used
+   to render sanitized TipTap HTML (business descriptions, reviews, job
+   descriptions, bios) with sane default spacing/typography without
+   hand-rolling CSS for every tag TipTap's StarterKit can produce. */
+@plugin "@tailwindcss/typography";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-inter);
+  --font-heading: var(--font-playfair);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Brand design tokens (source of truth per Phase 1 design spec) */
+  --color-gold: var(--gold);
+  --color-gold-secondary: var(--gold-secondary);
+  --color-text-secondary: var(--text-secondary);
+  --color-success: var(--success);
+  --color-error: var(--error);
+  --color-gold-text: var(--gold-text);
+  --color-gold-foreground: var(--gold-foreground);
+  --color-success-foreground: var(--success-foreground);
+}
+
+:root {
+  --background: #FFFFFF;
+  --foreground: #1E1E1E;
+  --card: #FFFFFF;
+  --card-foreground: #1E1E1E;
+  --popover: #FFFFFF;
+  --popover-foreground: #1E1E1E;
+  --primary: #6B21A8;
+  --primary-foreground: #FFFFFF;
+  --secondary: #9333EA;
+  --secondary-foreground: #FFFFFF;
+  --muted: #F0F0F0;
+  --muted-foreground: #666666;
+  --accent: #9333EA;
+  --accent-foreground: #FFFFFF;
+  --destructive: #C62828;
+  --border: #E0E0E0;
+  --input: #E0E0E0;
+  --ring: #6B21A8;
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.875rem;
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #1E1E1E;
+  --sidebar-primary: #6B21A8;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #F0F0F0;
+  --sidebar-accent-foreground: #1E1E1E;
+  --sidebar-border: #E0E0E0;
+  --sidebar-ring: #6B21A8;
+
+  --gold: #6B21A8;
+  --gold-secondary: #9333EA;
+  --text-secondary: #666666;
+  --success: #2E7D32;
+  --error: #C62828;
+  --gold-text: #6B21A8;
+  --gold-foreground: #FFFFFF;
+  --success-foreground: #FFFFFF;
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+
+  /* Registration Phase 8.3 — this `.dark` block existed since the Phase 0
+     scaffold but only ever covered the generic shadcn tokens; it never
+     had real dark-mode values for this app's own brand tokens because no
+     toggle existed to actually reach it (see BLOCKERS.md). Each of these
+     is a lighter variant of its light-mode color, individually checked
+     against this file's own dark `--background`/`--card` (~0.01 relative
+     luminance) to clear 4.5:1: text-secondary ~6.4:1, success ~9:1, error
+     ~5:1, gold-text ~10.5:1 (reuses --gold-secondary, already light
+     enough). `--gold`/`--gold-secondary` themselves are deliberately
+     absent here — task 3's "gold accent = unchanged" — and
+     `--gold-foreground` is likewise absent on purpose (see its own
+     comment in :root). */
+  --text-secondary: #A69C8C;
+  --success: #6FCF73;
+  --error: #EF5350;
+  --gold-text: #E7C57A;
+  --success-foreground: #1E1E1E;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* Registration Phase 8.3 — every existing `bg-gold` button across this
+   whole app (53 files, not just this phase's own 4 in-scope pages) was
+   written as literal `bg-gold text-foreground` utility classes, not
+   through one shared "gold button" component — there's no single place
+   to fix the text color at the component level. Deliberately placed
+   outside any `@layer` so it always wins the cascade against Tailwind's
+   own layered utilities (higher specificity from the compound selector
+   would already do it, but this removes any doubt), fixing every one of
+   those buttons in dark mode with this single rule instead of a 53-file,
+   high-risk mechanical edit. */
+.dark .bg-gold.text-foreground {
+  color: var(--gold-foreground);
+}
+
+/* Animations & Real-time Phase 1 — CSS-only micro-interaction keyframes.
+   Framer Motion was proposed by the brief and declined (see PROMPTS.md
+   for the full reasoning); tw-animate-css's own `animate-in`/`fade-in`/
+   `slide-in-from-*`/`animate-out`/`fade-out` utilities (already imported
+   at the top of this file, and already used by dropdown-menu.tsx etc.)
+   directly cover the toast layer's slide-in/fade-out, the template.tsx
+   page transition, and the card-grid stagger entrance — no new keyframes
+   needed for any of those. These three are the ones with no tw-animate-
+   css equivalent: an error-shake, a like/favorite-button pop, and a
+   stroke-dasharray "draw on" success checkmark. */
+@keyframes shake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(2px); }
+  30%, 50%, 70% { transform: translateX(-4px); }
+  40%, 60% { transform: translateX(4px); }
+}
+.animate-shake {
+  animation: shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes icon-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+.animate-icon-pop {
+  animation: icon-pop 0.35s ease-out;
+}
+
+@keyframes checkmark-draw {
+  from { stroke-dashoffset: 32; }
+  to { stroke-dashoffset: 0; }
+}
+.animate-checkmark path {
+  stroke-dasharray: 32;
+  stroke-dashoffset: 32;
+  animation: checkmark-draw 0.4s ease-out 0.1s forwards;
+}
+
+/* Respect the OS-level "reduce motion" preference for every custom
+   animation added by this phase — tw-animate-css's own utilities
+   already ship this same guard internally, this extends the same
+   posture to the three hand-rolled keyframes above. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake, .animate-icon-pop, .animate-checkmark path {
+    animation: none;
+  }
+}

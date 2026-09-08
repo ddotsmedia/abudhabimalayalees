@@ -1,0 +1,63 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/server/db";
+import { businesses } from "@/server/db/schema/businesses";
+import { ilike, or, eq } from "drizzle-orm";
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const filter = searchParams.get("filter") || "all";
+    const search = searchParams.get("search") || "";
+
+    if (!["all", "pending", "verified", "rejected"].includes(filter)) {
+      return NextResponse.json({ success: false, error: "Invalid filter" }, { status: 400 });
+    }
+
+    const rows = await db.select({
+      id: businesses.id,
+      name: businesses.name,
+      email: businesses.email,
+      phone: businesses.phone,
+      category: businesses.category,
+      description: businesses.description,
+      website: businesses.website,
+      whatsapp: businesses.whatsapp,
+      address: businesses.address,
+      emirate: businesses.emirate,
+      verificationStatus: businesses.verificationStatus,
+      createdAt: businesses.createdAt,
+    }).from(businesses);
+
+    // Filter in-memory
+    let filtered = rows;
+    
+    if (filter !== "all") {
+      const statusMap = { pending: "unverified", verified: "verified", rejected: "rejected" };
+      const targetStatus = statusMap[filter as keyof typeof statusMap];
+      filtered = filtered.filter((r) => r.verificationStatus === targetStatus);
+    }
+
+    if (search.trim()) {
+      const term = search.toLowerCase();
+      filtered = filtered.filter((r) =>
+        (r.name?.toLowerCase().includes(term) || false) ||
+        (r.email?.toLowerCase().includes(term) || false)
+      );
+    }
+
+    filtered.sort((a, b) => {
+      const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return bTime - aTime;
+    });
+
+    return NextResponse.json({
+      success: true,
+      registrations: filtered,
+      total: filtered.length,
+    });
+  } catch (error) {
+    console.error("Error:", error);
+    return NextResponse.json({ success: false, error: "Server error" }, { status: 500 });
+  }
+}

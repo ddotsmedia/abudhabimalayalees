@@ -1,0 +1,21 @@
+import type { Metadata } from 'next';
+import { SiteHeader } from '@/components/site-header';
+import { SiteFooter } from '@/components/site-footer';
+import { NotificationsList } from '@/components/notifications/notifications-list';
+
+export const metadata: Metadata = { title: 'Notifications | Abu Dhabi Malayalees' };
+
+export default function NotificationsPage() {
+  return (
+    <>
+      <SiteHeader />
+      <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col bg-background px-4 py-12 sm:px-6 outline-none">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+          <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Notifications</h1>
+          <NotificationsList />
+        </div>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}

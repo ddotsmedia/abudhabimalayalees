@@ -1,0 +1,1 @@
+ALTER TYPE "public"."email_campaign_type" ADD VALUE 'skill_recommendations';

@@ -1,0 +1,113 @@
+{
+  "common": {
+    "language": "Language",
+    "english": "English",
+    "arabic": "Arabic",
+    "malayalam": "Malayalam",
+    "skipToContent": "Skip to main content"
+  },
+  "directory": {
+    "heading": "Members Directory",
+    "subheading": "Connect with Malayalee professionals across Abu Dhabi.",
+    "searchPlaceholder": "Search by name or profession...",
+    "allAreas": "All Abu Dhabi areas",
+    "noResults": "No members match your search.",
+    "filteringBySkill": "Filtering by skill",
+    "previous": "Previous",
+    "next": "Next",
+    "pageOf": "Page {page} of {totalPages}"
+  },
+  "completeProfile": {
+    "heading": "You're almost in",
+    "subheading": "A few more details help other members find and connect with you.",
+    "professionalPhoto": "Professional photo",
+    "photoHint": "JPEG or PNG, up to 5MB. You'll crop it to a square next.",
+    "photoAltLabel": "Photo description (for screen readers)",
+    "photoAltPlaceholder": "e.g. Headshot of Priya smiling, wearing a blue blazer",
+    "careerLevel": "Career level",
+    "careerLevelPlaceholder": "Choose your career stage",
+    "professionalSummary": "Professional summary",
+    "professionalSummaryPlaceholder": "A couple of sentences about what you do",
+    "lookingFor": "What are you looking for?",
+    "lookingForPlaceholder": "e.g. mentorship, job leads, business partners",
+    "interestsAreas": "Areas of interest",
+    "interestsAreasPlaceholder": "e.g. real estate, tech startups, community events",
+    "skillsLabel": "Skills",
+    "skillsSearchPlaceholder": "Search or type a skill, e.g. Project Management",
+    "addSkill": "Add",
+    "saveAndContinue": "Save & continue",
+    "saving": "Saving...",
+    "skipForNow": "Skip for now",
+    "profileSaved": "Profile saved.",
+    "errors": {
+      "photoType": "Photo must be JPEG or PNG.",
+      "photoSize": "Photo must be 5MB or smaller.",
+      "altTextRequired": "Add alt text for your photo.",
+      "complianceRequired": "Accept the Privacy Policy and Terms of Service to continue.",
+      "saveFailed": "Could not save your profile. Check your inputs."
+    }
+  },
+  "businessRegister": {
+    "heading": "Register your business",
+    "subheading": "List your business in the community directory and upload your trade license for verification.",
+    "registerAnotherBusiness": "Register another business",
+    "businessDetails": "Business details",
+    "businessName": "Business name",
+    "nameAvailable": "Name available",
+    "nameTaken": "This name is already in use by another business",
+    "tryInstead": "Try instead:",
+    "businessType": "Business type",
+    "category": "Category",
+    "searchCategories": "Search categories...",
+    "categoriesAvailable": "{count} categories available",
+    "categoryHelp": "Accurate category helps attract right customers",
+    "categoryDetected": "Detected: {category}",
+    "confirmCategory": "Confirm category",
+    "categoryRequiresLicense": "This category typically requires trade license verification",
+    "description": "Description",
+    "phone": "Phone",
+    "email": "Email",
+    "area": "Area",
+    "areaPlaceholder": "e.g. Khalifa City",
+    "address": "Street address",
+    "addressPlaceholder": "e.g. Plot 123, Mussafah Industrial Area M-9, Abu Dhabi",
+    "registerBusiness": "Register business",
+    "registering": "Registering...",
+    "tradeLicense": "Trade license",
+    "licenseDropHint": "Drag & drop your trade license, or click to browse (JPEG, PNG, or PDF, up to 10MB)",
+    "licenseUploading": "Uploading...",
+    "licenseReading": "Reading your license (this can take a few seconds)...",
+    "licenseConfirmHint": "Confirm or correct what we read off your license:",
+    "saveLicenseDetails": "Save license details",
+    "savingLicense": "Saving...",
+    "licenseSaved": "License details saved — an admin will verify it shortly.",
+    "errors": {
+      "nameRequired": "Add your business name.",
+      "areaRequired": "Add your business area.",
+      "addressRequired": "Add your business street address.",
+      "licenseType": "License must be a JPEG, PNG, or PDF file.",
+      "licenseSize": "File must be 10MB or smaller.",
+      "licenseNumberRequired": "Add the license number.",
+      "registerFailed": "Could not register your business.",
+      "licenseProcessFailed": "Could not process that file.",
+      "licenseSaveFailed": "Could not save license details."
+    }
+  },
+  "businessDirectory": {
+    "underReview": "Under Review",
+    "bulkOrderPricing": "Bulk order pricing",
+    "browseCategoryBusinesses": "Browse {category} businesses",
+    "about": "About {name}",
+    "mission": "Mission",
+    "vision": "Vision",
+    "ourValues": "Our Values",
+    "ourStory": "Our Story",
+    "businessDirectoryLink": "Business Directory"
+  },
+  "classifieds": {
+    "similarListings": "Similar Listings"
+  },
+  "categories": {
+    "businessDirectoryLink": "Business Directory"
+  }
+}

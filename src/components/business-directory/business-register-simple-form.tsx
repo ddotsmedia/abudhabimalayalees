@@ -190,7 +190,7 @@ export default function BusinessRegisterSimpleForm() {
       <div style={{ maxWidth: "600px", margin: "0 auto", padding: "2rem" }}>
         <div style={{ textAlign: "center" }}>
           <div style={{ fontSize: "3rem", marginBottom: "1rem" }}>✓</div>
-          <h2 style={{ fontSize: "1.5rem", fontWeight: "bold", color: "#1D9E75", marginBottom: "0.5rem" }}>
+          <h2 style={{ fontSize: "1.5rem", fontWeight: "bold", color: "#F59E0B", marginBottom: "0.5rem" }}>
             Registration Submitted!
           </h2>
           <p style={{ color: "#666" }}>Thank you for registering. Admin will review shortly.</p>
@@ -204,7 +204,7 @@ export default function BusinessRegisterSimpleForm() {
       {/* Header */}
       <div
         style={{
-          background: "linear-gradient(135deg, #378ADD, #1D9E75)",
+          background: "linear-gradient(135deg, #6B21A8, #F59E0B)",
           padding: "2rem 1.5rem",
           display: "flex",
           alignItems: "center",
@@ -239,7 +239,7 @@ export default function BusinessRegisterSimpleForm() {
         {/* Section 1: Owner Information */}
         <div style={{ marginBottom: "2rem", paddingBottom: "2rem", borderBottom: "1px solid var(--border, #e0e0e0)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "1rem" }}>
-            <i className="ti ti-user" style={{ fontSize: "18px", color: "#378ADD" }}></i>
+            <i className="ti ti-user" style={{ fontSize: "18px", color: "#6B21A8" }}></i>
             <h2 style={{ fontSize: "14px", fontWeight: "500", margin: 0 }}>Owner information</h2>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "1rem" }}>
@@ -351,7 +351,7 @@ export default function BusinessRegisterSimpleForm() {
         {/* Section 2: Business Details */}
         <div style={{ marginBottom: "2rem", paddingBottom: "2rem", borderBottom: "1px solid var(--border, #e0e0e0)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "1rem" }}>
-            <i className="ti ti-building" style={{ fontSize: "18px", color: "#378ADD" }}></i>
+            <i className="ti ti-building" style={{ fontSize: "18px", color: "#6B21A8" }}></i>
             <h2 style={{ fontSize: "14px", fontWeight: "500", margin: 0 }}>Business details</h2>
           </div>
           <div style={{ marginBottom: "1rem" }}>
@@ -452,7 +452,7 @@ export default function BusinessRegisterSimpleForm() {
         {/* Section 3: Contact & Address */}
         <div style={{ marginBottom: "2rem", paddingBottom: "2rem" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "1rem" }}>
-            <i className="ti ti-phone" style={{ fontSize: "18px", color: "#378ADD" }}></i>
+            <i className="ti ti-phone" style={{ fontSize: "18px", color: "#6B21A8" }}></i>
             <h2 style={{ fontSize: "14px", fontWeight: "500", margin: 0 }}>Contact & address (optional)</h2>
           </div>
           <div style={{ marginBottom: "1rem" }}>
@@ -536,7 +536,7 @@ export default function BusinessRegisterSimpleForm() {
           style={{
             width: "100%",
             height: "48px",
-            background: loading ? "#999" : "linear-gradient(135deg, #378ADD, #1D9E75)",
+            background: loading ? "#999" : "linear-gradient(135deg, #6B21A8, #F59E0B)",
             color: "white",
             border: "none",
             borderRadius: "6px",
@@ -572,7 +572,7 @@ export default function BusinessRegisterSimpleForm() {
         }
         input:focus, select:focus, textarea:focus {
           outline: none;
-          border-color: #378ADD !important;
+          border-color: #6B21A8 !important;
           box-shadow: 0 0 0 3px rgba(55, 138, 221, 0.1);
         }
         @import url('https://cdn.jsdelivr.net/npm/@tabler/icons@latest/tabler-icons.css');

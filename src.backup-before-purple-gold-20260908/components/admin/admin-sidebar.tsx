@@ -1,0 +1,35 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { ADMIN_NAV_ITEMS } from '@/lib/admin-nav';
+
+export function AdminSidebar() {
+  const pathname = usePathname();
+
+  return (
+    <nav
+      className="flex shrink-0 gap-1 overflow-x-auto border-b border-border bg-card px-3 py-2 sm:sticky sm:top-0 sm:h-screen sm:w-56 sm:flex-col sm:gap-0.5 sm:overflow-visible sm:border-r sm:border-b-0 sm:p-4"
+      aria-label="Admin navigation"
+    >
+      <p className="hidden px-2 pb-3 font-heading text-sm font-semibold text-foreground sm:block">
+        Admin Panel
+      </p>
+      {ADMIN_NAV_ITEMS.map(({ label, href, icon: Icon }) => {
+        const active = href === '/admin' ? pathname === '/admin' : pathname.startsWith(href);
+        return (
+          <Link
+            key={href}
+            href={href}
+            className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
+              active ? 'bg-gold/10 text-gold' : 'text-foreground/80 hover:bg-muted hover:text-foreground'
+            }`}
+          >
+            <Icon className="size-4" strokeWidth={1.75} />
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}

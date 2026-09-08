@@ -46,12 +46,12 @@ export const metadata: Metadata = {
   },
 };
 
-// This app's real `--gold` brand token (#0066CC, see globals.css), not
+// This app's real `--gold` brand token (#6B21A8, see globals.css), not
 // the brief's own literal `#0EA5A5` teal placeholder — same "use the
 // real brand color" correction Registration Phase 6.2 made for the
 // gold-not-teal call on the signature pad ink color.
 export const viewport: Viewport = {
-  themeColor: '#0066CC',
+  themeColor: '#6B21A8',
 };
 
 export default async function RootLayout({
