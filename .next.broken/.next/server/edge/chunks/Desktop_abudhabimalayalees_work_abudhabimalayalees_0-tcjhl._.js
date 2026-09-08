@@ -1,3 +1,0 @@
-(globalThis.TURBOPACK||(globalThis.TURBOPACK=[])).push(["chunks/Desktop_abudhabimalayalees_work_abudhabimalayalees_0-tcjhl._.js",653688,(e,t,s)=>{self._ENTRIES||={};let n=Promise.resolve().then(()=>e.i(870693));n.catch(()=>{}),self._ENTRIES.middleware_instrumentation=new Proxy(n,{get(e,t){if("then"===t)return(t,s)=>e.then(t,s);let s=(...s)=>e.then(e=>(0,e[t])(...s));return s.then=(s,n)=>e.then(e=>e[t]).then(s,n),s}})},870693,e=>{"use strict";async function t(){}e.s(["register",0,t])}]);
-
-//# sourceMappingURL=Desktop_abudhabimalayalees_work_abudhabimalayalees_0-tcjhl._.js.map

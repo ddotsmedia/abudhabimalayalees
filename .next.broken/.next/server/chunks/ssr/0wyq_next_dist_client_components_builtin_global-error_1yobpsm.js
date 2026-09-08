@@ -1,3 +1,0 @@
-module.exports=[197073,(a,b,c)=>{let{createClientModuleProxy:d}=a.r(481858);a.n(d("[project]/Desktop/abudhabimalayalees_work/abudhabimalayalees/node_modules/.pnpm/next@16.2.10_@babel+core@7._c742ab24ba4fe288c671bf1303922911/node_modules/next/dist/client/components/builtin/global-error.js <module evaluation>"))},695852,(a,b,c)=>{let{createClientModuleProxy:d}=a.r(481858);a.n(d("[project]/Desktop/abudhabimalayalees_work/abudhabimalayalees/node_modules/.pnpm/next@16.2.10_@babel+core@7._c742ab24ba4fe288c671bf1303922911/node_modules/next/dist/client/components/builtin/global-error.js"))},163247,a=>{"use strict";a.i(197073);var b=a.i(695852);a.n(b)},202009,a=>{a.n(a.i(163247))}];
-
-//# sourceMappingURL=0wyq_next_dist_client_components_builtin_global-error_1yobpsm.js.map
