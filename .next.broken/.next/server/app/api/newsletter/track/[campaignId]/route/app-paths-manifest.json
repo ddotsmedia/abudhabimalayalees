@@ -1,3 +1,0 @@
-{
-  "/api/newsletter/track/[campaignId]/route": "app/api/newsletter/track/[campaignId]/route.js"
-}
