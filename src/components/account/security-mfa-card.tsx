@@ -86,6 +86,10 @@ export function SecurityMfaCard() {
       setError(enableError.message ?? 'Could not start MFA setup. Check your password.');
       return;
     }
+    if (data.method !== 'totp') {
+      setError('MFA setup returned unexpected format.');
+      return;
+    }
     setTotpURI(data.totpURI);
     setBackupCodes(data.backupCodes);
     setStep('setup-verify');
