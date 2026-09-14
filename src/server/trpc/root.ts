@@ -18,6 +18,7 @@ import { discoveryRouter } from '@/server/trpc/routers/discovery';
 import { emailCampaignsRouter } from '@/server/trpc/routers/email-campaigns';
 import { analyticsRouter } from '@/server/trpc/routers/analytics';
 import { messagesRouter } from '@/server/trpc/routers/messages';
+import { wishlistRouter } from '@/server/trpc/routers/wishlist';
 import { bookingRouter } from '@/server/trpc/routers/booking';
 import { quotesRouter } from '@/server/trpc/routers/quotes';
 import { categoriesRouter } from '@/server/trpc/routers/categories';
@@ -46,6 +47,7 @@ import { businessToursRouter } from '@/server/trpc/routers/business-tours';
 import { businessAnalyticsRouter } from '@/server/trpc/routers/business-analytics';
 
 export const appRouter = createTRPCRouter({
+  wishlist: wishlistRouter,
   auth: authRouter,
   health: healthRouter,
   members: membersRouter,
