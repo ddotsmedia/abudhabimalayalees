@@ -1,0 +1,1 @@
+export const ReportDocument = null;

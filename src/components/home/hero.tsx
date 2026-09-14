@@ -9,7 +9,7 @@ export function Hero() {
       <div className="mx-auto flex max-w-3xl flex-col items-center gap-6 text-center">
         <h1 className="font-heading text-3xl leading-tight font-semibold sm:text-4xl md:text-5xl text-gray-900">
           Find Everything{' '}
-          <span style={{ color: '#6B21A8' }}>Malayalees</span>
+          <span style={{ color: '#0066CC' }}>Malayalees</span>
           {' '}Need in Abu Dhabi
         </h1>
         <p className="max-w-xl text-base text-gray-600 sm:text-lg">
@@ -23,12 +23,12 @@ export function Hero() {
             <Input
               type="search"
               placeholder="Search doctors, jobs, restaurants..."
-              className="h-11 rounded-lg bg-white border border-gray-300 pl-9 text-sm focus:border-[#6B21A8] focus:ring-2 focus:ring-[#9333EA]/20"
+              className="h-11 rounded-lg bg-white border border-gray-300 pl-9 text-sm focus:border-[#0066CC] focus:ring-2 focus:ring-[#4D99FF]/20"
             />
           </div>
           <Button 
             className="h-11 rounded-lg px-6 text-sm font-semibold text-white hover:opacity-90"
-            style={{ backgroundColor: '#6B21A8' }}
+            style={{ backgroundColor: '#0066CC' }}
           >
             Search
           </Button>
@@ -39,7 +39,7 @@ export function Hero() {
           <Button
             variant="outline"
             render={<Link href="/adm-group-registration" />}
-            className="h-11 w-full rounded-lg px-6 text-sm font-semibold border-2 border-[#6B21A8] text-[#6B21A8] hover:bg-blue-50 sm:w-auto"
+            className="h-11 w-full rounded-lg px-6 text-sm font-semibold border-2 border-[#0066CC] text-[#0066CC] hover:bg-blue-50 sm:w-auto"
           >
             <UserPlus className="size-4" />
             Join Abu Dhabi Malayalees
@@ -47,7 +47,7 @@ export function Hero() {
           <Button
             render={<Link href="/business-register" />}
             className="h-11 w-full rounded-lg px-6 text-sm font-semibold text-white hover:opacity-90 sm:w-auto"
-            style={{ backgroundColor: '#6B21A8' }}
+            style={{ backgroundColor: '#0066CC' }}
           >
             <Building2 className="size-4" />
             Register Your Business

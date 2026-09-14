@@ -213,7 +213,7 @@ export function ClassifiedsMap({ filters }: { filters: ClassifiedsMapFilters }) 
             source: 'classifieds',
             filter: ['has', 'point_count'],
             paint: {
-              'circle-color': '#6B21A8',
+              'circle-color': '#0066CC',
               'circle-radius': ['step', ['get', 'point_count'], 16, 10, 20, 30, 26],
               'circle-stroke-width': 2,
               'circle-stroke-color': '#FFFFFF',

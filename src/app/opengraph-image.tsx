@@ -51,7 +51,7 @@ export default function OpengraphImage() {
             right: 0,
             height: 18,
             display: 'flex',
-            backgroundColor: '#6B21A8',
+            backgroundColor: '#0066CC',
           }}
         />
         <div
@@ -62,7 +62,7 @@ export default function OpengraphImage() {
             width: 140,
             height: 140,
             borderRadius: '50%',
-            backgroundColor: '#6B21A8',
+            backgroundColor: '#0066CC',
             marginBottom: 40,
           }}
         >
@@ -107,7 +107,7 @@ export default function OpengraphImage() {
             right: 0,
             height: 18,
             display: 'flex',
-            backgroundColor: '#6B21A8',
+            backgroundColor: '#0066CC',
           }}
         />
       </div>
