@@ -1,15 +1,15 @@
-import { router, publicProcedure, protectedProcedure } from '../trpc';
+import { createTRPCRouter, publicProcedure, protectedProcedure } from '../trpc';
 import { z } from 'zod';
 import { db } from '@/server/db';
 import { businesses } from '@/server/db/schema/businesses';
 import { desc, eq, like, sql } from 'drizzle-orm';
 
-export const recommendationsRouter = router({
+export const recommendationsRouter = createTRPCRouter({
   getRecommendations: protectedProcedure
     .input(
       z.object({
         userId: z.string(),
-        limit: z.number().default(6).max(20),
+        limit: z.number().max(20).default(6),
         category: z.string().optional(),
       })
     )
@@ -44,7 +44,7 @@ export const recommendationsRouter = router({
   getTrendingBusinesses: publicProcedure
     .input(
       z.object({
-        limit: z.number().default(8).max(20),
+        limit: z.number().max(20).default(6),
         timeWindow: z.enum(['day', 'week', 'month']).default('week'),
       })
     )
@@ -74,7 +74,7 @@ export const recommendationsRouter = router({
     .input(
       z.object({
         businessId: z.string().uuid(),
-        limit: z.number().default(4).max(10),
+        limit: z.number().max(10).default(6),
       })
     )
     .query(async ({ input }) => {
