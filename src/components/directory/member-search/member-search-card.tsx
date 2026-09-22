@@ -25,7 +25,7 @@ type MemberSearchCardData = {
 // (topSkills, profileStrength) the main /directory grid never shows.
 export function MemberSearchCard({ member }: { member: MemberSearchCardData }) {
   const location = [member.uaeArea, member.keralaDistrict].filter(Boolean).join(', ');
-  const barColor = member.profileStrength >= 75 ? 'bg-success' : member.profileStrength >= 50 ? 'bg-amber-500' : 'bg-error';
+  const barColor = member.profileStrength >= 75 ? 'bg-success' : member.profileStrength >= 50 ? 'bg-blue-500' : 'bg-error';
 
   return (
     <Link href={`/directory/${member.id}`}>

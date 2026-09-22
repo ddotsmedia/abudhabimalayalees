@@ -230,7 +230,7 @@ export function VideoIntroUpload({
             </button>
           </div>
           {pendingFile.size > RECOMMENDED_MAX_BYTES && (
-            <p className="text-xs text-amber-600">
+            <p className="text-xs text-blue-600">
               This video is over 15MB — a shorter or lower-resolution clip will load faster for visitors.
             </p>
           )}

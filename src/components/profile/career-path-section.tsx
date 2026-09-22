@@ -22,8 +22,8 @@ const REGENERATE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const IMPORTANCE_STYLE: Record<CareerSkillGap['importance'], { dot: string; badge: string; label: string }> = {
   critical: { dot: 'bg-error', badge: 'bg-error/10 text-error', label: 'Critical' },
   high: { dot: 'bg-orange-500', badge: 'bg-orange-500/10 text-orange-600', label: 'High' },
-  medium: { dot: 'bg-amber-500', badge: 'bg-amber-500/10 text-amber-600', label: 'Medium' },
-  low: { dot: 'bg-amber-500', badge: 'bg-amber-500/10 text-amber-600', label: 'Medium' },
+  medium: { dot: 'bg-blue-500', badge: 'bg-blue-500/10 text-blue-600', label: 'Medium' },
+  low: { dot: 'bg-blue-500', badge: 'bg-blue-500/10 text-blue-600', label: 'Medium' },
 };
 
 const GROWTH_LABEL: Record<NonNullable<SuggestedCareerRole['growthPotential']>, string> = {

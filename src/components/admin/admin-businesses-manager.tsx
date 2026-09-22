@@ -33,7 +33,7 @@ const VERIFICATION_STATUS_LABELS: Record<VerificationStatus, string> = {
 };
 const VERIFICATION_STATUS_COLORS: Record<VerificationStatus, string> = {
   unverified: 'text-text-secondary',
-  pending: 'text-amber-600',
+  pending: 'text-blue-600',
   verified: 'text-gold',
   rejected: 'text-error',
   suspended: 'text-error',
@@ -50,7 +50,7 @@ const VERIFICATION_LEVEL_LABELS: Record<VerificationLevel, string> = {
 };
 const VERIFICATION_LEVEL_COLORS: Record<VerificationLevel, string> = {
   unverified: 'text-text-secondary',
-  basic: 'text-amber-600',
+  basic: 'text-blue-600',
   advanced: 'text-gold',
   premium: 'text-gold-text font-semibold',
 };
@@ -157,7 +157,7 @@ export function AdminBusinessesManager() {
           <div>
             <span className={VERIFICATION_STATUS_COLORS[b.verificationStatus]}>{VERIFICATION_STATUS_LABELS[b.verificationStatus]}</span>
             <p className={`text-xs ${VERIFICATION_LEVEL_COLORS[b.verificationLevel]}`}>{VERIFICATION_LEVEL_LABELS[b.verificationLevel]}</p>
-            {b.licenseStatus !== 'none' && <p className={`text-xs ${b.licenseStatus === 'verified' ? 'text-gold' : 'text-amber-600'}`}>{LICENSE_STATUS_LABELS[b.licenseStatus]}</p>}
+            {b.licenseStatus !== 'none' && <p className={`text-xs ${b.licenseStatus === 'verified' ? 'text-gold' : 'text-blue-600'}`}>{LICENSE_STATUS_LABELS[b.licenseStatus]}</p>}
           </div>
         );
       },

@@ -25,8 +25,8 @@ export function CompletionProgressWidget({
   const labelId = useId();
   const pct = maxScore > 0 ? Math.min(100, Math.round((score / maxScore) * 100)) : 0;
   // Task 3's own thresholds: red <50%, yellow 50-75%, green 75%+.
-  const barColor = pct >= 75 ? 'bg-success' : pct >= 50 ? 'bg-amber-500' : 'bg-error';
-  const textColor = pct >= 75 ? 'text-success' : pct >= 50 ? 'text-amber-600' : 'text-error';
+  const barColor = pct >= 75 ? 'bg-success' : pct >= 50 ? 'bg-blue-500' : 'bg-error';
+  const textColor = pct >= 75 ? 'text-success' : pct >= 50 ? 'text-blue-600' : 'text-error';
   const allItems = [...breakdown, ...bonusActions];
 
   return (

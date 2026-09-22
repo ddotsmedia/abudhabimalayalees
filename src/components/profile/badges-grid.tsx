@@ -6,7 +6,7 @@ import { BadgeIcon } from '@/components/profile/badge-icon';
 
 const TIER_LABELS: Record<string, string> = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', platinum: 'Platinum' };
 const TIER_TEXT: Record<string, string> = {
-  bronze: 'text-amber-800',
+  bronze: 'text-blue-800',
   silver: 'text-slate-600',
   gold: 'text-gold',
   platinum: 'text-violet-600',

@@ -35,8 +35,8 @@ export function ProfileStrengthSection() {
   if (!data?.hasProfile) return null;
 
   const { score, breakdown, nextSteps, message } = data;
-  const barColor = score >= 75 ? 'bg-success' : score >= 50 ? 'bg-amber-500' : 'bg-error';
-  const textColor = score >= 75 ? 'text-success' : score >= 50 ? 'text-amber-600' : 'text-error';
+  const barColor = score >= 75 ? 'bg-success' : score >= 50 ? 'bg-blue-500' : 'bg-error';
+  const textColor = score >= 75 ? 'text-success' : score >= 50 ? 'text-blue-600' : 'text-error';
 
   return (
     <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">

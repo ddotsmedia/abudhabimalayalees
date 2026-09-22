@@ -298,7 +298,7 @@ export default async function BusinessDetailPage({
                   separately rather than added to VerificationBadges. */}
               {business.verificationStatus === 'pending' && (
                 <div className="mt-2">
-                  <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600">
+                  <span className="rounded-full bg-blue-500/10 px-2 py-0.5 text-xs font-medium text-blue-600">
                     {translate(locale, 'businessDirectory.underReview')}
                   </span>
                 </div>

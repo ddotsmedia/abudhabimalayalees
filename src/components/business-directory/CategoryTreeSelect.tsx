@@ -17,7 +17,7 @@ export type SelectedCategory = { id: string; name: string; path: string; level1S
 
 const TIER_STYLES: Record<LicenseVerificationTier, string> = {
   green: 'bg-success/10 text-success',
-  yellow: 'bg-amber-500/10 text-amber-600',
+  yellow: 'bg-blue-500/10 text-blue-600',
   red: 'bg-error/10 text-error',
 };
 

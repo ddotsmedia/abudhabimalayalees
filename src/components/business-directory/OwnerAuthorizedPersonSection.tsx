@@ -255,7 +255,7 @@ export function OwnerAuthorizedPersonSection({
 
       <div>
         <p className="mb-2 text-sm font-medium text-foreground">Bank account details (optional)</p>
-        <p className="mb-2 flex items-center gap-1.5 text-xs text-amber-600">
+        <p className="mb-2 flex items-center gap-1.5 text-xs text-blue-600">
           <AlertCircle className="size-3.5 shrink-0" />
           For verification only — never shared publicly, encrypted at rest.
         </p>

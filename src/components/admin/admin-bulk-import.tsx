@@ -216,7 +216,7 @@ export function AdminBulkImport() {
                           <CheckCircle2 className="size-4" /> {result.imported ? 'Created' : 'Valid'}
                         </span>
                       )}
-                      {r.status === 'duplicate' && <span className="text-amber-600">Duplicate</span>}
+                      {r.status === 'duplicate' && <span className="text-blue-600">Duplicate</span>}
                       {r.status === 'error' && (
                         <span className="flex items-center gap-1.5 text-error">
                           <XCircle className="size-4" /> Error

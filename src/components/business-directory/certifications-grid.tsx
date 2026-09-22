@@ -18,7 +18,7 @@ type CertificateCategory = (typeof CERTIFICATE_CATEGORY_VALUES)[number];
 // visually-distinct-from-the-other-three and from-each-other options
 // (see BLOCKERS.md #152). Plain Tailwind palette utilities, not new
 // theme tokens — this codebase already has raw-palette precedent
-// (`text-amber-600` elsewhere on this same page) rather than every
+// (`text-blue-600` elsewhere on this same page) rather than every
 // color needing a `--color-*` CSS variable.
 export const CERTIFICATE_CATEGORY_STYLES: Record<CertificateCategory, { border: string; chip: string; label: string }> = {
   quality: { border: 'border-l-blue-500', chip: 'bg-blue-500/10 text-blue-700', label: 'Quality' },
@@ -60,7 +60,7 @@ function ExpiryPill({ expiryDate }: { expiryDate: Date | string | null }) {
     return <span className="rounded-full bg-error/10 px-2 py-0.5 text-[11px] font-medium text-error">Expired</span>;
   }
   if (status === 'soon') {
-    return <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600">Expires soon</span>;
+    return <span className="rounded-full bg-blue-500/10 px-2 py-0.5 text-[11px] font-medium text-blue-600">Expires soon</span>;
   }
   return null;
 }

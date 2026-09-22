@@ -21,7 +21,7 @@ export function ExpiryBadge({
   const { status, label } = getExpiryStatus(date, warnWithinDays);
   if (status === 'unknown') return null;
 
-  const colorClass = status === 'expired' ? 'text-error' : status === 'expiring-soon' ? 'text-amber-600' : 'text-success';
+  const colorClass = status === 'expired' ? 'text-error' : status === 'expiring-soon' ? 'text-blue-600' : 'text-success';
   const Icon = status === 'valid' ? CheckCircle2 : AlertTriangle;
 
   return (

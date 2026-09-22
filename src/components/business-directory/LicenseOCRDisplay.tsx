@@ -25,7 +25,7 @@ export type OcrFieldItem = {
 
 const CONFIDENCE_STYLES: Record<OcrFieldConfidence, string> = {
   high: 'bg-success/10 text-success',
-  medium: 'bg-amber-500/10 text-amber-600',
+  medium: 'bg-blue-500/10 text-blue-600',
   low: 'bg-error/10 text-error',
   manual: 'bg-muted text-text-secondary',
 };

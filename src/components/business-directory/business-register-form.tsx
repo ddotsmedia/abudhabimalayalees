@@ -562,7 +562,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
                   </span>
                 )}
                 {nameAvailability.data.status === 'similar' && (
-                  <span className="flex items-center gap-1 text-amber-600">
+                  <span className="flex items-center gap-1 text-blue-600">
                     <AlertCircle className="size-3.5" />
                     Similar name exists — &ldquo;{nameAvailability.data.similarTo}&rdquo; is already registered.
                   </span>
@@ -648,7 +648,7 @@ function BusinessRegisterFields({ myBusinesses }: { myBusinesses: MyBusiness[] }
             {selectedCategory && CATEGORY_TREE_LEVEL1_LICENSE_TIER[selectedCategory.level1Slug] && (
               <p
                 className={`rounded-md px-2.5 py-1.5 text-xs font-medium ${
-                  ({ green: 'bg-success/10 text-success', yellow: 'bg-amber-500/10 text-amber-600', red: 'bg-error/10 text-error' } as Record<LicenseVerificationTier, string>)[
+                  ({ green: 'bg-success/10 text-success', yellow: 'bg-blue-500/10 text-blue-600', red: 'bg-error/10 text-error' } as Record<LicenseVerificationTier, string>)[
                     CATEGORY_TREE_LEVEL1_LICENSE_TIER[selectedCategory.level1Slug]
                   ]
                 }`}
@@ -895,7 +895,7 @@ function DraftSaveIndicator({ isSaving, lastSavedAt }: { isSaving: boolean; last
 
 const VERIFICATION_STATUS_COPY: Record<string, { label: string; className: string }> = {
   unverified: { label: 'Not yet submitted for verification', className: 'text-text-secondary' },
-  pending: { label: 'Verification pending admin review', className: 'text-amber-600' },
+  pending: { label: 'Verification pending admin review', className: 'text-blue-600' },
   verified: { label: 'Verified Business', className: 'text-success' },
   rejected: { label: 'Verification was not approved', className: 'text-error' },
 };
@@ -1197,7 +1197,7 @@ function QuestionsSection({ businessId }: { businessId: string }) {
         <>
           {pending.length > 0 && (
             <div className="flex flex-col gap-2">
-              <p className="text-xs font-medium text-amber-600">{pending.length} awaiting your answer</p>
+              <p className="text-xs font-medium text-blue-600">{pending.length} awaiting your answer</p>
               {pending.map((q) => (
                 <div key={q.id} className="rounded-lg border border-border p-3">
                   <p className="text-sm font-medium text-foreground">{q.question}</p>

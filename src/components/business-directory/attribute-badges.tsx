@@ -16,7 +16,7 @@ const BADGE_META: Record<AttributeBadgeType, { label: string; icon: LucideIcon; 
   woman_owned: { label: 'Woman-Owned', icon: Heart, className: 'bg-pink-500/10 text-pink-700' },
   minority_owned: { label: 'Minority-Owned', icon: Users, className: 'bg-purple-500/10 text-purple-700' },
   eco_friendly: { label: 'Eco-Friendly', icon: Leaf, className: 'bg-green-500/10 text-green-700' },
-  award_winner: { label: 'Award Winner', icon: Trophy, className: 'bg-amber-500/10 text-amber-700' },
+  award_winner: { label: 'Award Winner', icon: Trophy, className: 'bg-blue-500/10 text-blue-700' },
 };
 
 export function AttributeBadges({ businessId }: { businessId: string }) {

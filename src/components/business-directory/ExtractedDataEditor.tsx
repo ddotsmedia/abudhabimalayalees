@@ -128,13 +128,13 @@ export function ExtractedDataEditor({
             </p>
           )}
           {!expired && expiringSoon && remainingDays != null && (
-            <p role="alert" className="flex items-start gap-1.5 rounded-md bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-600">
+            <p role="alert" className="flex items-start gap-1.5 rounded-md bg-blue-500/10 px-2.5 py-1.5 text-xs font-medium text-blue-600">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
               License expires {fields.expiryDate} ({formatMonthsOrDays(remainingDays)}). Please renew before registering.
             </p>
           )}
           {locationMismatch && (
-            <p role="alert" className="flex items-start gap-1.5 rounded-md bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-600">
+            <p role="alert" className="flex items-start gap-1.5 rounded-md bg-blue-500/10 px-2.5 py-1.5 text-xs font-medium text-blue-600">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
               The license&apos;s issuing authority doesn&apos;t mention {selectedEmirate} — double-check it matches your selected emirate.
             </p>

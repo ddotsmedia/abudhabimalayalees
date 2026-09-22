@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 const RISK_STYLES: Record<'low' | 'medium' | 'high', string> = {
   low: 'bg-success/10 text-success',
-  medium: 'bg-amber-500/10 text-amber-600',
+  medium: 'bg-blue-500/10 text-blue-600',
   high: 'bg-error/10 text-error',
 };
 
