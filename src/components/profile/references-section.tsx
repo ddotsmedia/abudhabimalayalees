@@ -21,7 +21,7 @@ function StarRating({ rating }: { rating: number }) {
 }
 
 function ExpiresBadge({ days }: { days: number }) {
-  const color = days <= 3 ? 'text-error' : days <= 10 ? 'text-orange-600' : 'text-text-secondary';
+  const color = days <= 3 ? 'text-error' : days <= 10 ? 'text-blue-600' : 'text-text-secondary';
   return <span className={`text-xs ${color}`}>{days > 0 ? `Expires in ${days} day${days === 1 ? '' : 's'}` : 'Expired'}</span>;
 }
 

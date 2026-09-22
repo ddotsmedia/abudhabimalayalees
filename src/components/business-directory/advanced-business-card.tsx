@@ -151,7 +151,7 @@ export function AdvancedBusinessCard({
         )}
         {business.isNew && <span className="rounded-full bg-foreground px-2 py-0.5 text-[10px] font-semibold text-background">New</span>}
         {business.isTrending && (
-          <span className="flex items-center gap-0.5 rounded-full bg-orange-500 px-2 py-0.5 text-[10px] font-semibold text-white">
+          <span className="flex items-center gap-0.5 rounded-full bg-blue-500 px-2 py-0.5 text-[10px] font-semibold text-white">
             <TrendingUp className="size-2.5" />
             Trending
           </span>

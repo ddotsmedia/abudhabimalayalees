@@ -93,7 +93,7 @@ export default function OpengraphImage() {
             display: 'flex',
             marginTop: 20,
             fontSize: 30,
-            color: '#7A5D1A',
+            color: '#0066CC',
             textAlign: 'center',
           }}
         >

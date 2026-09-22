@@ -5,7 +5,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import { BadgeIcon } from '@/components/profile/badge-icon';
 
 const TIER_RING: Record<string, string> = {
-  bronze: 'ring-amber-700/40 bg-blue-700/10 text-blue-800',
+  bronze: 'ring-blue-700/40 bg-blue-700/10 text-blue-800',
   silver: 'ring-slate-400/50 bg-slate-400/10 text-slate-600',
   gold: 'ring-gold/60 bg-gold/10 text-gold',
   platinum: 'ring-violet-500/40 bg-violet-500/10 text-violet-600',
