@@ -2,6 +2,7 @@
 // until then the pages show a neutral fallback. Contact email and phone
 // come from the admin settings (site_config:contact_email / contact_phone).
 export const SITE_INFO = {
+  adminContactPhone: '+971558984588' as string | null,
   operatorName: null as string | null,
   operatorAddress: null as string | null,
   dataRetention: null as string | null,
