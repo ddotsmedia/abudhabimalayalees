@@ -175,7 +175,7 @@ export function GlobalSearchTrigger({ variant = 'desktop' }: { variant?: 'deskto
         <SearchIcon className="size-4.5" />
       </button>
       <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
-        <DialogContent className="top-[12%] w-[calc(100%-2rem)] max-w-xl -translate-y-0 overflow-hidden p-0 sm:top-[15%]">
+        <DialogContent className="top-[12%] w-[calc(100%-2rem)] max-w-xl -translate-y-0 overflow-hidden bg-popover p-0 text-popover-foreground shadow-xl ring-1 ring-foreground/10 sm:top-[15%] rounded-xl">
           <DialogTitle className="sr-only">Search Abu Dhabi Malayalees</DialogTitle>
           <div className="flex items-center gap-3 border-b border-border px-4 py-3">
             <SearchIcon className="size-4.5 shrink-0 text-foreground/50" />

@@ -17,22 +17,30 @@ export function Hero() {
           the Malayalee community in Abu Dhabi.
         </p>
 
-        <div className="mt-2 flex w-full max-w-lg flex-col gap-2 sm:flex-row">
+        <form
+          action="/search"
+          method="get"
+          role="search"
+          className="mt-2 flex w-full max-w-lg flex-col gap-2 sm:flex-row"
+        >
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-gray-400" />
             <Input
               type="search"
+              name="q"
+              aria-label="Search doctors, jobs, restaurants"
               placeholder="Search doctors, jobs, restaurants..."
               className="h-11 rounded-lg bg-white border border-gray-300 pl-9 text-sm focus:border-[#0066CC] focus:ring-2 focus:ring-[#4D99FF]/20"
             />
           </div>
-          <Button 
+          <Button
+            type="submit"
             className="h-11 rounded-lg px-6 text-sm font-semibold text-white hover:opacity-90"
             style={{ backgroundColor: '#0066CC' }}
           >
             Search
           </Button>
-        </div>
+        </form>
 
         {/* Business Registration CTAs */}
         <div className="flex w-full max-w-lg flex-col gap-2 sm:w-auto sm:flex-row mt-4">

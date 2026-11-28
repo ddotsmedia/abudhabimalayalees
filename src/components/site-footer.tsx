@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { Camera, MessageCircle, Share2, Video } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import { getSetting } from '@/lib/settings';
 // SEO Phase 7.5 — this literal now lives in schema.ts as
@@ -49,13 +48,6 @@ const COLUMNS = [
       { label: 'Post a Job', href: '/jobs/new' },
     ],
   },
-];
-
-const SOCIALS = [
-  { label: 'Facebook', icon: Share2, href: '#' },
-  { label: 'Instagram', icon: Camera, href: '#' },
-  { label: 'Twitter', icon: MessageCircle, href: '#' },
-  { label: 'YouTube', icon: Video, href: '#' },
 ];
 
 // Admin Panel Upgrade — tagline/contact email/contact phone are now
@@ -120,20 +112,6 @@ export async function SiteFooter() {
           <p className="text-xs text-text-secondary">
             &copy; {new Date().getFullYear()} Abu Dhabi Malayalees Community. All rights reserved.
           </p>
-          <div className="flex items-center gap-3">
-            {SOCIALS.map(({ label, icon: Icon, href }) => (
-              <a
-                key={label}
-                href={href}
-                aria-label={label}
-                // SEO Phase 6.2 task 4 -- was size-8 (32px), on every
-                // page's footer.
-                className="flex size-12 items-center justify-center rounded-full border border-border text-text-secondary transition-colors hover:border-gold hover:text-gold"
-              >
-                <Icon className="size-4" strokeWidth={1.75} />
-              </a>
-            ))}
-          </div>
         </div>
       </div>
     </footer>

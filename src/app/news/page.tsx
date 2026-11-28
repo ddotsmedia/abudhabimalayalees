@@ -6,6 +6,7 @@ import { NewsBrowser } from '@/components/news/news-browser';
 export const metadata: Metadata = {
   title: 'News | Abu Dhabi Malayalees',
   description: 'Community announcements, event recaps, and partnership news.',
+  alternates: { canonical: '/news' },
 };
 
 export default function NewsPage() {
