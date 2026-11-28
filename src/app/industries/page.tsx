@@ -9,6 +9,7 @@ import { getServerCaller } from '@/lib/trpc/server';
 export const metadata: Metadata = {
   title: 'Browse by Industry | Abu Dhabi Malayalees',
   description: 'Explore curated industry landing pages for Malayalee-owned businesses across the UAE.',
+  alternates: { canonical: '/industries' },
 };
 
 // Business Directory Phase 10.4 task 4 -- "/industries (list all)."

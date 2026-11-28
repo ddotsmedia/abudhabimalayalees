@@ -6,6 +6,7 @@ import { AdmGroupRegistrationForm } from '@/components/adm-group-registration/ad
 export const metadata: Metadata = {
   title: 'ADM Group Membership Registration | Abu Dhabi Malayalees',
   description: 'Register for Abu Dhabi Malayalees group membership.',
+  alternates: { canonical: '/adm-group-registration' },
 };
 
 export default function AdmGroupRegistrationPage() {
