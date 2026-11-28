@@ -1,0 +1,13 @@
+// Operator details still pending. Fill in each value once confirmed;
+// until then the pages show a neutral fallback. Contact email and phone
+// come from the admin settings (site_config:contact_email / contact_phone).
+export const SITE_INFO = {
+  operatorName: null as string | null,
+  operatorAddress: null as string | null,
+  dataRetention: null as string | null,
+  advertisingOptions: null as string | null,
+};
+
+export function infoOr(value: string | null, fallback = 'Details will be published shortly.'): string {
+  return value ?? fallback;
+}
