@@ -1,0 +1,181 @@
+name: Deploy (manual)
+
+# Manual only. Nothing deploys on push.
+# Build runs on the GitHub runner (the VPS cannot build Next.js 16).
+# Only the adm-web PM2 process is touched. Other VPS projects are never addressed.
+# Rollback: run this workflow with action=rollback (swaps .next-prev back in).
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "deploy = build and ship current commit; rollback = restore previous build"
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+      install_deps:
+        description: "Run pnpm install on VPS (needed only if package.json or lockfile changed)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event.inputs.action == 'deploy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+        env:
+          NEXT_PUBLIC_APP_URL: https://abudhabimalayalees.com
+          NEXT_PUBLIC_ALGOLIA_APP_ID: ${{ secrets.NEXT_PUBLIC_ALGOLIA_APP_ID }}
+          NEXT_PUBLIC_ALGOLIA_SEARCH_API_KEY: ${{ secrets.NEXT_PUBLIC_ALGOLIA_SEARCH_API_KEY }}
+          NEXT_PUBLIC_GA_MEASUREMENT_ID: ${{ secrets.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
+          NEXT_PUBLIC_HCAPTCHA_SITE_KEY: ${{ secrets.NEXT_PUBLIC_HCAPTCHA_SITE_KEY }}
+          NEXT_PUBLIC_MAPBOX_TOKEN: ${{ secrets.NEXT_PUBLIC_MAPBOX_TOKEN }}
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
+
+      - name: Package .next (no node_modules, no Windows binaries)
+        run: tar -czf next-build.tgz .next
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: next-build
+          path: next-build.tgz
+          retention-days: 7
+
+  ship:
+    needs: build
+    if: github.event.inputs.action == 'deploy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: next-build
+
+      - name: SSH setup
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          echo "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: Upload build and swap
+        env:
+          VPS: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          INSTALL_DEPS: ${{ github.event.inputs.install_deps }}
+        run: |
+          set -euo pipefail
+          SSH="ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes $VPS"
+          APP=/opt/abudhabimalayalees
+          scp -i ~/.ssh/id_deploy -o IdentitiesOnly=yes next-build.tgz "$VPS:$APP/next-build.tgz"
+          $SSH bash -s -- "$APP" "$INSTALL_DEPS" <<'REMOTE'
+          set -euo pipefail
+          APP="$1"; INSTALL_DEPS="$2"
+          cd "$APP"
+          # Stage new build outside the live .next
+          rm -rf .next-new
+          mkdir .next-new
+          tar -xzf next-build.tgz -C .next-new
+          mv .next-new/.next .next-candidate
+          rmdir .next-new
+          rm -f next-build.tgz
+          if [ "$INSTALL_DEPS" = "true" ]; then
+            pnpm install --frozen-lockfile
+          fi
+          # Keep exactly one rollback copy
+          rm -rf .next-prev
+          if [ -d .next ]; then mv .next .next-prev; fi
+          mv .next-candidate .next
+          echo "$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" > .next/DEPLOYED_FROM
+          REMOTE
+
+      - name: Restart adm-web and health check
+        env:
+          VPS: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+        run: |
+          set -euo pipefail
+          SSH="ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes $VPS"
+          if ! $SSH "pm2 restart adm-web --update-env && sleep 8 && curl -fsS -o /dev/null http://127.0.0.1:3120/"; then
+            echo "Health check failed, rolling back"
+            $SSH bash -s -- /opt/abudhabimalayalees <<'ROLLBACK'
+          set -euo pipefail
+          cd "$1"
+          if [ -d .next-prev ]; then
+            rm -rf .next-failed
+            mv .next .next-failed
+            mv .next-prev .next
+            pm2 restart adm-web --update-env
+          fi
+          ROLLBACK
+            exit 1
+          fi
+
+      - name: Public check
+        run: |
+          set -euo pipefail
+          for i in 1 2 3 4 5; do
+            if curl -fsS -o /dev/null -w "%{http_code}\n" https://abudhabimalayalees.com/ | grep -q '^200$'; then
+              echo "Public site OK"; exit 0
+            fi
+            sleep 5
+          done
+          echo "Public site check failed"; exit 1
+
+  rollback:
+    if: github.event.inputs.action == 'rollback'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - name: SSH setup
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          echo "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: Restore previous build
+        env:
+          VPS: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes "$VPS" bash -s -- /opt/abudhabimalayalees <<'ROLLBACK'
+          set -euo pipefail
+          cd "$1"
+          test -d .next-prev || { echo "No .next-prev to restore"; exit 1; }
+          rm -rf .next-failed
+          mv .next .next-failed
+          mv .next-prev .next
+          pm2 restart adm-web --update-env
+          sleep 8
+          curl -fsS -o /dev/null http://127.0.0.1:3120/
+          echo "Rollback OK"
+          ROLLBACK
