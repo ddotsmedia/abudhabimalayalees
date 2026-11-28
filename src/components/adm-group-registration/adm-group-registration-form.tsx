@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
+import { PrivacyNotice } from '@/components/privacy-notice';
 
 // Confirmation WhatsApp number for the community team — see BLOCKERS.md.
 const CONFIRMATION_WHATSAPP_NUMBER = '971509379212';
@@ -127,6 +128,7 @@ export function AdmGroupRegistrationForm() {
 
       {formError && <p className="text-sm text-error">{formError}</p>}
 
+      <PrivacyNotice />
       <Button type="submit" disabled={submit.isPending} className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
         {submit.isPending ? 'Submitting...' : 'Submit registration'}
       </Button>

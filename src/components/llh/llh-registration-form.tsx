@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { normalizeEmiratesId, normalizeUaeWhatsapp } from '@/lib/llh-validation';
+import { PrivacyNotice } from '@/components/privacy-notice';
 
 // LLH Privilege Card Registration — Modern UI Redesign. Still exactly the
 // same 5 fields as before (2026-07-10's own "no email/DOB/gender/notes"
@@ -195,6 +196,7 @@ export function LlhRegistrationForm() {
         </p>
       )}
 
+      <PrivacyNotice />
       <div className="flex items-center justify-between gap-3">
         {step > 0 ? (
           <Button type="button" variant="outline" onClick={goBack} disabled={submit.isPending}>
