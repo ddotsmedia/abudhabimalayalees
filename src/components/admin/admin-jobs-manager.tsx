@@ -140,7 +140,7 @@ export function AdminJobsManager() {
         />
       </div>
 
-      <AdminDataTable columns={columns} data={data?.items ?? []} loading={isLoading} emptyMessage="No jobs match." emptyIcon={Briefcase} />
+      <AdminDataTable columns={columns} data={data?.items ?? []} loading={isLoading} emptyMessage="No jobs match." emptyIcon={Briefcase} exportFilename="jobs" />
 
       {data && data.totalPages > 1 && (
         <div className="mt-6 flex items-center justify-center gap-3">

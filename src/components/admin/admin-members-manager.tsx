@@ -179,7 +179,7 @@ export function AdminMembersManager() {
         />
       </div>
 
-      <AdminDataTable columns={columns} data={data?.items ?? []} loading={isLoading} emptyMessage="No members match." emptyIcon={Users} />
+      <AdminDataTable columns={columns} data={data?.items ?? []} loading={isLoading} emptyMessage="No members match." emptyIcon={Users} exportFilename="members" />
 
       {data && data.totalPages > 1 && (
         <div className="mt-6 flex items-center justify-center gap-3">
