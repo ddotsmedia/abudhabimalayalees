@@ -224,7 +224,7 @@ export function AdminBusinessesManager() {
         />
       </div>
 
-      <AdminDataTable columns={columns} data={data?.items ?? []} loading={isLoading} emptyMessage="No businesses match." emptyIcon={Building2} />
+      <AdminDataTable columns={columns} data={data?.items ?? []} loading={isLoading} emptyMessage="No businesses match." emptyIcon={Building2} exportFilename="businesses" />
 
       {data && data.totalPages > 1 && (
         <div className="mt-6 flex items-center justify-center gap-3">
