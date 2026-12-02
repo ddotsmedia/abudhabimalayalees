@@ -112,6 +112,17 @@ export async function SiteFooter() {
           <p className="text-xs text-text-secondary">
             &copy; {new Date().getFullYear()} Abu Dhabi Malayalees Community. All rights reserved.
           </p>
+
+          {/* Built & managed credit — bottom of every page, same row as the copyright. */}
+          <div className="flex items-center gap-3 rounded-xl border border-gold/30 bg-background px-3 py-2">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gold font-heading text-sm font-bold text-foreground">
+              D
+            </span>
+            <div className="flex flex-col leading-tight">
+              <span className="text-[10px] font-semibold tracking-wider text-text-secondary uppercase">Built &amp; managed by</span>
+              <span className="text-sm font-semibold text-foreground">Ddotsmedia Technologies LLC</span>
+            </div>
+          </div>
         </div>
       </div>
     </footer>
