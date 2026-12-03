@@ -7,6 +7,9 @@ import { AdvancedSearchBrowser } from '@/components/business-directory/advanced-
 export const metadata: Metadata = {
   title: 'Advanced Search | Business Directory | Abu Dhabi Malayalees',
   description: 'Search Malayalee-owned businesses by category, emirate, and supplier type.',
+  // Audit F12 — arbitrary filter combinations: noindex, self-canonical.
+  robots: { index: false, follow: true },
+  alternates: { canonical: '/business-directory/search' },
 };
 
 export default function BusinessDirectorySearchPage() {
