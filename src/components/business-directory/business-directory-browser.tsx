@@ -135,10 +135,14 @@ export function BusinessDirectoryBrowser() {
     else params.delete('emirate');
     if (city) params.set('city', slugify(city));
     else params.delete('city');
+    // Audit F03 — category is synced too, so a cleared/“All” selection
+    // is removed from the URL and refresh/share match the visible control.
+    if (category) params.set('category', category);
+    else params.delete('category');
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately keyed on emirate/city only, not searchParams/router/pathname's own identity, to avoid a replace-triggered re-run loop
-  }, [emirate, city]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately keyed on emirate/city/category only, not searchParams/router/pathname's own identity, to avoid a replace-triggered re-run loop
+  }, [emirate, city, category]);
 
   const { data, isLoading, isFetching } = trpc.businesses.list.useQuery({
     page,

@@ -42,6 +42,7 @@ export async function GET() {
     `${siteUrl}/sitemaps/jobs.xml`,
     `${siteUrl}/sitemaps/profiles.xml`,
     `${siteUrl}/sitemaps/events.xml`,
+    `${siteUrl}/sitemaps/hubs.xml`,
   ]);
   return new NextResponse(xml, { headers: XML_RESPONSE_HEADERS });
 }
