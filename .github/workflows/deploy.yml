@@ -50,7 +50,7 @@ jobs:
             NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ secrets.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
       - name: Image size check (fail > 400MB)
         run: |
-          size=$(docker save "$IMAGE:${{ github.sha }}" | wc -c)  # uncompressed, matches host disk usage
+          size=$(docker history --human=false --format '{{.Size}}' "$IMAGE:${{ github.sha }}" | awk '{s+=$1} END{print s}')  # uncompressed layer sum
           echo "Image size: $((size/1024/1024)) MB" | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$size" -gt "$MAX_BYTES" ]; then
             docker history --no-trunc=false --format '{{.Size}}\t{{.CreatedBy}}' "$IMAGE:${{ github.sha }}" | sort -hr | head -10
