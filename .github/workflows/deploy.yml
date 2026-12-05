@@ -16,6 +16,27 @@ env:
   MAX_BYTES: 400000000
 
 jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: tsc ratchet (error count must not exceed .github/tsc-baseline)
+        run: |
+          pnpm exec tsc --noEmit > tsc.log 2>&1 || true
+          n=$(grep -c "error TS" tsc.log || true)
+          base=$(cat .github/tsc-baseline)
+          echo "tsc errors: $n (baseline $base)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$n" -gt "$base" ]; then grep "error TS" tsc.log | head -30; echo "::error::tsc errors exceed baseline"; exit 1; fi
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -65,7 +86,7 @@ jobs:
 
   deploy:
     if: github.event_name != 'pull_request'
-    needs: build
+    needs: [typecheck, build]
     runs-on: ubuntu-latest
     environment: production
     concurrency: adm-deploy
