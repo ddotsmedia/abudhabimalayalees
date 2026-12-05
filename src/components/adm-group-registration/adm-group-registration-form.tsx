@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { CheckCircle2, MessageCircle } from 'lucide-react';
+import { CheckCircle2, MessageCircle, Phone } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -75,6 +75,21 @@ export function AdmGroupRegistrationForm() {
           Thank you for registering for ADM group membership. Confirm with our community team on WhatsApp to
           finish the process.
         </p>
+        <div className="mt-2 flex w-full items-start gap-3 rounded-xl border border-gold/40 bg-gold/10 p-4 text-left">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gold text-foreground">
+            <Phone className="size-4" />
+          </span>
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="text-xs font-semibold tracking-wider text-gold uppercase">Before sending your message</p>
+            <p className="text-sm text-text-secondary">Please save this number in your phone:</p>
+            <a
+              href={`tel:+${CONFIRMATION_WHATSAPP_NUMBER}`}
+              className="font-heading text-xl font-bold tracking-wide text-foreground hover:text-gold"
+            >
+              +971 50 937 9212
+            </a>
+          </div>
+        </div>
         <Button
           render={<a href={waLink} target="_blank" rel="noopener noreferrer" />}
           className="mt-2 w-full bg-[#25D366] text-white hover:bg-[#25D366]/85 sm:w-auto"
