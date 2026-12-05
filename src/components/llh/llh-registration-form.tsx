@@ -36,7 +36,12 @@ export function LlhRegistrationForm() {
     const digits = raw.replace(/\D/g, '');
     // If the user pastes a full number (with or without the +971), strip
     // the country code back off — the prefix is fixed in the UI already.
-    const withoutCountryCode = digits.startsWith('971') ? digits.slice(3) : digits;
+    // Accept +971…, 971…, or local 05X… (leading 0 dropped; +971 prefix is fixed in the UI).
+    const withoutCountryCode = digits.startsWith('971')
+      ? digits.slice(3)
+      : digits.startsWith('0')
+        ? digits.slice(1)
+        : digits;
     setWhatsappDigits(withoutCountryCode.slice(0, 9));
   };
 
@@ -158,7 +163,7 @@ export function LlhRegistrationForm() {
               />
             </div>
             <p className="text-xs text-text-secondary">
-              UAE mobile numbers only (05X local format is not accepted) — we&apos;ll contact you here.
+              UAE mobile numbers — enter as 050 123 4567 or +971 50 123 4567. We&apos;ll contact you here.
             </p>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

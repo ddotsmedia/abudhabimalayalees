@@ -41,7 +41,7 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
       if (!whatsappNumber) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'Mobile number must be in a format +971501234567 — local 05X format is not accepted.',
+          message: 'Enter a UAE mobile number as 050 123 4567 or +971 50 123 4567.',
         });
       }
 
