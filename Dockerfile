@@ -36,6 +36,10 @@ RUN DATABASE_URL=postgresql://build:build@localhost:5432/build \
  && ESB=$(ls node_modules/.pnpm/esbuild@*/node_modules/esbuild/bin/esbuild | head -1) \
  && $ESB src/server/db/migrate.ts --bundle --platform=node --format=cjs --outfile=migrate.cjs \
  && rm -f .next/standalone/src/server/db/migrations/meta/*_snapshot.json \
+ && for d in .next/standalone/node_modules/.pnpm/@img+sharp-libvips-linuxmusl-x64@*; do \
+      n=$(basename "$d"); \
+      cp -rL "node_modules/.pnpm/$n/node_modules/@img/sharp-libvips-linuxmusl-x64/." "$d/node_modules/@img/sharp-libvips-linuxmusl-x64/"; \
+    done \
  && mkdir -p /mig && cp -r src/server/db/migrations/. /mig/ && rm -f /mig/meta/*_snapshot.json
 
 # Runner: plain alpine + only the node binary (drops npm/yarn from the base image)
