@@ -4,7 +4,7 @@ set -u
 cd /opt/ADM
 echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null 2>&1 || { echo "login failed"; exit 1; }
 PREV=$(grep -E '^IMAGE_TAG=' .env | cut -d= -f2-)
-[ -n "$PREV" ] && echo "$PREV" > .previous
+[ -n "$PREV" ] && [ "$PREV" != latest ] && echo "$PREV" > .previous
 sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$SHA/" .env
 docker compose pull app >/dev/null 2>&1 || { echo "pull failed"; docker logout ghcr.io >/dev/null; exit 1; }
 docker compose up -d --no-deps app >/dev/null 2>&1
@@ -18,7 +18,7 @@ for i in $(seq 1 18); do
 done
 if [ "$ok" != 1 ]; then
   echo "health failed -> rollback"
-  if [ -n "$PREV" ]; then
+  if [ -n "$PREV" ] && [ "$PREV" != latest ]; then
     sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$PREV/" .env
     docker compose up -d --no-deps app >/dev/null 2>&1
   fi
