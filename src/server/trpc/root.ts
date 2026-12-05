@@ -77,7 +77,7 @@ export const appRouter = createTRPCRouter({
   featured: featuredRouter,
   comparison: comparisonRouter,
   feed: feedRouter,
-  verification: verificationRouter,
+  
   referee: refereeRouter,
   notification: notificationRouter,
   adminAnalytics: adminAnalyticsRouter,
