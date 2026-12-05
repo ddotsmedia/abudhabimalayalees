@@ -34,3 +34,22 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Docker standards
+- Multi-stage `deps → builder → runner`; only runner ships. Base `node:22-alpine` (pinned; `-slim` only if a native module fails on musl).
+- `output: 'standalone'` (in `next.config.js`, the file Next loads). Runner copies only `.next/standalone`, `.next/static`, `public/` (+ bundled `migrate.cjs`, migrations).
+- `pnpm install --frozen-lockfile`, BuildKit cache mount for the pnpm store; no devDependencies in runner.
+- `.dockerignore` excludes node_modules, .next, .git, .github, .env*, archives/dumps/logs, `*.bak`/`*.old`, `src.backup-*`, `public/uploads`.
+- Runner: non-root, no curl/git/build tools, node-based HEALTHCHECK (`/api/health`). Uploads live in a bind-mounted volume, never in the image.
+- sharp: linux musl binary from the standalone trace only. Build `linux/amd64`.
+- CI prints image size and FAILS above 400 MB (top layers via `docker history`).
+- Server keeps only the current + `.previous` tag of this image; older tags are removed by exact name. Never prune.
+
+## Secrets (names only; values live in `/opt/ADM/.env`, chmod 600)
+DATABASE_URL, REDIS_URL, POSTGRES_PASSWORD, REDIS_PASSWORD, IMAGE_TAG, BETTER_AUTH_SECRET, BETTER_AUTH_URL, GOOGLE_*, LINKEDIN_*, APPLE_*, TWILIO_*, RESEND_API_KEY, VAULT_ENCRYPTION_KEY, HCAPTCHA_SECRET, VAPID_*, STORAGE_DRIVER, EXTRA_TRUSTED_ORIGINS.
+GitHub secrets: VPS_HOST, VPS_USER, VPS_PORT, VPS_SSH_KEY, NEXT_PUBLIC_* build values.
+
+## Deploy / rollback
+- Push to `main` → build → GHCR `:<sha>` → SSH deploy to `/opt/ADM` (health-gated; auto-reverts to `.previous` on failure).
+- Manual rollback: on the host, `cd /opt/ADM && sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$(cat .previous)/" .env && docker compose up -d --no-deps app`.
+- PRs only build and size-check.

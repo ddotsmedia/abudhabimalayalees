@@ -1,40 +1,61 @@
+# Deployed to /opt/ADM on the Docker host. Secrets live in ./.env (chmod 600, never committed).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: adm_postgres
-    ports:
-      # Bound to loopback only — see SECURITY_AUDIT.md. The app connects
-      # via DATABASE_URL=...@localhost:5438/..., so this is a no-op for
-      # app connectivity; it just stops the port being reachable from
-      # outside this host instead of relying solely on an external
-      # cloud/VPS-provider firewall.
-      - "127.0.0.1:5438:5432"
-    environment:
-      POSTGRES_USER: adm_user
-      POSTGRES_PASSWORD: changeme
-      POSTGRES_DB: abudhabimalayalees
-    volumes:
-      - adm_pgdata:/var/lib/postgresql/data
+  app:
+    image: ghcr.io/ddotsmedia/abudhabimalayalees:${IMAGE_TAG}
+    container_name: adm-app
+    env_file: .env
+    ports: ["127.0.0.1:3120:3000"]
+    volumes: ["./uploads:/app/public/uploads"]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
     restart: unless-stopped
+    networks: [adm_net]
+    logging: *logging
+
+  db:
+    image: postgres:16-alpine
+    container_name: adm-db
+    environment:
+      POSTGRES_DB: abudhabimalayalees
+      POSTGRES_USER: adm_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [adm_pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U adm_user"]
+      test: ["CMD-SHELL", "pg_isready -U adm_user -d abudhabimalayalees"]
       interval: 10s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
+    networks: [adm_net]
+    logging: *logging
 
   redis:
     image: redis:7-alpine
-    container_name: adm_redis
-    ports:
-      # Bound to loopback only — see SECURITY_AUDIT.md (this instance also
-      # has no requirepass set). App connects via REDIS_URL=...@localhost:6390,
-      # so this is a no-op for app connectivity.
-      - "127.0.0.1:6390:6379"
-    volumes:
-      - adm_redisdata:/data
+    container_name: adm-redis
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    volumes: [adm_redisdata:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     restart: unless-stopped
-    command: redis-server --appendonly yes
+    networks: [adm_net]
+    logging: *logging
+
+networks:
+  adm_net:
+    name: adm_net
 
 volumes:
   adm_pgdata:
+    name: adm_pgdata
   adm_redisdata:
+    name: adm_redisdata
