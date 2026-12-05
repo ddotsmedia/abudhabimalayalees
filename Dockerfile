@@ -33,7 +33,7 @@ RUN DATABASE_URL=postgresql://build:build@localhost:5432/build \
     BETTER_AUTH_SECRET=build-time-placeholder-secret-not-used \
     BETTER_AUTH_URL=https://abudhabimalayalees.com \
     pnpm build \
- && pnpm exec esbuild src/server/db/migrate.ts --bundle --platform=node --format=cjs --outfile=migrate.cjs
+ && ESB=$(ls node_modules/.pnpm/esbuild@*/node_modules/esbuild/bin/esbuild | head -1) \n && $ESB src/server/db/migrate.ts --bundle --platform=node --format=cjs --outfile=migrate.cjs
 
 FROM node:22-alpine AS runner
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
