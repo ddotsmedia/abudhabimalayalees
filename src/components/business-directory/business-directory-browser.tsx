@@ -379,6 +379,22 @@ export function BusinessDirectoryBrowser() {
         <div className="flex flex-col items-center gap-3 py-20 text-center">
           <Store className="size-10 text-text-secondary" strokeWidth={1.5} />
           <p className="text-text-secondary">No businesses match your search.</p>
+          <p className="max-w-sm text-sm text-text-secondary">Try a shorter search, or clear the filters to see every listing.</p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              // Audit empty-state fix — clears every filter this view owns.
+              setSearchInput('');
+              setSearch('');
+              setEmirate(undefined);
+              setCategory(undefined);
+              setCityOverride(null);
+              setPage(1);
+            }}
+          >
+            Clear filters
+          </Button>
         </div>
       ) : (
         <>
