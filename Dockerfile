@@ -34,16 +34,21 @@ RUN DATABASE_URL=postgresql://build:build@localhost:5432/build \
     BETTER_AUTH_URL=https://abudhabimalayalees.com \
     pnpm build \
  && ESB=$(ls node_modules/.pnpm/esbuild@*/node_modules/esbuild/bin/esbuild | head -1) \
- && $ESB src/server/db/migrate.ts --bundle --platform=node --format=cjs --outfile=migrate.cjs
+ && $ESB src/server/db/migrate.ts --bundle --platform=node --format=cjs --outfile=migrate.cjs \
+ && rm -f .next/standalone/src/server/db/migrations/meta/*_snapshot.json \
+ && mkdir -p /mig && cp -r src/server/db/migrations/. /mig/ && rm -f /mig/meta/*_snapshot.json
 
-FROM node:22-alpine AS runner
+# Runner: plain alpine + only the node binary (drops npm/yarn from the base image)
+FROM alpine:3.22 AS runner
+RUN apk add --no-cache libstdc++ && adduser -D -u 1000 node
+COPY --from=base /usr/local/bin/node /usr/local/bin/node
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
 COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/migrate.cjs ./migrate.cjs
-COPY --from=builder --chown=node:node /app/src/server/db/migrations ./src/server/db/migrations
+COPY --from=builder --chown=node:node /mig ./src/server/db/migrations
 RUN mkdir -p public/uploads && chown node:node public/uploads
 USER node
 EXPOSE 3000
