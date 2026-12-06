@@ -3,6 +3,8 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { EventsBrowser } from '@/components/events/events-browser';
 import { getPageMetadata } from '@/lib/metadata';
+import { getUiVersion } from '@/lib/ui-version';
+import { V2Events } from '@/components/v2/v2-events';
 
 // SEO Phase 7.4 — this page's pre-existing static object had only
 // title/description, no OG/Twitter/canonical/robots. Migrated onto the
@@ -11,7 +13,17 @@ import { getPageMetadata } from '@/lib/metadata';
 // literal (title/description content unchanged, format only).
 export const metadata: Metadata = getPageMetadata({ pageType: 'eventsList' });
 
-export default function EventsPage() {
+export default async function EventsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  if ((await getUiVersion()) === 'v2') {
+    return (
+      <>
+        <SiteHeader />
+        <V2Events searchParams={await searchParams} />
+        <SiteFooter />
+      </>
+    );
+  }
+
   return (
     <>
       <SiteHeader />

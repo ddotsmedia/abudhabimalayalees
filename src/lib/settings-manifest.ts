@@ -19,6 +19,14 @@ export type SettingDefinition = {
 
 export const SETTINGS_MANIFEST: SettingDefinition[] = [
   {
+    key: 'site_config:community_whatsapp_url',
+    category: 'site_config',
+    label: 'Community WhatsApp link (job alerts)',
+    description: 'https:// WhatsApp group/channel invite. Shown in the v2 Jobs page "Get job alerts on WhatsApp" box; the box is hidden while this is blank.',
+    type: 'text',
+    default: '',
+  },
+  {
     key: 'site_config:ui_version',
     category: 'site_config',
     label: 'Site design',
