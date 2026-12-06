@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { HandHeart, Flame, Users, Heart, LifeBuoy, Briefcase, Stethoscope, CalendarDays, Store, Plane, Check } from 'lucide-react';
+import { HandHeart, Flame, Users, Heart, LifeBuoy, Briefcase, Stethoscope, CalendarDays, Store, Plane } from 'lucide-react';
 import { getAbout } from '@/components/v2/about-data';
 import { ABOUT } from '@/content/about';
 import { v2FontVars } from '@/components/v2/fonts';
@@ -30,11 +30,6 @@ export async function V2About() {
   const story = ABOUT.story.filter(Boolean) as string[];
   const eyebrow = 'text-[13px] font-bold uppercase tracking-widest';
   const btn = 'inline-flex min-h-11 items-center justify-center rounded-xl px-6 py-3.5 font-bold';
-  const tiers = [
-    { tag: 'Free', name: 'Community member', price: 'AED 0', perks: ['Area WhatsApp group', 'Jobs & event updates', 'Help desk access', 'Member directory listing'], box: 'bg-white border-v2-line', tagCls: 'bg-v2-green-tint text-v2-green', tick: 'text-v2-green', cta: 'Join free', href: '/register', ctaCls: 'bg-v2-green text-white' },
-    { tag: 'Membership', name: 'ADM Group Membership', price: ABOUT.tiers.adm.price, perks: ABOUT.tiers.adm.perks, box: 'bg-v2-navy text-white border-v2-navy', tagCls: 'bg-v2-gold text-v2-navy', tick: 'text-v2-gold', cta: 'Become a member', href: '/adm-group-registration', ctaCls: 'bg-v2-gold text-v2-navy' },
-    { tag: 'Card', name: 'LLH Privilege Card', price: ABOUT.tiers.llh.price, perks: ABOUT.tiers.llh.perks, box: 'bg-[#fff8e8] border-[#f2d08a]', tagCls: 'bg-v2-gold-tint text-[#6b4600]', tick: 'text-[#8a5a00]', cta: 'Get the card', href: '/adm-llh-privilege-card', ctaCls: 'bg-v2-ink text-white' },
-  ];
 
   return (
     <main id="main-content" className={`${v2FontVars} flex-1 bg-v2-ground text-v2-ink`}>
@@ -47,7 +42,7 @@ export async function V2About() {
           <h1 className="v2-head max-w-[760px] text-4xl font-extrabold leading-[1.08] md:text-[56px]">A home away from home for every Malayalee in Abu Dhabi</h1>
           <p className="max-w-[640px] text-lg leading-relaxed text-[#c7d0e6]">A community-run organization helping Malayalees settle, find work, stay healthy and celebrate together.</p>
           <div className="flex flex-wrap gap-3">
-            <Link href="#join" className={`${btn} bg-v2-gold text-v2-navy`}>Join the community</Link>
+            <Link href="/register" className={`${btn} bg-v2-gold text-v2-navy`}>Join the community</Link>
             <Link href="#programs" className={`${btn} border border-[#33456f] font-semibold text-white`}>What we do</Link>
           </div>
         </div>
@@ -95,29 +90,6 @@ export async function V2About() {
               <Link href={href} className="mt-auto inline-flex min-h-11 items-center text-sm font-semibold text-v2-brand">{cta} →</Link>
             </article>
           ))}
-        </div>
-      </section>
-
-      <section id="join" className="mt-20 scroll-mt-4 border-y border-v2-line bg-white">
-        <div className="v2-wrap py-16">
-          <div className="mb-9 flex flex-col items-center gap-2.5 text-center">
-            <span className={`${eyebrow} text-[#8a5a00]`}>Membership</span>
-            <h2 className="v2-head text-3xl font-bold md:text-4xl">Choose how you belong</h2>
-            <p className="max-w-[620px] text-[17px] text-v2-muted">Every Malayalee in Abu Dhabi is welcome. Pick the level that fits you.</p>
-          </div>
-          <div className="grid items-stretch gap-5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
-            {tiers.map((t) => (
-              <article key={t.name} className={`flex flex-col gap-4 rounded-[20px] border-2 p-7 ${t.box}`}>
-                <span className={`self-start rounded-full px-2.5 py-1 text-xs font-bold ${t.tagCls}`}>{t.tag}</span>
-                <h3 className="v2-head text-2xl font-bold">{t.name}</h3>
-                {t.price && <span className="v2-head text-3xl font-extrabold">{t.price}</span>}
-                <ul className="flex flex-col gap-2.5 text-[15px]">
-                  {t.perks.map((k) => <li key={k} className="flex gap-2.5"><Check className={`mt-0.5 size-4 shrink-0 ${t.tick}`} aria-hidden="true" />{k}</li>)}
-                </ul>
-                <Link href={t.href} className={`${btn} mt-auto text-center ${t.ctaCls}`}>{t.cta}</Link>
-              </article>
-            ))}
-          </div>
         </div>
       </section>
 

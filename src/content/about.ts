@@ -3,10 +3,6 @@
 export const ABOUT = {
   story: [null, null] as (string | null)[], // [how/when it started, what it has grown into]
   whatsappGroups: null as number | null, // shown as a stat once set
-  tiers: {
-    adm: { price: null as string | null, perks: ['Everything in Community', 'Voting at general meetings', 'Priority event seats'] },
-    llh: { price: null as string | null, perks: ['Discounts at partner businesses', 'Healthcare partner offers'] },
-  },
   faqs: [
     { q: 'Who can join?', a: 'Any Malayalee living or working in Abu Dhabi, including Al Ain and the Western Region. Basic membership is free.' },
     { q: 'How do I get into the WhatsApp groups?', a: 'Register on the website and choose your area; an admin adds you to the right group.' },
