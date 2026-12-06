@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireAdminResponse } from "@/lib/require-admin";
 
 // TODO: Implement community registration approval endpoint
 // When Clerk auth is configured, add authentication check
 
 export async function POST(request: NextRequest) {
+  const denied = await requireAdminResponse();
+  if (denied) return denied;
   try {
     const body = await request.json();
     
