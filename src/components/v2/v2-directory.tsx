@@ -74,7 +74,7 @@ export async function V2Directory({ searchParams }: { searchParams: Record<strin
             {d.tiles.map((t) => (
               <Link key={t.slug} href={href(p, { category: p.category === t.slug ? undefined : t.slug, page: 1 })} aria-pressed={p.category === t.slug}
                 className={`v2-card inline-flex min-h-11 items-center gap-2 px-4 text-sm font-semibold ${p.category === t.slug ? 'border-v2-brand text-v2-brand' : ''}`}>
-                {t.name}<span className="text-v2-muted">{t.n}</span>
+                {t.name}{t.n > 0 && <span className="text-v2-muted">{t.n}</span>}
               </Link>
             ))}
           </div>
