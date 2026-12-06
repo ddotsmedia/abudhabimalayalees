@@ -271,7 +271,7 @@ export default function CommunityRegisterForm() {
                   border: `1px solid ${errors.profession ? "#dc2626" : "var(--border, #e0e0e0)"}`,
                   borderRadius: "6px",
                 }}
-                placeholder="Engineer, Doctor, etc."
+                placeholder="Engineer, Teacher, etc."
               />
               {errors.profession && <p style={{ color: "#dc2626", fontSize: "12px", marginTop: "0.25rem" }}>{errors.profession}</p>}
             </div>
