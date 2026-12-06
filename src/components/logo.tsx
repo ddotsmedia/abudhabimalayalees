@@ -16,6 +16,8 @@ export function Logo({ className }: { className?: string }) {
         height={1280}
         className="h-10 w-auto shrink-0 object-contain"
         priority
+        // /_next/image webp for this exact key (w=1200,q=75) hangs on the Docker host; 53KB static asset, serve as-is
+        unoptimized
       />
       <span className="font-heading text-sm font-semibold tracking-wide text-foreground sm:text-base">
         ABU DHABI MALAYALEES

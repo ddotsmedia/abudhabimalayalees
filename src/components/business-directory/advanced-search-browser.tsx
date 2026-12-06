@@ -140,7 +140,11 @@ export function AdvancedSearchBrowser() {
   // setState in an effect body; feature detection has nothing to
   // "synchronize with an external system" over time, it just needs to
   // run once before first render.
-  const [voiceSupported] = useState(() => typeof window !== 'undefined' && !!(window.SpeechRecognition || window.webkitSpeechRecognition));
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  // detected after mount so server and first client render match (fixes React #418)
+  useEffect(() => {
+    setVoiceSupported(!!(window.SpeechRecognition || window.webkitSpeechRecognition));
+  }, []);
 
   useEffect(() => {
     const id = setTimeout(() => {
