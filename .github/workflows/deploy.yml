@@ -75,6 +75,17 @@ jobs:
             docker history --no-trunc=false --format '{{.Size}}\t{{.CreatedBy}}' "$IMAGE:${{ github.sha }}" | sort -hr | head -10
             echo "::error::Image exceeds 400MB"; exit 1
           fi
+      - name: Smoke test image (must start and answer HTTP)
+        run: |
+          docker run --rm --entrypoint node "$IMAGE:${{ github.sha }}" -v
+          docker run -d --name smoke -p 3000:3000             -e DATABASE_URL=postgresql://x:x@127.0.0.1:1/x -e REDIS_URL=redis://127.0.0.1:1             -e BETTER_AUTH_SECRET=smoke-test-secret-not-used -e BETTER_AUTH_URL=http://localhost:3000             "$IMAGE:${{ github.sha }}"
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health || true)
+            # 200 or 503 both prove the server is up (no DB here); 000 = not listening
+            [ "$code" = 200 ] || [ "$code" = 503 ] && { echo "smoke ok ($code)"; exit 0; }
+            sleep 2
+          done
+          docker logs smoke | tail -20; echo "::error::image did not start"; exit 1
       - name: Push
         if: github.event_name != 'pull_request'
         run: |

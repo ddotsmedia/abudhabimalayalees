@@ -9,7 +9,8 @@ sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$SHA/" .env
 docker compose pull app >/dev/null 2>&1 || { echo "pull failed"; docker logout ghcr.io >/dev/null; exit 1; }
 docker compose up -d --no-deps app >/dev/null 2>&1
 # additive-only migrations, then health gate
-docker compose exec -T app node migrate.cjs 2>&1 | tail -3
+# </dev/null: exec -T would otherwise swallow the rest of this script (it arrives on stdin via bash -s)
+docker compose exec -T app node migrate.cjs </dev/null 2>&1 | tail -3
 ok=0
 for i in $(seq 1 18); do
   code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3120/api/health || true)

@@ -44,7 +44,7 @@ RUN DATABASE_URL=postgresql://build:build@localhost:5432/build \
 
 # Runner: plain alpine + only the node binary (drops npm/yarn from the base image)
 FROM alpine:3.22 AS runner
-RUN apk add --no-cache libstdc++ && adduser -D -u 1000 node
+RUN apk add --no-cache libstdc++ libatomic && adduser -D -u 1000 node
 COPY --from=base /usr/local/bin/node /usr/local/bin/node
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
