@@ -13,8 +13,7 @@ export function Hero() {
           {' '}Need in Abu Dhabi
         </h1>
         <p className="max-w-xl text-base text-gray-600 sm:text-lg">
-          Doctors, jobs, businesses, events and news &mdash; one trusted directory built for
-          the Malayalee community in Abu Dhabi.
+          Find job openings, trusted businesses, community events and news &mdash; all in one place.
         </p>
 
         <form
@@ -28,8 +27,8 @@ export function Hero() {
             <Input
               type="search"
               name="q"
-              aria-label="Search doctors, jobs, restaurants"
-              placeholder="Search doctors, jobs, restaurants..."
+              aria-label="Search jobs, businesses, restaurants"
+              placeholder="Search jobs, businesses, restaurants..."
               className="h-11 rounded-lg bg-white border border-gray-300 pl-9 text-sm focus:border-[#0066CC] focus:ring-2 focus:ring-[#4D99FF]/20"
             />
           </div>
