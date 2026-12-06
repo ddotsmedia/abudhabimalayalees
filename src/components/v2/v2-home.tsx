@@ -44,12 +44,12 @@ export async function V2Home() {
           <div className="flex flex-1 basis-[520px] flex-col gap-[22px]">
             <span className="v2-ml text-lg text-v2-gold">അബുദാബി മലയാളികൾ</span>
             <h1 className="v2-head text-[34px] font-extrabold leading-[1.1] md:text-[54px]">Everything Malayalees need in Abu Dhabi, in one place</h1>
-            <p className="max-w-[560px] text-lg leading-relaxed text-[#c7d0e6]">Doctors, jobs, businesses, events and community news — verified and run by the community.</p>
+            <p className="max-w-[560px] text-lg leading-relaxed text-[#c7d0e6]">Find job openings, trusted businesses, community events and news — all in one place.</p>
             <form action="/business-directory" method="get" className="flex max-w-[640px] flex-wrap gap-2 rounded-2xl bg-white p-2">
               <label className="flex min-h-11 flex-1 basis-[200px] items-center gap-2 px-3 text-v2-muted">
                 <Search className="size-[22px]" aria-hidden="true" />
                 <span className="sr-only">Search</span>
-                <input name="search" type="search" placeholder="Search doctors, jobs, restaurants…" className="w-full bg-transparent text-[15px] text-v2-ink outline-none placeholder:text-v2-muted" />
+                <input name="search" type="search" placeholder="Search jobs, businesses, restaurants…" className="w-full bg-transparent text-[15px] text-v2-ink outline-none placeholder:text-v2-muted" />
               </label>
               {d.areas.length > 0 && (
                 <select name="area" aria-label="Area" className="min-h-11 rounded-lg border border-v2-line bg-white px-3 text-sm text-v2-ink">
