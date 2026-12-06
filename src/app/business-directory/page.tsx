@@ -8,6 +8,8 @@ import { BusinessDirectoryBrowser } from '@/components/business-directory/busine
 import { CategoryTreeBrowser } from '@/components/business-directory/category-tree-browser';
 import { FeaturedSuppliersCarousel } from '@/components/business-directory/featured-suppliers-carousel';
 import { getPageMetadata } from '@/lib/metadata';
+import { getUiVersion } from '@/lib/ui-version';
+import { V2Directory } from '@/components/v2/v2-directory';
 
 // SEO Phase 1.3 — this file had NO metadata export at all before this
 // (a real gap this phase's own required canonical work surfaced — see
@@ -15,7 +17,17 @@ import { getPageMetadata } from '@/lib/metadata';
 // every other list page in this app uses.
 export const metadata: Metadata = getPageMetadata({ pageType: 'businessList' });
 
-export default function BusinessDirectoryPage() {
+export default async function BusinessDirectoryPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  if ((await getUiVersion()) === 'v2') {
+    return (
+      <>
+        <SiteHeader />
+        <V2Directory searchParams={await searchParams} />
+        <SiteFooter />
+      </>
+    );
+  }
+
   return (
     <>
       <SiteHeader />

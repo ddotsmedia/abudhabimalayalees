@@ -8,6 +8,8 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { getServerCaller } from '@/lib/trpc/server';
+import { getUiVersion } from '@/lib/ui-version';
+import { V2Profile } from '@/components/v2/v2-profile';
 import { getPageMetadata, getOgTypeOverride, resolveContentImage } from '@/lib/metadata';
 import { OgTypeMeta } from '@/components/seo/og-type-meta';
 import { buildLocalBusinessSchema, buildServiceSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
@@ -107,6 +109,15 @@ export default async function BusinessDetailPage({
   searchParams: Promise<{ lang?: string }>;
 }) {
   const { id } = await params;
+  if ((await getUiVersion()) === 'v2') {
+    return (
+      <>
+        <SiteHeader />
+        <V2Profile id={id} />
+        <SiteFooter />
+      </>
+    );
+  }
   // SEO Phase 7.1 -- `?lang=` is this app's hreflang alternate-URL scheme
   // (query param, not a `/ar/...` path prefix -- see BLOCKERS.md for why).
   // Only affects this page's own directly-translated strings below +
