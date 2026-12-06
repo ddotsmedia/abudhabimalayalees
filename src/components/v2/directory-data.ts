@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { businesses, businessCategories, businessReviews } from '@/server/db/schema';
+import { BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
 
 export const PAGE_SIZE = 12;
 export type Sort = 'recommended' | 'newest' | 'az';
@@ -42,7 +43,8 @@ async function categoryFilter(slug: string): Promise<SQL | undefined> {
   }
   const conds: SQL[] = [];
   if (ids.size) conds.push(inArray(businesses.categoryId, [...ids]));
-  const legacy = LEGACY[slug];
+  // bulk-imported businesses only carry the legacy enum value, so accept it directly as well
+  const legacy = LEGACY[slug] ?? ((BUSINESS_CATEGORY_VALUES as readonly string[]).includes(slug) ? slug : undefined);
   if (legacy) conds.push(sql`${businesses.category}::text = ${legacy}`);
   if (!conds.length) return sql`false`;
   return or(...conds);
