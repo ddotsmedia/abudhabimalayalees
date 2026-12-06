@@ -4,6 +4,7 @@ import {
   Building2,
   CalendarDays,
   Newspaper,
+  Stethoscope,
   Tags,
   UtensilsCrossed,
 } from 'lucide-react';
@@ -12,13 +13,14 @@ import { ScrollReveal } from '@/components/scroll-reveal';
 
 // Only link a category where a real page + a genuinely matching filter
 // exists — checked the members/businesses/jobs/events/classifieds/news
-// schema before wiring these. Restaurants maps onto the
-// business directory's category enum ('restaurant'); Jobs,
+// schema before wiring these. Doctors and Restaurants map onto the
+// business directory's category enum ('medical', 'restaurant'); Jobs,
 // Events, Classifieds, and now News (see BLOCKERS.md) each have their
 // own board/page. Every category card now links somewhere real — the
 // "Coming soon" treatment (still used elsewhere for genuinely-unbuilt
 // features) no longer applies to any of these.
 const CATEGORIES = [
+  { label: 'Doctors', icon: Stethoscope, href: '/business-directory?category=medical' },
   { label: 'Jobs', icon: Briefcase, href: '/jobs' },
   { label: 'Businesses', icon: Building2, href: '/business-directory' },
   { label: 'Events', icon: CalendarDays, href: '/events' },
@@ -34,7 +36,7 @@ export function PopularCategories() {
         <h2 className="font-heading text-center text-2xl font-semibold text-foreground sm:text-3xl">
           Popular Categories
         </h2>
-        <ScrollReveal className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-6">
+        <ScrollReveal className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-7">
           {CATEGORIES.map(({ label, icon: Icon, href }) => (
             <Link key={label} href={href}>
               <Card className="relative items-center gap-2.5 rounded-lg py-6 text-center shadow-sm ring-border cursor-pointer transition-transform hover:-translate-y-0.5 hover:shadow-md">
