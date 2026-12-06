@@ -79,7 +79,7 @@ export async function V2Home() {
 
       <section className="v2-wrap py-12">
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-7">
-          <Tile href="/doctors" name="Healthcare" sub="Hospitals, clinics & doctors" count={d.counts.doctors} Icon={Stethoscope} bg="#E3F6F8" fg="#0B6E7A" />
+          <Tile href="/healthcare" name="Healthcare" sub="Hospitals, clinics & doctors" count={d.counts.doctors} Icon={Stethoscope} bg="#E3F6F8" fg="#0B6E7A" />
           <Tile href="/jobs" name="Jobs" sub="Hiring in Abu Dhabi" count={d.counts.jobs} Icon={Briefcase} bg="#E7F5EE" fg="#0E7A53" />
           <Tile href="/business-directory" name="Businesses" sub="Shops & services" count={d.counts.businesses} Icon={Store} bg="#F1EBFF" fg="#6D3FD6" />
           <Tile href="/events" name="Events" sub="Onam, meetups & more" count={d.counts.events} Icon={CalendarDays} bg="#FFF4DC" fg="#8A5A00" />

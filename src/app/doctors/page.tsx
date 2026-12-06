@@ -1,24 +1,9 @@
-import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
-import { SiteHeader } from '@/components/site-header';
-import { SiteFooter } from '@/components/site-footer';
-import { getUiVersion } from '@/lib/ui-version';
-import { V2Doctors } from '@/components/v2/v2-doctors';
+import { permanentRedirect } from 'next/navigation';
 
-export const metadata: Metadata = {
-  title: 'Malayali doctors & clinics in Abu Dhabi | Abu Dhabi Malayalees',
-  description: 'Find Malayali doctors and clinics in Abu Dhabi by specialty and area.',
-  alternates: { canonical: '/doctors' },
-};
-
-export default async function DoctorsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  // v1 has no doctors page: keep its existing behaviour (healthcare directory)
-  if ((await getUiVersion()) !== 'v2') redirect('/business-directory?category=healthcare');
-  return (
-    <>
-      <SiteHeader />
-      <V2Doctors searchParams={await searchParams} />
-      <SiteFooter />
-    </>
-  );
+// /doctors is now the Healthcare section; keep old links and query params working.
+export default async function DoctorsRedirect({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(await searchParams)) for (const x of Array.isArray(v) ? v : v == null ? [] : [v]) q.append(k, x);
+  const s = q.toString();
+  permanentRedirect(`/healthcare${s ? `?${s}` : ''}`);
 }
