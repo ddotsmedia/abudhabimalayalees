@@ -29,7 +29,7 @@ export function parseParams(sp: Record<string, string | string[] | undefined>): 
 const published = eq(businesses.status, 'published');
 
 // the category slug matches the tree node + all descendants, or the legacy enum value that maps to it
-async function categoryFilter(slug: string): Promise<SQL | undefined> {
+export async function categoryFilter(slug: string): Promise<SQL | undefined> {
   const all = await db.select({ id: businessCategories.id, slug: businessCategories.slug, parentId: businessCategories.parentId }).from(businessCategories);
   const root = all.find((c) => c.slug === slug);
   const ids = new Set<string>();
