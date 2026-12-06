@@ -1,5 +1,9 @@
 import type { Metadata } from 'next';
 import { StaticPage } from '@/components/static-page';
+import { SiteHeader } from '@/components/site-header';
+import { SiteFooter } from '@/components/site-footer';
+import { getUiVersion } from '@/lib/ui-version';
+import { V2About } from '@/components/v2/v2-about';
 import { SITE_INFO, infoOr } from '@/lib/site-info';
 
 export const metadata: Metadata = {
@@ -8,7 +12,16 @@ export const metadata: Metadata = {
   alternates: { canonical: '/about' },
 };
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  if ((await getUiVersion()) === 'v2') {
+    return (
+      <>
+        <SiteHeader />
+        <V2About />
+        <SiteFooter />
+      </>
+    );
+  }
   return (
     <StaticPage title="About Us" intro="A community directory for Malayalees in Abu Dhabi.">
       <p>
