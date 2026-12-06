@@ -39,25 +39,21 @@ import { emirateToSlug } from '@/lib/emirate-slug';
 // verified.
 export function NearbyBusinesses() {
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
-  // Only the async failure path (denied/errored) is real state -- "is
-  // geolocation supported at all" is a synchronous browser capability
-  // check with nothing to await, so it's derived directly below rather
-  // than mirrored into state via an effect (this project's own
-  // eslint-plugin-react-hooks config flags synchronous setState-in-effect
-  // even for a legitimate "read a platform API once" case -- same
-  // "derive it, don't setState it" fix i18n/context.tsx's own
-  // LocaleProvider already uses).
   const [permissionDenied, setPermissionDenied] = useState(false);
-  const geolocationUnsupported = typeof navigator === 'undefined' || !navigator.geolocation;
+  // null until mounted: SSR and first client render must match (both render nothing), then the browser capability is read
+  const [geoSupported, setGeoSupported] = useState<boolean | null>(null);
+  const geolocationUnsupported = geoSupported !== true;
 
   useEffect(() => {
-    if (geolocationUnsupported) return;
+    const ok = typeof navigator !== 'undefined' && !!navigator.geolocation;
+    setGeoSupported(ok);
+    if (!ok) return;
     navigator.geolocation.getCurrentPosition(
       (pos) => setCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
       () => setPermissionDenied(true),
       { maximumAge: 10 * 60 * 1000, timeout: 8000 }
     );
-  }, [geolocationUnsupported]);
+  }, []);
 
   const unavailable = geolocationUnsupported || permissionDenied;
 

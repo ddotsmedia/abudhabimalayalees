@@ -15,7 +15,17 @@ function getBaseUrl() {
 }
 
 export function TRPCProvider({ children }: { children: React.ReactNode }) {
-  const [queryClient] = useState(() => new QueryClient());
+  const [queryClient] = useState(() => new QueryClient({
+      defaultOptions: {
+        queries: {
+          // no retry storms on definitive auth/missing-procedure answers
+          retry: (count, err) => {
+            const code = (err as { data?: { code?: string } }).data?.code;
+            return code !== 'NOT_FOUND' && code !== 'UNAUTHORIZED' && count < 2;
+          },
+        },
+      },
+    }));
   const [trpcClient] = useState(() =>
     trpc.createClient({
       links: [
