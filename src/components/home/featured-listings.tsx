@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Building2, CalendarHeart, Newspaper } from 'lucide-react';
+import { Building2, CalendarHeart, Newspaper, Stethoscope } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { formatEventDate } from '@/components/events/event-card';
@@ -9,9 +9,17 @@ import { ScrollReveal } from '@/components/scroll-reveal';
 // SEO Phase 5.3 -- these two cards had no `href` at all before this phase
 // (their "View Details" button was a plain, non-navigating <Button>, not a
 // <Link>) — a real bug: two of the homepage's four "Featured Listings"
-// cards went nowhere. The href below is a real, already-existing page
-// (`/business-directory`).
+// cards went nowhere. Both hrefs below are real, already-existing pages
+// (`/business-directory?category=medical`/`/business-directory`, same
+// filter `PopularCategories`' own "Doctors" card already links to).
 const STATIC_LISTINGS = [
+  {
+    icon: Stethoscope,
+    title: 'Community Health Directory',
+    description: 'Trusted Malayalee doctors and clinics across Abu Dhabi, organised by specialty.',
+    href: '/business-directory?category=medical',
+    linkText: 'Browse doctors & clinics',
+  },
   {
     icon: Building2,
     title: 'Business Directory',
@@ -76,7 +84,7 @@ export async function FeaturedListings() {
         <h2 className="font-heading text-center text-2xl font-semibold text-foreground sm:text-3xl">
           Featured Listings
         </h2>
-        <ScrollReveal className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ScrollReveal className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STATIC_LISTINGS.map(({ icon: Icon, title, description, href, linkText }) => (
             <Card key={title} className="rounded-lg shadow-sm ring-border">
               <CardHeader>

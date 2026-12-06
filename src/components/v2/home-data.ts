@@ -6,8 +6,9 @@ import { businesses, events, jobs, classifieds, posts } from '@/server/db/schema
 export async function getHomeData() {
   const now = new Date();
   const pubBiz = eq(businesses.status, 'published');
-  const [bizCount, restaurantCount, jobCount, eventCount, classifiedCount, newsCount, areas, featured, upcoming, latestJobs] = await Promise.all([
+  const [bizCount, medicalCount, restaurantCount, jobCount, eventCount, classifiedCount, newsCount, areas, featured, upcoming, latestJobs] = await Promise.all([
     db.select({ n: count() }).from(businesses).where(pubBiz),
+    db.select({ n: count() }).from(businesses).where(and(pubBiz, eq(businesses.category, 'medical'))),
     db.select({ n: count() }).from(businesses).where(and(pubBiz, eq(businesses.category, 'restaurant'))),
     db.select({ n: count() }).from(jobs).where(and(eq(jobs.status, 'published'), or(isNull(jobs.expiresAt), gt(jobs.expiresAt, now)))),
     db.select({ n: count() }).from(events).where(and(eq(events.status, 'published'), gte(events.endDate, now))),
@@ -51,6 +52,7 @@ export async function getHomeData() {
   return {
     counts: {
       businesses: bizCount[0].n,
+      doctors: medicalCount[0].n,
       restaurants: restaurantCount[0].n,
       jobs: jobCount[0].n,
       events: eventCount[0].n,
