@@ -11,7 +11,7 @@ const href = (p: DoctorParams, patch: Partial<DoctorParams>) => {
   if (m.area) q.set('area', m.area);
   if (m.specialty) q.set('specialty', m.specialty);
   const s = q.toString();
-  return `/doctors${s ? `?${s}` : ''}`;
+  return `/healthcare${s ? `?${s}` : ''}`;
 };
 
 export async function V2Doctors({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
@@ -28,7 +28,7 @@ export async function V2Doctors({ searchParams }: { searchParams: Record<string,
         <div className="v2-wrap py-10">
           <nav aria-label="Breadcrumb" className="text-sm text-v2-muted"><Link href="/" className="text-v2-brand">Home</Link> / Doctors</nav>
           <h1 className="v2-head mt-2 text-[30px] font-extrabold md:text-4xl">Malayali doctors &amp; clinics in Abu Dhabi</h1>
-          <form action="/doctors" method="get" className="mt-6 flex max-w-[760px] flex-wrap gap-2 rounded-2xl bg-white p-2">
+          <form action="/healthcare" method="get" className="mt-6 flex max-w-[760px] flex-wrap gap-2 rounded-2xl bg-white p-2">
             {p.specialty && <input type="hidden" name="specialty" value={p.specialty} />}
             <label className="flex min-h-11 flex-1 basis-[220px] items-center gap-2 px-3 text-v2-muted">
               <Search className="size-5" aria-hidden="true" /><span className="sr-only">Search doctors and clinics</span>
@@ -60,7 +60,7 @@ export async function V2Doctors({ searchParams }: { searchParams: Record<string,
             <h2 className="v2-head text-xl font-bold">{filtered ? 'No doctors match your search' : 'No doctors listed yet'}</h2>
             <p className="max-w-md text-v2-muted">{filtered ? 'Try another specialty or area, or clear the filters.' : 'Be among the first Malayali doctors and clinics listed here.'}</p>
             <div className="mt-2 flex flex-wrap justify-center gap-3">
-              {filtered && <Link href="/doctors" className={`${btn} border border-v2-line bg-white`}>Clear filters</Link>}
+              {filtered && <Link href="/healthcare" className={`${btn} border border-v2-line bg-white`}>Clear filters</Link>}
               <Link href="/business-register" className={`${btn} bg-v2-brand text-white hover:bg-v2-brand-hover`}>Add your clinic</Link>
               <Link href="/register" className={`${btn} border border-v2-line bg-white`}>Are you a doctor? Create your profile</Link>
             </div>
