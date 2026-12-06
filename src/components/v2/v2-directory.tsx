@@ -1,14 +1,10 @@
 import Link from 'next/link';
-import { LayoutGrid, List, Map as MapIcon, Search, MapPin, Phone, Navigation } from 'lucide-react';
+import { LayoutGrid, List, Map as MapIcon, Search, MapPin } from 'lucide-react';
 import { getDirectory, parseParams, PAGE_SIZE, type DirectoryParams } from '@/components/v2/directory-data';
+import { BusinessCard, initial, waLink, telLink, CAT_LABEL } from '@/components/v2/v2-business-card';
 import { V2Map } from '@/components/v2/v2-map';
 import { v2FontVars } from '@/components/v2/fonts';
 
-const CAT_LABEL: Record<string, string> = {
-  restaurant: 'Restaurant', grocery: 'Grocery', medical: 'Healthcare', travel: 'Travel', catering: 'Catering', typing: 'Typing & PRO', salon: 'Salon', retail: 'Retail',
-  services: 'Services', education: 'Education', realestate: 'Real estate', automotive: 'Automotive', finance: 'Finance', other: 'Business',
-};
-const DAY = 24 * 60 * 60 * 1000;
 
 function href(p: DirectoryParams, patch: Partial<Record<keyof DirectoryParams, string | number | boolean | undefined | null>>) {
   const m = { ...p, ...patch } as Record<string, unknown>;
@@ -23,9 +19,6 @@ function href(p: DirectoryParams, patch: Partial<Record<keyof DirectoryParams, s
   const s = q.toString();
   return `/business-directory${s ? `?${s}` : ''}`;
 }
-const initial = (n: string) => n.trim().charAt(0).toUpperCase();
-const waLink = (n?: string | null) => (n && n.replace(/\D/g, '') ? `https://wa.me/${n.replace(/\D/g, '')}` : null);
-const telLink = (n?: string | null) => (n && n.replace(/[^\d+]/g, '') ? `tel:${n.replace(/[^\d+]/g, '')}` : null);
 
 export async function V2Directory({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
   const p = parseParams(searchParams);
@@ -149,29 +142,7 @@ export async function V2Directory({ searchParams }: { searchParams: Record<strin
           </div>
         ) : (
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {d.rows.map((r) => {
-              const isNew = now - r.createdAt.getTime() < 30 * DAY;
-              return (
-                <article key={r.id} className="v2-card overflow-hidden">
-                  <div className="relative h-[110px] bg-[#E6F0FF]" style={r.coverImageUrl ? { backgroundImage: `url(${r.coverImageUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
-                    {isNew && <span className="absolute left-3 top-3 rounded-full bg-v2-gold px-2.5 py-1 text-xs font-bold text-v2-ink">NEW</span>}
-                  </div>
-                  <div className="flex flex-col gap-3 p-4">
-                    <div className="flex items-center gap-3">
-                      <span className="v2-head grid size-11 shrink-0 place-items-center rounded-xl bg-[#E6F0FF] text-lg font-bold text-v2-brand">{initial(r.name)}</span>
-                      <div className="min-w-0"><h3 className="v2-head truncate font-bold">{r.name}</h3><span className="text-[13px] text-v2-muted">{[CAT_LABEL[r.category] ?? 'Business', r.area].filter(Boolean).join(' · ')}</span></div>
-                    </div>
-                    {r.verified && <span className="w-fit rounded-full bg-v2-green-tint px-2.5 py-1 text-xs font-semibold text-v2-green">✓ Verified</span>}
-                    <div className="flex flex-wrap gap-2">
-                      {telLink(r.phone) && <a href={telLink(r.phone) as string} aria-label="Call" className="grid size-11 place-items-center rounded-[10px] border border-v2-line"><Phone className="size-[18px]" aria-hidden="true" /></a>}
-                      {r.latitude != null && r.longitude != null && <a href={`https://www.google.com/maps/dir/?api=1&destination=${r.latitude},${r.longitude}`} aria-label="Directions" className="grid size-11 place-items-center rounded-[10px] border border-v2-line"><Navigation className="size-[18px]" aria-hidden="true" /></a>}
-                      {waLink(r.whatsapp) && <a href={waLink(r.whatsapp) as string} className={`${btn} border border-[#cbd3e3]`}>WhatsApp</a>}
-                      <Link href={`/business-directory/${r.id}`} className={`${btn} bg-v2-brand text-white hover:bg-v2-brand-hover`}>View</Link>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+            {d.rows.map((r) => <BusinessCard key={r.id} r={r} now={now} />)}
           </div>
         )}
 
