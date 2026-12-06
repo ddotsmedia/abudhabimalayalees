@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Briefcase, CalendarDays, Check, Newspaper, Search, Stethoscope, Store, Tag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { Briefcase, CalendarDays, Check, Newspaper, Search, Store, Tag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { getHomeData } from '@/components/v2/home-data';
 import { v2FontVars } from '@/components/v2/fonts';
 
@@ -63,7 +63,7 @@ export async function V2Home() {
             </form>
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-[#9fb0d6]">Popular:</span>
-              {[['Malayali doctors', '/doctors'], ['Kerala restaurants', '/business-directory?category=restaurant'], ['Nursing jobs', '/jobs?search=nursing']].map(([l, h]) => (
+              {[['Typing centres', '/business-directory?category=typing'], ['Kerala restaurants', '/business-directory?category=restaurant'], ['Nursing jobs', '/jobs?search=nursing']].map(([l, h]) => (
                 <Link key={h} href={h} className="inline-flex min-h-11 items-center rounded-full border border-white/20 px-3.5 text-white hover:bg-white/10">{l}</Link>
               ))}
             </div>
@@ -78,8 +78,7 @@ export async function V2Home() {
       </section>
 
       <section className="v2-wrap py-12">
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-7">
-          <Tile href="/doctors" name="Doctors" sub="Clinics by specialty" count={d.counts.doctors} Icon={Stethoscope} bg="#E6F0FF" fg="#1F4FD8" />
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-6">
           <Tile href="/jobs" name="Jobs" sub="Hiring in Abu Dhabi" count={d.counts.jobs} Icon={Briefcase} bg="#E7F5EE" fg="#0E7A53" />
           <Tile href="/business-directory" name="Businesses" sub="Shops & services" count={d.counts.businesses} Icon={Store} bg="#F1EBFF" fg="#6D3FD6" />
           <Tile href="/events" name="Events" sub="Onam, meetups & more" count={d.counts.events} Icon={CalendarDays} bg="#FFF4DC" fg="#8A5A00" />

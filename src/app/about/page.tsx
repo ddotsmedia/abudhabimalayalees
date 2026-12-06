@@ -25,7 +25,7 @@ export default async function AboutPage() {
   return (
     <StaticPage title="About Us" intro="A community directory for Malayalees in Abu Dhabi.">
       <p>
-        Abu Dhabi Malayalees brings together doctors, jobs, businesses, events and news for the Malayalee
+        Abu Dhabi Malayalees brings together jobs, businesses, events and news for the Malayalee
         community in Abu Dhabi, in one place.
       </p>
       <h2 className="font-heading text-xl font-semibold">Who runs this site</h2>

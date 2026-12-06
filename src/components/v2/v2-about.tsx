@@ -13,7 +13,7 @@ const VALUES = [
 const PROGRAMS = [
   { t: 'Community help desk', s: 'Guidance on visas, Emirates ID, schools and housing from members who have done it.', Icon: LifeBuoy, cls: 'bg-[#e6f0ff] text-v2-brand', cta: 'Get help', href: '/contact' },
   { t: 'Jobs network', s: 'Daily job openings shared across community WhatsApp groups and the jobs board.', Icon: Briefcase, cls: 'bg-v2-green-tint text-v2-green', cta: 'Browse jobs', href: '/jobs' },
-  { t: 'Health camps', s: 'Free check-ups and blood donation drives with Malayalee doctors and clinics.', Icon: Stethoscope, cls: 'bg-[#ffece6] text-[#b4421c]', cta: 'See events', href: '/events' },
+  { t: 'Health camps', s: 'Free check-ups and blood donation drives with partner clinics.', Icon: Stethoscope, cls: 'bg-[#ffece6] text-[#b4421c]', cta: 'See health events', href: '/events' },
   { t: 'Festivals & culture', s: 'Onam, Vishu and Christmas celebrations, arts and sports for all ages.', Icon: CalendarDays, cls: 'bg-v2-gold-tint text-[#8a5a00]', cta: 'Upcoming events', href: '/events' },
   { t: 'Business network', s: 'A trusted directory and meetups for Malayalee-run businesses.', Icon: Store, cls: 'bg-[#f1ebff] text-[#6d3fd6]', cta: 'Business directory', href: '/business-directory' },
   { t: 'Newcomer support', s: 'A starter guide and a buddy for people who have just arrived in Abu Dhabi.', Icon: Plane, cls: 'bg-[#e3f6f8] text-[#0b6e7a]', cta: 'Join the community', href: '/register' },
