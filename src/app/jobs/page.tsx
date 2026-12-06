@@ -4,12 +4,24 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { JobsBrowser } from '@/components/jobs/jobs-browser';
 import { getPageMetadata } from '@/lib/metadata';
+import { getUiVersion } from '@/lib/ui-version';
+import { V2Jobs } from '@/components/v2/v2-jobs';
 
 // SEO Phase 1.1 task 2 — same "route the existing real static metadata
 // through the centralized getPageMetadata" treatment as /classifieds.
 export const metadata: Metadata = getPageMetadata({ pageType: 'jobsList' });
 
-export default function JobsPage() {
+export default async function JobsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  if ((await getUiVersion()) === 'v2') {
+    return (
+      <>
+        <SiteHeader />
+        <V2Jobs searchParams={await searchParams} />
+        <SiteFooter />
+      </>
+    );
+  }
+
   return (
     <>
       <SiteHeader />
