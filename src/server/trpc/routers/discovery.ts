@@ -79,7 +79,10 @@ export const discoveryRouter = createTRPCRouter({
   getRecommendations: cachedProcedure
     .input(z.union([z.object({ userId: z.string().trim().min(1) }), z.object({ businessId: z.string().uuid() })]))
     .query(async ({ ctx, input }) => {
-      const cacheKey = 'userId' in input ? `discovery:recommendations:member:${input.userId}` : `discovery:recommendations:business:${input.businessId}`;
+      // member branch always uses the session user; a client-supplied userId is ignored
+      const memberUserId = ctx.userId;
+      if ('userId' in input && !memberUserId) return [];
+      const cacheKey = 'userId' in input ? `discovery:recommendations:member:${memberUserId}` : `discovery:recommendations:business:${input.businessId}`;
 
       return getOrSetCache({
         key: cacheKey,
@@ -91,7 +94,7 @@ export const discoveryRouter = createTRPCRouter({
         const [reference] = await ctx.db
           .select({ id: members.id, uaeArea: members.uaeArea, careerLevel: members.careerLevel })
           .from(members)
-          .where(eq(members.userId, input.userId))
+          .where(eq(members.userId, memberUserId as string))
           .limit(1);
         if (!reference) throw new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
 
