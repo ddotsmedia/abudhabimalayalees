@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import { Playfair_Display, Inter } from 'next/font/google';
 import { TRPCProvider } from '@/lib/trpc/client';
 import { LocaleProvider } from '@/lib/i18n/context';
+import { getUiVersion } from '@/lib/ui-version';
+import { UiVersionProvider } from '@/components/v2/ui-version-context';
 import { getServerLocale, dirForLocale } from '@/lib/i18n/server';
 import { SkipToContentLink } from '@/components/skip-to-content-link';
 import { ThemeProvider } from '@/components/theme-provider';
@@ -60,6 +62,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await getServerLocale();
+  const uiVersion = await getUiVersion();
 
   return (
     <html
@@ -73,7 +76,7 @@ export default async function RootLayout({
           <TRPCProvider>
             <LocaleProvider initialLocale={locale}>
               <SkipToContentLink />
-              {children}
+              <UiVersionProvider value={uiVersion}>{children}</UiVersionProvider>
               <WebVitalsReporter />
               <PwaInstallTracker />
             </LocaleProvider>

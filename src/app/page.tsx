@@ -10,6 +10,8 @@ import { NearbyBusinesses } from '@/components/home/nearby-businesses';
 import { BrowseByIndustry } from '@/components/home/browse-by-industry';
 import { TopBusinesses } from '@/components/home/top-businesses';
 import { ForBusinessesSection } from '@/components/home/for-businesses-section';
+import { getUiVersion } from '@/lib/ui-version';
+import { V2Home } from '@/components/v2/v2-home';
 import { getSetting } from '@/lib/settings';
 import { resolveContentImage } from '@/lib/metadata';
 import { buildOrganizationSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
@@ -37,6 +39,17 @@ export default async function Home() {
       contactPhone: contactPhone || null,
     })
   );
+
+  if ((await getUiVersion()) === 'v2') {
+    return (
+      <>
+        <SiteHeader />
+        {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
+        <V2Home />
+        <SiteFooter />
+      </>
+    );
+  }
 
   return (
     <>

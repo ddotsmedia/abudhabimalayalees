@@ -5,7 +5,7 @@
 // `getBooleanSetting` call actually reads its key (see src/lib/settings.ts
 // callers) — this manifest is the UI's registry of what's wired up, not
 // a generic arbitrary-key editor.
-export type SettingType = 'text' | 'textarea' | 'boolean' | 'rate_limit';
+export type SettingType = 'text' | 'textarea' | 'boolean' | 'rate_limit' | 'select';
 
 export type SettingDefinition = {
   key: string;
@@ -14,9 +14,22 @@ export type SettingDefinition = {
   description: string;
   type: SettingType;
   default: string;
+  options?: { value: string; label: string }[];
 };
 
 export const SETTINGS_MANIFEST: SettingDefinition[] = [
+  {
+    key: 'site_config:ui_version',
+    category: 'site_config',
+    label: 'Site design',
+    description: 'Which design visitors see. Takes effect immediately, no deploy. (?ui=v1 / ?ui=v2 on any URL previews either for 7 days.)',
+    type: 'select',
+    default: 'v1',
+    options: [
+      { value: 'v1', label: 'Current design (v1)' },
+      { value: 'v2', label: 'New design (v2)' },
+    ],
+  },
   {
     key: 'site_config:tagline',
     category: 'site_config',

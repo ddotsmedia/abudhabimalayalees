@@ -233,3 +233,23 @@
     animation: none;
   }
 }
+
+/* UI v2 tokens (namespaced; v1 untouched) */
+@theme {
+  --color-v2-brand: #1f4fd8;
+  --color-v2-brand-hover: #163ba6;
+  --color-v2-navy: #0e1b3d;
+  --color-v2-ink: #0f172a;
+  --color-v2-muted: #5b6478;
+  --color-v2-ground: #f6f7fb;
+  --color-v2-line: #e4e8f1;
+  --color-v2-green: #0e7a53;
+  --color-v2-green-tint: #e7f5ee;
+  --color-v2-gold: #f2b33d;
+  --color-v2-gold-tint: #fff4dc;
+}
+.v2-head { font-family: var(--v2-head), system-ui, sans-serif; }
+.v2-body { font-family: var(--v2-body), system-ui, sans-serif; }
+.v2-ml { font-family: var(--v2-ml), system-ui, sans-serif; }
+.v2-wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+.v2-card { background: #fff; border: 1px solid var(--color-v2-line); border-radius: 16px; }

@@ -16,6 +16,16 @@ function matchesPrefix(pathname: string, prefixes: string[]) {
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // UI preview switch: ?ui=v1|v2 sets a 7-day cookie, then redirects to the same URL without the param
+  const ui = request.nextUrl.searchParams.get('ui');
+  if (ui === 'v1' || ui === 'v2') {
+    const clean = request.nextUrl.clone();
+    clean.searchParams.delete('ui');
+    const res = NextResponse.redirect(clean);
+    res.cookies.set('ui_preview', ui, { maxAge: 60 * 60 * 24 * 7, path: '/', sameSite: 'lax', secure: true });
+    return res;
+  }
   if (!matchesPrefix(pathname, PROTECTED_PREFIXES)) return NextResponse.next();
 
   const sessionCookie = getSessionCookie(request);
@@ -29,5 +39,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/dashboard/:path*', '/admin/:path*', '/jobs/new', '/classifieds/new', '/classifieds/bulk', '/profile/:path*', '/account/:path*', '/notifications', '/settings/:path*'],
+  matcher: ['/((?!api|_next/static|_next/image|.*\\..*).*)'],
 };

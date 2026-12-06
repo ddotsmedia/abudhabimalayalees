@@ -9,6 +9,8 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { NotificationBell } from '@/components/notifications/notification-bell';
 import { NotificationToastLayer } from '@/components/notifications/notification-toast-layer';
 import { PresenceHeartbeat } from '@/components/presence-heartbeat';
+import { useUiVersion } from '@/components/v2/ui-version-context';
+import { V2Header } from '@/components/v2/v2-header';
 import { GlobalSearchTrigger } from '@/components/search/global-search-autocomplete';
 import {
   DropdownMenu,
@@ -41,7 +43,12 @@ const MORE_LINKS = [
   { label: 'ADM-LLH Privilege Card', href: '/adm-llh-privilege-card' },
 ];
 
+// v1/v2 switch: the v1 header below is unchanged
 export function SiteHeader() {
+  return useUiVersion() === 'v2' ? <V2Header /> : <SiteHeaderV1 />;
+}
+
+function SiteHeaderV1() {
   const [open, setOpen] = useState(false);
 
   return (
