@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdminResponse } from "@/lib/require-admin";
 import { db } from "@/server/db";
 import { businesses } from "@/server/db/schema/businesses";
 import { ilike, or, eq } from "drizzle-orm";
 
 export async function GET(request: NextRequest) {
+  const denied = await requireAdminResponse();
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(request.url);
     const filter = searchParams.get("filter") || "all";
