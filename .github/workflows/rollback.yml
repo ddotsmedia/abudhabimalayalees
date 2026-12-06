@@ -1,0 +1,54 @@
+name: Rollback
+
+# Manual: point adm-app at an existing image tag (default: /opt/ADM/.previous). Health-gated.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag (empty = /opt/ADM/.previous)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: adm-deploy
+    timeout-minutes: 10
+    env:
+      SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      HOST: ${{ secrets.VPS_HOST }}
+      USER_: ${{ secrets.VPS_USER }}
+      PORT_: ${{ secrets.VPS_PORT }}
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GHCR_USER: ${{ github.actor }}
+      TAG: ${{ inputs.tag }}
+      IMAGE: ghcr.io/ddotsmedia/abudhabimalayalees
+    steps:
+      - name: Roll back over SSH
+        run: |
+          install -m 600 /dev/null key && printf '%s\n' "$SSH_KEY" > key
+          { printf 'GHCR_TOKEN=%q\nGHCR_USER=%q\nTAG=%q\nIMAGE=%q\n' "$GHCR_TOKEN" "$GHCR_USER" "$TAG" "$IMAGE"
+            cat <<'REMOTE'
+          set -euo pipefail
+          cd /opt/ADM
+          cur=$(grep '^IMAGE_TAG=' .env | cut -d= -f2)
+          [ -n "$TAG" ] || TAG=$(cat .previous)
+          [ -n "$TAG" ] || { echo "no tag"; exit 1; }
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null 2>&1
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          docker manifest inspect "$IMAGE:$TAG" >/dev/null || { echo "tag $TAG not found"; exit 1; }
+          sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" .env
+          docker compose pull app
+          docker compose up -d --no-deps app
+          for i in $(seq 1 18); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3120/api/health)" = 200 ] && { echo "ROLLBACK_OK $cur -> $TAG"; exit 0; }
+            sleep 5
+          done
+          echo "health check failed after rollback"; exit 1
+          REMOTE
+          } | ssh -i key -p "$PORT_" -o StrictHostKeyChecking=accept-new "$USER_@$HOST" 'bash -s' | tee out.txt
+          grep ROLLBACK_OK out.txt | sed 's/^/Rolled back: /' >> "$GITHUB_STEP_SUMMARY"

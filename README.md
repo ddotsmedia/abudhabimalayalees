@@ -53,3 +53,11 @@ GitHub secrets: VPS_HOST, VPS_USER, VPS_PORT, VPS_SSH_KEY, NEXT_PUBLIC_* build v
 - Push to `main` → build → GHCR `:<sha>` → SSH deploy to `/opt/ADM` (health-gated; auto-reverts to `.previous` on failure).
 - Manual rollback: on the host, `cd /opt/ADM && sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$(cat .previous)/" .env && docker compose up -d --no-deps app`.
 - PRs only build and size-check.
+
+## Ops workflows
+- `backup.yml` (03:00 Dubai): pg_dump + uploads, verified, age-encrypted, artifact `adm-backup-<date>` (30 days). `monitor.yml` (15 min): health/home/redirects/cert, one `ops` issue. `rollback.yml`: Actions → Rollback → tag (empty = `.previous`).
+
+### Restore
+1. Download artifact `adm-backup-<date>` (Actions → run → Artifacts); unzip.
+2. Decrypt with the private key (kept off-repo): `age -d -i age-backup.key -o db.dump db.dump.age` (same for `uploads.tar.gz.age`, `checksums.txt.age`); check `sha256sum -c checksums.txt`.
+3. DB: `docker exec -i adm-db pg_restore -U adm_user -d abudhabimalayalees --clean --if-exists < db.dump`. Uploads: `tar -xzf uploads.tar.gz -C /opt/ADM`.

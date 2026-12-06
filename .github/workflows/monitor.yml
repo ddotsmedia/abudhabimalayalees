@@ -1,0 +1,56 @@
+name: Monitor
+
+# Every 15 min: health, homepage, www/admin redirects, cert expiry. Retries once after 60s. One issue, closed on recovery.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE: abudhabimalayalees.com
+      TITLE: Abu Dhabi Malayalees
+    steps:
+      - name: Checks
+        id: chk
+        run: |
+          run_checks() {
+            local err=""
+            c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://$SITE/api/health"); [ "$c" = 200 ] || err="$err health=$c;"
+            c=$(curl -s -o body.html -w '%{http_code}' --max-time 15 "https://$SITE/"); [ "$c" = 200 ] || err="$err home=$c;"
+            grep -q "$TITLE" body.html || err="$err title-missing;"
+            for h in www admin; do
+              r=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 15 "https://$h.$SITE/")
+              case "$r" in "301 https://$SITE"*) ;; *) err="$err $h=$r;";; esac
+            done
+            end=$(echo | openssl s_client -servername "$SITE" -connect "$SITE:443" 2>/dev/null | openssl x509 -noout -enddate | cut -d= -f2)
+            days=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
+            [ "$days" -gt 14 ] || err="$err cert-days=$days;"
+            echo "$err" > err.txt
+            [ -z "$err" ]
+          }
+          if run_checks || { sleep 60; run_checks; }; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "ok=false" >> "$GITHUB_OUTPUT"; echo "detail=$(cat err.txt)" >> "$GITHUB_OUTPUT"; fi
+      - name: Update issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OK: ${{ steps.chk.outputs.ok }}
+          DETAIL: ${{ steps.chk.outputs.detail }}
+        run: |
+          gh label create ops --color 5319e7 --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          n=$(gh issue list --repo "$GITHUB_REPOSITORY" --label ops --state open --search '"Site check failed" in:title' --json number -q '.[0].number')
+          if [ "$OK" = true ]; then
+            [ -z "$n" ] || { gh issue comment "$n" --repo "$GITHUB_REPOSITORY" --body "Recovered: $url"; gh issue close "$n" --repo "$GITHUB_REPOSITORY"; }
+          else
+            if [ -n "$n" ]; then gh issue comment "$n" --repo "$GITHUB_REPOSITORY" --body "Still failing:$DETAIL $url"
+            else gh issue create --repo "$GITHUB_REPOSITORY" --label ops --title "Site check failed" --body "Failed:$DETAIL $url"; fi
+            exit 1
+          fi

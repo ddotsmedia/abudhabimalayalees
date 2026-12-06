@@ -1,0 +1,68 @@
+name: Backup
+
+# Nightly 03:00 Dubai: pg_dump + uploads -> verified -> age-encrypted -> artifact (30d). Read-only on the host.
+on:
+  schedule:
+    - cron: '0 23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency: adm-backup
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      HOST: ${{ secrets.VPS_HOST }}
+      USER_: ${{ secrets.VPS_USER }}
+      PORT_: ${{ secrets.VPS_PORT }}
+      AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
+    steps:
+      - name: Prepare
+        run: |
+          test -n "$AGE_RECIPIENT" || { echo "::error::AGE_RECIPIENT variable missing"; exit 1; }
+          sudo apt-get install -y -qq age >/dev/null
+          install -m 600 /dev/null key && printf '%s\n' "$SSH_KEY" > key
+          echo "STAMP=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
+          mkdir out
+      - name: Dump database and uploads
+        run: |
+          S="ssh -i key -p $PORT_ -o StrictHostKeyChecking=accept-new $USER_@$HOST"
+          $S "docker exec adm-db pg_dump -Fc -U adm_user abudhabimalayalees" > out/db.dump
+          $S "tar -czf - -C /opt/ADM uploads" > out/uploads.tar.gz
+      - name: Verify
+        run: |
+          n=$(docker run --rm -i postgres:16-alpine pg_restore --list < out/db.dump | grep -vc '^;')
+          echo "pg_restore objects: $n"
+          [ "$n" -gt 600 ] || { echo "::error::dump has only $n objects"; exit 1; }
+          f=$(tar -tzf out/uploads.tar.gz | wc -l)
+          echo "uploads entries: $f"
+          [ "$f" -gt 0 ] || { echo "::error::uploads archive empty"; exit 1; }
+      - name: Checksum and encrypt
+        run: |
+          cd out
+          sha256sum db.dump uploads.tar.gz > checksums.txt
+          for f in db.dump uploads.tar.gz checksums.txt; do age -r "$AGE_RECIPIENT" -o "$f.age" "$f"; done
+          rm -f db.dump uploads.tar.gz checksums.txt
+          ls -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adm-backup-${{ env.STAMP }}
+          path: out/*.age
+          retention-days: 30
+          if-no-files-found: error
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create ops --color 5319e7 --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          n=$(gh issue list --repo "$GITHUB_REPOSITORY" --label ops --state open --search '"Backup failed" in:title' --json number -q '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" --repo "$GITHUB_REPOSITORY" --body "Failed again: $url"
+          else gh issue create --repo "$GITHUB_REPOSITORY" --label ops --title "Backup failed" --body "Nightly backup failed: $url"; fi
