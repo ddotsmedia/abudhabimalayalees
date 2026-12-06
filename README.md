@@ -61,3 +61,9 @@ GitHub secrets: VPS_HOST, VPS_USER, VPS_PORT, VPS_SSH_KEY, NEXT_PUBLIC_* build v
 1. Download artifact `adm-backup-<date>` (Actions → run → Artifacts); unzip.
 2. Decrypt with the private key (kept off-repo): `age -d -i age-backup.key -o db.dump db.dump.age` (same for `uploads.tar.gz.age`, `checksums.txt.age`); check `sha256sum -c checksums.txt`.
 3. DB: `docker exec -i adm-db pg_restore -U adm_user -d abudhabimalayalees --clean --if-exists < db.dump`. Uploads: `tar -xzf uploads.tar.gz -C /opt/ADM`.
+
+## UI v2
+v1 stays the default until v2 is enabled. All v2 code is additive under `src/components/v2/`; existing pages only gain a version check.
+- **Resolve order:** cookie `ui_preview` (set by `?ui=v1` / `?ui=v2` on any URL, 7 days) → admin setting `site_config:ui_version` → env `UI_VERSION` → `v1` (`src/lib/ui-version.ts`).
+- **Enable/disable:** Admin → Settings → Site design (Current design v1 / New design v2). Immediate, no deploy.
+- **Revert options:** (1) Admin → Settings → Site design → v1. (2) Image rollback: Actions → Rollback with the tag recorded in the PR ("Rollback tag"). (3) `git revert` the v2 merge commit via PR; tag `pre-ui-v2` marks the pre-v2 state.

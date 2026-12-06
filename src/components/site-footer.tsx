@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { Logo } from '@/components/logo';
 import { getSetting } from '@/lib/settings';
+import { getUiVersion } from '@/lib/ui-version';
+import { V2Footer } from '@/components/v2/v2-footer';
 // SEO Phase 7.5 — this literal now lives in schema.ts as
 // `DEFAULT_ORGANIZATION_TAGLINE` (exported from there so the homepage's
 // Organization JSON-LD and this footer share exactly one real fallback
@@ -55,7 +57,12 @@ const COLUMNS = [
 // hardcoded here. Falls back to this file's own pre-existing copy when
 // no override has been set, so every page using this component today
 // renders identically until an admin actually changes something.
+// v1/v2 switch: the v1 footer below is unchanged
 export async function SiteFooter() {
+  return (await getUiVersion()) === 'v2' ? <V2Footer /> : <SiteFooterV1 />;
+}
+
+async function SiteFooterV1() {
   const [tagline, contactEmail, contactPhone] = await Promise.all([
     getSetting('site_config:tagline'),
     getSetting('site_config:contact_email'),

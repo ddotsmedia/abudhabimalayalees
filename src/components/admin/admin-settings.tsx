@@ -87,7 +87,23 @@ function SettingField({ setting }: { setting: SettingRow }) {
         )}
       </div>
 
-      {setting.type === 'boolean' ? (
+      {setting.type === 'select' ? (
+        <select
+          aria-label={setting.label}
+          className="h-9 w-fit rounded-md border border-input bg-background px-3 text-sm"
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            update.mutate({ key: setting.key, value: e.target.value });
+          }}
+        >
+          {setting.options?.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      ) : setting.type === 'boolean' ? (
         <div className="flex items-center gap-2">
           <Checkbox
             id={setting.key}
