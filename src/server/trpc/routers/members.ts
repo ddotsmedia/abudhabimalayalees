@@ -5,6 +5,8 @@ import { and, asc, count, desc, eq, exists, gte, ilike, inArray, not, or, sql } 
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
 import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, jobs, events, user, memberViewLog, profileEmbeddings, recommendations, personalityProfiles, socialLinks, savedSearches, careerSuggestions, profileImports, referenceRequests, profileTrustScores, careerTimeline, profileViews, skillEndorsements, achievementMilestones } from '@/server/db/schema';
+import { userComplianceStatus } from '@/server/db/schema';
+import { normalizeUaeMobile, MOBILE_ERROR } from '@/lib/uae-phone';
 import { SLOT_MINUTES, timeToMinutes, minutesToTime, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { sendEmail, isEmailConfigured } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
@@ -991,6 +993,37 @@ export const membersRouter = createTRPCRouter({
   // fields this mutation sets plus the pre-existing photo/uaeArea from
   // /profile), not just the 4 fields in `input`, so a user who already set
   // a photo before ever reaching onboarding gets credit for it immediately.
+  // Single-page registration: runs right after authClient.signUp.email (or for a signed-in visitor who never finished).
+  // Writes only the simple-form fields into the existing members row; legacy wizard columns are left untouched.
+  registerSimple: protectedProcedure
+    .input(
+      z.object({
+        name: z.string().trim().min(2, 'Enter your full name.').max(255),
+        mobile: z.string().trim().min(1).max(40),
+        uaeArea: z.enum(UAE_AREA_VALUES),
+        keralaDistrict: z.enum(KERALA_DISTRICT_VALUES),
+        memberType: z.enum(['professional', 'business_owner', 'housewife', 'student']),
+        profession: z.string().trim().max(150).optional(),
+        businessName: z.string().trim().max(200).optional(),
+        consent: z.literal(true),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const phone = normalizeUaeMobile(input.mobile);
+      if (!phone) throw new TRPCError({ code: 'BAD_REQUEST', message: MOBILE_ERROR });
+      if (input.memberType === 'professional' && !input.profession) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Enter your profession.' });
+      const occupation = input.memberType === 'professional' ? input.profession! : input.memberType === 'business_owner' ? 'Business owner' : input.memberType === 'housewife' ? 'Housewife' : 'Student';
+      const company = input.memberType === 'business_owner' && input.businessName ? input.businessName : null;
+      const values = { name: input.name, phone, uaeArea: input.uaeArea, keralaDistrict: input.keralaDistrict, occupation, company, registrationType: input.memberType, registrationStep: 6 };
+      await ctx.db.insert(members).values({ userId: ctx.userId, ...values }).onConflictDoUpdate({ target: members.userId, set: { ...values, updatedAt: new Date() } });
+      const now = new Date();
+      await ctx.db
+        .insert(userComplianceStatus)
+        .values({ userId: ctx.userId, hasAgreedToPrivacyPolicy: true, hasAgreedToDataProcessing: true, agreedAt: now })
+        .onConflictDoUpdate({ target: userComplianceStatus.userId, set: { hasAgreedToPrivacyPolicy: true, hasAgreedToDataProcessing: true, agreedAt: now } });
+      return { ok: true as const };
+    }),
+
   updateCompleteProfile: protectedProcedure
     .input(
       z.object({

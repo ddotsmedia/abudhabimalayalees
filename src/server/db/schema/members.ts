@@ -164,6 +164,8 @@ export const members = pgTable('members', {
   // "step to resume from" left to track, and keeping the last real value
   // is simpler than introducing a second null-means-done state.
   registrationStep: integer('registration_step').notNull().default(1),
+  // Simplified registration: professional | business_owner | housewife | student (nullable, additive)
+  registrationType: varchar('registration_type', { length: 20 }),
   // Animations & Real-time Phase 1 — presence ("online now") signal.
   // Checked `session.updatedAt` (Better Auth's own table, auth.ts) first
   // as a reuse candidate: it only advances when a session is refreshed
