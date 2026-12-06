@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Multi-stage: deps -> builder -> runner (only runner ships)
 FROM node:22-alpine AS base
-RUN npm install -g pnpm@10.33.0 && apk add --no-cache libc6-compat
+RUN corepack enable && corepack prepare pnpm@12.26.0 --activate && apk add --no-cache libc6-compat
 WORKDIR /app
 
 FROM base AS deps
