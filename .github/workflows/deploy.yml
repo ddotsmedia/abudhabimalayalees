@@ -102,7 +102,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Skip if a newer main commit exists
+        id: fresh
+        run: |
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$head" != "${{ github.sha }}" ]; then echo "::notice::Superseded by $head; deploying it instead of ${{ github.sha }}"; echo stale=true >> "$GITHUB_OUTPUT"; fi
       - name: Deploy over SSH
+        if: steps.fresh.outputs.stale != 'true'
         env:
           SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           HOST: ${{ secrets.VPS_HOST }}
