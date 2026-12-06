@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import 'mapbox-gl/dist/mapbox-gl.css';
 
-export type Pin = { id: string; name: string; latitude: number; longitude: number };
+export type Pin = { id: string; name: string; latitude: number; longitude: number; href?: string };
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 
 export function V2Map({ pins }: { pins: Pin[] }) {
@@ -26,7 +26,7 @@ export function V2Map({ pins }: { pins: Pin[] }) {
         const bounds = new mapboxgl.LngLatBounds();
         pins.forEach((p) => {
           const el = document.createElement('a');
-          el.href = `/business-directory/${p.id}`;
+          el.href = p.href ?? `/business-directory/${p.id}`;
           el.setAttribute('aria-label', p.name);
           el.style.cssText = 'width:22px;height:22px;border-radius:50%;background:#1F4FD8;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);display:block';
           new mapboxgl.Marker(el).setLngLat([p.longitude, p.latitude]).addTo(map);
@@ -48,7 +48,7 @@ export function V2Map({ pins }: { pins: Pin[] }) {
     return (
       <ul className="v2-card divide-y divide-v2-line">
         {pins.map((p) => (
-          <li key={p.id}><Link href={`/business-directory/${p.id}`} className="flex min-h-11 items-center px-4 text-sm font-semibold text-v2-brand">{p.name}</Link></li>
+          <li key={p.id}><Link href={p.href ?? `/business-directory/${p.id}`} className="flex min-h-11 items-center px-4 text-sm font-semibold text-v2-brand">{p.name}</Link></li>
         ))}
       </ul>
     );
