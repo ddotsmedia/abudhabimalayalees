@@ -5,6 +5,7 @@ import type { Metadata } from 'next';
 import { TRPCError } from '@trpc/server';
 import { BookOpen, HelpCircle, MapPin, Package, Star, Store, Tag } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
+import WishlistButton from '@/components/business/wishlist';
 import { SiteFooter } from '@/components/site-footer';
 import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { getServerCaller } from '@/lib/trpc/server';
@@ -286,7 +287,10 @@ export default async function BusinessDetailPage({
             </div>
 
             <div>
-              <h1 className="font-heading text-2xl font-semibold text-foreground">{business.name}</h1>
+              <div className="flex items-center gap-1">
+                <h1 className="font-heading text-2xl font-semibold text-foreground">{business.name}</h1>
+                <WishlistButton id={business.id} name={business.name} />
+              </div>
               {/* SEO Phase 5.3 task 1 -- "business profile links to related
                   categories," with task 2's own literal descriptive-anchor
                   example ("Browse [Category] businesses" over generic

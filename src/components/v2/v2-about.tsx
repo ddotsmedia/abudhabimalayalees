@@ -31,7 +31,7 @@ export async function V2About() {
   const eyebrow = 'text-[13px] font-bold uppercase tracking-widest';
   const btn = 'inline-flex min-h-11 items-center justify-center rounded-xl px-6 py-3.5 font-bold';
   const tiers = [
-    { tag: 'Free', name: 'Community member', price: 'AED 0', perks: ['Area WhatsApp group', 'Jobs & event updates', 'Help desk access', 'Member directory listing'], box: 'bg-white border-v2-line', tagCls: 'bg-v2-green-tint text-v2-green', tick: 'text-v2-green', cta: 'Join free', href: '/register', ctaCls: 'bg-v2-green text-white' },
+    { tag: '', name: 'Community member', price: '', perks: ['Area WhatsApp group', 'Jobs & event updates', 'Help desk access', 'Member directory listing'], box: 'bg-white border-v2-line', tagCls: 'bg-v2-green-tint text-v2-green', tick: 'text-v2-green', cta: 'Join free', href: '/register', ctaCls: 'bg-v2-green text-white' },
     { tag: 'Membership', name: 'ADM Group Membership', price: ABOUT.tiers.adm.price, perks: ABOUT.tiers.adm.perks, box: 'bg-v2-navy text-white border-v2-navy', tagCls: 'bg-v2-gold text-v2-navy', tick: 'text-v2-gold', cta: 'Become a member', href: '/adm-group-registration', ctaCls: 'bg-v2-gold text-v2-navy' },
     { tag: 'Card', name: 'LLH Privilege Card', price: ABOUT.tiers.llh.price, perks: ABOUT.tiers.llh.perks, box: 'bg-[#fff8e8] border-[#f2d08a]', tagCls: 'bg-v2-gold-tint text-[#6b4600]', tick: 'text-[#8a5a00]', cta: 'Get the card', href: '/adm-llh-privilege-card', ctaCls: 'bg-v2-ink text-white' },
   ];
@@ -108,7 +108,7 @@ export async function V2About() {
           <div className="grid items-stretch gap-5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
             {tiers.map((t) => (
               <article key={t.name} className={`flex flex-col gap-4 rounded-[20px] border-2 p-7 ${t.box}`}>
-                <span className={`self-start rounded-full px-2.5 py-1 text-xs font-bold ${t.tagCls}`}>{t.tag}</span>
+                {t.tag ? <span className={`self-start rounded-full px-2.5 py-1 text-xs font-bold ${t.tagCls}`}>{t.tag}</span> : <span aria-hidden="true" className="invisible self-start py-1 text-xs">&nbsp;</span>}
                 <h3 className="v2-head text-2xl font-bold">{t.name}</h3>
                 {t.price && <span className="v2-head text-3xl font-extrabold">{t.price}</span>}
                 <ul className="flex flex-col gap-2.5 text-[15px]">

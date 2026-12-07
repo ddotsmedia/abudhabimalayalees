@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Phone, Navigation } from 'lucide-react';
+import WishlistButton from '@/components/business/wishlist';
 
 export const CAT_LABEL: Record<string, string> = {
   restaurant: 'Restaurant', grocery: 'Grocery', medical: 'Healthcare', travel: 'Travel', catering: 'Catering', typing: 'Typing & PRO', salon: 'Salon', retail: 'Retail',
@@ -18,6 +19,7 @@ export function BusinessCard({ r, now }: { r: CardRow; now: number }) {
   return (
     <article className="v2-card overflow-hidden">
       <div className="relative h-[110px] bg-[#E6F0FF]" style={r.coverImageUrl ? { backgroundImage: `url(${r.coverImageUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
+        <WishlistButton id={r.id} name={r.name} variant="overlay" />
         {isNew && <span className="absolute left-3 top-3 rounded-full bg-v2-gold px-2.5 py-1 text-xs font-bold text-v2-ink">NEW</span>}
       </div>
       <div className="flex flex-col gap-3 p-4">

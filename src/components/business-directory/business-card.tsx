@@ -22,6 +22,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
+import WishlistButton from '@/components/business/wishlist';
 import { ReviewBadgeIcons } from '@/components/business-directory/review-badges';
 import { CredentialsBadgesCompact, type PartialCredentialsSummaryData } from '@/components/business-directory/credentials-badges';
 import type { ReviewBadge } from '@/server/db/schema/businesses';
@@ -131,6 +132,7 @@ function BusinessCardImpl({ business, featuredRibbon, index }: { business: Busin
           Featured
         </span>
       )}
+      <WishlistButton id={business.id} name={business.name} variant="overlay" />
       <Link href={`/business-directory/${business.id}`}>
         <CardContent className="flex flex-col items-center gap-3 py-6 text-center">
           <div className="relative">

@@ -44,6 +44,12 @@ export const wishlistRouter = createTRPCRouter({
       .orderBy(desc(wishlists.createdAt)),
   ),
 
+  // Ids of every saved business — one cheap query shared by all heart buttons on a page.
+  ids: protectedProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db.select({ businessId: wishlists.businessId }).from(wishlists).where(eq(wishlists.userId, ctx.userId));
+    return rows.map((r) => r.businessId);
+  }),
+
   is: protectedProcedure.input(idInput).query(async ({ ctx, input }) => {
     const [row] = await ctx.db
       .select({ id: wishlists.id })
