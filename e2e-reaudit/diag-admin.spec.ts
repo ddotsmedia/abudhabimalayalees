@@ -1,23 +1,25 @@
 import { test, request as pwRequest } from '@playwright/test';
 import { BASE, createUser, loginContext } from '../e2e-audit/helpers';
 
-// Diagnoses why many /admin/* pages never fire the load event in the crawl.
+// Diagnoses why many /admin/* pages never fire the load event in the crawl: time each admin page with plain GETs,
+// in the same order the crawl used, and see whether one slow page makes later ones hang.
 test('diag admin hang', async ({ browser }) => {
   const admin = await createUser(await pwRequest.newContext(), 'dg-admin', 'admin');
   const ctx = await loginContext(browser, admin);
-  for (const p of ['/admin/events', '/admin/settings', '/admin/audit-log', '/admin/members']) {
+  const order = ['/admin', '/admin/analytics', '/admin/audit-log', '/admin/businesses', '/admin/case-studies', '/admin/churn-risk', '/admin/citations', '/admin/classifieds', '/admin/community-registrations', '/admin/email', '/admin/events', '/admin/featured-businesses', '/admin/gallery', '/admin/import', '/admin/jobs', '/admin/llh-registrations', '/admin/members', '/admin/news', '/admin/professions', '/admin/pwa/install-stats', '/admin/pwa/offline-usage', '/admin/reports', '/admin/reviews', '/admin/seo-audit', '/admin/settings', '/admin/vault-audit', '/admin/verifications', '/admin/adm-group-registrations'];
+  const out: string[] = [];
+  for (const p of order) {
     const t0 = Date.now();
-    const raw = await ctx.request.get(BASE + p, { timeout: 60000, maxRedirects: 0 }).then((r) => `${r.status()} ${Date.now() - t0}ms ${r.headers()['content-type']}`).catch((e) => 'ERR ' + e.message.slice(0, 60));
-    const page = await ctx.newPage();
-    const pending = new Map<string, number>(); const done: string[] = [];
-    page.on('request', (r) => pending.set(r.url(), Date.now()));
-    page.on('requestfinished', (r) => { pending.delete(r.url()); });
-    page.on('requestfailed', (r) => { pending.delete(r.url()); done.push('FAILED ' + r.url().slice(0, 100)); });
-    const t1 = Date.now();
-    await page.goto(BASE + p, { waitUntil: 'commit', timeout: 30000 }).catch(() => undefined);
-    await page.waitForLoadState('load', { timeout: 15000 }).then(() => done.push('load fired after ' + (Date.now() - t1) + 'ms')).catch(() => done.push('load NOT fired in 15s'));
-    const stuck = [...pending.keys()].map((u) => u.replace(BASE, '').slice(0, 120));
-    console.log(`DIAG ${p} raw=[${raw}] ${done.join('; ')} pending=[${stuck.join(' | ')}]`);
-    await page.close();
+    const r = await ctx.request.get(BASE + p, { timeout: 45000, maxRedirects: 0 }).then((x) => `${x.status()} ${Date.now() - t0}ms`).catch((e) => `ERR ${Date.now() - t0}ms ${e.message.slice(0, 40)}`);
+    out.push(`${p} ${r}`);
   }
+  console.log('DIAG2 ' + out.join(' ; '));
+  // now the same via a real page, sequentially, to see the browser-side hang
+  const page = await ctx.newPage(); const res: string[] = [];
+  for (const p of order.slice(0, 14)) {
+    const t0 = Date.now();
+    const ok = await page.goto(BASE + p, { waitUntil: 'load', timeout: 20000 }).then(() => 'ok').catch(() => 'HANG');
+    res.push(`${p} ${ok} ${Date.now() - t0}ms`);
+  }
+  console.log('DIAG3 ' + res.join(' ; '));
 });
