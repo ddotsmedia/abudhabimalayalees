@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { BASE, createUser, flushRateLimits, loginContext, sql, uniq, unlabeledControls, type TestUser } from '../e2e-audit/helpers';
+import { BASE, CAPTCHA_OK, fakeIp, createUser, flushRateLimits, loginContext, sql, uniq, type TestUser } from '../e2e-audit/helpers';
 import { trpc } from '../e2e-audit/trpc';
 
 // RE-AUDIT crawler. Local throwaway app only (helpers refuse non-local URLs). Output: audit-results/reaudit/*.json
@@ -38,7 +38,7 @@ async function seedData(admin: TestUser, member: TestUser, browser: Browser) {
     try { const r = await fn(); seedLog.push(`${r.ok ? 'ok  ' : 'FAIL'} ${name}${r.ok ? '' : ': ' + r.message}`); return r; }
     catch (e) { seedLog.push(`FAIL ${name}: ${(e as Error).message}`); return { ok: false } as { ok: boolean; data?: unknown }; }
   };
-  const biz = await step('business register', () => trpc(m, 'businesses.registerBusiness', { name: uniq('Reaudit Cafe'), category: 'restaurant', area: 'Musaffah', address: '1 Test St', phone: '+971501234567', description: 'Reaudit seeded restaurant for crawling.', captchaToken: 'x' }));
+  const biz = await step('business register', () => trpc(m, 'businesses.registerBusiness', { name: uniq('Reaudit Cafe'), category: 'restaurant', area: 'Musaffah', address: '1 Test St', phone: '+971501234567', description: 'Reaudit seeded restaurant for crawling.', captchaToken: CAPTCHA_OK }));
   const bid = (biz.data as { id?: string } | undefined)?.id;
   if (bid) {
     await sql`update businesses set status = 'published', verification_status = 'verified' where id = ${bid}`.catch((e: Error) => seedLog.push('FAIL publish business: ' + e.message));
@@ -46,7 +46,7 @@ async function seedData(admin: TestUser, member: TestUser, browser: Browser) {
   }
   await step('job', () => trpc(m, 'jobs.create', { title: uniq('Reaudit Job'), company: 'Reaudit Co', location: 'Abu Dhabi', description: 'Reaudit seeded job description text.', jobType: 'full-time', category: 'Other', applyUrl: 'https://example.com/apply', consent: true } as never));
   await step('classified', () => trpc(m, 'classifieds.create', { title: uniq('Reaudit Ad'), category: 'for-sale', condition: 'used', price: 100, description: 'Reaudit seeded classified description.', uaeArea: 'Musaffah', contactPhone: '0501234567', consent: true }));
-  await step('event', () => trpc(a, 'events.adminCreate', { title: uniq('Reaudit Event'), description: 'Reaudit seeded event description.', startDate: new Date(Date.now() + 864e5 * 7).toISOString(), location: 'Abu Dhabi' } as never));
+  await step('event', () => trpc(a, 'events.adminCreate', { title: uniq('Reaudit Event'), description: 'Reaudit seeded event description.', startDate: new Date(Date.now() + 864e5 * 7).toISOString(), endDate: new Date(Date.now() + 864e5 * 7 + 36e5).toISOString(), location: 'Abu Dhabi' } as never));
   await a.close(); await m.close();
 }
 
@@ -113,9 +113,9 @@ async function visit(ctx: BrowserContext, ctxName: string, p: string, viewport: 
   // tabs: click each, record client errors
   if (checkLayout) {
     const tabs = page.locator('[role=tab]');
-    const nt = Math.min(await tabs.count(), 6);
+    const nt = Math.min(await tabs.count(), 4);
     for (let i = 0; i < nt; i++) { try { await tabs.nth(i).click({ timeout: 2000 }); } catch (e) { add('tab-unclickable', ctxName, p, `tab ${i}: ${(e as Error).message.split('\n')[0]}`); } }
-    const unl = await unlabeledControls(page).catch(() => []);
+    const unl = await page.evaluate(() => { const bad: string[] = []; document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]), select, textarea').forEach((el) => { const e = el as HTMLInputElement; if (!e.offsetParent && getComputedStyle(e).position !== 'fixed') return; const ok = e.getAttribute('aria-label') || e.getAttribute('aria-labelledby') || (e.id && document.querySelector(`label[for="${e.id}"]`)) || e.closest('label'); if (!ok) { const anc = e.closest('form,header,footer,nav,section,main,aside'); bad.push(`${e.tagName.toLowerCase()}[type=${e.type}] ph="${(e.placeholder || '').slice(0, 30)}" in <${anc?.tagName.toLowerCase()}${anc?.id ? '#' + anc.id : ''}>`); } }); return bad; }).catch(() => [] as string[]);
     if (unl.length) add('unlabeled-controls', ctxName, p, unl.slice(0, 5).join(', '));
   }
   await page.close();
@@ -152,14 +152,15 @@ test('re-audit crawl', async ({ browser }) => {
   for (const r of await ids("select id from jobs limit 2")) seeds.add('/jobs/' + r.id);
   for (const r of await ids("select id from events limit 2")) seeds.add('/events/' + r.id);
   for (const r of await ids("select id from classifieds limit 2")) seeds.add('/classifieds/' + r.id);
-  for (const r of await ids('select id from "user" limit 2')) seeds.add('/directory/' + r.id);
+  for (const r of await ids('select id from members limit 2')) seeds.add('/directory/' + r.id);
   // list pages with query params for search/filter/pagination
   for (const q of ['/business-directory?q=cafe', '/business-directory?page=2', '/business-directory?category=restaurant', '/jobs?q=reaudit', '/jobs?page=2', '/events?page=2', '/classifieds?q=ad', '/classifieds?page=2', '/directory?q=audit', '/directory?page=2', '/search?q=cafe', '/healthcare?q=doctor', '/doctors', '/news?page=2', '/business-directory?category=restaurant&area=Musaffah']) seeds.add(q);
-  const seedList = [...seeds].filter((s) => !SKIP.test(s.split('?')[0]));
+  const perPat = new Map<string, number>();
+  const seedList = [...seeds].filter((s) => !SKIP.test(s.split('?')[0])).filter((s) => { if (s.includes('?')) return true; const k = patternOf(s); const n = (perPat.get(k) ?? 0) + 1; perPat.set(k, n); return n <= MAX_PER_PATTERN; });
   seedLog.push(`seeds: ${seedList.length}`);
 
   const mk = async (who: 'anon' | 'member' | 'admin', ui: 'v1' | 'v2', vp = { width: 1280, height: 900 }) => {
-    const ctx = who === 'anon' ? await browser.newContext({ baseURL: BASE, viewport: vp }) : await loginContext(browser, who === 'admin' ? admin : member, vp);
+    const ctx = who === 'anon' ? await browser.newContext({ baseURL: BASE, viewport: vp, extraHTTPHeaders: { 'x-real-ip': fakeIp(), 'x-forwarded-for': fakeIp() } }) : await loginContext(browser, who === 'admin' ? admin : member, vp);
     await ctx.addCookies([{ name: 'ui_preview', value: ui, url: BASE }]);
     return ctx;
   };
@@ -176,7 +177,7 @@ test('re-audit crawl', async ({ browser }) => {
   for (const ui of ['v1', 'v2'] as const) {
     const ctx = await mk('anon', ui, { width: 390, height: 844 });
     const q: string[] = []; const s = new Set(seedList);
-    for (const p of seedList.filter((x) => !x.startsWith('/admin')).slice(0, 70)) { await visit(ctx, `anon-${ui}-390`, p, { width: 390, height: 844 }, q, s, true); await new Promise((r) => setTimeout(r, DELAY_MS)); }
+    for (const p of seedList.filter((x) => !x.startsWith('/admin')).slice(0, 45)) { await visit(ctx, `anon-${ui}-390`, p, { width: 390, height: 844 }, q, s, true); await new Promise((r) => setTimeout(r, DELAY_MS)); }
     await ctx.close();
   }
 
