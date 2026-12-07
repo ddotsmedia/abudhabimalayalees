@@ -1,0 +1,151 @@
+import { test, expect, request as pwRequest, type APIRequestContext } from '@playwright/test';
+import { sql, createUser, loginContext, flushRateLimits, fakeIp, BASE, BAD_INPUTS, PHONES, type TestUser } from './helpers';
+import { trpc } from './trpc';
+
+// Public lead-capture flows: ADM group registration, LLH privilege card, business inquiry.
+let api: APIRequestContext;
+let admin: TestUser;
+let member: TestUser;
+
+test.beforeAll(async () => {
+  api = await pwRequest.newContext();
+  await flushRateLimits();
+  admin = await createUser(api, 'lead-admin', 'admin');
+  member = await createUser(api, 'lead-member');
+});
+
+type Lead = { flow: string; create: string; list: string; setStatus: string; del: string; table: string; valid: () => Record<string, string>; phoneKey: string; nameKey: string; col: string };
+const area = { uaeLocation: 'Musaffah', keralaLocation: 'Kollam' };
+const LEADS: Lead[] = [
+  { flow: 'adm-group', create: 'admGroupRegistrations.create', list: 'admGroupRegistrations.adminListAll', setStatus: 'admGroupRegistrations.adminUpdateStatus', del: 'admGroupRegistrations.adminDelete', table: 'adm_group_registrations', phoneKey: 'whatsappNumber', nameKey: 'fullName', col: 'whatsapp_number',
+    valid: () => ({ fullName: 'Audit Person', whatsappNumber: '0501234567', ...area, profession: 'Engineer' }) },
+  { flow: 'llh-card', create: 'llhRegistrations.create', list: 'llhRegistrations.adminListAll', setStatus: 'llhRegistrations.adminUpdateStatus', del: 'llhRegistrations.adminDelete', table: 'llh_registrations', phoneKey: 'whatsappNumber', nameKey: 'fullName', col: 'whatsapp_number',
+    valid: () => ({ fullName: 'Audit Person', whatsappNumber: '0501234567', emiratesIdNumber: `784-1990-${Math.floor(1000000 + Math.random() * 8999999)}-1`, ...area }) },
+];
+
+for (const L of LEADS) {
+  test.describe(L.flow, () => {
+    test(`${L.flow} :: c :: bad phone formats are rejected server-side`, async () => {
+      for (const bad of PHONES.bad) {
+        const r = await trpc(api, L.create, { ...L.valid(), [L.phoneKey]: bad });
+        expect(r.ok, `accepted bad phone "${bad}"`).toBe(false);
+      }
+    });
+    test(`${L.flow} :: c :: too-long and script-tag input is rejected or neutralised`, async () => {
+      const long = await trpc(api, L.create, { ...L.valid(), [L.nameKey]: BAD_INPUTS.long });
+      expect(long.ok, 'accepted 6000-char name').toBe(false);
+      const xss = await trpc(api, L.create, { ...L.valid(), [L.nameKey]: BAD_INPUTS.script });
+      if (xss.ok) {
+        const [row] = await sql.unsafe(`select ${L.col.replace('whatsapp_number', 'full_name')} as v from ${L.table} order by 1 limit 50`);
+        const stored = await sql.unsafe(`select full_name from ${L.table} where full_name ilike '%<script%'`);
+        expect(stored.length, 'script tag stored verbatim (not rejected, not stripped)').toBe(0);
+        void row;
+      }
+    });
+    test(`${L.flow} :: b :: empty payload is rejected server-side`, async () => {
+      const r = await trpc(api, L.create, {});
+      expect(r.ok).toBe(false);
+      expect(r.code).toBe('BAD_REQUEST');
+    });
+    test(`${L.flow} :: d :: valid submit creates a pending row with a normalised phone`, async () => {
+      const input = L.valid();
+      const r = await trpc(api, L.create, input);
+      expect(r.ok, r.message).toBe(true);
+      const rows = await sql.unsafe(`select status, ${L.col} as phone from ${L.table} where id = '${(r.data as { id: string }).id}'`);
+      expect(rows.length).toBe(1);
+      expect(rows[0].status).toBe('pending');
+      expect(rows[0].phone).toMatch(/^\+9715\d{8}$/);
+    });
+    test(`${L.flow} :: e :: submitting the same details twice gives a friendly message or is de-duplicated`, async () => {
+      const input = L.valid();
+      const ip = fakeIp();
+      await trpc(api, L.create, input, { ip });
+      const second = await trpc(api, L.create, input, { ip });
+      const rows = await sql.unsafe(`select count(*)::int as n from ${L.table} where full_name = '${input.fullName}' and ${L.col} = '+971501234567'`);
+      const dupCount = rows[0].n as number;
+      // acceptable: second call rejected with a message, or only one new row exists per identical person+phone
+      const friendly = !second.ok && !!second.message && !/internal|unexpected/i.test(second.message);
+      expect(friendly || dupCount <= 1, `duplicate accepted: ${dupCount} identical rows, second call ok=${second.ok}`).toBe(true);
+    });
+    test(`${L.flow} :: f :: per-IP rate limit kicks in`, async () => {
+      const ip = fakeIp();
+      const codes: (string | undefined)[] = [];
+      for (let i = 0; i < 9; i++) codes.push((await trpc(api, L.create, L.valid(), { ip })).code);
+      expect(codes, 'no TOO_MANY_REQUESTS in 9 submissions from one IP').toContain('TOO_MANY_REQUESTS');
+    });
+    test(`${L.flow} :: g :: admin sees it, can change status, can delete`, async ({ browser }) => {
+      const ctx = await loginContext(browser, admin);
+      const created = await trpc(api, L.create, L.valid());
+      const id = (created.data as { id: string }).id;
+      const list = await trpc(ctx, L.list, undefined, { query: true });
+      expect(list.ok, list.message).toBe(true);
+      expect(JSON.stringify(list.data)).toContain(id);
+      const upd = await trpc(ctx, L.setStatus, { id, status: 'completed' });
+      expect(upd.ok, upd.message).toBe(true);
+      const del = await trpc(ctx, L.del, { id });
+      expect(del.ok, del.message).toBe(true);
+      await ctx.close();
+    });
+    test(`${L.flow} :: h :: a non-admin member cannot list, update or delete (authz)`, async ({ browser }) => {
+      const ctx = await loginContext(browser, member);
+      const created = await trpc(api, L.create, L.valid());
+      const id = (created.data as { id: string }).id;
+      for (const [proc, input, q] of [[L.list, undefined, true], [L.setStatus, { id, status: 'completed' }, false], [L.del, { id }, false]] as [string, unknown, boolean][]) {
+        const r = await trpc(ctx, proc, input, { query: q });
+        expect(r.ok, `${proc} succeeded for non-admin`).toBe(false);
+      }
+      const anon = await trpc(api, L.list, undefined, { query: true });
+      expect(anon.ok, 'anonymous admin list succeeded').toBe(false);
+      await ctx.close();
+    });
+    test(`${L.flow} :: i :: logged-out visitor can use the public form (no login wall) and page loads`, async ({ page }) => {
+      const path = L.flow === 'adm-group' ? '/adm-group-registration' : '/adm-llh-privilege-card';
+      const res = await page.goto(BASE + path);
+      expect(res?.status()).toBe(200);
+      expect(page.url()).toContain(path);
+    });
+    test(`${L.flow} :: k :: no Emirates ID field and a consent checkbox linking /privacy`, async ({ page }) => {
+      const path = L.flow === 'adm-group' ? '/adm-group-registration' : '/adm-llh-privilege-card';
+      await page.goto(BASE + path, { waitUntil: 'networkidle' });
+      const eid = await page.locator('input, label, [placeholder]').evaluateAll((els) => els.filter((e) => /emirates\s*id/i.test((e.textContent ?? '') + (e.getAttribute('placeholder') ?? '') + (e.getAttribute('name') ?? ''))).length);
+      expect(eid, 'Emirates ID field still present').toBe(0);
+      const consent = await page.locator('input[type=checkbox]').count();
+      const privacyLink = await page.locator('a[href="/privacy"]').count();
+      expect(consent > 0 && privacyLink > 0, `consent checkbox=${consent}, /privacy link=${privacyLink}`).toBe(true);
+    });
+  });
+}
+
+test.describe('business-inquiry', () => {
+  let biz: string;
+  test.beforeAll(async () => {
+    const [b] = await sql`insert into businesses (name, owner_id, status) values ('Audit Inquiry Biz', ${member.id}, 'published') returning id`;
+    biz = b.id;
+  });
+  const good = () => ({ businessId: biz, name: 'Audit Visitor', email: 'visitor@example.com', phone: '0501234567', message: 'Hello, do you deliver?' });
+  test('business-inquiry :: b :: empty payload rejected', async () => {
+    expect((await trpc(api, 'inquiries.submitInquiry', {})).ok).toBe(false);
+  });
+  test('business-inquiry :: c :: bad email, huge message and script tags rejected or neutralised', async () => {
+    expect((await trpc(api, 'inquiries.submitInquiry', { ...good(), email: 'not-an-email' })).ok, 'bad email accepted').toBe(false);
+    expect((await trpc(api, 'inquiries.submitInquiry', { ...good(), message: BAD_INPUTS.long })).ok, 'long message accepted').toBe(false);
+    const x = await trpc(api, 'inquiries.submitInquiry', { ...good(), message: BAD_INPUTS.script });
+    if (x.ok) expect((await sql`select 1 from inquiries where message ilike '%<script%'`).length, 'script stored verbatim').toBe(0);
+  });
+  test('business-inquiry :: d :: valid submit stores the inquiry', async () => {
+    const r = await trpc(api, 'inquiries.submitInquiry', good());
+    expect(r.ok, r.message).toBe(true);
+    expect((await sql`select 1 from inquiries where business_id = ${biz}`).length).toBeGreaterThan(0);
+  });
+  test('business-inquiry :: f :: rate limited per IP', async () => {
+    const ip = fakeIp();
+    const codes: (string | undefined)[] = [];
+    for (let i = 0; i < 8; i++) codes.push((await trpc(api, 'inquiries.submitInquiry', good(), { ip })).code);
+    expect(codes).toContain('TOO_MANY_REQUESTS');
+  });
+  test('business-inquiry :: j :: owner notification is queued via the (mock) email provider', async () => {
+    const { appLog } = await import('./helpers');
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(appLog(), 'no "[email] Would send" line for the owner').toMatch(/\[email\] Would send/);
+  });
+});
