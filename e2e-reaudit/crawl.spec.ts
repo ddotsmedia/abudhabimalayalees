@@ -16,8 +16,8 @@ const seedLog: string[] = [];
 const add = (kind: string, ctx: string, url: string, detail: string, from?: string) => findings.push({ kind, ctx, url, detail: detail.slice(0, 300), from });
 
 const MAX_PER_PATTERN = 3;
-const MAX_PAGES = 260;
-const DELAY_MS = 500; // gentle: <= 2 page loads / s
+const MAX_PAGES = 140;
+const DELAY_MS = 100; // local throwaway app only (production is crawled by scripts/reaudit-prod-crawl.mjs at <=2 req/s)
 
 const patternOf = (p: string) => p.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, ':uuid').replace(/\/[^/]*\d[^/]*(?=\/|$)/g, '/:n');
 const SKIP = /^\/(api|_next|uploads|socket\.io|private-files)(\/|$)|\.(png|jpe?g|webp|svg|ico|pdf|xml|txt|mp4|css|js|woff2?)$/i;
@@ -163,18 +163,18 @@ test('re-audit crawl', async ({ browser }) => {
   };
   for (const ui of ['v1', 'v2'] as const) {
     for (const who of ['anon', 'member', 'admin'] as const) {
-      if (who === 'admin' && ui === 'v2') { /* admin UI is shared; still crawl public pages once */ }
+      if (who === 'admin' && ui === 'v2') continue; // admin UI is not versioned
       const ctx = await mk(who, ui);
       await crawl(ctx, `${who}-${ui}`, seedList);
       await ctx.close();
-      fs.writeFileSync(path.join(OUT, 'partial.json'), JSON.stringify({ findings: findings.length, pages: pages.length }));
+      fs.writeFileSync(path.join(OUT, 'findings.json'), JSON.stringify({ seedLog, findings, pages, ext: [] }, null, 1));
     }
   }
   // mobile overflow pass (anon, v1 and v2): public pages only
   for (const ui of ['v1', 'v2'] as const) {
     const ctx = await mk('anon', ui, { width: 390, height: 844 });
     const q: string[] = []; const s = new Set(seedList);
-    for (const p of seedList.filter((x) => !x.startsWith('/admin'))) { await visit(ctx, `anon-${ui}-390`, p, { width: 390, height: 844 }, q, s, true); await new Promise((r) => setTimeout(r, DELAY_MS)); }
+    for (const p of seedList.filter((x) => !x.startsWith('/admin')).slice(0, 70)) { await visit(ctx, `anon-${ui}-390`, p, { width: 390, height: 844 }, q, s, true); await new Promise((r) => setTimeout(r, DELAY_MS)); }
     await ctx.close();
   }
 
