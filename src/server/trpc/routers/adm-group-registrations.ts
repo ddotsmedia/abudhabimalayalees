@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, count, desc, eq, ilike, or } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { admGroupRegistrations } from '@/server/db/schema';
 import { llhStatusEnum } from '@/server/db/schema/enums';
@@ -43,6 +43,26 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: 'Enter a UAE mobile number as 050 123 4567 or +971 50 123 4567.',
+        });
+      }
+
+      // Duplicate check (REGISTRATION-AUDIT adm-group :: e): the same person
+      // with the same WhatsApp number is not registered twice. Name is compared
+      // case- and whitespace-insensitively. Friendly CONFLICT, not a DB error.
+      const [existing] = await ctx.db
+        .select({ id: admGroupRegistrations.id })
+        .from(admGroupRegistrations)
+        .where(
+          and(
+            eq(admGroupRegistrations.whatsappNumber, whatsappNumber),
+            sql`lower(regexp_replace(trim(${admGroupRegistrations.fullName}), '\\s+', ' ', 'g')) = ${input.fullName.replace(/\s+/g, ' ').toLowerCase()}`
+          )
+        )
+        .limit(1);
+      if (existing) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'These details are already registered with us. No need to submit again.',
         });
       }
 
