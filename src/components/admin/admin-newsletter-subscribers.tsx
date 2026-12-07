@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import Papa from 'papaparse';
+import { neutralizeCsvFormula } from '@/lib/csv';
 import { Mail, UploadCloud, Trash2, Download, ChevronLeft, ChevronRight } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,7 @@ function formatDate(d: Date | string) {
 }
 
 function downloadCsv(filename: string, rows: { email: string; name: string | null; subscribedAt: Date | string; unsubscribedAt: Date | string | null }[]) {
-  const csv = Papa.unparse(rows.map((r) => ({ email: r.email, name: r.name ?? '', subscribed_at: formatDate(r.subscribedAt), status: r.unsubscribedAt ? 'unsubscribed' : 'active' })));
+  const csv = Papa.unparse(rows.map((r) => ({ email: neutralizeCsvFormula(r.email), name: neutralizeCsvFormula(r.name ?? ''), subscribed_at: formatDate(r.subscribedAt), status: r.unsubscribedAt ? 'unsubscribed' : 'active' })));
   const blob = new Blob([csv], { type: 'text/csv' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

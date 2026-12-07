@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { escapeCsvCell } from '@/lib/csv';
 import { Search, Trash2, ClipboardList, Download } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
@@ -20,12 +21,6 @@ const CSV_COLUMNS = [
   'createdAt',
 ] as const;
 const CSV_HEADERS = ['Full Name', 'WhatsApp Number', 'UAE Location', 'Kerala Location', 'Status', 'Submitted At'];
-
-function csvEscape(value: unknown): string {
-  const str = value == null ? '' : String(value);
-  if (/[",\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
-  return str;
-}
 
 export function AdminLlhRegistrationsManager() {
   const utils = trpc.useUtils();
@@ -63,7 +58,7 @@ export function AdminLlhRegistrationsManager() {
       const rows = all.map((row) =>
         CSV_COLUMNS.map((col) => {
           const value = row[col as keyof typeof row];
-          return csvEscape(value instanceof Date ? value.toISOString() : value);
+          return escapeCsvCell(value instanceof Date ? value.toISOString() : value);
         }).join(',')
       );
       const csv = [CSV_HEADERS.join(','), ...rows].join('\n');

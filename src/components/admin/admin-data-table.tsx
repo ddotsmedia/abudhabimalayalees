@@ -1,6 +1,7 @@
 'use client';
 
 import { type ColumnDef, flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable, type SortingState } from '@tanstack/react-table';
+import { escapeCsvCell } from '@/lib/csv';
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, Download, Search } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -69,7 +70,7 @@ export function AdminDataTable<TData>({
 
   const exportCsv = () => {
     const visibleColumns = table.getVisibleLeafColumns().filter((c) => c.id !== 'actions');
-    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const esc = (v: unknown) => escapeCsvCell(v, { quoteAll: true });
     const header = visibleColumns.map((c) => esc(c.id)).join(',');
     const body = table
       .getFilteredRowModel()
