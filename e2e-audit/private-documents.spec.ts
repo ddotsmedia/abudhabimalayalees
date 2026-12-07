@@ -139,6 +139,6 @@ test.describe('private-documents', () => {
     const ok = await trpc(oCtx, 'businesses.requestVerification', { businessId: b.id, documents: [{ documentType: 'other', file: { filename: 'l.html', contentType: 'image/png', dataBase64: b64(PNG) } }] });
     expect(ok.ok, ok.message).toBe(true);
     const [row] = await sql`select file_url from business_documents where business_id = ${b.id}`;
-    expect(row.file_url).toMatch(/^private:business-documents/[0-9a-f-]{36}.png$/);
+    expect(row.file_url).toMatch(/^private:business-documents\/[0-9a-f-]{36}\.png$/);
   });
 });
