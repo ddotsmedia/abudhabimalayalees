@@ -29,10 +29,13 @@ test.describe('business-registration', () => {
     await page.getByLabel('Business phone').fill('050 123 4567');
     await page.getByLabel('Business email (optional)').fill('biz@example.com');
     await page.getByRole('checkbox', { name: /Privacy Policy/ }).check();
-    // hCaptcha test sitekey: ticking the checkbox inside the widget iframe always passes
-    const frame = page.frameLocator('iframe[src*="hcaptcha.com"][src*="checkbox"]').first();
-    await frame.locator('#checkbox').click({ timeout: 20000 });
-    await page.waitForTimeout(2500);
+    // The captcha widget needs hcaptcha.com; in CI we attach hCaptcha's documented test token to the request instead
+    // (the server still verifies it against the test secret).
+    await page.route('**/api/trpc/businesses.registerBusiness*', async (route) => {
+      const body = JSON.parse(route.request().postData() ?? '{}');
+      body.json = { ...body.json, captchaToken: CAPTCHA_OK };
+      await route.continue({ postData: JSON.stringify(body) });
+    });
     await page.getByRole('button', { name: /submit for review/i }).click();
     await expect(page.getByText(/your business was submitted/i)).toBeVisible({ timeout: 20000 });
     const [row] = await sql`select status, verification_status, phone, area from businesses where name = ${name}`;
@@ -112,8 +115,7 @@ test.describe('business-registration', () => {
     // /admin/import writes drafts; the publish control must exist somewhere in the mounted admin UI.
     await page.context().addCookies((await aCtx.cookies()).map((c) => ({ ...c })));
     await page.goto(BASE + '/admin/businesses', { waitUntil: 'networkidle' });
-    const html = await page.content();
-    expect(/publish/i.test(html), 'no "Publish" control on /admin/businesses').toBe(true);
+    await expect(page.getByRole('button', { name: /^(Un)?publish$/i }).first(), 'no Publish/Unpublish button on /admin/businesses').toBeVisible({ timeout: 15000 });
   });
 });
 

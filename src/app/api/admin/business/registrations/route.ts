@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
     const filter = searchParams.get("filter") || "all";
     const search = searchParams.get("search") || "";
 
-    if (!["all", "pending", "verified", "rejected"].includes(filter)) {
+    if (!["all", "pending", "verified", "rejected", "draft", "published"].includes(filter)) {
       return NextResponse.json({ success: false, error: "Invalid filter" }, { status: 400 });
     }
 
@@ -28,16 +28,20 @@ export async function GET(request: NextRequest) {
       address: businesses.address,
       emirate: businesses.emirate,
       verificationStatus: businesses.verificationStatus,
+      status: businesses.status,
       createdAt: businesses.createdAt,
     }).from(businesses);
 
     // Filter in-memory
     let filtered = rows;
     
-    if (filter !== "all") {
-      const statusMap = { pending: "unverified", verified: "verified", rejected: "rejected" };
-      const targetStatus = statusMap[filter as keyof typeof statusMap];
-      filtered = filtered.filter((r) => r.verificationStatus === targetStatus);
+    if (filter === "pending") {
+      // awaiting review = self-registered ("pending") or never-reviewed ("unverified")
+      filtered = filtered.filter((r) => r.verificationStatus === "pending" || r.verificationStatus === "unverified");
+    } else if (filter === "draft" || filter === "published") {
+      filtered = filtered.filter((r) => r.status === filter);
+    } else if (filter !== "all") {
+      filtered = filtered.filter((r) => r.verificationStatus === filter);
     }
 
     if (search.trim()) {
