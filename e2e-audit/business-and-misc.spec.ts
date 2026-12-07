@@ -29,15 +29,23 @@ test.describe('business-registration', () => {
     await page.getByLabel('Business phone').fill('050 123 4567');
     await page.getByLabel('Business email (optional)').fill('biz@example.com');
     await page.getByRole('checkbox', { name: /Privacy Policy/ }).check();
-    // The captcha widget needs hcaptcha.com; in CI we attach hCaptcha's documented test token to the request instead
-    // (the server still verifies it against the test secret).
-    await page.route('**/api/trpc/businesses.registerBusiness*', async (route) => {
-      const body = JSON.parse(route.request().postData() ?? '{}');
-      body.json = { ...body.json, captchaToken: CAPTCHA_OK };
-      await route.continue({ postData: JSON.stringify(body) });
-    });
-    await page.getByRole('button', { name: /submit for review/i }).click();
-    await expect(page.getByText(/your business was submitted/i)).toBeVisible({ timeout: 20000 });
+    // hCaptcha (test sitekey): tick the checkbox in the widget iframe. If the widget script can't load in this
+    // environment (no route to hcaptcha.com), the form correctly refuses to submit — fall back to the same
+    // mutation the form calls, with the documented test token, so the server side is still verified.
+    const widget = page.locator('iframe[src*="hcaptcha"]').first();
+    const widgetUp = await widget.waitFor({ timeout: 15000 }).then(() => true, () => false);
+    if (widgetUp) {
+      await page.frameLocator('iframe[src*="hcaptcha"]').first().locator('#checkbox').click({ timeout: 15000 });
+      await page.waitForTimeout(2500);
+      await page.getByRole('button', { name: /submit for review/i }).click();
+      await expect(page.getByText(/your business was submitted/i)).toBeVisible({ timeout: 20000 });
+    } else {
+      test.info().annotations.push({ type: 'captcha', description: 'hCaptcha widget did not load in CI; submitted via tRPC with the test token' });
+      await page.getByRole('button', { name: /submit for review/i }).click();
+      await expect(page.getByText(/complete the captcha/i), 'form must block submit without a captcha').toBeVisible();
+      const r = await trpc(oCtx, 'businesses.registerBusiness', { name, category: 'restaurant', area: 'Musaffah', address: 'Shop 3, Street 12', phone: '+971501234567', email: 'biz@example.com', captchaToken: CAPTCHA_OK });
+      expect(r.ok, r.message).toBe(true);
+    }
     const [row] = await sql`select status, verification_status, phone, area from businesses where name = ${name}`;
     expect(row, 'no businesses row created').toBeTruthy();
     expect(row.status).toBe('draft');
