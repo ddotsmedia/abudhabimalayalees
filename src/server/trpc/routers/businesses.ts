@@ -11,6 +11,7 @@ import { AMENITY_VALUES } from '@/lib/business-amenities';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { savePrivateFile, PrivateUploadError, signedPrivateUrl } from '@/lib/private-storage';
 import { suggestBusinessCategory } from '@/lib/ai/business-category-suggester';
+import { enforceAiRateLimit } from '@/lib/ai-rate-limit';
 import { suggestBusinessCategoryFromTree, type CategoryLeaf } from '@/lib/ai/business-category-tree-suggester';
 import { generateBusinessDescription as generateBusinessDescriptionAi } from '@/lib/ai/business-description-generator';
 import { isValidIban } from '@/lib/iban-validation';
@@ -40,6 +41,8 @@ import { awardBadgesForUser } from '@/lib/badges/award-engine';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
+const REVIEW_SUBMIT_LIMIT = 10;
+const REVIEW_SUBMIT_WINDOW_SECONDS = 60 * 60;
 const MAX_LICENSE_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 // Advanced Business Directory Listing Page -- owner-editable structured
@@ -1136,7 +1139,8 @@ export const businessesRouter = createTRPCRouter({
   // account registration form the same way `search.parseNaturalLanguageQuery`
   // is public, and there's nothing per-caller-sensitive about classifying
   // a plain business name string.
-  suggestCategory: publicProcedure.input(z.object({ name: z.string().trim().min(1).max(200) })).query(async ({ input }) => {
+  suggestCategory: publicProcedure.input(z.object({ name: z.string().trim().min(1).max(200) })).query(async ({ ctx, input }) => {
+    await enforceAiRateLimit('business-category', ctx.clientIp ?? 'unknown');
     return suggestBusinessCategory(input.name);
   }),
 
@@ -1254,6 +1258,7 @@ export const businessesRouter = createTRPCRouter({
   // hierarchical tree and returns a leaf id the new `CategoryTreeSelect`
   // can actually select. Public, same posture as `suggestCategory`.
   suggestBusinessCategory: publicProcedure.input(z.object({ name: z.string().trim().min(1).max(200) })).query(async ({ ctx, input }) => {
+    await enforceAiRateLimit('business-category-tree', ctx.clientIp ?? 'unknown');
     const rows = await ctx.db.select({ id: businessCategories.id, name: businessCategories.name, parentId: businessCategories.parentId }).from(businessCategories);
     const byId = new Map(rows.map((r) => [r.id, r]));
     const hasChildren = new Set(rows.filter((r) => r.parentId).map((r) => r.parentId!));
@@ -1281,7 +1286,8 @@ export const businessesRouter = createTRPCRouter({
   // business (or even the account, in the pre-auth case) exists.
   generateBusinessDescription: publicProcedure
     .input(z.object({ category: z.string().trim().min(1).max(200), name: z.string().trim().min(1).max(200) }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      await enforceAiRateLimit('business-description', ctx.clientIp ?? 'unknown');
       const description = await generateBusinessDescriptionAi(input.category, input.name);
       return { description };
     }),
@@ -2640,6 +2646,16 @@ export const businessesRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      // Per-user review spam control (REGISTRATION-AUDIT FIX-PLAN 5): 10/hour.
+      // Checked before any lookup so a scripted loop burns the budget fast.
+      const reviewRateLimit = await checkRateLimit(`business-review:user:${ctx.userId}`, REVIEW_SUBMIT_LIMIT, REVIEW_SUBMIT_WINDOW_SECONDS);
+      if (!reviewRateLimit.allowed) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: `You've submitted too many reviews recently. Please try again in about ${formatRetryAfter(reviewRateLimit.retryAfterSeconds)}.`,
+        });
+      }
+
       const [business] = await ctx.db.select({ ownerId: businesses.ownerId, name: businesses.name }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
       if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
       if (business.ownerId === ctx.userId) {

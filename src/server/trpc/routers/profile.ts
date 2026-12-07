@@ -13,6 +13,7 @@ import { computeCompletenessScore, buildCompletenessBreakdown, MAX_ACHIEVABLE_CO
 import { computeBusinessCompletenessScore, buildBusinessCompletenessBreakdown, MAX_ACHIEVABLE_BUSINESS_COMPLETENESS } from '@/lib/business-completeness';
 import { isAiConfigured, generateProfileSuggestions, buildProfileSnapshot } from '@/lib/ai/profile-optimizer';
 import { generateProfileSummary } from '@/lib/ai/profile-summary';
+import { enforceAiRateLimit } from '@/lib/ai-rate-limit';
 import { computeSkillRecommendations } from '@/lib/skill-recommendations';
 import { calculateAndLogProfileStrength } from '@/lib/profile-strength';
 import { exportProfile, EXPORT_FORMAT_VALUES } from '@/lib/profile-export';
@@ -556,6 +557,7 @@ export const profileRouter = createTRPCRouter({
     const snapshot = await buildProfileSnapshot(ctx.db, memberRow.id);
     if (!snapshot) return { hasProfile: false as const, configured: true as const, suggestions: [] as ProfileSuggestion[], generatedAt: null };
 
+    await enforceAiRateLimit('profile-suggestions', ctx.userId);
     const suggestions = await generateProfileSuggestions(snapshot);
     const generatedAt = new Date();
     await ctx.db
@@ -633,6 +635,7 @@ export const profileRouter = createTRPCRouter({
       const snapshot = await buildProfileSnapshot(ctx.db, memberRow.id);
       if (!snapshot) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
 
+      await enforceAiRateLimit('profile-summary', ctx.userId);
       const summary = await generateProfileSummary({
         careerLevel: input?.careerLevel ?? snapshot.careerLevel,
         occupation: snapshot.occupation,
