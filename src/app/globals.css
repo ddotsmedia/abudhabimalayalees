@@ -247,6 +247,10 @@
   --color-v2-green-tint: #e7f5ee;
   --color-v2-gold: #f2b33d;
   --color-v2-gold-tint: #fff4dc;
+  --color-v2-teal: #0b6e7a;
+  --color-v2-teal-hover: #085560;
+  --color-v2-teal-tint: #e3f4f6;
+  --color-v2-red: #b42318;
 }
 .v2-head { font-family: var(--v2-head), system-ui, sans-serif; }
 .v2-body { font-family: var(--v2-body), system-ui, sans-serif; }

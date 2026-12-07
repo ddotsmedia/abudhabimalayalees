@@ -9,6 +9,7 @@ import { v2FontVars } from '@/components/v2/fonts';
 
 const NAV = [
   { label: 'Directory', href: '/directory' },
+  { label: 'Healthcare', href: '/healthcare' },
   { label: 'Businesses', href: '/business-directory' },
   { label: 'Jobs', href: '/jobs' },
   { label: 'Events', href: '/events' },
