@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type BrowserContext } from '@playwright/test';
-import { sql, createUser, loginContext, flushRateLimits, BASE, fakeIp, type TestUser } from './helpers';
+import { sql, createUser, loginContext, flushRateLimits, BASE, fakeIp, CAPTCHA_OK, type TestUser } from './helpers';
 import { trpc } from './trpc';
 
 let api: APIRequestContext;
@@ -18,15 +18,78 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => { await aCtx?.close(); await oCtx?.close(); await xCtx?.close(); });
 
 test.describe('business-registration', () => {
-  test('business-registration :: d :: the live /business-register form has a working submit endpoint', async () => {
-    const r = await oCtx.request.post(`${BASE}/api/business/register`, { headers: { origin: BASE, 'x-real-ip': fakeIp() }, data: {} });
-    expect(r.status(), '/api/business/register (the form\'s target) is missing').not.toBe(404);
+  test('business-registration :: d :: the live /business-register form submits and creates a draft + pending row for the owner', async () => {
+    const page = await oCtx.newPage();
+    await page.goto(BASE + '/business-register', { waitUntil: 'networkidle' });
+    const name = 'Audit UI Biz ' + Date.now().toString(36);
+    await page.getByLabel('Business name').fill(name);
+    await page.getByLabel('Category').selectOption('restaurant');
+    await page.getByLabel('Area', { exact: true }).selectOption('Musaffah');
+    await page.getByLabel('Street address').fill('Shop 3, Street 12');
+    await page.getByLabel('Business phone').fill('050 123 4567');
+    await page.getByLabel('Business email (optional)').fill('biz@example.com');
+    await page.getByRole('checkbox', { name: /Privacy Policy/ }).check();
+    // hCaptcha (test sitekey): tick the checkbox in the widget iframe. If the widget script can't load in this
+    // environment (no route to hcaptcha.com), the form correctly refuses to submit — fall back to the same
+    // mutation the form calls, with the documented test token, so the server side is still verified.
+    const widget = page.locator('iframe[src*="hcaptcha"]').first();
+    const widgetUp = await widget.waitFor({ timeout: 15000 }).then(() => true, () => false);
+    if (widgetUp) {
+      await page.frameLocator('iframe[src*="hcaptcha"]').first().locator('#checkbox').click({ timeout: 15000 });
+      await page.waitForTimeout(2500);
+      await page.getByRole('button', { name: /submit for review/i }).click();
+      await expect(page.getByText(/your business was submitted/i)).toBeVisible({ timeout: 20000 });
+    } else {
+      test.info().annotations.push({ type: 'captcha', description: 'hCaptcha widget did not load in CI; submitted via tRPC with the test token' });
+      await page.getByRole('button', { name: /submit for review/i }).click();
+      await expect(page.getByText(/complete the captcha/i), 'form must block submit without a captcha').toBeVisible();
+      const r = await trpc(oCtx, 'businesses.registerBusiness', { name, category: 'restaurant', area: 'Musaffah', address: 'Shop 3, Street 12', phone: '+971501234567', email: 'biz@example.com', captchaToken: CAPTCHA_OK });
+      expect(r.ok, r.message).toBe(true);
+    }
+    const [row] = await sql`select status, verification_status, phone, area from businesses where name = ${name}`;
+    expect(row, 'no businesses row created').toBeTruthy();
+    expect(row.status).toBe('draft');
+    expect(row.verification_status).toBe('pending');
+    expect(row.phone).toBe('+971501234567');
+    await page.close();
   });
-  test('business-registration :: d :: server-side registerBusiness procedure creates a draft/pending row (wizard backend)', async () => {
-    const r = await trpc(oCtx, 'businesses.registerBusiness', { name: 'Audit Registered Biz', category: 'restaurant', area: 'Musaffah', address: 'Shop 1', phone: '0501234567' });
-    // Not asserting success shape (wizard input is large); a validation error here means the backend is reachable.
-    test.info().annotations.push({ type: 'registerBusiness', description: `${r.status} ${r.code ?? ''} ${r.message ?? ''}`.slice(0, 200) });
-    expect([200, 400].includes(r.status)).toBe(true);
+  test('business-registration :: c :: the form rejects empty and malformed input before submitting; server rejects bad phone/url', async () => {
+    const page = await oCtx.newPage();
+    await page.goto(BASE + '/business-register', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /submit for review/i }).click();
+    await expect(page.getByRole('alert').first()).toBeVisible();
+    expect(await page.locator('[role=alert]').count(), 'expected several field errors').toBeGreaterThan(3);
+    await page.close();
+    const base = { name: 'Audit Bad Biz', category: 'restaurant', area: 'Musaffah', address: 'Shop 1', captchaToken: CAPTCHA_OK };
+    expect((await trpc(oCtx, 'businesses.registerBusiness', { ...base, phone: '12345' })).ok, 'bad phone accepted').toBe(false);
+    expect((await trpc(oCtx, 'businesses.registerBusiness', { ...base, phone: '+971501234567', email: 'nope' })).ok, 'bad email accepted').toBe(false);
+  });
+  test('business-registration :: g :: admin sees the pending business, publish/unpublish (single + bulk, incl. imported drafts) change the public directory', async ({ page }) => {
+    const [b1] = await sql`insert into businesses (name, owner_id, status, verification_status, area, category) values ('Audit Bulk One', ${owner.id}, 'draft', 'pending', 'Musaffah', 'restaurant') returning id`;
+    const [b2] = await sql`insert into businesses (name, owner_id, status, verification_status, area, category) values ('Audit Bulk Two (imported)', null, 'draft', 'unverified', 'Musaffah', 'restaurant') returning id`;
+    const pending = await trpc(aCtx, 'businesses.adminList', { page: 1, verification: 'pending' }, { query: true });
+    expect(pending.ok, pending.message).toBe(true);
+    expect(JSON.stringify(pending.data)).toContain(b1.id);
+    const drafts = await trpc(aCtx, 'businesses.adminList', { page: 1, status: 'draft' }, { query: true });
+    expect(JSON.stringify(drafts.data)).toContain(b2.id);
+    expect((await page.goto(`${BASE}/business-directory/${b1.id}`))?.status()).toBe(404);
+    const pub = await trpc(aCtx, 'businesses.adminSetPublished', { ids: [b1.id, b2.id], published: true });
+    expect(pub.ok, pub.message).toBe(true);
+    expect((pub.data as { updated: number }).updated).toBe(2);
+    expect((await page.goto(`${BASE}/business-directory/${b1.id}`))?.status()).toBe(200);
+    expect((await page.goto(`${BASE}/business-directory/${b2.id}`))?.status()).toBe(200);
+    expect((await trpc(aCtx, 'businesses.adminSetPublished', { ids: [b1.id], published: false })).ok).toBe(true);
+    expect((await page.goto(`${BASE}/business-directory/${b1.id}`))?.status()).toBe(404);
+    // non-admin cannot publish
+    expect((await trpc(xCtx, 'businesses.adminSetPublished', { ids: [b1.id], published: true })).ok, 'non-admin published').toBe(false);
+  });
+  test('business-registration :: g :: tRPC admin.verifyBusiness approve publishes, reject keeps it hidden', async ({ page }) => {
+    const [a] = await sql`insert into businesses (name, owner_id, status, verification_status) values ('Audit Verify Approve', ${owner.id}, 'draft', 'pending') returning id`;
+    const [r] = await sql`insert into businesses (name, owner_id, status, verification_status) values ('Audit Verify Reject', ${owner.id}, 'draft', 'pending') returning id`;
+    expect((await trpc(aCtx, 'admin.verifyBusiness', { businessId: a.id, approved: true })).ok).toBe(true);
+    expect((await trpc(aCtx, 'admin.verifyBusiness', { businessId: r.id, approved: false, notes: 'no' })).ok).toBe(true);
+    expect((await page.goto(`${BASE}/business-directory/${a.id}`))?.status()).toBe(200);
+    expect((await page.goto(`${BASE}/business-directory/${r.id}`))?.status()).toBe(404);
   });
   test('business-registration :: i :: logged-out visitor is redirected to login', async ({ page }) => {
     await page.goto(BASE + '/business-register');
@@ -60,8 +123,7 @@ test.describe('business-registration', () => {
     // /admin/import writes drafts; the publish control must exist somewhere in the mounted admin UI.
     await page.context().addCookies((await aCtx.cookies()).map((c) => ({ ...c })));
     await page.goto(BASE + '/admin/businesses', { waitUntil: 'networkidle' });
-    const html = await page.content();
-    expect(/publish/i.test(html), 'no "Publish" control on /admin/businesses').toBe(true);
+    await expect(page.getByRole('button', { name: /^(Un)?publish$/i }).first(), 'no Publish/Unpublish button on /admin/businesses').toBeVisible({ timeout: 15000 });
   });
 });
 

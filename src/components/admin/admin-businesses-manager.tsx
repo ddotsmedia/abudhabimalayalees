@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Search, Pencil, Trash2, Building2, ShieldCheck } from 'lucide-react';
+import { Search, Pencil, Trash2, Building2, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ColumnDef } from '@tanstack/react-table';
 import { trpc } from '@/lib/trpc/client';
@@ -89,6 +89,8 @@ export function AdminBusinessesManager() {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'published' | 'pending'>('all');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Business | null>(null);
   const [reviewingLicense, setReviewingLicense] = useState<Business | null>(null);
   const [reviewingVerification, setReviewingVerification] = useState<Business | null>(null);
@@ -102,7 +104,24 @@ export function AdminBusinessesManager() {
     return () => clearTimeout(id);
   }, [searchInput]);
 
-  const { data, isLoading } = trpc.businesses.adminList.useQuery({ page, search: search || undefined });
+  const { data, isLoading } = trpc.businesses.adminList.useQuery({
+    page,
+    search: search || undefined,
+    status: statusFilter === 'draft' || statusFilter === 'published' ? statusFilter : undefined,
+    verification: statusFilter === 'pending' ? 'pending' : undefined,
+  });
+  const setPublished = trpc.businesses.adminSetPublished.useMutation({
+    onSuccess: (r, vars) => {
+      utils.businesses.adminList.invalidate();
+      setSelected(new Set());
+      toast.success(`${r.updated} business${r.updated === 1 ? '' : 'es'} ${vars.published ? 'published' : 'unpublished'}`);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const pageIds = (data?.items ?? []).map((b) => b.id);
+  const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+  const toggleOne = (id: string) => setSelected((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(pageIds));
 
   const updateBusiness = trpc.businesses.adminUpdate.useMutation({
     onSuccess: () => {
@@ -124,6 +143,12 @@ export function AdminBusinessesManager() {
   // Splits the old single crammed status line (category · area · status
   // · verification · tier · license) into real columns.
   const columns: ColumnDef<Business, unknown>[] = [
+    {
+      id: 'select',
+      header: () => <input type="checkbox" aria-label="Select all on this page" checked={allSelected} onChange={toggleAll} className="size-4" />,
+      enableSorting: false,
+      cell: ({ row }) => <input type="checkbox" aria-label={`Select ${row.original.name}`} checked={selected.has(row.original.id)} onChange={() => toggleOne(row.original.id)} className="size-4" />,
+    },
     {
       id: 'name',
       accessorKey: 'name',
@@ -184,6 +209,10 @@ export function AdminBusinessesManager() {
               <ShieldCheck className="size-3.5" />
               Compliance
             </Button>
+            <Button variant="outline" size="sm" disabled={setPublished.isPending} onClick={() => setPublished.mutate({ ids: [b.id], published: b.status !== 'published' })}>
+              {b.status === 'published' ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+              {b.status === 'published' ? 'Unpublish' : 'Publish'}
+            </Button>
             <Button variant="outline" size="sm" onClick={() => setEditing(b)}>
               <Pencil className="size-3.5" />
               Edit
@@ -222,6 +251,23 @@ export function AdminBusinessesManager() {
           onChange={(e) => setSearchInput(e.target.value)}
           className="h-10 rounded-lg bg-card pl-9 text-sm"
         />
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <label htmlFor="biz-status-filter" className="text-sm text-text-secondary">Show</label>
+        <select id="biz-status-filter" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value as typeof statusFilter); setPage(1); setSelected(new Set()); }} className="h-10 rounded-lg border border-border bg-card px-3 text-sm">
+          <option value="all">All businesses</option>
+          <option value="pending">Awaiting review</option>
+          <option value="draft">Drafts (not public)</option>
+          <option value="published">Published</option>
+        </select>
+        {selected.size > 0 && (
+          <>
+            <span className="text-sm text-text-secondary">{selected.size} selected</span>
+            <Button size="sm" disabled={setPublished.isPending} onClick={() => setPublished.mutate({ ids: [...selected], published: true })}>Publish selected</Button>
+            <Button size="sm" variant="outline" disabled={setPublished.isPending} onClick={() => setPublished.mutate({ ids: [...selected], published: false })}>Unpublish selected</Button>
+          </>
+        )}
       </div>
 
       <AdminDataTable columns={columns} data={data?.items ?? []} loading={isLoading} emptyMessage="No businesses match." emptyIcon={Building2} exportFilename="businesses" />

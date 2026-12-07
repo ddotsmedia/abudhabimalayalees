@@ -10,7 +10,6 @@ import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_TYPE_VALUES, BUS
 import { AMENITY_VALUES } from '@/lib/business-amenities';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
 import { savePrivateFile, PrivateUploadError, signedPrivateUrl } from '@/lib/private-storage';
-import { runOcr } from '@/lib/ocr';
 import { suggestBusinessCategory } from '@/lib/ai/business-category-suggester';
 import { suggestBusinessCategoryFromTree, type CategoryLeaf } from '@/lib/ai/business-category-tree-suggester';
 import { generateBusinessDescription as generateBusinessDescriptionAi } from '@/lib/ai/business-description-generator';
@@ -20,6 +19,7 @@ import { encryptVaultString } from '@/lib/vault-encryption';
 import { isValidUaeLicenseNumberFormat, normalizeLicenseNumber } from '@/lib/uae-license-number';
 import { isSimilarName } from '@/lib/string-similarity';
 import { indexBusiness, deleteBusinessFromIndex } from '@/lib/algolia';
+import { BUSINESS_VERIFICATION_STATUS_VALUES } from '@/server/db/schema/enums';
 import { resolveRichTextFields } from '@/lib/sanitize-html';
 import { mapCategoryTreeToLegacy } from '@/lib/business-category-tree-legacy-map';
 import { setBusinessBadge } from '@/lib/badges';
@@ -640,11 +640,9 @@ export const businessesRouter = createTRPCRouter({
           throw e;
         }
 
-        const ocrFields = doc.documentType === 'license' ? (await runOcr(buffer)).fields : undefined;
-
         const [row] = await ctx.db
           .insert(businessDocuments)
-          .values({ businessId: input.businessId, documentType: doc.documentType, fileUrl, ocrExtractedData: ocrFields })
+          .values({ businessId: input.businessId, documentType: doc.documentType, fileUrl })
           .returning();
         inserted.push(row);
       }
@@ -2479,17 +2477,37 @@ export const businessesRouter = createTRPCRouter({
   // to published — adminUpdate exposes that as a normal field edit, no
   // dedicated approve/reject procedure invented (Phase 7 task 5,
   // BLOCKERS.md).
+  // Publish / unpublish one or many businesses (including admin-imported drafts). Audit-logged by adminProcedure.
+  adminSetPublished: adminProcedure
+    .input(z.object({ ids: z.array(z.string().uuid()).min(1).max(200), published: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const updated = await ctx.db
+        .update(businesses)
+        .set({ status: input.published ? 'published' : 'draft', updatedAt: new Date() })
+        .where(inArray(businesses.id, input.ids))
+        .returning({ id: businesses.id });
+      for (const row of updated) void indexBusiness(row.id);
+      return { updated: updated.length };
+    }),
+
   adminList: adminProcedure
     .input(
       z.object({
         page: z.number().int().min(1).default(1),
         search: z.string().trim().max(100).optional(),
+        status: z.enum(['draft', 'published']).optional(),
+        verification: z.enum(BUSINESS_VERIFICATION_STATUS_VALUES).optional(),
       })
     )
     .query(async ({ ctx, input }) => {
-      const where = input.search
+      const textWhere = input.search
         ? or(ilike(businesses.name, `%${input.search}%`), ilike(businesses.area, `%${input.search}%`))
         : undefined;
+      const where = and(
+        textWhere,
+        input.status ? eq(businesses.status, input.status) : undefined,
+        input.verification ? eq(businesses.verificationStatus, input.verification) : undefined
+      );
 
       const [rows, totalRows] = await Promise.all([
         ctx.db

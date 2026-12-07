@@ -28,6 +28,8 @@ Merged recently: #58–#68 (Jobs/Events, Community, registration, healthcare sch
    5. Security P2 — email enumeration, pwa.subscribe SSRF allowlist, admin REST routes → audit log.
    6. Listing abuse controls — rate limits (jobs/classifieds/events/reviews), http/https-only URLs, adm-group duplicate check, event end ≥ start, /events/new, profile phone normalisation.
    7. Forms UX — labels, inline errors (validate before captcha), contact form; then make audit-e2e required.
+   8. **Job applications backend + employer resume access** (NEW, after batch 7) — apply form + `job_applications` table; resumes stay private; visible to the owner, admins, and the employer ONLY for applications made to their own job (signed-URL route, scoped by application).
+   Done so far: #71 (batch 1, private documents + migration; legacy test files moved to private-uploads/_legacy-orphans).
    Then continue with item 1 below.
 1. **H3 production verification** (#68 merged) — empty state on production (desktop + 390), `/doctors` → `/healthcare`, live image = main HEAD.
 2. **AUDIT — all registration + listing functions** (report first, fixes after as separate PRs, WAIT POINT each; no submissions/accounts/uploads on production). Output: `docs/REGISTRATION-AUDIT.md` (flow × checks a–k matrix, findings P1/P2/P3, FIX-PLAN batches) from (1) code inventory `docs/audit/INVENTORY.md`, (2) E2E in CI `audit-e2e.yml` on Postgres + Redis service containers (never against production), (3) production read-only page/link sweep. **STOP after the report — you approve the fix order.**

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Loader, ChevronDown, Check, X, Trash2 } from "lucide-react";
+import { Loader, ChevronDown, Check, X, Eye, EyeOff } from "lucide-react";
+import { trpc } from "@/lib/trpc/client";
 
 interface Business {
   id: string;
@@ -15,6 +16,7 @@ interface Business {
   address: string | null;
   emirate: string | null;
   verificationStatus: string;
+  status: "draft" | "published";
   createdAt: string | null;
 }
 
@@ -26,7 +28,7 @@ interface Toast {
 
 export default function BusinessApprovalsPanel() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
-  const [filter, setFilter] = useState<"all" | "pending" | "verified" | "rejected">("all");
+  const [filter, setFilter] = useState<"all" | "pending" | "verified" | "rejected" | "draft" | "published">("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -35,6 +37,18 @@ export default function BusinessApprovalsPanel() {
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const setPublished = trpc.businesses.adminSetPublished.useMutation();
+
+  const publish = async (ids: string[], published: boolean) => {
+    try {
+      const r = await setPublished.mutateAsync({ ids, published });
+      addToast(`${r.updated} business${r.updated === 1 ? "" : "es"} ${published ? "published" : "unpublished"}`, "success");
+      setBusinesses((prev) => prev.map((b) => (ids.includes(b.id) ? { ...b, status: published ? "published" : "draft" } : b)));
+      setSelectedIds(new Set());
+    } catch (e) {
+      addToast(e instanceof Error ? e.message : "Failed to update", "error");
+    }
+  };
 
   useEffect(() => {
     fetchBusinesses();
@@ -78,7 +92,7 @@ export default function BusinessApprovalsPanel() {
       const data = await res.json();
       if (data.success) {
         addToast("Business approved", "success");
-        setBusinesses((prev) => prev.map((b) => b.id === id ? { ...b, verificationStatus: "verified" } : b));
+        setBusinesses((prev) => prev.map((b) => b.id === id ? { ...b, verificationStatus: "verified", status: "published" } : b));
       } else {
         addToast(data.error || "Failed to approve", "error");
       }
@@ -104,7 +118,7 @@ export default function BusinessApprovalsPanel() {
       const data = await res.json();
       if (data.success) {
         addToast("Business rejected", "success");
-        setBusinesses((prev) => prev.map((b) => b.id === id ? { ...b, verificationStatus: "rejected" } : b));
+        setBusinesses((prev) => prev.map((b) => b.id === id ? { ...b, verificationStatus: "rejected", status: "draft" } : b));
         setRejectingId(null);
         setRejectReason("");
       } else {
@@ -190,21 +204,31 @@ export default function BusinessApprovalsPanel() {
       <div className="flex gap-4 mb-6">
         <input
           type="text"
+          aria-label="Search businesses"
           placeholder="Search by name or email..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           className="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
         <select
+          aria-label="Filter businesses"
           value={filter}
           onChange={(e) => setFilter(e.target.value as any)}
           className="px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
           <option value="all">All</option>
-          <option value="pending">Pending</option>
+          <option value="pending">Awaiting review</option>
           <option value="verified">Verified</option>
           <option value="rejected">Rejected</option>
+          <option value="draft">Drafts (not public)</option>
+          <option value="published">Published</option>
         </select>
+        {selectedIds.size > 0 && (
+          <>
+            <button onClick={() => publish([...selectedIds], true)} disabled={setPublished.isPending} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-400">Publish selected ({selectedIds.size})</button>
+            <button onClick={() => publish([...selectedIds], false)} disabled={setPublished.isPending} className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 disabled:bg-gray-400">Unpublish selected</button>
+          </>
+        )}
         {selectedIds.size > 0 && (
           <button
             onClick={handleBulkApprove}
@@ -225,6 +249,7 @@ export default function BusinessApprovalsPanel() {
               <th className="px-4 py-3 text-left">
                 <input
                   type="checkbox"
+                  aria-label="Select all"
                   checked={selectedIds.size === businesses.length && businesses.length > 0}
                   onChange={toggleSelectAll}
                   className="cursor-pointer"
@@ -234,7 +259,8 @@ export default function BusinessApprovalsPanel() {
               <th className="px-4 py-3 text-left font-semibold">Email</th>
               <th className="px-4 py-3 text-left font-semibold">Phone</th>
               <th className="px-4 py-3 text-left font-semibold">Category</th>
-              <th className="px-4 py-3 text-left font-semibold">Status</th>
+              <th className="px-4 py-3 text-left font-semibold">Verification</th>
+              <th className="px-4 py-3 text-left font-semibold">Listing</th>
               <th className="px-4 py-3 text-left font-semibold">Date</th>
               <th className="px-4 py-3 text-left font-semibold">Actions</th>
             </tr>
@@ -245,6 +271,7 @@ export default function BusinessApprovalsPanel() {
                 <td className="px-4 py-3">
                   <input
                     type="checkbox"
+                    aria-label={`Select ${business.name ?? "business"}`}
                     checked={selectedIds.has(business.id)}
                     onChange={() => toggleSelect(business.id)}
                     className="cursor-pointer"
@@ -259,9 +286,10 @@ export default function BusinessApprovalsPanel() {
                     {business.verificationStatus}
                   </span>
                 </td>
+                <td className="px-4 py-3 text-sm">{business.status === "published" ? "Published" : "Draft"}</td>
                 <td className="px-4 py-3 text-sm">{business.createdAt ? new Date(business.createdAt).toLocaleDateString() : "N/A"}</td>
                 <td className="px-4 py-3 space-x-2 flex">
-                  {business.verificationStatus === "unverified" && (
+                  {(business.verificationStatus === "unverified" || business.verificationStatus === "pending") && (
                     <>
                       <button
                         onClick={() => handleApprove(business.id)}
@@ -279,6 +307,16 @@ export default function BusinessApprovalsPanel() {
                     </>
                   )}
                   <button
+                    onClick={() => publish([business.id], business.status !== "published")}
+                    disabled={setPublished.isPending}
+                    title={business.status === "published" ? "Unpublish" : "Publish"}
+                    className="px-2 py-1 bg-gray-700 text-white text-xs rounded hover:bg-gray-800 disabled:bg-gray-400 inline-flex items-center gap-1"
+                  >
+                    {business.status === "published" ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                    {business.status === "published" ? "Unpublish" : "Publish"}
+                  </button>
+                  <button
+                    aria-label="Show details"
                     onClick={() => setExpandedId(expandedId === business.id ? null : business.id)}
                     className="px-2 py-1 bg-blue-500 text-white text-xs rounded hover:bg-blue-600"
                   >

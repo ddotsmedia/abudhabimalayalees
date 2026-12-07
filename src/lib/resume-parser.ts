@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { isAiConfigured, AI_MODEL } from '@/lib/ai/profile-optimizer';
-import { runOcr } from '@/lib/ocr';
 
 // Advanced Professional Registration Form — Step 2's "Resume/CV Upload"
 // AI extraction. Text extraction is format-specific (pdf-parse/mammoth/
@@ -82,9 +81,9 @@ async function extractTextFromDocx(buffer: Buffer): Promise<string> {
   return result.value;
 }
 
-async function extractTextFromImage(buffer: Buffer): Promise<string> {
-  const { rawText } = await runOcr(buffer);
-  return rawText;
+// Image resumes are stored but not machine-read (OCR was removed); the member fills the profile in by hand.
+async function extractTextFromImage(_buffer: Buffer): Promise<string> {
+  return '';
 }
 
 async function extractRawText(buffer: Buffer, contentType: (typeof SUPPORTED_RESUME_MIME_TYPES)[number]): Promise<string> {

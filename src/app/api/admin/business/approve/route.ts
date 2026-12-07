@@ -56,6 +56,7 @@ export async function POST(request: NextRequest) {
     await db.update(businesses)
       .set({
         verificationStatus: newVerificationStatus,
+        status: body.action === "approve" ? "published" : "draft",
         updatedAt: new Date(),
       })
       .where(eq(businesses.id, body.businessId));
