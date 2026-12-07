@@ -9,6 +9,7 @@ import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/ser
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_TYPE_VALUES, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES, BUSINESS_OWNER_DESIGNATION_VALUES, PRICE_TIER_VALUES } from '@/server/db/schema/enums';
 import { AMENITY_VALUES } from '@/lib/business-amenities';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
+import { savePrivateFile, PrivateUploadError, signedPrivateUrl } from '@/lib/private-storage';
 import { runOcr } from '@/lib/ocr';
 import { suggestBusinessCategory } from '@/lib/ai/business-category-suggester';
 import { suggestBusinessCategoryFromTree, type CategoryLeaf } from '@/lib/ai/business-category-tree-suggester';
@@ -572,11 +573,13 @@ export const businessesRouter = createTRPCRouter({
       // path alone can reveal upload timing) is only the owner's
       // business.
       const documents = isOwner
-        ? await ctx.db
-            .select({ id: businessDocuments.id, documentType: businessDocuments.documentType, fileUrl: businessDocuments.fileUrl, uploadDate: businessDocuments.uploadDate })
-            .from(businessDocuments)
-            .where(eq(businessDocuments.businessId, input.businessId))
-            .orderBy(desc(businessDocuments.uploadDate))
+        ? (
+            await ctx.db
+              .select({ id: businessDocuments.id, documentType: businessDocuments.documentType, fileUrl: businessDocuments.fileUrl, uploadDate: businessDocuments.uploadDate })
+              .from(businessDocuments)
+              .where(eq(businessDocuments.businessId, input.businessId))
+              .orderBy(desc(businessDocuments.uploadDate))
+          ).map((d) => ({ ...d, fileUrl: signedPrivateUrl(d.fileUrl, ctx.userId ?? '') ?? '' }))
         : [];
 
       return {
@@ -629,9 +632,13 @@ export const businessesRouter = createTRPCRouter({
           throw new TRPCError({ code: 'PAYLOAD_TOO_LARGE', message: 'Each file must be 10MB or smaller' });
         }
 
-        const ext = doc.file.contentType === 'image/png' ? 'png' : 'jpg';
-        const key = `business-documents/${randomUUID()}.${ext}`;
-        const fileUrl = await uploadBuffer(buffer, key, doc.file.contentType);
+        let fileUrl: string;
+        try {
+          fileUrl = (await savePrivateFile(buffer, { folder: 'business-documents', maxBytes: MAX_LICENSE_UPLOAD_BYTES, allowed: ['image/jpeg', 'image/png'] })).ref;
+        } catch (e) {
+          if (e instanceof PrivateUploadError) throw new TRPCError({ code: e.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'BAD_REQUEST', message: e.message });
+          throw e;
+        }
 
         const ocrFields = doc.documentType === 'license' ? (await runOcr(buffer)).fields : undefined;
 
@@ -1891,7 +1898,8 @@ export const businessesRouter = createTRPCRouter({
       if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
       if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
 
-      return ctx.db.select().from(businessDocuments).where(eq(businessDocuments.businessId, input.businessId)).orderBy(desc(businessDocuments.uploadDate));
+      const rows = await ctx.db.select().from(businessDocuments).where(eq(businessDocuments.businessId, input.businessId)).orderBy(desc(businessDocuments.uploadDate));
+      return rows.map((d) => ({ ...d, fileUrl: signedPrivateUrl(d.fileUrl, ctx.userId) ?? '' }));
     }),
 
   // Step 4's "I confirm this data is correct" checkbox. Owner-only;

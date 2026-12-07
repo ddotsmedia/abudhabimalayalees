@@ -4,7 +4,8 @@ import { eq } from 'drizzle-orm';
 import { auth } from '@/lib/auth';
 import { db } from '@/server/db';
 import { businesses, businessOwners } from '@/server/db/schema';
-import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
+import { savePrivateFile, deletePrivateFile, PrivateUploadError } from '@/lib/private-storage';
+import { deleteStoredFile } from '@/lib/storage';
 import { runOwnerIdOcr } from '@/lib/owner-id-ocr';
 import { extractOwnerIdDataWithVision } from '@/lib/ai/owner-id-vision-extractor';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
@@ -60,25 +61,20 @@ export async function POST(request: Request) {
   if (!business) return NextResponse.json({ error: 'Business not found.' }, { status: 404 });
   if (business.ownerId !== session.user.id) return NextResponse.json({ error: 'Not your business.' }, { status: 403 });
 
-  const ext = MIME_TO_EXT[file.type];
-  if (!ext) {
-    return NextResponse.json({ error: 'Only JPEG or PNG files are supported.' }, { status: 400 });
-  }
-  if (file.size === 0) return NextResponse.json({ error: 'The file is empty.' }, { status: 400 });
-  if (file.size > MAX_ID_BYTES) {
-    return NextResponse.json({ error: 'File must be 10MB or smaller.' }, { status: 413 });
-  }
-
   const buffer = Buffer.from(await file.arrayBuffer());
-  if (!matchesMagicBytes(buffer, file.type)) {
-    return NextResponse.json({ error: 'File content does not match its declared type.' }, { status: 400 });
+  let idDocumentUrl: string;
+  let detectedMime: string;
+  try {
+    const saved = await savePrivateFile(buffer, { folder: 'owner-id-documents', maxBytes: MAX_ID_BYTES, allowed: ['image/jpeg', 'image/png'] });
+    idDocumentUrl = saved.ref;
+    detectedMime = saved.mime;
+  } catch (e) {
+    if (e instanceof PrivateUploadError) return NextResponse.json({ error: e.message }, { status: e.status });
+    throw e;
   }
-
-  const key = `owner-id-documents/${randomUUID()}.${ext}`;
-  const idDocumentUrl = await uploadBuffer(buffer, key, file.type);
 
   const { fields: ocrFields } = await runOwnerIdOcr(buffer);
-  const vision = await extractOwnerIdDataWithVision(buffer, file.type);
+  const vision = await extractOwnerIdDataWithVision(buffer, detectedMime);
 
   const [existing] = await db.select({ id: businessOwners.id, idDocumentUrl: businessOwners.idDocumentUrl }).from(businessOwners).where(eq(businessOwners.businessId, businessId)).limit(1);
 
@@ -95,7 +91,7 @@ export async function POST(request: Request) {
         .values({ businessId, idDocumentUrl, idOcrExtractedData })
         .returning();
 
-  if (existing?.idDocumentUrl && existing.idDocumentUrl !== idDocumentUrl) await deleteStoredFile(existing.idDocumentUrl);
+  if (existing?.idDocumentUrl && existing.idDocumentUrl !== idDocumentUrl) await (existing.idDocumentUrl.startsWith('private:') ? deletePrivateFile(existing.idDocumentUrl) : deleteStoredFile(existing.idDocumentUrl));
 
   return NextResponse.json(row);
 }

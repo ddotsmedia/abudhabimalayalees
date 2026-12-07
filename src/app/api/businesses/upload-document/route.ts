@@ -5,7 +5,7 @@ import { auth } from '@/lib/auth';
 import { db } from '@/server/db';
 import { businesses, businessDocuments } from '@/server/db/schema';
 import { BUSINESS_DOCUMENT_TYPE_VALUES } from '@/server/db/schema/enums';
-import { uploadBuffer } from '@/lib/storage';
+import { savePrivateFile, PrivateUploadError } from '@/lib/private-storage';
 import { runLicenseOcr, type LicenseFileContentType } from '@/lib/ocr';
 import { extractDocumentDataWithVision } from '@/lib/ai/document-vision-extractor';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
@@ -76,33 +76,28 @@ export async function POST(request: Request) {
   if (!business) return NextResponse.json({ error: 'Business not found.' }, { status: 404 });
   if (business.ownerId !== session.user.id) return NextResponse.json({ error: 'Not your business.' }, { status: 403 });
 
-  const ext = MIME_TO_EXT[file.type];
-  if (!ext) {
-    return NextResponse.json({ error: 'Only JPEG, PNG, or PDF files are supported.' }, { status: 400 });
-  }
-  if (file.size === 0) return NextResponse.json({ error: 'The file is empty.' }, { status: 400 });
-  if (file.size > MAX_DOCUMENT_BYTES) {
-    return NextResponse.json({ error: 'File must be 10MB or smaller.' }, { status: 413 });
-  }
-
   const buffer = Buffer.from(await file.arrayBuffer());
-  if (!matchesMagicBytes(buffer, file.type)) {
-    return NextResponse.json({ error: 'File content does not match its declared type.' }, { status: 400 });
+  let fileUrl: string;
+  let detectedMime: string;
+  try {
+    const saved = await savePrivateFile(buffer, { folder: 'business-documents', maxBytes: MAX_DOCUMENT_BYTES, allowed: ['image/jpeg', 'image/png', 'application/pdf'] });
+    fileUrl = saved.ref;
+    detectedMime = saved.mime;
+  } catch (e) {
+    if (e instanceof PrivateUploadError) return NextResponse.json({ error: e.message }, { status: e.status });
+    throw e;
   }
-
-  const key = `business-documents/${randomUUID()}.${ext}`;
-  const fileUrl = await uploadBuffer(buffer, key, file.type);
 
   // Tesseract/pdf-parse first (works for every content type this route
   // accepts) — the baseline result whether or not Claude Vision is
   // configured.
-  const { fields: ocrFields } = await runLicenseOcr(buffer, file.type as LicenseFileContentType);
+  const { fields: ocrFields } = await runLicenseOcr(buffer, detectedMime as LicenseFileContentType);
 
   // Claude Vision layered on top for image uploads only (see that lib's
   // own comment on why PDFs are skipped) — when configured, its richer,
   // document-type-aware reading replaces the plain regex-based OCR
   // fields, and its own `detectedType` guess is stored separately.
-  const vision = await extractDocumentDataWithVision(buffer, file.type, documentType, business.name, business.emirate);
+  const vision = await extractDocumentDataWithVision(buffer, detectedMime, documentType, business.name, business.emirate);
 
   const id = randomUUID();
   const verificationId = `Doc-${new Date().getFullYear()}-${id.replace(/-/g, '').slice(0, 6).toUpperCase()}`;

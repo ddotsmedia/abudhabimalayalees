@@ -7,7 +7,7 @@ import { createTRPCRouter, protectedProcedure } from '@/server/trpc/trpc';
 import { documentVault, members, businesses } from '@/server/db/schema';
 import { DOCUMENT_VAULT_TYPE_VALUES } from '@/server/db/schema/enums';
 import type { VaultAccessLogEntry } from '@/server/db/schema/document-vault';
-import { uploadBuffer } from '@/lib/storage';
+import { savePrivateFile, PrivateUploadError, signedPrivateUrl } from '@/lib/private-storage';
 import { encryptVaultString, decryptVaultString, hashVaultBuffer } from '@/lib/vault-encryption';
 
 const MAX_VAULT_UPLOAD_BYTES = 15 * 1024 * 1024;
@@ -23,8 +23,6 @@ const ACCEPTED_VAULT_TYPES = [
   'image/png',
   'image/webp',
   'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ] as const;
 
 async function resolveOwnMemberId(db: typeof Db, userId: string): Promise<string> {
@@ -102,9 +100,13 @@ export const vaultRouter = createTRPCRouter({
         throw new TRPCError({ code: 'PAYLOAD_TOO_LARGE', message: 'File must be 15MB or smaller' });
       }
 
-      const ext = input.file.filename.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
-      const key = `vault/${randomUUID()}.${ext}`;
-      const plainUrl = await uploadBuffer(buffer, key, input.file.contentType);
+      let plainUrl: string;
+      try {
+        plainUrl = (await savePrivateFile(buffer, { folder: 'vault', maxBytes: MAX_VAULT_UPLOAD_BYTES, allowed: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] })).ref;
+      } catch (e) {
+        if (e instanceof PrivateUploadError) throw new TRPCError({ code: e.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'BAD_REQUEST', message: e.message });
+        throw e;
+      }
       const fileHash = hashVaultBuffer(buffer);
       const { ciphertext, keyId } = encryptVaultString(plainUrl);
 
@@ -152,7 +154,7 @@ export const vaultRouter = createTRPCRouter({
     return rows.map((row) => ({
       id: row.id,
       documentType: row.documentType,
-      fileUrl: decryptVaultString(row.fileUrl),
+      fileUrl: signedPrivateUrl(decryptVaultString(row.fileUrl), ctx.userId),
       fileHash: row.fileHash,
       uploadedAt: row.uploadedAt,
       expiresAt: row.expiresAt,
@@ -178,6 +180,6 @@ export const vaultRouter = createTRPCRouter({
         .set({ accessLog: [...doc.accessLog, entry] })
         .where(eq(documentVault.id, doc.id));
 
-      return { fileUrl: decryptVaultString(doc.fileUrl) };
+      return { fileUrl: signedPrivateUrl(decryptVaultString(doc.fileUrl), ctx.userId) ?? '' };
     }),
 });

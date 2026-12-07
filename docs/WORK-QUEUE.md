@@ -20,6 +20,15 @@ Last updated: 2026-12-07. Everything still pending, in order. Do not start an it
 Merged recently: #58–#68 (Jobs/Events, Community, registration, healthcare schema H1, `/healthcare` move, deploy-order guard).
 
 ## Queue
+0. **AUDIT FIX BATCHES** (approved order; one PR each, WAIT POINT each; audit-e2e is NON-BLOCKING until batch 7, then becomes required — see docs/REGISTRATION-AUDIT.md):
+   1. Upload hardening + private documents (URGENT) — private volume /opt/ADM/private-uploads, authenticated signed URLs, magic-byte checks, migrate existing files, nginx exposure review.
+   2. Business registration end-to-end — working /business-register endpoint, admin approve → status='published', Publish/Unpublish (single + bulk incl. imported drafts), E2E submit → admin → directory.
+   3. Consent + Emirates ID — consent on adm-group/LLH/classifieds; remove Emirates ID from LLH form/APIs/CSV/admin; report columns + counts, then WAIT for "delete Emirates ID data" before the purge migration.
+   4. Wishlist — rewrite on Drizzle wishlists table; E2E add/remove/list.
+   5. Security P2 — email enumeration, pwa.subscribe SSRF allowlist, admin REST routes → audit log.
+   6. Listing abuse controls — rate limits (jobs/classifieds/events/reviews), http/https-only URLs, adm-group duplicate check, event end ≥ start, /events/new, profile phone normalisation.
+   7. Forms UX — labels, inline errors (validate before captcha), contact form; then make audit-e2e required.
+   Then continue with item 1 below.
 1. **H3 production verification** (#68 merged) — empty state on production (desktop + 390), `/doctors` → `/healthcare`, live image = main HEAD.
 2. **Restaurants section** (NEW, v2, per `design-v2Restaurants.dc.html`) — each PR: tsc ≤ baseline, WAIT POINT, Playwright desktop + 390 vs design.
    - R1 schema (additive, new tables only; SQL shown in the PR): `restaurant_details` (business_id FK unique, cuisines[], price_level 1–3, dine_in, delivery, takeaway, catering, breakfast, lunch_meals, dinner, late_night, veg_only, family_seating, parking, sadya_preorder, delivery_min, delivery_max, whatsapp_order_number), `menu_items` (business_id, category, name, description, price_aed, is_veg, is_popular, photo_url, sort, status), `restaurant_offers` (business_id, title, description, valid_from, valid_until, status), `catering_requests` (name, phone, email, event_date, guests, area, menu_notes, status, created_at). Seed cuisines: Kerala meals, Biryani, Seafood, Thattukada, Bakery & snacks, Vegetarian, Arabic, Chinese.

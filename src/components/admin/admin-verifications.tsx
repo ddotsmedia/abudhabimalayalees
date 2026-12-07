@@ -38,7 +38,7 @@ type PendingItem = {
 };
 
 function isImageUrl(url: string): boolean {
-  return /\.(jpe?g|png|webp)$/i.test(url);
+  return /\.(jpe?g|png|webp)(\?.*)?$/i.test(url);
 }
 
 // Advanced Security Phase 4.1 task 5 — the admin queue for member

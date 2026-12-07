@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { auth } from '@/lib/auth';
 import { db } from '@/server/db';
 import { businesses, businessDocuments } from '@/server/db/schema';
-import { uploadBuffer } from '@/lib/storage';
+import { savePrivateFile, PrivateUploadError } from '@/lib/private-storage';
 import { runLicenseOcr, type LicenseFileContentType } from '@/lib/ocr';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 
@@ -48,20 +48,19 @@ export async function POST(request: Request) {
   if (!business) return NextResponse.json({ error: 'Business not found.' }, { status: 404 });
   if (business.ownerId !== session.user.id) return NextResponse.json({ error: 'Not your business.' }, { status: 403 });
 
-  const ext = MIME_TO_EXT[file.type];
-  if (!ext) {
-    return NextResponse.json({ error: 'Only JPEG, PNG, or PDF files are supported.' }, { status: 400 });
-  }
-  if (file.size === 0) return NextResponse.json({ error: 'The file is empty.' }, { status: 400 });
-  if (file.size > MAX_LICENSE_BYTES) {
-    return NextResponse.json({ error: 'File must be 10MB or smaller.' }, { status: 413 });
-  }
-
   const buffer = Buffer.from(await file.arrayBuffer());
-  const key = `business-documents/${randomUUID()}.${ext}`;
-  const fileUrl = await uploadBuffer(buffer, key, file.type);
+  let fileUrl: string;
+  let detectedMime: string;
+  try {
+    const saved = await savePrivateFile(buffer, { folder: 'business-documents', maxBytes: MAX_LICENSE_BYTES, allowed: ['image/jpeg', 'image/png', 'application/pdf'] });
+    fileUrl = saved.ref;
+    detectedMime = saved.mime;
+  } catch (e) {
+    if (e instanceof PrivateUploadError) return NextResponse.json({ error: e.message }, { status: e.status });
+    throw e;
+  }
 
-  const { fields } = await runLicenseOcr(buffer, file.type as LicenseFileContentType);
+  const { fields } = await runLicenseOcr(buffer, detectedMime as LicenseFileContentType);
 
   const [document] = await db
     .insert(businessDocuments)
