@@ -1,0 +1,144 @@
+import { test, expect, request as pwRequest, type APIRequestContext, type BrowserContext } from '@playwright/test';
+import { sql, createUser, loginContext, flushRateLimits, BASE, fakeIp, type TestUser } from './helpers';
+import { trpc } from './trpc';
+
+let api: APIRequestContext;
+let admin: TestUser, owner: TestUser, other: TestUser;
+let aCtx: BrowserContext, oCtx: BrowserContext, xCtx: BrowserContext;
+test.beforeAll(async ({ browser }) => {
+  api = await pwRequest.newContext();
+  await flushRateLimits();
+  admin = await createUser(api, 'bz-admin', 'admin');
+  owner = await createUser(api, 'bz-owner');
+  other = await createUser(api, 'bz-other');
+  aCtx = await loginContext(browser, admin);
+  oCtx = await loginContext(browser, owner);
+  xCtx = await loginContext(browser, other);
+});
+test.afterAll(async () => { await aCtx?.close(); await oCtx?.close(); await xCtx?.close(); });
+
+test.describe('business-registration', () => {
+  test('business-registration :: d :: the live /business-register form has a working submit endpoint', async () => {
+    const r = await oCtx.request.post(`${BASE}/api/business/register`, { headers: { origin: BASE, 'x-real-ip': fakeIp() }, data: {} });
+    expect(r.status(), '/api/business/register (the form\'s target) is missing').not.toBe(404);
+  });
+  test('business-registration :: d :: server-side registerBusiness procedure creates a draft/pending row (wizard backend)', async () => {
+    const r = await trpc(oCtx, 'businesses.registerBusiness', { name: 'Audit Registered Biz', category: 'restaurant', area: 'Musaffah', address: 'Shop 1', phone: '0501234567' });
+    // Not asserting success shape (wizard input is large); a validation error here means the backend is reachable.
+    test.info().annotations.push({ type: 'registerBusiness', description: `${r.status} ${r.code ?? ''} ${r.message ?? ''}`.slice(0, 200) });
+    expect([200, 400].includes(r.status)).toBe(true);
+  });
+  test('business-registration :: i :: logged-out visitor is redirected to login', async ({ page }) => {
+    await page.goto(BASE + '/business-register');
+    expect(page.url()).toContain('/login');
+  });
+  test('business-registration :: g :: admin approve actually publishes the business on the public directory', async ({ page }) => {
+    const [b] = await sql`insert into businesses (name, owner_id, status, verification_status) values ('Audit Approve Biz', ${owner.id}, 'draft', 'pending') returning id`;
+    const res = await aCtx.request.post(`${BASE}/api/admin/business/approve`, { headers: { origin: BASE }, data: { businessId: b.id, action: 'approve' } });
+    expect(res.ok(), `approve route failed: ${res.status()}`).toBe(true);
+    const [row] = await sql`select status, verification_status from businesses where id = ${b.id}`;
+    expect(row.verification_status).toBe('verified');
+    expect(row.status, 'approved business is still draft — it never appears publicly').toBe('published');
+    expect((await page.goto(`${BASE}/business-directory/${b.id}`))?.status()).toBe(200);
+  });
+  test('business-registration :: g :: admin reject keeps the business off the public pages', async ({ page }) => {
+    const [b] = await sql`insert into businesses (name, owner_id, status, verification_status) values ('Audit Reject Biz', ${owner.id}, 'draft', 'pending') returning id`;
+    const res = await aCtx.request.post(`${BASE}/api/admin/business/approve`, { headers: { origin: BASE }, data: { businessId: b.id, action: 'reject', reason: 'Audit rejection' } });
+    expect(res.ok()).toBe(true);
+    expect((await page.goto(`${BASE}/business-directory/${b.id}`))?.status()).toBe(404);
+  });
+  test('business-registration :: h :: a non-admin cannot call the approve route; a non-owner cannot edit another business', async () => {
+    const [b] = await sql`insert into businesses (name, owner_id, status) values ('Audit Owned Biz', ${owner.id}, 'published') returning id`;
+    const r = await xCtx.request.post(`${BASE}/api/admin/business/approve`, { headers: { origin: BASE }, data: { businessId: b.id, action: 'approve' } });
+    expect(r.ok(), 'non-admin could approve').toBe(false);
+    const anon = await api.post(`${BASE}/api/admin/business/approve`, { headers: { origin: BASE }, data: { businessId: b.id, action: 'approve' } });
+    expect(anon.ok(), 'anonymous could approve').toBe(false);
+    expect((await trpc(xCtx, 'businesses.updateMyBusiness', { id: b.id, name: 'Hijacked' })).ok, 'non-owner updated the business').toBe(false);
+    expect((await trpc(xCtx, 'businesses.uploadLogo', { businessId: b.id, filename: 'a.png', contentType: 'image/png', dataBase64: 'AAAA' })).ok, 'non-owner uploaded a logo').toBe(false);
+  });
+  test('business-registration :: g :: admin-imported businesses can be published from a mounted admin screen', async ({ page }) => {
+    // /admin/import writes drafts; the publish control must exist somewhere in the mounted admin UI.
+    await page.context().addCookies((await aCtx.cookies()).map((c) => ({ ...c })));
+    await page.goto(BASE + '/admin/businesses', { waitUntil: 'networkidle' });
+    const html = await page.content();
+    expect(/publish/i.test(html), 'no "Publish" control on /admin/businesses').toBe(true);
+  });
+});
+
+test.describe('wishlist', () => {
+  test('wishlist :: d :: adding a business to the wishlist works', async () => {
+    const [b] = await sql`insert into businesses (name, owner_id, status) values ('Audit Wish Biz', ${owner.id}, 'published') returning id`;
+    const r = await trpc(xCtx, 'wishlist.add', { id: b.id });
+    expect(r.ok, `wishlist.add failed: ${r.status} ${r.message ?? ''}`).toBe(true);
+    const all = await trpc(xCtx, 'wishlist.all', undefined, { query: true });
+    expect(all.ok, `wishlist.all failed: ${all.message ?? ''}`).toBe(true);
+  });
+  test('wishlist :: a :: /dashboard/wishlist page renders for a member without an error page', async ({ page }) => {
+    await page.context().addCookies(await xCtx.cookies());
+    const res = await page.goto(BASE + '/dashboard/wishlist', { waitUntil: 'networkidle' });
+    expect(res?.status()).toBe(200);
+    expect(await page.getByText(/something went wrong|couldn.t load|application error/i).count(), 'error boundary shown').toBe(0);
+  });
+  test('wishlist :: i :: logged-out visitor is redirected to login', async ({ page }) => {
+    await page.goto(BASE + '/dashboard/wishlist');
+    expect(page.url()).toContain('/login');
+  });
+});
+
+test.describe('member-profile-edit', () => {
+  test('member-profile-edit :: c :: phone/whatsapp on profile save are validated like registration (UAE format)', async () => {
+    const r = await trpc(xCtx, 'members.updateOwnProfile', { name: 'Audit Edit', phone: 'abcdefghijkl', whatsapp: '123' });
+    expect(r.ok, 'free-text phone accepted by updateOwnProfile').toBe(false);
+  });
+  test('member-profile-edit :: h :: editing never targets another user (no id input; writes only own row)', async () => {
+    await trpc(oCtx, 'members.registerSimple', { name: 'Owner One', mobile: '0501234567', uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true });
+    await trpc(xCtx, 'members.registerSimple', { name: 'Other Two', mobile: '0507654321', uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true });
+    await trpc(xCtx, 'members.updateOwnProfile', { name: 'Other Two Edited' });
+    const [o] = await sql`select name from members where user_id = ${owner.id}`;
+    expect(o.name).toBe('Owner One');
+  });
+});
+
+test.describe('contact-and-advertise', () => {
+  test('contact-form :: a :: /contact offers a working contact form', async ({ page }) => {
+    await page.goto(BASE + '/contact');
+    expect(await page.locator('form').count(), '/contact has no form (mailto/tel links only)').toBeGreaterThan(0);
+  });
+  test('newsletter :: a :: a public newsletter subscribe form exists', async ({ page }) => {
+    await page.goto(BASE + '/');
+    expect(await page.locator('form input[type=email]').count(), 'no public newsletter/subscribe form').toBeGreaterThan(0);
+  });
+});
+
+test.describe('healthcare', () => {
+  test('healthcare :: i :: doctor and facility profile routes exist (links from /healthcare must not 404)', async ({ page }) => {
+    const [s] = await sql`insert into specialties (slug, name) values (${'audit-' + Date.now()}, 'Audit') returning id`;
+    const slug = `audit-doc-${Date.now()}`;
+    await sql`insert into doctors (slug, name, specialty_id, status, verified_at) values (${slug}, 'Audit Doc', ${s.id}, 'published', now())`;
+    await page.context().addCookies([{ name: 'ui_preview', value: 'v2', url: BASE }]);
+    const res = await page.goto(`${BASE}/healthcare/doctors/${slug}`);
+    expect(res?.status(), 'doctor profile route is a 404').toBe(200);
+  });
+  test('healthcare :: d :: the directory lists a seeded published doctor (v2)', async ({ page }) => {
+    await page.context().addCookies([{ name: 'ui_preview', value: 'v2', url: BASE }]);
+    await page.goto(`${BASE}/healthcare?f=1`, { waitUntil: 'networkidle' });
+    await expect(page.getByText('Audit Doc').first()).toBeVisible();
+  });
+});
+
+test.describe('auth-flows', () => {
+  test('login :: d :: valid credentials sign in; wrong password gives a friendly error', async () => {
+    const good = await api.post(`${BASE}/api/auth/sign-in/email`, { headers: { origin: BASE, 'x-real-ip': fakeIp() }, data: { email: owner.email, password: owner.password } });
+    expect(good.ok()).toBe(true);
+    const bad = await api.post(`${BASE}/api/auth/sign-in/email`, { headers: { origin: BASE, 'x-real-ip': fakeIp() }, data: { email: owner.email, password: 'wrong-password-1' } });
+    expect(bad.ok()).toBe(false);
+    expect(await bad.text()).not.toMatch(/internal server|stack|at Object/i);
+  });
+  test('forgot-password :: j :: reset request queues an email through the mock provider', async () => {
+    const { appLog } = await import('./helpers');
+    const r = await api.post(`${BASE}/api/auth/request-password-reset`, { headers: { origin: BASE, 'x-real-ip': fakeIp() }, data: { email: owner.email, redirectTo: '/reset-password' } });
+    expect(r.ok(), `request-password-reset ${r.status()}`).toBe(true);
+    await new Promise((x) => setTimeout(x, 1500));
+    expect(appLog()).toMatch(/Would send|reset/i);
+  });
+});

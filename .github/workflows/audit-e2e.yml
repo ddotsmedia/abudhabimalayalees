@@ -1,0 +1,86 @@
+name: Audit E2E
+
+# Registration + listing audit. Runs ONLY against a throwaway app + Postgres + Redis started inside this job —
+# never against production (playwright.audit.config.ts refuses any non-localhost baseURL).
+on:
+  push:
+    branches: [audit/registration-listing]   # temporary: lets the audit run from this branch before the workflow exists on main
+  workflow_dispatch:
+    inputs:
+      grep:
+        description: 'Only run tests whose title matches this regex (empty = all)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: adm_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/adm_test
+      REDIS_URL: redis://localhost:6379
+      BETTER_AUTH_SECRET: ci-only-secret-ci-only-secret-0123456789
+      BETTER_AUTH_URL: http://localhost:3100
+      NEXT_PUBLIC_APP_URL: http://localhost:3100
+      # hCaptcha's documented public TEST credentials (always pass); no real key is used
+      HCAPTCHA_SECRET: '0x0000000000000000000000000000000000000000'
+      NEXT_PUBLIC_HCAPTCHA_SITE_KEY: '10000000-ffff-ffff-ffff-000000000001'
+      # RESEND_API_KEY intentionally unset: sendEmail() logs "[email] Would send ..." — the tests read that log (mock provider)
+      APP_LOG: ${{ github.workspace }}/app.log
+      AUDIT_BASE_URL: http://localhost:3100
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build app
+        run: pnpm build
+      - name: Run migrations
+        run: pnpm db:migrate
+      - name: Install Playwright browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Start app
+        run: |
+          nohup pnpm exec next start -p 3100 > "$APP_LOG" 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:3100/api/health >/dev/null && break; sleep 2; done
+          curl -fs http://localhost:3100/api/health
+      - name: Audit E2E
+        run: |
+          if [ -n "${{ inputs.grep }}" ]; then G="--grep ${{ inputs.grep }}"; fi
+          pnpm exec playwright test -c playwright.audit.config.ts $G
+      - name: Build matrix
+        if: always()
+        run: node scripts/audit-matrix.mjs audit-results/results.json audit-results/MATRIX.md || true
+      - name: Summary
+        if: always()
+        run: cat audit-results/MATRIX.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-e2e
+          path: |
+            audit-results/
+            playwright-report/
+            app.log
+          retention-days: 30
