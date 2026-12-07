@@ -1,4 +1,5 @@
 import webpush from 'web-push';
+import { isAllowedPushEndpoint } from '@/lib/push-endpoint';
 import { eq, and } from 'drizzle-orm';
 import type { db as Db } from '@/server/db';
 import { pushSubscriptions } from '@/server/db/schema';
@@ -54,6 +55,11 @@ export async function sendPushToMember(db: typeof Db, userId: string, payload: P
 
   await Promise.all(
     subs.map(async (sub) => {
+      // Defence in depth: never send to a stored endpoint that isn't a known push service (rows saved before the allowlist).
+      if (!isAllowedPushEndpoint(sub.endpoint)) {
+        await db.update(pushSubscriptions).set({ active: false }).where(eq(pushSubscriptions.id, sub.id));
+        return;
+      }
       try {
         await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dhKey, auth: sub.authKey } }, body);
         await db.update(pushSubscriptions).set({ lastUsedAt: new Date() }).where(eq(pushSubscriptions.id, sub.id));

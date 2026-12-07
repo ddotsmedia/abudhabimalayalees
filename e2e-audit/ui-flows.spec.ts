@@ -110,8 +110,7 @@ test.describe('register (account + member profile)', () => {
     const second = await mk();
     expect(second.ok(), 'duplicate sign-up accepted').toBe(false);
     expect(await second.text()).not.toMatch(/duplicate key|constraint|internal server/i);
-    const avail = await trpc(api, 'auth.checkEmailAvailability', { email }, { query: true });
-    expect(avail.ok).toBe(true);
+    // the public availability oracle was removed (account enumeration); see security-p2.spec.ts
   });
   test('register :: c :: weak password, bad email and missing captcha are rejected by the server', async () => {
     const ip = fakeIp();

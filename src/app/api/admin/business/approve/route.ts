@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminResponse } from "@/lib/require-admin";
+import { requireAdminForMutation } from "@/lib/require-admin";
 import { db } from "@/server/db";
 import { businesses } from "@/server/db/schema/businesses";
 import { sendApprovalNotification, sendRejectionNotification } from "@/services/email-service";
@@ -14,7 +14,7 @@ interface ApprovalInput {
 type VerificationStatus = "verified" | "rejected";
 
 export async function POST(request: NextRequest) {
-  const denied = await requireAdminResponse();
+  const { denied, audit } = await requireAdminForMutation();
   if (denied) return denied;
   try {
     const body = await request.json() as ApprovalInput;
@@ -69,6 +69,7 @@ export async function POST(request: NextRequest) {
       await sendRejectionNotification(business.email, body.reason!);
     }
 
+    await audit("businesses.restApprove", { businessId: body.businessId, action: body.action, reason: body.reason, verificationStatus: newVerificationStatus });
     console.log(`Business ${body.action}ed: ${body.businessId}`);
 
     return NextResponse.json(
