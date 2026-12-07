@@ -1,0 +1,82 @@
+name: Re-audit crawl
+
+# Full-site link + function re-audit. Playwright runs ONLY against a throwaway app started in this job (never production).
+# The optional prod job is an anonymous, GET-only, <=2 req/s node crawl of the public site (no cookies, no writes).
+on:
+  workflow_dispatch:
+    inputs:
+      prod:
+        description: 'Also run the read-only production link crawl'
+        required: false
+        default: 'true'
+  pull_request:
+    paths: ["e2e-reaudit/**", ".github/workflows/reaudit.yml", "playwright.reaudit.config.ts", "scripts/reaudit-prod-crawl.mjs"]
+
+permissions:
+  contents: read
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: adm_test }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/adm_test
+      REDIS_URL: redis://localhost:6379
+      BETTER_AUTH_SECRET: ci-only-secret-ci-only-secret-0123456789
+      BETTER_AUTH_URL: http://localhost:3100
+      NEXT_PUBLIC_APP_URL: http://localhost:3100
+      HCAPTCHA_SECRET: '0x0000000000000000000000000000000000000000'
+      NEXT_PUBLIC_HCAPTCHA_SITE_KEY: '10000000-ffff-ffff-ffff-000000000001'
+      APP_LOG: ${{ github.workspace }}/app.log
+      PRIVATE_UPLOADS_DIR: ${{ github.workspace }}/private-uploads
+      AUDIT_BASE_URL: http://localhost:3100
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 26, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm db:migrate
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Start app
+        run: |
+          nohup pnpm exec next start -p 3100 > "$APP_LOG" 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:3100/api/health >/dev/null && break; sleep 2; done
+          curl -fs http://localhost:3100/api/health
+      - name: Re-audit (crawl + functions)
+        run: pnpm exec playwright test -c playwright.reaudit.config.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reaudit
+          path: |
+            audit-results/reaudit/
+            app.log
+          retention-days: 30
+
+  prod-links:
+    if: github.event_name == 'workflow_dispatch' && inputs.prod == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 26 }
+      - run: node scripts/reaudit-prod-crawl.mjs https://abudhabimalayalees.com prod-crawl.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: reaudit-prod, path: prod-crawl.json, retention-days: 30 }
