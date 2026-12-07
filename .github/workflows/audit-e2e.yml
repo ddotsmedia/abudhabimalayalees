@@ -3,8 +3,8 @@ name: Audit E2E
 # Registration + listing audit. Runs ONLY against a throwaway app + Postgres + Redis started inside this job —
 # never against production (playwright.audit.config.ts refuses any non-localhost baseURL).
 on:
-  push:
-    branches: [audit/registration-listing]   # temporary: lets the audit run from this branch before the workflow exists on main
+  pull_request:
+    paths: ["e2e-audit/**", ".github/workflows/audit-e2e.yml", "playwright.audit.config.ts"]
   workflow_dispatch:
     inputs:
       grep:
