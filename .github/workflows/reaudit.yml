@@ -9,6 +9,8 @@ on:
         description: 'Also run the read-only production link crawl'
         required: false
         default: 'true'
+  push:
+    branches: ["docs/reaudit-2026-12-07"]
   pull_request:
     paths: ["e2e-reaudit/**", ".github/workflows/reaudit.yml", "playwright.reaudit.config.ts", "scripts/reaudit-prod-crawl.mjs"]
 
@@ -69,7 +71,7 @@ jobs:
           retention-days: 30
 
   prod-links:
-    if: github.event_name == 'pull_request' || inputs.prod == 'true'
+    if: github.event_name != 'workflow_dispatch' || inputs.prod == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
