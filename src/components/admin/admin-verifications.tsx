@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 const TYPE_LABELS: Record<string, string> = {
   email: 'Email',
   phone: 'Phone',
-  document: 'Document (Emirates ID/Passport)',
+  document: 'Identity document',
   professional: 'Professional (Employment)',
 };
 
@@ -273,7 +273,6 @@ type PendingDocument = {
   aiDetectedType: string | null;
   aiConfidence: number | null;
   fileUrl: string;
-  ocrExtractedData: { businessName: string | null; licenseNumber: string | null; issuer: string | null; expiryDate: string | null; confidence: number | null } | null;
   verificationId: string | null;
   ownerConfirmed: boolean;
   uploadDate: Date | string;
@@ -372,16 +371,6 @@ function DocumentReviewDialogContent({ item, onDone }: { item: PendingDocument; 
           <iframe src={item.fileUrl} title="Submitted document" className="h-96 w-full rounded-lg border border-border" />
         )}
 
-        {item.ocrExtractedData && (
-          <div className="grid gap-1 rounded-lg bg-muted/30 p-3 text-xs">
-            {item.ocrExtractedData.businessName && <p>Business name: {item.ocrExtractedData.businessName}</p>}
-            {item.ocrExtractedData.licenseNumber && <p>Reference #: {item.ocrExtractedData.licenseNumber}</p>}
-            {item.ocrExtractedData.issuer && <p>Issuer: {item.ocrExtractedData.issuer}</p>}
-            {item.ocrExtractedData.expiryDate && <p>Expiry: {item.ocrExtractedData.expiryDate}</p>}
-            {item.aiDetectedType && <p>AI-detected type: {DOCUMENT_TYPE_LABELS[item.aiDetectedType] ?? item.aiDetectedType}</p>}
-            {item.aiConfidence != null && <p>Confidence: {Math.round(item.aiConfidence)}%</p>}
-          </div>
-        )}
         <p className="text-xs text-text-secondary">Owner confirmed data is correct: {item.ownerConfirmed ? 'Yes' : 'Not yet'}</p>
 
         <div className="flex flex-col gap-1.5">

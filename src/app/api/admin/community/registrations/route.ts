@@ -22,8 +22,6 @@ export async function GET(request: NextRequest) {
       phone: llhRegistrations.whatsappNumber,
       abuDhabiLocation: llhRegistrations.uaeLocation,
       keralaLocation: llhRegistrations.keralaLocation,
-      profession: llhRegistrations.emiratesIdNumber,
-      company: llhRegistrations.emiratesIdNumber,
       status: llhRegistrations.status,
       registeredAt: llhRegistrations.createdAt,
     }).from(llhRegistrations);

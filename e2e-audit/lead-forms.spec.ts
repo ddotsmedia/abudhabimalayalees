@@ -14,13 +14,13 @@ test.beforeAll(async () => {
   member = await createUser(api, 'lead-member');
 });
 
-type Lead = { flow: string; create: string; list: string; setStatus: string; del: string; table: string; valid: () => Record<string, string>; phoneKey: string; nameKey: string; col: string };
+type Lead = { flow: string; create: string; list: string; setStatus: string; del: string; table: string; valid: () => Record<string, unknown>; phoneKey: string; nameKey: string; col: string };
 const area = { uaeLocation: 'Musaffah', keralaLocation: 'Kollam' };
 const LEADS: Lead[] = [
   { flow: 'adm-group', create: 'admGroupRegistrations.create', list: 'admGroupRegistrations.adminListAll', setStatus: 'admGroupRegistrations.adminUpdateStatus', del: 'admGroupRegistrations.adminDelete', table: 'adm_group_registrations', phoneKey: 'whatsappNumber', nameKey: 'fullName', col: 'whatsapp_number',
-    valid: () => ({ fullName: 'Audit Person', whatsappNumber: '0501234567', ...area, profession: 'Engineer' }) },
+    valid: () => ({ fullName: 'Audit Person', whatsappNumber: '0501234567', ...area, profession: 'Engineer', consent: true }) },
   { flow: 'llh-card', create: 'llhRegistrations.create', list: 'llhRegistrations.adminListAll', setStatus: 'llhRegistrations.adminUpdateStatus', del: 'llhRegistrations.adminDelete', table: 'llh_registrations', phoneKey: 'whatsappNumber', nameKey: 'fullName', col: 'whatsapp_number',
-    valid: () => ({ fullName: 'Audit Person', whatsappNumber: '0501234567', emiratesIdNumber: `784-1990-${Math.floor(1000000 + Math.random() * 8999999)}-1`, ...area }) },
+    valid: () => ({ fullName: `Audit Person ${Math.random().toString(36).slice(2, 8)}`, whatsappNumber: `05012${Math.floor(10000 + Math.random() * 89999)}`, ...area, consent: true }) },
 ];
 
 for (const L of LEADS) {
@@ -56,12 +56,18 @@ for (const L of LEADS) {
       expect(rows[0].status).toBe('pending');
       expect(rows[0].phone).toMatch(/^\+9715\d{8}$/);
     });
+    test(`${L.flow} :: k :: the server refuses a submission without privacy consent`, async () => {
+      const { consent: _c, ...noConsent } = L.valid() as Record<string, unknown>;
+      void _c;
+      expect((await trpc(api, L.create, noConsent, { ip: fakeIp() })).ok, 'accepted without consent').toBe(false);
+      expect((await trpc(api, L.create, { ...noConsent, consent: false }, { ip: fakeIp() })).ok, 'accepted with consent=false').toBe(false);
+    });
     test(`${L.flow} :: e :: submitting the same details twice gives a friendly message or is de-duplicated`, async () => {
       const input = L.valid();
       const ip = fakeIp();
       await trpc(api, L.create, input, { ip });
       const second = await trpc(api, L.create, input, { ip });
-      const rows = await sql.unsafe(`select count(*)::int as n from ${L.table} where full_name = '${input.fullName}' and ${L.col} = '+971501234567'`);
+      const rows = await sql.unsafe(`select count(*)::int as n from ${L.table} where full_name = '${input.fullName}' and ${L.col} = '+971' || '${String(input.whatsappNumber).replace(/^0/, '')}'`);
       const dupCount = rows[0].n as number;
       // acceptable: second call rejected with a message, or only one new row exists per identical person+phone
       const friendly = !second.ok && !!second.message && !/internal|unexpected/i.test(second.message);
@@ -147,5 +153,34 @@ test.describe('business-inquiry', () => {
     const { appLog } = await import('./helpers');
     await new Promise((r) => setTimeout(r, 1500));
     expect(appLog(), 'no "[email] Would send" line for the owner').toMatch(/\[email\] Would send/);
+  });
+});
+
+test.describe('emirates-id-removed', () => {
+  let aCtx: import('@playwright/test').BrowserContext;
+  test.beforeAll(async ({ browser }) => { const { loginContext } = await import('./helpers'); aCtx = await loginContext(browser, admin); });
+  test.afterAll(async () => { await aCtx?.close(); });
+  test('llh-card :: k :: new LLH registrations store no Emirates ID (column unused) and the admin list/CSV expose none', async () => {
+    const input = { fullName: `Audit NoEID ${Math.random().toString(36).slice(2, 8)}`, whatsappNumber: `05013${Math.floor(10000 + Math.random() * 89999)}`, uaeLocation: 'Musaffah', keralaLocation: 'Kollam', consent: true };
+    const r = await trpc(api, 'llhRegistrations.create', input);
+    expect(r.ok, r.message).toBe(true);
+    const [row] = await sql`select emirates_id_number from llh_registrations where id = ${(r.data as { id: string }).id}`;
+    expect(row.emirates_id_number, 'Emirates ID column was written').toBeNull();
+    // extra field must not be accepted into storage either
+    const sneaky = await trpc(api, 'llhRegistrations.create', { ...input, whatsappNumber: `05014${Math.floor(10000 + Math.random() * 89999)}`, emiratesIdNumber: '784-1990-1234567-1' });
+    if (sneaky.ok) {
+      const [r2] = await sql`select emirates_id_number from llh_registrations where id = ${(sneaky.data as { id: string }).id}`;
+      expect(r2.emirates_id_number).toBeNull();
+    }
+    const list = await trpc(aCtx, 'llhRegistrations.adminListAll', undefined, { query: true });
+    expect(list.ok, list.message).toBe(true);
+    expect(JSON.stringify(list.data)).not.toMatch(/emiratesId|emirates_id|784-\d{4}-\d{7}-\d/i);
+  });
+  test('llh-card :: e :: the same WhatsApp number cannot register twice (replaces the Emirates ID uniqueness)', async () => {
+    const input = { fullName: 'Audit Dup Person', whatsappNumber: `05015${Math.floor(10000 + Math.random() * 89999)}`, uaeLocation: 'Musaffah', keralaLocation: 'Kollam', consent: true };
+    expect((await trpc(api, 'llhRegistrations.create', input)).ok).toBe(true);
+    const second = await trpc(api, 'llhRegistrations.create', input);
+    expect(second.ok).toBe(false);
+    expect(second.message ?? '').toMatch(/already registered/i);
   });
 });

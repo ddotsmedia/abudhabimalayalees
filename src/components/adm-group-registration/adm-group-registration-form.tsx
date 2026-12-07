@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
-import { PrivacyNotice } from '@/components/privacy-notice';
+import { ConsentCheckbox } from '@/components/consent-checkbox';
 
 // Confirmation WhatsApp number for the community team — see BLOCKERS.md.
 const CONFIRMATION_WHATSAPP_NUMBER = '971509379212';
@@ -26,6 +26,7 @@ export function AdmGroupRegistrationForm() {
   const [uaeLocation, setUaeLocation] = useState('');
   const [keralaLocation, setKeralaLocation] = useState('');
   const [profession, setProfession] = useState('');
+  const [consent, setConsent] = useState(false);
 
   const onWhatsappChange = (raw: string) => {
     const digits = raw.replace(/\D/g, '');
@@ -46,6 +47,10 @@ export function AdmGroupRegistrationForm() {
       setFormError('Fill in your name, UAE location, Kerala location, and profession.');
       return;
     }
+    if (!consent) {
+      setFormError('Please accept the Privacy Policy to continue.');
+      return;
+    }
     const whatsappNumber = `+971${whatsappDigits}`;
     if (!normalizeUaeWhatsapp(whatsappNumber)) {
       setFormError('Mobile number must be in a format +971501234567 — enter your 9-digit UAE mobile number after the +971 prefix.');
@@ -59,6 +64,7 @@ export function AdmGroupRegistrationForm() {
         uaeLocation: uaeLocation.trim(),
         keralaLocation: keralaLocation.trim(),
         profession: profession.trim(),
+        consent: true,
       });
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not submit. Check your inputs.');
@@ -148,7 +154,7 @@ export function AdmGroupRegistrationForm() {
 
       {formError && <p className="text-sm text-error">{formError}</p>}
 
-      <PrivacyNotice />
+      <ConsentCheckbox id="adm-consent" checked={consent} onChange={setConsent} purpose="to process my community group registration" />
       <Button type="submit" disabled={submit.isPending} className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
         {submit.isPending ? 'Submitting...' : 'Submit registration'}
       </Button>

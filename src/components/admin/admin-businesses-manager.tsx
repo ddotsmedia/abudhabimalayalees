@@ -745,7 +745,6 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
                   <p className="font-medium text-foreground">
                     {doc.documentType} · {new Date(doc.uploadDate).toLocaleDateString()}
                   </p>
-                  <p className="mt-1 break-words">OCR read: {JSON.stringify(doc.ocrExtractedData)}</p>
                 </div>
               </li>
             ))}

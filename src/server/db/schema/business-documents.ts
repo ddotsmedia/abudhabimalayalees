@@ -23,7 +23,7 @@ export const businessDocuments = pgTable(
   // expiryDate/confidence), so the JSON column and every existing
   // reader (`LicenseOCRDisplay`, `ExtractedDataEditor`) works unchanged
   // regardless of which extraction path produced the data.
-  ocrExtractedData: jsonb('ocr_extracted_data').$type<Record<string, unknown>>(),
+  // DB column `ocr_extracted_data` is intentionally not mapped any more (OCR removed; purge migration pending).
   uploadDate: timestamp('upload_date').notNull().defaultNow(),
   // Business Registration Steps 3-4 — every column below is nullable/
   // defaulted so every pre-existing row (license uploads from before

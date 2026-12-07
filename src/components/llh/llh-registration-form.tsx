@@ -6,8 +6,8 @@ import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { normalizeEmiratesId, normalizeUaeWhatsapp } from '@/lib/llh-validation';
-import { PrivacyNotice } from '@/components/privacy-notice';
+import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
+import { ConsentCheckbox } from '@/components/consent-checkbox';
 
 // LLH Privilege Card Registration — Modern UI Redesign. Still exactly the
 // same 5 fields as before (2026-07-10's own "no email/DOB/gender/notes"
@@ -28,7 +28,7 @@ export function LlhRegistrationForm() {
 
   const [fullName, setFullName] = useState('');
   const [whatsappDigits, setWhatsappDigits] = useState('');
-  const [emiratesIdNumber, setEmiratesIdNumber] = useState('');
+  const [consent, setConsent] = useState(false);
   const [uaeLocation, setUaeLocation] = useState('');
   const [keralaLocation, setKeralaLocation] = useState('');
 
@@ -46,8 +46,8 @@ export function LlhRegistrationForm() {
   };
 
   const validateStep1 = (): string | null => {
-    if (fullName.trim().length < 2) return 'Enter your full name as it appears on your Emirates ID.';
-    if (!normalizeEmiratesId(emiratesIdNumber)) return 'Enter a valid Emirates ID in the format 784-YYYY-XXXXXXX-X.';
+    if (fullName.trim().length < 2) return 'Enter your full name.';
+    if (!consent) return 'Please accept the Privacy Policy to continue.';
     return null;
   };
 
@@ -79,13 +79,17 @@ export function LlhRegistrationForm() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    if (!consent) {
+      setFormError('Please accept the Privacy Policy to continue.');
+      return;
+    }
 
     const whatsappNumber = `+971${whatsappDigits}`;
     try {
       await submit.mutateAsync({
         fullName: fullName.trim(),
         whatsappNumber,
-        emiratesIdNumber: emiratesIdNumber.trim(),
+        consent: true,
         uaeLocation: uaeLocation.trim(),
         keralaLocation: keralaLocation.trim(),
       });
@@ -110,7 +114,6 @@ export function LlhRegistrationForm() {
         <div className="w-full rounded-xl border border-border bg-card p-4 text-left text-sm text-text-secondary">
           <p className="font-medium text-foreground">Good to know</p>
           <ul className="mt-2 flex flex-col gap-1.5">
-            <li>• Keep your Emirates ID handy when you collect or activate your card.</li>
             <li>• This one card covers your whole family — no need to register anyone else.</li>
           </ul>
         </div>
@@ -125,20 +128,8 @@ export function LlhRegistrationForm() {
       {step === 0 && (
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="fullName">Full name (as per Emirates ID)</Label>
+            <Label htmlFor="fullName">Full name</Label>
             <Input id="fullName" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Anoop Kumar Nair" required />
-            <p className="text-xs text-text-secondary">Enter your name exactly as printed on your Emirates ID.</p>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="emiratesId">Emirates ID number</Label>
-            <Input
-              id="emiratesId"
-              value={emiratesIdNumber}
-              onChange={(e) => setEmiratesIdNumber(e.target.value)}
-              placeholder="784-YYYY-XXXXXXX-X"
-              required
-            />
-            <p className="text-xs text-text-secondary">15 digits, starting with 784. Dashes are optional.</p>
           </div>
         </div>
       )}
@@ -183,7 +174,6 @@ export function LlhRegistrationForm() {
         <ReviewStep
           fullName={fullName}
           whatsappDigits={whatsappDigits}
-          emiratesIdNumber={emiratesIdNumber}
           uaeLocation={uaeLocation}
           keralaLocation={keralaLocation}
           onEditStep={setStep}
@@ -201,7 +191,7 @@ export function LlhRegistrationForm() {
         </p>
       )}
 
-      <PrivacyNotice />
+      {step === 0 && <ConsentCheckbox id="llh-consent" checked={consent} onChange={setConsent} purpose="to process my Privilege Card registration" />}
       <div className="flex items-center justify-between gap-3">
         {step > 0 ? (
           <Button type="button" variant="outline" onClick={goBack} disabled={submit.isPending}>
@@ -262,21 +252,18 @@ function StepIndicator({ currentStep }: { currentStep: number }) {
 function ReviewStep({
   fullName,
   whatsappDigits,
-  emiratesIdNumber,
   uaeLocation,
   keralaLocation,
   onEditStep,
 }: {
   fullName: string;
   whatsappDigits: string;
-  emiratesIdNumber: string;
   uaeLocation: string;
   keralaLocation: string;
   onEditStep: (step: number) => void;
 }) {
   const rows: { label: string; value: string; step: number }[] = [
     { label: 'Full name', value: fullName, step: 0 },
-    { label: 'Emirates ID', value: emiratesIdNumber, step: 0 },
     { label: 'WhatsApp', value: `+971${whatsappDigits}`, step: 1 },
     { label: 'UAE location', value: uaeLocation, step: 1 },
     { label: 'Kerala native place', value: keralaLocation, step: 1 },

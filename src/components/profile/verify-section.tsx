@@ -15,7 +15,7 @@ const LEVEL_LABELS = ['Unverified', 'Email Verified', 'Phone Verified', 'Documen
 const TYPE_LABELS: Record<string, string> = {
   email: 'Email',
   phone: 'Phone',
-  document: 'Document (Emirates ID/Passport)',
+  document: 'Identity document',
   professional: 'Professional (Employment)',
 };
 
@@ -223,7 +223,7 @@ function UploadStep({
     <div>
       <Button type="button" variant="outline" size="sm" disabled={isSubmitting} onClick={() => fileInputRef.current?.click()}>
         {isSubmitting ? <Loader2 className="size-4 animate-spin" /> : <UploadCloud className="size-4" />}
-        Upload {type === 'document' ? 'Emirates ID/passport' : 'employment letter'}
+        Upload {type === 'document' ? 'identity document' : 'employment letter'}
       </Button>
       <input
         ref={fileInputRef}

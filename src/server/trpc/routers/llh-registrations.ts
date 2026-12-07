@@ -4,22 +4,17 @@ import { and, count, desc, eq, ilike, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { llhRegistrations } from '@/server/db/schema';
 import { llhStatusEnum } from '@/server/db/schema/enums';
-import { normalizeEmiratesId, normalizeUaeWhatsapp } from '@/lib/llh-validation';
+import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 
 const ADMIN_PAGE_SIZE = 30;
-
-// Postgres unique_violation — see llh_registrations_emirates_id_number_unique
-// (schema-level constraint backstops the pre-check below against a race
-// between two concurrent submissions of the same Emirates ID).
-const UNIQUE_VIOLATION = '23505';
 
 // Rate limits for the public create mutation — see SECURITY_AUDIT.md §4
 // and BLOCKERS.md for the reasoning behind these specific numbers.
 // GENERAL caps total attempts per IP per hour (any outcome — invalid
 // input, duplicate, or success) against pure spam/mass-fake-submission.
 // DUPLICATE is a separate, stricter budget that only "already registered"
-// responses draw from, so a script enumerating Emirates ID numbers hits a
+// responses draw from, so a script enumerating registered numbers hits a
 // wall fast, well before it can gather many registered/not-registered
 // signals — while a legitimate user who mistypes their own ID once or
 // twice never notices it.
@@ -43,9 +38,9 @@ export const llhRegistrationsRouter = createTRPCRouter({
       z.object({
         fullName: z.string().trim().min(2).max(200),
         whatsappNumber: z.string().trim().min(8).max(20),
-        emiratesIdNumber: z.string().trim().min(10).max(20),
         uaeLocation: z.string().trim().min(2).max(120),
         keralaLocation: z.string().trim().min(2).max(120),
+        consent: z.literal(true, { message: 'Please accept the Privacy Policy to continue.' }),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -55,14 +50,6 @@ export const llhRegistrationsRouter = createTRPCRouter({
       const general = await checkRateLimit(`llh:create:ip:${ctx.clientIp}`, GENERAL_LIMIT, WINDOW_SECONDS);
       if (!general.allowed) {
         throw rateLimitedError(general.retryAfterSeconds);
-      }
-
-      const emiratesIdNumber = normalizeEmiratesId(input.emiratesIdNumber);
-      if (!emiratesIdNumber) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Enter a valid Emirates ID in the format 784-YYYY-XXXXXXX-X.',
-        });
       }
 
       const whatsappNumber = normalizeUaeWhatsapp(input.whatsappNumber);
@@ -76,7 +63,7 @@ export const llhRegistrationsRouter = createTRPCRouter({
       const [existing] = await ctx.db
         .select({ id: llhRegistrations.id })
         .from(llhRegistrations)
-        .where(eq(llhRegistrations.emiratesIdNumber, emiratesIdNumber))
+        .where(eq(llhRegistrations.whatsappNumber, whatsappNumber))
         .limit(1);
       if (existing) {
         // Stricter, separate budget — once it's exhausted, further
@@ -88,27 +75,21 @@ export const llhRegistrationsRouter = createTRPCRouter({
         if (!duplicate.allowed) {
           throw rateLimitedError(duplicate.retryAfterSeconds);
         }
-        throw new TRPCError({ code: 'CONFLICT', message: 'This Emirates ID is already registered.' });
+        throw new TRPCError({ code: 'CONFLICT', message: 'This WhatsApp number is already registered.' });
       }
 
-      try {
+      {
         const [created] = await ctx.db
           .insert(llhRegistrations)
           .values({
             fullName: input.fullName,
             whatsappNumber,
-            emiratesIdNumber,
             uaeLocation: input.uaeLocation,
             keralaLocation: input.keralaLocation,
           })
           .returning({ id: llhRegistrations.id });
 
         return created;
-      } catch (err) {
-        if (err && typeof err === 'object' && 'code' in err && err.code === UNIQUE_VIOLATION) {
-          throw new TRPCError({ code: 'CONFLICT', message: 'This Emirates ID is already registered.' });
-        }
-        throw err;
       }
     }),
 
@@ -127,7 +108,7 @@ export const llhRegistrationsRouter = createTRPCRouter({
       if (input.search) {
         const term = `%${input.search}%`;
         conditions.push(
-          or(ilike(llhRegistrations.fullName, term), ilike(llhRegistrations.emiratesIdNumber, term))!
+          or(ilike(llhRegistrations.fullName, term), ilike(llhRegistrations.whatsappNumber, term))!
         );
       }
       if (input.status) conditions.push(eq(llhRegistrations.status, input.status));

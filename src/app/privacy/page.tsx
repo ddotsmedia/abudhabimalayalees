@@ -17,7 +17,7 @@ export default function PrivacyPage() {
       <h2 className="font-heading text-xl font-semibold">What we collect</h2>
       <ul className="list-disc space-y-1 pl-6">
         <li>Community group membership: name, WhatsApp number, UAE residence area, Kerala native place and profession.</li>
-        <li>Privilege card application: name as shown on your Emirates ID and Emirates ID number, plus the details requested in later steps.</li>
+        <li>Privilege card application: name, WhatsApp number, UAE residence area and Kerala native place. We do not collect Emirates ID numbers or copies.</li>
         <li>Website accounts: the details you enter when you register.</li>
       </ul>
 
