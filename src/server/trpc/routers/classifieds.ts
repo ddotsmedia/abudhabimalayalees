@@ -888,6 +888,7 @@ export const classifiedsRouter = createTRPCRouter({
         // Just a plain string here, not re-validated against MIME/size
         // (the upload route already enforced both).
         videoUrl: z.string().trim().min(1).optional(),
+        consent: z.literal(true, { message: 'Please accept the Privacy Policy to continue.' }),
       })
     )
     .mutation(async ({ ctx, input }) => {

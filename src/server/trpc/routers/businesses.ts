@@ -13,7 +13,6 @@ import { savePrivateFile, PrivateUploadError, signedPrivateUrl } from '@/lib/pri
 import { suggestBusinessCategory } from '@/lib/ai/business-category-suggester';
 import { suggestBusinessCategoryFromTree, type CategoryLeaf } from '@/lib/ai/business-category-tree-suggester';
 import { generateBusinessDescription as generateBusinessDescriptionAi } from '@/lib/ai/business-description-generator';
-import { isValidEmiratesId } from '@/lib/emirates-id-validation';
 import { isValidIban } from '@/lib/iban-validation';
 import { encryptVaultString } from '@/lib/vault-encryption';
 import { isValidUaeLicenseNumberFormat, normalizeLicenseNumber } from '@/lib/uae-license-number';
@@ -2096,12 +2095,6 @@ export const businessesRouter = createTRPCRouter({
         businessId: z.string().uuid(),
         fullName: z.string().trim().max(200).optional(),
         nationality: z.string().trim().max(100).optional(),
-        emiratesId: z
-          .string()
-          .trim()
-          .max(20)
-          .optional()
-          .refine((v) => !v || isValidEmiratesId(v), { message: 'Enter a valid Emirates ID — 784-YYYY-NNNNNNN-N.' }),
         dateOfBirth: dateInputSchema.optional(),
         designation: z.enum(BUSINESS_OWNER_DESIGNATION_VALUES).optional(),
         contactPhone: z.string().trim().max(40).optional(),
@@ -2148,20 +2141,6 @@ export const businessesRouter = createTRPCRouter({
       const { bankAccountNumberCiphertext, bankIbanCiphertext, ...returned } = row;
       return { ...returned, bankAccountNumberSet: !!bankAccountNumberCiphertext, bankIbanSet: !!bankIbanCiphertext };
     }),
-
-  // Step 5 — "Show extracted data for confirmation" checkbox, same
-  // "owner confirms, no admin gate" posture as `confirmDocumentData`
-  // above (this is the owner's OWN identity data, not a business
-  // compliance document an admin reviews).
-  confirmOwnerIdData: protectedProcedure.input(z.object({ businessId: z.string().uuid() })).mutation(async ({ ctx, input }) => {
-    const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
-    if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
-    if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
-
-    const [row] = await ctx.db.update(businessOwners).set({ idOwnerConfirmed: true, updatedAt: new Date() }).where(eq(businessOwners.businessId, input.businessId)).returning();
-    if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Upload an ID document first.' });
-    return row;
-  }),
 
   // Step 5 — "Signature Upload... Option 1: Draw... Option 2: Upload."
   // Both options converge on one stored image + this one mutation — a

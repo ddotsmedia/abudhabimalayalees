@@ -14,13 +14,12 @@ const STATUS_LABELS: Record<string, string> = { pending: 'Pending', contacted: '
 const CSV_COLUMNS = [
   'fullName',
   'whatsappNumber',
-  'emiratesIdNumber',
   'uaeLocation',
   'keralaLocation',
   'status',
   'createdAt',
 ] as const;
-const CSV_HEADERS = ['Full Name', 'WhatsApp Number', 'Emirates ID Number', 'UAE Location', 'Kerala Location', 'Status', 'Submitted At'];
+const CSV_HEADERS = ['Full Name', 'WhatsApp Number', 'UAE Location', 'Kerala Location', 'Status', 'Submitted At'];
 
 function csvEscape(value: unknown): string {
   const str = value == null ? '' : String(value);
@@ -98,7 +97,7 @@ export function AdminLlhRegistrationsManager() {
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-secondary" />
           <Input
             type="search"
-            placeholder="Search name or Emirates ID..."
+            placeholder="Search name or WhatsApp number..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             className="h-10 rounded-lg bg-card pl-9 text-sm"
@@ -146,7 +145,7 @@ export function AdminLlhRegistrationsManager() {
               <div className="min-w-0">
                 <p className="truncate font-medium text-foreground">{r.fullName}</p>
                 <p className="truncate text-sm text-text-secondary">
-                  {r.emiratesIdNumber} · {r.whatsappNumber}
+                  {r.whatsappNumber}
                 </p>
                 <p className="truncate text-xs text-text-secondary">
                   UAE: {r.uaeLocation} · Kerala: {r.keralaLocation}

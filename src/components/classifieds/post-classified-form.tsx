@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import { ConsentCheckbox } from '@/components/consent-checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CLASSIFIED_CATEGORY_LABELS, CLASSIFIED_CATEGORY_VALUES, CLASSIFIED_CONDITION_LABELS } from '@/components/classifieds/classified-constants';
 import { CLASSIFIED_CONDITION_VALUES, UAE_AREA_VALUES } from '@/server/db/schema/enums';
@@ -97,6 +98,7 @@ export function PostClassifiedForm() {
   const [description, setDescription] = useState('');
   const [uaeArea, setUaeArea] = useState<(typeof UAE_AREA_VALUES)[number] | ''>('');
   const [contactPhone, setContactPhone] = useState('');
+  const [consent, setConsent] = useState(false);
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
   const [video, setVideo] = useState<PendingVideo | null>(null);
   const [videoUploadPct, setVideoUploadPct] = useState<number | null>(null);
@@ -193,6 +195,10 @@ export function PostClassifiedForm() {
       setFormError('Add a contact phone number.');
       return;
     }
+    if (!consent) {
+      setFormError('Please accept the Privacy Policy to continue.');
+      return;
+    }
     if (photos.some((p) => p.altText.trim().length === 0)) {
       setFormError('Add alt text describing each photo before posting.');
       return;
@@ -221,6 +227,7 @@ export function PostClassifiedForm() {
           altText: p.altText.trim(),
         })),
         videoUrl,
+        consent: true,
       });
       router.push(`/classifieds/${result.id}`);
     } catch (err) {
@@ -390,7 +397,9 @@ export function PostClassifiedForm() {
         )}
       </div>
 
-      {formError && <p className="text-sm text-error">{formError}</p>}
+      <ConsentCheckbox id="classified-consent" checked={consent} onChange={setConsent} purpose="to publish this listing, including my contact phone number" />
+
+      {formError && <p role="alert" className="text-sm text-error">{formError}</p>}
 
       <Button
         type="submit"

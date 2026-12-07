@@ -74,7 +74,7 @@ test.describe('job-posting', () => {
 });
 
 test.describe('classifieds', () => {
-  const ad = (title = uniq('Audit Ad')) => ({ title, category: 'for-sale', condition: 'used', price: 100, description: 'Audit classified description text.', uaeArea: 'Musaffah', contactPhone: '0501234567' });
+  const ad = (title = uniq('Audit Ad')) => ({ title, category: 'for-sale', condition: 'used', price: 100, description: 'Audit classified description text.', uaeArea: 'Musaffah', contactPhone: '0501234567', consent: true });
   test('classifieds :: i :: logged-out cannot post', async ({ page }) => {
     await page.goto(BASE + '/classifieds/new');
     expect(page.url()).toContain('/login');
@@ -82,6 +82,7 @@ test.describe('classifieds', () => {
   });
   test('classifieds :: b :: empty payload rejected', async () => {
     expect((await trpc(oCtx, 'classifieds.create', {})).ok).toBe(false);
+    expect((await trpc(oCtx, 'classifieds.create', { ...ad(), consent: false })).ok, 'classified accepted without consent').toBe(false);
   });
   test('classifieds :: c :: bad phone, bad area, script tag and long text rejected or neutralised', async () => {
     expect((await trpc(oCtx, 'classifieds.create', { ...ad(), contactPhone: 'abc' })).ok, 'non-numeric phone accepted').toBe(false);

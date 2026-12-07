@@ -52,14 +52,12 @@ export const businessOwners = pgTable('business_owners', {
   // `businesses.phone`; unlike the bank fields below, an Emirates ID
   // number alone isn't a funds-movement credential, so it isn't run
   // through vault-encryption).
-  emiratesId: varchar('emirates_id', { length: 20 }),
+  // DB columns `emirates_id`, `id_document_url`, `id_ocr_extracted_data` are intentionally not mapped any more (purge migration pending).
   dateOfBirth: timestamp('date_of_birth'),
   designation: businessOwnerDesignationEnum('designation').notNull().default('owner'),
 
   // ID document upload — see `/api/businesses/upload-owner-id` and
   // `src/lib/ai/owner-id-vision-extractor.ts`.
-  idDocumentUrl: text('id_document_url'),
-  idOcrExtractedData: jsonb('id_ocr_extracted_data').$type<OwnerIdExtractedFields>(),
   // The Step 5 "show extracted data for confirmation" checkbox — same
   // owner-confirms-then-locks-in pattern as `business_documents.
   // ownerConfirmed` (Steps 3-4), kept as a separate boolean here rather

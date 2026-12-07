@@ -29,7 +29,7 @@ const FAQ_ITEMS = [
   },
   {
     question: 'What if I entered something incorrectly?',
-    answer: 'Contact our community team on WhatsApp with your registered Emirates ID number and we\'ll help correct your details before the card is issued.',
+    answer: 'Contact our community team on WhatsApp with your registered WhatsApp number and we\'ll help correct your details before the card is issued.',
   },
 ] as const;
 

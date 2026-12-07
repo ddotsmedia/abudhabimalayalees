@@ -26,6 +26,7 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
         uaeLocation: z.string().trim().min(2).max(120),
         keralaLocation: z.string().trim().min(2).max(120),
         profession: z.string().trim().min(2).max(150),
+        consent: z.literal(true, { message: 'Please accept the Privacy Policy to continue.' }),
       })
     )
     .mutation(async ({ ctx, input }) => {

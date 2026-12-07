@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, timestamp, unique } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, timestamp } from 'drizzle-orm/pg-core';
 import { llhStatusEnum } from './enums';
 
 // Registrations of community interest in the LLH hospital-partnership
@@ -21,12 +21,12 @@ export const llhRegistrations = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     fullName: varchar('full_name', { length: 200 }).notNull(),
     whatsappNumber: varchar('whatsapp_number', { length: 20 }).notNull(),
-    emiratesIdNumber: varchar('emirates_id_number', { length: 20 }).notNull(),
+    // NOTE: DB column `emirates_id_number` (now nullable, migration 0105) is deliberately absent here: the app no longer
+    // collects, reads or writes Emirates IDs. The column and its unique constraint are dropped in the separate purge migration.
     uaeLocation: varchar('uae_location', { length: 120 }).notNull(),
     keralaLocation: varchar('kerala_location', { length: 120 }).notNull(),
     status: llhStatusEnum('status').notNull().default('pending'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
-  },
-  (table) => [unique('llh_registrations_emirates_id_number_unique').on(table.emiratesIdNumber)]
+  }
 );

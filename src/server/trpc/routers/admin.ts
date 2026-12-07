@@ -458,7 +458,6 @@ export const adminRouter = createTRPCRouter({
             aiDetectedType: businessDocuments.aiDetectedType,
             aiConfidence: businessDocuments.aiConfidence,
             fileUrl: businessDocuments.fileUrl,
-            ocrExtractedData: businessDocuments.ocrExtractedData,
             verificationId: businessDocuments.verificationId,
             ownerConfirmed: businessDocuments.ownerConfirmed,
             uploadDate: businessDocuments.uploadDate,
