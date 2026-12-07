@@ -91,6 +91,7 @@ import {
 // Organization/Person live-sample checks below.
 import { getSetting } from '@/lib/settings';
 import { resolveContentImage, getSiteUrl } from '@/lib/metadata';
+import { signedPrivateUrl } from '@/lib/private-storage';
 
 const ADMIN_PAGE_SIZE = 30;
 // Registration Phase 4.3 — task 1's own `next_check_at` field implies a
@@ -470,7 +471,7 @@ export const adminRouter = createTRPCRouter({
       ]);
       const total = totalRows[0]?.total ?? 0;
       return {
-        items: rows,
+        items: rows.map((r) => ({ ...r, fileUrl: signedPrivateUrl(r.fileUrl, ctx.userId) ?? '' })),
         page: input.page,
         pageSize: ADMIN_PAGE_SIZE,
         total,
@@ -555,7 +556,7 @@ export const adminRouter = createTRPCRouter({
       ]);
       const total = totalRows[0]?.total ?? 0;
       return {
-        items: rows,
+        items: rows.map((r) => ({ ...r, documentUrl: signedPrivateUrl(r.documentUrl, ctx.userId) })),
         page: input.page,
         pageSize: ADMIN_PAGE_SIZE,
         total,

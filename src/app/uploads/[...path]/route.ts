@@ -15,6 +15,8 @@ import path from 'node:path';
 // doesn't need to change.
 const UPLOADS_DIR = path.join(process.cwd(), 'public', 'uploads');
 
+const PRIVATE_FOLDERS = new Set(['owner-id-documents', 'business-documents', 'verification', 'vault', 'resumes']);
+
 const MIME_TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -31,6 +33,10 @@ const MIME_TYPES: Record<string, string> = {
 export async function GET(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const { path: segments } = await params;
   const filePath = path.join(UPLOADS_DIR, ...segments);
+
+  // Identity / licence / verification / vault documents are private (see @/lib/private-storage). Any legacy copy
+  // still sitting under public/uploads must never be served, even before the migration script has moved it.
+  if (PRIVATE_FOLDERS.has((segments[0] ?? '').toLowerCase())) return new Response('Not found', { status: 404 });
 
   // Reject anything that resolves outside UPLOADS_DIR (path traversal).
   if (filePath !== UPLOADS_DIR && !filePath.startsWith(UPLOADS_DIR + path.sep)) {
@@ -71,6 +77,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
         'Accept-Ranges': 'bytes',
         'Content-Length': String(end - start + 1),
         'Cache-Control': 'public, max-age=31536000, immutable',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
       },
     });
   }
@@ -82,6 +90,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
       'Accept-Ranges': 'bytes',
       'Content-Length': String(fileStat.size),
       'Cache-Control': 'public, max-age=31536000, immutable',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
     },
   });
 }

@@ -5,7 +5,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { db as Db } from '@/server/db';
 import { createTRPCRouter, protectedProcedure } from '@/server/trpc/trpc';
 import { members, verificationRequests } from '@/server/db/schema';
-import { uploadBuffer } from '@/lib/storage';
+import { savePrivateFile, PrivateUploadError } from '@/lib/private-storage';
 import { recomputeMemberVerificationLevel } from '@/lib/member-verification-level';
 
 const MAX_DOCUMENT_UPLOAD_BYTES = 15 * 1024 * 1024;
@@ -60,9 +60,13 @@ export const verificationRouter = createTRPCRouter({
         throw new TRPCError({ code: 'PAYLOAD_TOO_LARGE', message: 'File must be 15MB or smaller' });
       }
 
-      const ext = input.file.filename.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
-      const key = `verification/${randomUUID()}.${ext}`;
-      const documentUrl = await uploadBuffer(buffer, key, input.file.contentType);
+      let documentUrl: string;
+      try {
+        documentUrl = (await savePrivateFile(buffer, { folder: 'verification', maxBytes: MAX_DOCUMENT_UPLOAD_BYTES, allowed: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] })).ref;
+      } catch (e) {
+        if (e instanceof PrivateUploadError) throw new TRPCError({ code: e.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'BAD_REQUEST', message: e.message });
+        throw e;
+      }
 
       const [request] = await ctx.db
         .insert(verificationRequests)

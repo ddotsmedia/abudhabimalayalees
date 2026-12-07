@@ -8,8 +8,8 @@ import { user, members } from '@/server/db/schema';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { isWhatsAppConfigured } from '@/lib/whatsapp';
 import { isSmsConfigured } from '@/lib/sms';
-import { uploadBuffer } from '@/lib/storage';
 import { SUPPORTED_RESUME_MIME_TYPES, parseResumeFile } from '@/lib/resume-parser';
+import { savePrivateFile, PrivateUploadError, signedPrivateUrl, MIME_DOCX } from '@/lib/private-storage';
 
 const uaePhoneSchema = z
   .string()
@@ -25,12 +25,6 @@ const SEND_WINDOW_SECONDS = 60;
 const PARSE_RESUME_LIMIT = 5;
 const PARSE_RESUME_WINDOW_SECONDS = 60 * 60;
 const MAX_RESUME_BYTES = 8 * 1024 * 1024;
-const RESUME_MIME_TO_EXT: Record<string, string> = {
-  'application/pdf': 'pdf',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-};
 
 export const authRouter = createTRPCRouter({
   // Thin wrapper around Better Auth's `phone-number` plugin rather than a
@@ -131,13 +125,21 @@ export const authRouter = createTRPCRouter({
       if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'File is empty' });
       if (buffer.length > MAX_RESUME_BYTES) throw new TRPCError({ code: 'PAYLOAD_TOO_LARGE', message: 'Resume must be 8MB or smaller' });
 
-      const ext = RESUME_MIME_TO_EXT[input.contentType];
-      const key = `resumes/${ctx.userId}-${Date.now()}.${ext}`;
-      const resumeUrl = await uploadBuffer(buffer, key, input.contentType);
+      let resumeRef: string;
+      let detectedMime: string;
+      try {
+        const saved = await savePrivateFile(buffer, { folder: 'resumes', maxBytes: MAX_RESUME_BYTES, allowed: ['application/pdf', MIME_DOCX, 'image/jpeg', 'image/png'] });
+        resumeRef = saved.ref;
+        detectedMime = saved.mime;
+      } catch (e) {
+        if (e instanceof PrivateUploadError) throw new TRPCError({ code: e.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'BAD_REQUEST', message: e.message });
+        throw e;
+      }
 
-      await ctx.db.update(members).set({ resumeUrl, resumeParsedAt: new Date() }).where(eq(members.userId, ctx.userId));
+      await ctx.db.update(members).set({ resumeUrl: resumeRef, resumeParsedAt: new Date() }).where(eq(members.userId, ctx.userId));
 
-      const result = await parseResumeFile(buffer, input.contentType);
+      const resumeUrl = signedPrivateUrl(resumeRef, ctx.userId) ?? '';
+      const result = await parseResumeFile(buffer, detectedMime as (typeof SUPPORTED_RESUME_MIME_TYPES)[number]);
       if (!result) return { resumeUrl, extracted: null, confidence: null };
       return { resumeUrl, extracted: result.extracted, confidence: result.confidence };
     }),

@@ -67,7 +67,7 @@ export function VaultSection() {
     setUploadError(null);
     if (!file) return;
     if (!(ACCEPTED_TYPES as readonly string[]).includes(file.type)) {
-      setUploadError('Accepted types: JPEG, PNG, WebP, PDF, DOC, DOCX.');
+      setUploadError('Accepted types: JPEG, PNG, WebP, PDF, DOC or DOCX.');
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {

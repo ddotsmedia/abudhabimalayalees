@@ -35,6 +35,7 @@ RUN DATABASE_URL=postgresql://build:build@localhost:5432/build \
     pnpm build \
  && ESB=$(ls node_modules/.pnpm/esbuild@*/node_modules/esbuild/bin/esbuild | head -1) \
  && $ESB src/server/db/migrate.ts --bundle --platform=node --format=cjs --outfile=migrate.cjs \
+ && $ESB src/server/db/migrate-private-uploads.ts --bundle --platform=node --format=cjs --alias:@=./src --outfile=migrate-private.cjs \
  && rm -f .next/standalone/src/server/db/migrations/meta/*_snapshot.json \
  && for d in .next/standalone/node_modules/.pnpm/@img+sharp-libvips-linuxmusl-x64@*; do \
       n=$(basename "$d"); \
@@ -52,8 +53,9 @@ COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/migrate.cjs ./migrate.cjs
+COPY --from=builder --chown=node:node /app/migrate-private.cjs ./migrate-private.cjs
 COPY --from=builder --chown=node:node /mig ./src/server/db/migrations
-RUN mkdir -p public/uploads && chown node:node public/uploads
+RUN mkdir -p public/uploads private-uploads && chown node:node public/uploads private-uploads
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
