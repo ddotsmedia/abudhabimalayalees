@@ -1,4 +1,4 @@
-name: Re-audit crawl
+name: Reaudit
 
 # Full-site link + function re-audit. Playwright runs ONLY against a throwaway app started in this job (never production).
 # The optional prod job is an anonymous, GET-only, <=2 req/s node crawl of the public site (no cookies, no writes).
