@@ -11,6 +11,14 @@ on:
         description: 'Only run tests whose title matches this regex (empty = all)'
         required: false
         default: ''
+      suite:
+        description: 'audit (default) or reaudit (read-only crawl + function sweep, no audit matrix)'
+        required: false
+        default: 'audit'
+      prod:
+        description: 'With suite=reaudit: also run the anonymous GET-only production link crawl (<=2 req/s)'
+        required: false
+        default: 'false'
 
 permissions:
   contents: read
@@ -66,7 +74,11 @@ jobs:
           nohup pnpm exec next start -p 3100 > "$APP_LOG" 2>&1 &
           for i in $(seq 1 60); do curl -fs http://localhost:3100/api/health >/dev/null && break; sleep 2; done
           curl -fs http://localhost:3100/api/health
+      - name: Re-audit (crawl + functions)
+        if: inputs.suite == 'reaudit'
+        run: pnpm exec playwright test -c playwright.reaudit.config.ts
       - name: Audit E2E
+        if: inputs.suite != 'reaudit'
         run: |
           if [ -n "${{ inputs.grep }}" ]; then G="--grep ${{ inputs.grep }}"; fi
           pnpm exec playwright test -c playwright.audit.config.ts $G
@@ -84,4 +96,21 @@ jobs:
             audit-results/
             playwright-report/
             app.log
+          retention-days: 30
+
+  prod-links:
+    if: inputs.suite == 'reaudit' && inputs.prod == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: node scripts/reaudit-prod-crawl.mjs https://abudhabimalayalees.com prod-crawl.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reaudit-prod
+          path: prod-crawl.json
           retention-days: 30
