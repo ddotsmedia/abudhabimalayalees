@@ -14,12 +14,6 @@ const withBundleAnalyzer = withBundleAnalyzerInit({
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname),
   /* config options here */
-  // Registration Phase 3.1 — tesseract.js loads its worker/wasm/traineddata
-  // assets via its own runtime require()/fetch logic, which Next's default
-  // server bundling breaks (it tries to statically bundle those files).
-  // Excluding it from bundling and requiring it directly at runtime instead
-  // is tesseract.js's own documented Next.js integration approach.
-  serverExternalPackages: ["tesseract.js"],
   // Optimization Phase 2 — this is what actually unblocks `next/image`
   // for this app's uploaded content. Every image component before this
   // phase used a plain `<img>` specifically because self-hosted (non-

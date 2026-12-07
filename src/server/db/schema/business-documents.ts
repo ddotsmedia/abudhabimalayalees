@@ -1,7 +1,6 @@
 import { pgTable, uuid, varchar, text, timestamp, boolean, jsonb, doublePrecision, index } from 'drizzle-orm/pg-core';
 import { businesses } from './businesses';
 import { businessDocumentTypeEnum, businessDocumentReviewStatusEnum } from './enums';
-import type { OcrExtractedFields } from '@/lib/ocr';
 
 // Registration Phase 3.1 — every file a business owner uploads (trade
 // license, certificates, registration papers), one row per upload. Kept
@@ -24,7 +23,7 @@ export const businessDocuments = pgTable(
   // expiryDate/confidence), so the JSON column and every existing
   // reader (`LicenseOCRDisplay`, `ExtractedDataEditor`) works unchanged
   // regardless of which extraction path produced the data.
-  ocrExtractedData: jsonb('ocr_extracted_data').$type<OcrExtractedFields>(),
+  ocrExtractedData: jsonb('ocr_extracted_data').$type<Record<string, unknown>>(),
   uploadDate: timestamp('upload_date').notNull().defaultNow(),
   // Business Registration Steps 3-4 — every column below is nullable/
   // defaulted so every pre-existing row (license uploads from before

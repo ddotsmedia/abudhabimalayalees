@@ -312,6 +312,8 @@ export const adminRouter = createTRPCRouter({
         .update(businesses)
         .set({
           verificationStatus: input.approved ? 'verified' : 'rejected',
+          // approving makes the listing public; rejecting keeps/returns it to draft
+          status: input.approved ? 'published' : 'draft',
           verificationNotes: input.notes ?? null,
           verifiedAt: new Date(),
           verifiedByAdminId: ctx.userId,
