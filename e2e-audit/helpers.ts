@@ -28,7 +28,7 @@ export async function createUser(request: APIRequestContext, tag: string, role: 
   const email = `${uniq(tag)}@example.com`;
   const name = `Audit ${tag}`;
   const res = await request.post(`${BASE}/api/auth/sign-up/email`, {
-    headers: { origin: BASE, 'x-captcha-response': CAPTCHA_OK, 'x-real-ip': fakeIp() },
+    headers: { origin: BASE, 'x-captcha-response': CAPTCHA_OK, ...ipHeaders() },
     data: { email, password: PASSWORD, name },
   });
   expect(res.ok(), `sign-up failed: ${res.status()} ${await res.text()}`).toBeTruthy();
@@ -37,11 +37,17 @@ export async function createUser(request: APIRequestContext, tag: string, role: 
   return { id: u.id, email, password: PASSWORD, name };
 }
 
-/** A browser context already signed in as `u`. */
+const sessions = new Map<string, Awaited<ReturnType<BrowserContext['cookies']>>>();
+const ipHeaders = () => { const ip = fakeIp(); return { 'x-real-ip': ip, 'x-forwarded-for': ip }; };
+
+/** A browser context already signed in as `u` (one real sign-in per user, then the session cookies are reused). */
 export async function loginContext(browser: Browser, u: TestUser, viewport = { width: 1440, height: 900 }): Promise<BrowserContext> {
-  const ctx = await browser.newContext({ baseURL: BASE, viewport, extraHTTPHeaders: { 'x-real-ip': fakeIp() } });
-  const res = await ctx.request.post(`${BASE}/api/auth/sign-in/email`, { headers: { origin: BASE }, data: { email: u.email, password: u.password } });
+  const ctx = await browser.newContext({ baseURL: BASE, viewport, extraHTTPHeaders: ipHeaders() });
+  const cached = sessions.get(u.id);
+  if (cached) { await ctx.addCookies(cached); return ctx; }
+  const res = await ctx.request.post(`${BASE}/api/auth/sign-in/email`, { headers: { origin: BASE, ...ipHeaders() }, data: { email: u.email, password: u.password } });
   expect(res.ok(), `sign-in failed: ${res.status()}`).toBeTruthy();
+  sessions.set(u.id, await ctx.cookies());
   return ctx;
 }
 
