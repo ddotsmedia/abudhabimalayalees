@@ -1,6 +1,6 @@
 # Work queue — abudhabimalayalees.com
 
-Last updated: 2026-12-07. Everything still pending, in order. Do not start an item until the one above it is merged and verified.
+Last updated: 2026-12-08. Everything still pending, in order. Do not start an item until the one above it is merged and verified.
 
 ## Rules
 - One merge at a time. Every PR is a **WAIT POINT**: I open it, you merge it and reply "merged", then I verify the deploy.
@@ -32,6 +32,14 @@ Merged recently: #58–#68 (Jobs/Events, Community, registration, healthcare sch
    Done so far: #71 (batch 1, private documents + migration; legacy test files moved to private-uploads/_legacy-orphans).
    9. **Enable hCaptcha** (keys pending from owner): site key -> GitHub secret NEXT_PUBLIC_HCAPTCHA_SITE_KEY, secret -> /opt/ADM/.env HCAPTCHA_SECRET; then make server verification FAIL-CLOSED in production and log a startup warning when keys are missing. (Today both are empty in production: captcha is off; behaviour intentionally unchanged until keys exist.)
    Batch 3 follow-up: **Emirates ID purge migration** (separate PR, only after the owner says "delete Emirates ID data" and a verified age-encrypted pg_dump exists): drop llh_registrations.emirates_id_number (+unique constraint), business_owners.emirates_id / id_document_url / id_ocr_extracted_data, business_documents.ocr_extracted_data.
+   **RE-AUDIT FIX BATCHES (docs/REAUDIT-2026-12-07.md, proposed — start only after you approve; after #78 and batch 7 unless you say otherwise):**
+   - R0 (P0): merge #78 (`/events/new`). No other P0.
+   - R1 (P1): legal pages — 308 `/privacy-policy` → `/privacy`, `/terms-of-service` → `/terms`; remove the "placeholder policy" pages (decide which copy is final).
+   - R2 (P1): `/directory/[id]` invalid id → 404 (currently 500); skip link target `id="main-content"` in the shared layout.
+   - R3 (P1): `/api/auth/get-session` 429 + browser `load` hang after ~10 admin page loads — measure session calls per page, tune the Better Auth limit, dedupe `useSession`; re-run the admin sweep.
+   - R4 (P1): labels on remaining controls (`/categories/*`, search boxes, `/search`, `/news`, `/profile`, `/complete-profile`) — fold into batch 7.
+   - R5 (P2): `/settings/notifications` render, industries zero-state, no-results messages, event search, external-link + Maps/hCaptcha re-checks.
+   - R6: re-run the re-audit once real content exists (detail pages).
    Then continue with item 1 below.
 1. **H3 production verification** (#68 merged) — empty state on production (desktop + 390), `/doctors` → `/healthcare`, live image = main HEAD.
 2. **AUDIT — all registration + listing functions** (report first, fixes after as separate PRs, WAIT POINT each; no submissions/accounts/uploads on production). Output: `docs/REGISTRATION-AUDIT.md` (flow × checks a–k matrix, findings P1/P2/P3, FIX-PLAN batches) from (1) code inventory `docs/audit/INVENTORY.md`, (2) E2E in CI `audit-e2e.yml` on Postgres + Redis service containers (never against production), (3) production read-only page/link sweep. **STOP after the report — you approve the fix order.**
