@@ -15,7 +15,7 @@ import path from 'node:path';
 // doesn't need to change.
 const UPLOADS_DIR = path.join(process.cwd(), 'public', 'uploads');
 
-const PRIVATE_FOLDERS = new Set(['owner-id-documents', 'business-documents', 'verification', 'vault']);
+const PRIVATE_FOLDERS = new Set(['owner-id-documents', 'business-documents', 'verification', 'vault', 'resumes']);
 
 const MIME_TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg',

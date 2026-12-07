@@ -23,7 +23,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
     headers: {
       'Content-Type': file.type.mime,
       'Content-Length': String(file.data.length),
-      'Content-Disposition': 'inline',
+      'Content-Disposition': file.type.mime.startsWith('image/') || file.type.mime === 'application/pdf' ? 'inline' : `attachment; filename="document.${file.type.ext}"`,
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
       'Cache-Control': 'private, no-store',

@@ -15,6 +15,8 @@ const ACCEPTED_TYPES = [
   'image/png',
   'image/webp',
   'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ] as const;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 
@@ -65,7 +67,7 @@ export function VaultSection() {
     setUploadError(null);
     if (!file) return;
     if (!(ACCEPTED_TYPES as readonly string[]).includes(file.type)) {
-      setUploadError('Accepted types: JPEG, PNG, WebP or PDF.');
+      setUploadError('Accepted types: JPEG, PNG, WebP, PDF, DOC or DOCX.');
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {

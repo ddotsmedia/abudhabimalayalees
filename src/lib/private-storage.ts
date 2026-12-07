@@ -22,7 +22,50 @@ export function detectFileType(buf: Buffer): DetectedType | null {
   if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { mime: 'image/png', ext: 'png' };
   if (buf.length >= 12 && buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return { mime: 'image/webp', ext: 'webp' };
   if (buf.length >= 5 && buf.subarray(0, 5).toString('latin1') === '%PDF-') return { mime: 'application/pdf', ext: 'pdf' };
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))) return { mime: MIME_DOC, ext: 'doc' };
+  if (buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04 && isSafeDocx(buf)) return { mime: MIME_DOCX, ext: 'docx' };
   return null;
+}
+
+export const MIME_DOC = 'application/msword';
+export const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+export const MAX_LEGACY_DOC_BYTES = 10 * 1024 * 1024;
+
+/** Lists the entry names from the ZIP central directory (names are stored uncompressed). null = not a well-formed zip. */
+function zipEntryNames(buf: Buffer): string[] | null {
+  const minEocd = 22;
+  let eocd = -1;
+  for (let i = buf.length - minEocd; i >= Math.max(0, buf.length - minEocd - 65535); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) return null;
+  const count = buf.readUInt16LE(eocd + 10);
+  let p = buf.readUInt32LE(eocd + 16);
+  const names: string[] = [];
+  for (let n = 0; n < count; n++) {
+    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) return null;
+    const nameLen = buf.readUInt16LE(p + 28);
+    const extraLen = buf.readUInt16LE(p + 30);
+    const commentLen = buf.readUInt16LE(p + 32);
+    if (p + 46 + nameLen > buf.length) return null;
+    names.push(buf.subarray(p + 46, p + 46 + nameLen).toString('utf8'));
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return names;
+}
+
+/** A real .docx: a zip containing [Content_Types].xml and word/document.xml and NO macro payload (.docm / vbaProject.bin). */
+function isSafeDocx(buf: Buffer): boolean {
+  try {
+    const names = zipEntryNames(buf);
+    if (!names) return false;
+    const lower = names.map((n) => n.toLowerCase());
+    if (!names.includes('[Content_Types].xml') || !names.includes('word/document.xml')) return false;
+    if (lower.some((n) => n.endsWith('vbaproject.bin') || n.endsWith('.docm') || n.includes('vbadata'))) return false;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export class PrivateUploadError extends Error {
@@ -40,7 +83,8 @@ export async function savePrivateFile(buffer: Buffer, opts: { folder: string; ma
   if (buffer.length === 0) throw new PrivateUploadError('The file is empty.');
   if (buffer.length > opts.maxBytes) throw new PrivateUploadError(`File must be ${Math.round(opts.maxBytes / 1024 / 1024)}MB or smaller.`, 413);
   const type = detectFileType(buffer);
-  if (!type || !opts.allowed.includes(type.mime)) throw new PrivateUploadError('Unsupported file type. Upload a JPEG, PNG, WebP or PDF.');
+  if (!type || !opts.allowed.includes(type.mime)) throw new PrivateUploadError('Unsupported file type (macro-enabled and unrecognised files are rejected).');
+  if (type.mime === MIME_DOC && buffer.length > MAX_LEGACY_DOC_BYTES) throw new PrivateUploadError('Legacy .doc files must be under 10MB.', 413);
   const name = `${randomUUID()}.${type.ext}`;
   const dir = path.join(PRIVATE_DIR, opts.folder);
   await mkdir(dir, { recursive: true });

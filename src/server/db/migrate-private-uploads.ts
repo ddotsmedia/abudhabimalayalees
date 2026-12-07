@@ -18,9 +18,10 @@ const TARGETS: Target[] = [
   { table: 'business_documents', column: 'file_url', idCol: 'id' },
   { table: 'business_owners', column: 'id_document_url', idCol: 'id' },
   { table: 'verification_requests', column: 'document_url', idCol: 'id' },
+  { table: 'members', column: 'resume_url', idCol: 'id' },
   { table: 'document_vault', column: 'file_url', idCol: 'id', encrypted: true },
 ];
-const FOLDERS = new Set(['owner-id-documents', 'business-documents', 'verification', 'vault']);
+const FOLDERS = new Set(['owner-id-documents', 'business-documents', 'verification', 'vault', 'resumes']);
 
 async function main() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
