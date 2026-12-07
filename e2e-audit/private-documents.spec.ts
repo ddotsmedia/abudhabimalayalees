@@ -124,11 +124,9 @@ test.describe('private-documents', () => {
 
   test('private-documents :: h :: a non-owner cannot upload business documents for someone else\'s business or download another user\'s vault file', async () => {
     const [b] = await sql`insert into businesses (name, owner_id, status) values ('PD Biz', ${owner.id}, 'published') returning id`;
-    const r = await xCtx.request.post(`${BASE}/api/businesses/upload-license`, {
-      headers: { origin: BASE },
-      multipart: { businessId: b.id, license: { name: 'l.png', mimeType: 'image/png', buffer: PNG } },
-    });
-    expect(r.status()).toBe(403);
+    // the REST upload-license route was removed with OCR; the tRPC path must refuse a non-owner
+    const r = await trpc(xCtx, 'businesses.requestVerification', { businessId: b.id, documents: [{ documentType: 'other', file: { filename: 'l.png', contentType: 'image/png', dataBase64: b64(PNG) } }] });
+    expect(r.ok, 'non-owner uploaded a business document').toBe(false);
     const [d] = await sql`select id from document_vault order by uploaded_at desc limit 1`;
     expect((await trpc(xCtx, 'vault.downloadDocument', { documentId: d.id })).ok, 'other user downloaded vault doc').toBe(false);
   });
