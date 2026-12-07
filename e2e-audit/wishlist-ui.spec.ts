@@ -33,7 +33,9 @@ for (const { vp, width, height } of VIEWPORTS) {
     expect(decodeURIComponent(page.url())).toContain(`/business-directory/${bizId}`);
 
     await page.goto(`${BASE}/business-directory?search=${encodeURIComponent(NAME)}`, { waitUntil: 'networkidle' });
-    await expect(page.getByRole('button', { name: new RegExp(`to wishlist`) }).first()).toBeVisible();
+    const cardHeart = page.getByRole('button', { name: new RegExp(`to wishlist`) }).first();
+    await cardHeart.scrollIntoViewIfNeeded();
+    await expect(cardHeart).toBeVisible();
     await page.screenshot({ path: `audit-results/shots/wishlist-directory-signedout-${vp}.png` });
     await ctx.close();
   });
