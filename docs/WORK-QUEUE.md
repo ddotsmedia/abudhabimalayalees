@@ -33,7 +33,7 @@ Merged recently: #58–#68 (Jobs/Events, Community, registration, healthcare sch
    9. **Enable hCaptcha** (keys pending from owner): site key -> GitHub secret NEXT_PUBLIC_HCAPTCHA_SITE_KEY, secret -> /opt/ADM/.env HCAPTCHA_SECRET; then make server verification FAIL-CLOSED in production and log a startup warning when keys are missing. (Today both are empty in production: captcha is off; behaviour intentionally unchanged until keys exist.)
    Batch 3 follow-up: **Emirates ID purge migration** (separate PR, only after the owner says "delete Emirates ID data" and a verified age-encrypted pg_dump exists): drop llh_registrations.emirates_id_number (+unique constraint), business_owners.emirates_id / id_document_url / id_ocr_extracted_data, business_documents.ocr_extracted_data.
    **RE-AUDIT FIX BATCHES (docs/REAUDIT-2026-12-07.md, proposed — start only after you approve; after #78 and batch 7 unless you say otherwise):**
-   - R0 (P0): merge #78 (`/events/new`). No other P0.
+   - R0 (P0): #78 (`/events/new`) merged and deployed. No other P0.
    - R1 (P1): legal pages — 308 `/privacy-policy` → `/privacy`, `/terms-of-service` → `/terms`; remove the "placeholder policy" pages (decide which copy is final).
    - R2 (P1): `/directory/[id]` invalid id → 404 (currently 500); skip link target `id="main-content"` in the shared layout.
    - R3 (P1): `/api/auth/get-session` 429 + browser `load` hang after ~10 admin page loads — measure session calls per page, tune the Better Auth limit, dedupe `useSession`; re-run the admin sweep.
