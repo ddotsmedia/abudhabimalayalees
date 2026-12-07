@@ -30,7 +30,6 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
   const { data: session, isPending } = authClient.useSession();
   const signedIn = !!session?.user;
   const profile = trpc.members.getOwnProfile.useQuery(undefined, { enabled: signedIn });
-  const utils = trpc.useUtils();
   const register = trpc.members.registerSimple.useMutation();
 
   const [name, setName] = useState('');
@@ -106,11 +105,6 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
     setSubmitting(true);
     try {
       if (!signedIn) {
-        const avail = await utils.auth.checkEmailAvailability.fetch({ email: email.trim() });
-        if (!avail.available) {
-          setErrors({ email: <>This email is already registered. <Link href="/login" className={cls.link}>Log in instead</Link>.</> });
-          return;
-        }
         const { error } = await authClient.signUp.email({ name: name.trim(), email: email.trim(), password }, captchaToken ? { headers: { 'x-captcha-response': captchaToken } } : undefined);
         if (error) {
           setCaptchaToken(null);

@@ -1921,21 +1921,6 @@ export const businessesRouter = createTRPCRouter({
       return updated;
     }),
 
-  // Business Registration Steps 3-4 — Step 3's "real-time uniqueness
-  // check" for email, mirroring `checkNameAvailability`'s own posture: a
-  // debounced UX hint only, not a hard constraint (`businesses.email` has
-  // no unique index — two businesses can legitimately share a contact
-  // inbox, e.g. a shared reception desk). Scoped to published businesses,
-  // same as the name check.
-  checkEmailAvailability: publicProcedure.input(z.object({ email: z.string().trim().email() })).query(async ({ ctx, input }) => {
-    const [existing] = await ctx.db
-      .select({ id: businesses.id })
-      .from(businesses)
-      .where(and(ilike(businesses.email, input.email.trim()), eq(businesses.status, 'published')))
-      .limit(1);
-    return { available: !existing };
-  }),
-
   // Step 3's "auto-formatting" phone input. Public — same "just a format
   // check, nothing sensitive" posture as `validateLicenseNumber`.
   validatePhoneFormat: publicProcedure.input(z.object({ phone: z.string().trim().min(1).max(40) })).query(({ input }) => {

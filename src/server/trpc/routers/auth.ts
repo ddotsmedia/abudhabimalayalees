@@ -78,23 +78,8 @@ export const authRouter = createTRPCRouter({
       return { verified: true };
     }),
 
-  // Advanced Professional Registration Form — Step 3's "Email... editable,
-  // duplicate check." Better Auth's own `signUp.email` already rejects a
-  // duplicate at real submit time (a hard, authoritative check); this is
-  // purely a debounced real-time hint while typing, same "nice-to-have
-  // UX on top of an already-enforced constraint" posture as
-  // checkHandleAvailability (members.ts) already establishes for profile
-  // handles. Public — asked before an account exists. Suggested
-  // alternatives (task's own "suggestions: string[]") were scope-trimmed:
-  // there's no existing "similar email" generator anywhere in this app
-  // and inventing one (initials/numbers/etc) is a low-value guess; see
-  // BLOCKERS.md.
-  checkEmailAvailability: publicProcedure
-    .input(z.object({ email: z.string().trim().email() }))
-    .query(async ({ ctx, input }) => {
-      const [existing] = await ctx.db.select({ id: user.id }).from(user).where(eq(user.email, input.email.toLowerCase())).limit(1);
-      return { available: !existing };
-    }),
+  // NOTE: there is intentionally no public "is this email registered?" procedure — it was an account-enumeration oracle.
+  // Duplicates are reported only by Better Auth's own sign-up (captcha + 3/hour/IP limit).
 
   // Advanced Professional Registration Form — Step 2's "Resume/CV
   // Upload... AI extraction." Protected: by the time the wizard reaches
