@@ -15,11 +15,15 @@ test('diag admin hang', async ({ browser }) => {
   }
   console.log('DIAG2 ' + out.join(' ; '));
   // now the same via a real page, sequentially, to see the browser-side hang
-  const page = await ctx.newPage(); const res: string[] = [];
+  const page = await ctx.newPage(); const res: string[] = []; const pend = new Map<string, string>();
+  page.on('request', (r) => pend.set(r.url(), r.resourceType()));
+  page.on('requestfinished', (r) => pend.delete(r.url()));
+  page.on('requestfailed', (r) => pend.delete(r.url()));
   for (const p of order.slice(0, 14)) {
     const t0 = Date.now();
     const ok = await page.goto(BASE + p, { waitUntil: 'load', timeout: 20000 }).then(() => 'ok').catch(() => 'HANG');
     res.push(`${p} ${ok} ${Date.now() - t0}ms`);
+    if (ok === 'HANG') { console.log('DIAG4 ' + p + ' pending: ' + [...pend.entries()].map(([u, t]) => t + ' ' + u.replace(BASE, '').slice(0, 110)).join(' | ')); break; }
   }
   console.log('DIAG3 ' + res.join(' ; '));
 });
