@@ -49,6 +49,7 @@ test.describe('job-posting', () => {
     await expect(page.getByText(title).first()).toBeVisible();
   });
   test('job-posting :: g :: new jobs publish immediately — admin can still unpublish and the public page disappears', async ({ page }) => {
+    await flushRateLimits(); // listing create limit is 5/hour per user
     const r = await trpc(oCtx, 'jobs.create', jobInput());
     const id = (r.data as { id: string }).id;
     const [row] = await sql`select status from jobs where id = ${id}`;
@@ -64,6 +65,7 @@ test.describe('job-posting', () => {
     expect(codes, 'no TOO_MANY_REQUESTS after 12 posts').toContain('TOO_MANY_REQUESTS');
   });
   test('job-posting :: h :: owner can edit/delete own job, another user cannot (IDOR)', async () => {
+    await flushRateLimits(); // listing create limit is 5/hour per user
     const r = await trpc(oCtx, 'jobs.create', jobInput());
     const id = (r.data as { id: string }).id;
     expect((await trpc(xCtx, 'jobs.update', { id, title: 'Hijacked title' })).ok, 'other user could update').toBe(false);
