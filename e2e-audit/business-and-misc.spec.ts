@@ -128,12 +128,30 @@ test.describe('business-registration', () => {
 });
 
 test.describe('wishlist', () => {
-  test('wishlist :: d :: adding a business to the wishlist works', async () => {
+  test('wishlist :: d :: add, list, is, remove, idempotent add, per-user isolation, only published', async () => {
     const [b] = await sql`insert into businesses (name, owner_id, status) values ('Audit Wish Biz', ${owner.id}, 'published') returning id`;
-    const r = await trpc(xCtx, 'wishlist.add', { id: b.id });
-    expect(r.ok, `wishlist.add failed: ${r.status} ${r.message ?? ''}`).toBe(true);
+    const [draft] = await sql`insert into businesses (name, owner_id, status) values ('Audit Wish Draft', ${owner.id}, 'draft') returning id`;
+    const add = await trpc(xCtx, 'wishlist.add', { id: b.id });
+    expect(add.ok, `wishlist.add failed: ${add.status} ${add.message ?? ''}`).toBe(true);
+    expect((await trpc(xCtx, 'wishlist.add', { id: b.id })).ok, 'second add must be a no-op, not an error').toBe(true);
+    expect((await trpc(xCtx, 'wishlist.add', { id: draft.id })).ok, 'unpublished business must not be saveable').toBe(false);
+    const rows = await sql`select 1 from wishlists where business_id = ${b.id}`;
+    expect(rows.length).toBe(1);
     const all = await trpc(xCtx, 'wishlist.all', undefined, { query: true });
     expect(all.ok, `wishlist.all failed: ${all.message ?? ''}`).toBe(true);
+    expect(JSON.stringify(all.data)).toContain('Audit Wish Biz');
+    expect(JSON.stringify((await trpc(xCtx, 'wishlist.is', { id: b.id }, { query: true })).data)).toContain('true');
+    // another user sees none of it
+    const other = await trpc(oCtx, 'wishlist.all', undefined, { query: true });
+    expect(JSON.stringify(other.data)).not.toContain('Audit Wish Biz');
+    expect(JSON.stringify((await trpc(oCtx, 'wishlist.is', { id: b.id }, { query: true })).data)).toContain('false');
+    // another user's remove cannot delete my row
+    await trpc(oCtx, 'wishlist.remove', { id: b.id });
+    expect((await sql`select 1 from wishlists where business_id = ${b.id}`).length).toBe(1);
+    expect((await trpc(xCtx, 'wishlist.remove', { id: b.id })).ok).toBe(true);
+    expect((await sql`select 1 from wishlists where business_id = ${b.id}`).length).toBe(0);
+    const empty = await trpc(xCtx, 'wishlist.all', undefined, { query: true });
+    expect(JSON.stringify(empty.data)).not.toContain('Audit Wish Biz');
   });
   test('wishlist :: a :: /dashboard/wishlist page renders for a member without an error page', async ({ page }) => {
     await page.context().addCookies(await xCtx.cookies());

@@ -1,34 +1,55 @@
-import { createTRPCRouter, protectedProcedure } from '@/server/trpc/trpc';
 import { z } from 'zod';
-import { db } from '@/server/db';
+import { and, desc, eq } from 'drizzle-orm';
+import { TRPCError } from '@trpc/server';
+import { createTRPCRouter, protectedProcedure } from '@/server/trpc/trpc';
+import { wishlists } from '@/server/db/schema/wishlists';
+import { businesses } from '@/server/db/schema/businesses';
 
+const idInput = z.object({ id: z.string().uuid() });
+
+// Saved businesses ("wishlist"). Every procedure is scoped to the signed-in user: there is no
+// user id input, so one member can never read or change another member's list.
 export const wishlistRouter = createTRPCRouter({
-  add: protectedProcedure
-    .input(z.object({ id: z.string() }))
-    .mutation(({ ctx, input }) =>
-      db.wishlists.create({
-        data: { userId: ctx.user.id, businessId: input.id }
-      }).catch(() => null)
-    ),
-  remove: protectedProcedure
-    .input(z.object({ id: z.string() }))
-    .mutation(({ ctx, input }) =>
-      db.wishlists.deleteMany({
-        where: { userId: ctx.user.id, businessId: input.id }
+  // Idempotent: adding an already-saved business is a no-op. Only published businesses can be saved.
+  add: protectedProcedure.input(idInput).mutation(async ({ ctx, input }) => {
+    const [biz] = await ctx.db
+      .select({ id: businesses.id })
+      .from(businesses)
+      .where(and(eq(businesses.id, input.id), eq(businesses.status, 'published')))
+      .limit(1);
+    if (!biz) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+    await ctx.db.insert(wishlists).values({ userId: ctx.userId, businessId: input.id }).onConflictDoNothing();
+    return { saved: true as const };
+  }),
+
+  remove: protectedProcedure.input(idInput).mutation(async ({ ctx, input }) => {
+    await ctx.db.delete(wishlists).where(and(eq(wishlists.userId, ctx.userId), eq(wishlists.businessId, input.id)));
+    return { saved: false as const };
+  }),
+
+  // Newest first. Businesses that were unpublished since saving are hidden (not leaked), not deleted.
+  all: protectedProcedure.query(({ ctx }) =>
+    ctx.db
+      .select({
+        id: wishlists.id,
+        businessId: wishlists.businessId,
+        createdAt: wishlists.createdAt,
+        name: businesses.name,
+        description: businesses.description,
+        category: businesses.category,
       })
-    ),
-  all: protectedProcedure
-    .query(({ ctx }) =>
-      db.wishlists.findMany({
-        where: { userId: ctx.user.id },
-        include: { business: true }
-      })
-    ),
-  is: protectedProcedure
-    .input(z.object({ id: z.string() }))
-    .query(({ ctx, input }) =>
-      db.wishlists.findFirst({
-        where: { userId: ctx.user.id, businessId: input.id }
-      }).then(Boolean)
-    ),
+      .from(wishlists)
+      .innerJoin(businesses, eq(businesses.id, wishlists.businessId))
+      .where(and(eq(wishlists.userId, ctx.userId), eq(businesses.status, 'published')))
+      .orderBy(desc(wishlists.createdAt)),
+  ),
+
+  is: protectedProcedure.input(idInput).query(async ({ ctx, input }) => {
+    const [row] = await ctx.db
+      .select({ id: wishlists.id })
+      .from(wishlists)
+      .where(and(eq(wishlists.userId, ctx.userId), eq(wishlists.businessId, input.id)))
+      .limit(1);
+    return Boolean(row);
+  }),
 });
