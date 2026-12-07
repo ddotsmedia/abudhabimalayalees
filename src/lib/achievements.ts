@@ -15,7 +15,7 @@ const ACHIEVEMENT_DEFINITIONS: Record<AchievementType, { title: string; descript
   first_connection: { title: 'First Connection', description: 'You started your first conversation with another member.', icon: '🤝' },
   connections_100: { title: '100 Connections', description: "You've connected with 100 different members.", icon: '🏆' },
   verification_level_2: { title: 'Phone Verified', description: 'You verified your phone number.', icon: '📱' },
-  verification_level_3: { title: 'Document Verified', description: 'An admin verified your identity document.', icon: '🎓' },
+  verification_level_3: { title: 'Professional Verified', description: 'An admin verified your employment.', icon: '🎓' },
   trust_score_50: { title: 'Trust Score 50', description: 'Your trust score reached 50.', icon: '💪' },
   trust_score_75: { title: 'Trust Score 75', description: 'Your trust score reached 75.', icon: '🌟' },
   trust_score_100: { title: 'Trust Score 100', description: 'Your trust score reached a perfect 100.', icon: '👑' },

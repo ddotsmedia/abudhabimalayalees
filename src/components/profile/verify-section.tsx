@@ -10,12 +10,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 
-const LEVEL_LABELS = ['Unverified', 'Email Verified', 'Phone Verified', 'Document Verified', 'Professional Verified'] as const;
+const LEVEL_LABELS = ['Unverified', 'Email Verified', 'Phone Verified', 'Professional Verified'] as const;
 
 const TYPE_LABELS: Record<string, string> = {
   email: 'Email',
   phone: 'Phone',
-  document: 'Identity document',
   professional: 'Professional (Employment)',
 };
 
@@ -56,13 +55,13 @@ export function VerifySection() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [pendingType, setPendingType] = useState<'document' | 'professional' | null>(null);
+  const [pendingType, setPendingType] = useState<'professional' | null>(null);
 
   const level = data?.verificationLevel ?? 0;
   const requests = data?.requests ?? [];
-  const hasPending = (type: 'document' | 'professional') => requests.some((r) => r.verificationType === type && r.status === 'pending');
+  const hasPending = (type: 'professional') => requests.some((r) => r.verificationType === type && r.status === 'pending');
 
-  const handleFile = async (type: 'document' | 'professional', file: File | null) => {
+  const handleFile = async (type: 'professional', file: File | null) => {
     setUploadError(null);
     if (!file) return;
     if (!(ACCEPTED_TYPES as readonly string[]).includes(file.type)) {
@@ -110,7 +109,7 @@ export function VerifySection() {
 
       <ol className="flex flex-col gap-3">
         {LEVEL_LABELS.map((label, i) => {
-          const step = i as 0 | 1 | 2 | 3 | 4;
+          const step = i as 0 | 1 | 2 | 3;
           if (step === 0) return null;
           const achieved = level >= step;
           return (
@@ -132,13 +131,13 @@ export function VerifySection() {
                         Verify your phone
                       </Link>
                     )}
-                    {(step === 3 || step === 4) && (
+                    {step === 3 && (
                       <UploadStep
-                        type={step === 3 ? 'document' : 'professional'}
-                        disabled={hasPending(step === 3 ? 'document' : 'professional')}
-                        isSubmitting={pendingType === (step === 3 ? 'document' : 'professional')}
+                        type="professional"
+                        disabled={hasPending('professional')}
+                        isSubmitting={pendingType === 'professional'}
                         fileInputRef={fileInputRef}
-                        onSelect={(file) => handleFile(step === 3 ? 'document' : 'professional', file)}
+                        onSelect={(file) => handleFile('professional', file)}
                       />
                     )}
                   </div>
@@ -210,7 +209,7 @@ function UploadStep({
   fileInputRef,
   onSelect,
 }: {
-  type: 'document' | 'professional';
+  type: 'professional';
   disabled: boolean;
   isSubmitting: boolean;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
@@ -223,7 +222,7 @@ function UploadStep({
     <div>
       <Button type="button" variant="outline" size="sm" disabled={isSubmitting} onClick={() => fileInputRef.current?.click()}>
         {isSubmitting ? <Loader2 className="size-4 animate-spin" /> : <UploadCloud className="size-4" />}
-        Upload {type === 'document' ? 'identity document' : 'employment letter'}
+        Upload employment letter
       </Button>
       <input
         ref={fileInputRef}
