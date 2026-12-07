@@ -15,20 +15,25 @@ Last updated: 2026-12-07. Everything still pending, in order. Do not start an it
 ## Open PRs
 | PR | What | State |
 |---|---|---|
-| H3 (this branch, `feat/healthcare-directory`) | Full `/healthcare` directory + compare page | opening now — **merge next** |
+| #68 | Full `/healthcare` directory + compare page (H3) | merged — production verification pending |
 
-Merged recently: #58–#67 (Jobs/Events, Community, registration, healthcare schema H1, `/healthcare` move, deploy-order guard).
+Merged recently: #58–#68 (Jobs/Events, Community, registration, healthcare schema H1, `/healthcare` move, deploy-order guard).
 
 ## Queue
-1. **H3 merge** — then verify empty state on production (desktop + 390) and `/doctors` → `/healthcare`.
-2. **H4 profiles** — `/healthcare/doctors/[slug]` and `/healthcare/[type]/[slug]` per `DoctorProfile.dc.html`: booking panel from the real schedule (never invented); "Request appointment" → `appointment_requests`, notify facility (Resend if configured + WhatsApp click-to-chat), confirmation screen, rate-limited + hCaptcha; reviews for logged-in members only, one per target, moderated; medical disclaimer + 998 on every page.
-3. **H2 admin + import** — CRUD for facilities, doctors, doctor↔facility links, specialties, insurers; review moderation; appointment-request inbox; CSV bulk import for facilities and doctors (templates in `import\`); "verified" toggle records `verified_at` + admin id.
-4. **H5 owner self-service** — claim profile, edit details/schedule, view requests. Patient request data visible only to admin + facility owner; no patient data in logs/analytics.
-5. **UI v2 PR 5 — Members**
+1. **H3 production verification** (#68 merged) — empty state on production (desktop + 390), `/doctors` → `/healthcare`, live image = main HEAD.
+2. **Restaurants section** (NEW, v2, per `design-v2Restaurants.dc.html`) — each PR: tsc ≤ baseline, WAIT POINT, Playwright desktop + 390 vs design.
+   - R1 schema (additive, new tables only; SQL shown in the PR): `restaurant_details` (business_id FK unique, cuisines[], price_level 1–3, dine_in, delivery, takeaway, catering, breakfast, lunch_meals, dinner, late_night, veg_only, family_seating, parking, sadya_preorder, delivery_min, delivery_max, whatsapp_order_number), `menu_items` (business_id, category, name, description, price_aed, is_veg, is_popular, photo_url, sort, status), `restaurant_offers` (business_id, title, description, valid_from, valid_until, status), `catering_requests` (name, phone, email, event_date, guests, area, menu_notes, status, created_at). Seed cuisines: Kerala meals, Biryani, Seafood, Thattukada, Bakery & snacks, Vegetarian, Arabic, Chinese.
+   - R2 page `/restaurants`: hero search (name/dish/cuisine, incl. menu_items), area, URL-synced cuisine tiles, Today's offers (active, not expired only), full filters (hidden when no data), sort, Grid/Map (mapbox), cards (open-now from hours, delivery time, price level, popular dishes, WhatsApp order link with prefilled text), catering + list-your-restaurant banners, empty states. Home "Kerala restaurants" chip + Restaurants tile → `/restaurants`; `/business-directory?category=restaurant` → 308 `/restaurants`.
+   - R3 profile `/restaurants/[slug]`: business-profile layout + full menu (categories, veg marks, prices), offers, hours, WhatsApp order, catering request button.
+   - R4 admin + owner: admin CRUD for restaurant details, menu, offers; catering-request inbox (email forward + WhatsApp link to matching caterers); CSV import for menu items; owner self-service for menu/offers when Improvements item 9 lands.
+3. **H4 profiles** — `/healthcare/doctors/[slug]` and `/healthcare/[type]/[slug]` per `DoctorProfile.dc.html`: booking panel from the real schedule (never invented); "Request appointment" → `appointment_requests`, notify facility (Resend if configured + WhatsApp click-to-chat), confirmation screen, rate-limited + hCaptcha; reviews for logged-in members only, one per target, moderated; medical disclaimer + 998 on every page.
+4. **H2 admin + import** — CRUD for facilities, doctors, doctor↔facility links, specialties, insurers; review moderation; appointment-request inbox; CSV bulk import for facilities and doctors (templates in `import\`); "verified" toggle records `verified_at` + admin id.
+5. **H5 owner self-service** — claim profile, edit details/schedule, view requests. Patient request data visible only to admin + facility owner; no patient data in logs/analytics.
+6. **UI v2 PR 5 — Members**
    - 5a: additive migrations (member_experience, member_connections, contact_requests, member_privacy, member_availability, member_languages, member_education_licences; reuse existing skills tables), per-field server-side privacy (phone/email hidden by default), directory.
    - 5b: profile, connect/contact, notifications, vCard/QR, report.
    - 5c: edit profile.
-6. **IMPROVEMENTS — FULL PLAN**
+7. **IMPROVEMENTS — FULL PLAN**
    - P1 Privacy & Safety
      1. Emirates ID: stop collecting everywhere (forms, API, DB, admin, exports, email, logs) → read-only report of tables/columns + row counts → **WAIT for your "delete Emirates ID data"** → then NULL values + drop column migration.
      2. "Download my data" (JSON), "Delete my account" (soft delete + 30-day purge), consent text on every personal-data form linking `/privacy`.
@@ -47,7 +52,7 @@ Merged recently: #58–#67 (Jobs/Events, Community, registration, healthcare sch
      12. Enable v2 for all; after 14 days remove the v1/v2 switch, ISR, delete v1, Lighthouse ≥ 90.
      13. TypeScript 16 → 0 with a strict gate; merge the two category systems (additive migration).
    - Out of scope: staging site, SEO/JSON-LD/Google Jobs/OG-for-SEO.
-7. **Enable v2 decision** — only on your word; then P4.
+8. **Enable v2 decision** — only on your word; then P4.
 
 ## Also queued
 - Remaining major dependency upgrades, one group per PR.
