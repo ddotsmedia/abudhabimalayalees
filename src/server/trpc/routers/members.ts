@@ -7,6 +7,7 @@ import type { db as Db } from '@/server/db';
 import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, jobs, events, user, memberViewLog, profileEmbeddings, recommendations, personalityProfiles, socialLinks, savedSearches, careerSuggestions, profileImports, referenceRequests, profileTrustScores, careerTimeline, profileViews, skillEndorsements, achievementMilestones } from '@/server/db/schema';
 import { userComplianceStatus } from '@/server/db/schema';
 import { normalizeUaeMobile, MOBILE_ERROR } from '@/lib/uae-phone';
+import { escapeCsvCell } from '@/lib/csv';
 import { SLOT_MINUTES, timeToMinutes, minutesToTime, dayOfWeekFromDateString } from '@/lib/service-scheduling';
 import { sendEmail, isEmailConfigured } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
@@ -906,6 +907,18 @@ export const membersRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      // Phone + WhatsApp get the same UAE mobile rule as registration
+      // (REGISTRATION-AUDIT member-profile-edit :: c). Empty means "clear it".
+      const normalizePhoneField = (raw: string | undefined): string | null | undefined => {
+        if (raw === undefined) return undefined;
+        if (raw === '') return null;
+        const normalized = normalizeUaeMobile(raw);
+        if (!normalized) throw new TRPCError({ code: 'BAD_REQUEST', message: MOBILE_ERROR });
+        return normalized;
+      };
+      const phone = normalizePhoneField(input.phone);
+      const whatsapp = normalizePhoneField(input.whatsapp);
+
       // Only needed to know what to clean up if the photo is being
       // replaced — the upsert itself doesn't depend on this read, so a
       // race here just means an old file is occasionally left orphaned
@@ -930,8 +943,8 @@ export const membersRouter = createTRPCRouter({
       const patch = {
         name: input.name,
         email: input.email ?? null,
-        phone: input.phone ?? null,
-        whatsapp: input.whatsapp ?? null,
+        phone: phone ?? null,
+        whatsapp: whatsapp ?? null,
         occupation: input.occupation ?? null,
         company: input.company ?? null,
         uaeArea: input.uaeArea ?? null,
@@ -2275,7 +2288,7 @@ export const membersRouter = createTRPCRouter({
         .where(and(eq(profileViews.viewedMemberId, member.id), gte(profileViews.viewedAt, since)))
         .orderBy(desc(profileViews.viewedAt));
 
-      const escapeCsv = (v: string) => `"${v.replace(/"/g, '""')}"`;
+      const escapeCsv = (v: string) => escapeCsvCell(v, { quoteAll: true });
       const lines = ['Date,Viewer Name,Viewer Occupation,Viewed At'];
       for (const r of rows) {
         lines.push([escapeCsv(r.viewedAt.toISOString().slice(0, 10)), escapeCsv(r.viewerName ?? 'Anonymous'), escapeCsv(r.viewerOccupation ?? ''), escapeCsv(r.viewedAt.toISOString())].join(','));

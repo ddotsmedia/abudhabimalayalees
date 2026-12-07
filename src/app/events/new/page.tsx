@@ -1,0 +1,24 @@
+import type { Metadata } from 'next';
+import { SiteHeader } from '@/components/site-header';
+import { SiteFooter } from '@/components/site-footer';
+import { PostEventForm } from '@/components/events/post-event-form';
+
+export const metadata: Metadata = { title: 'Submit an Event | Abu Dhabi Malayalees' };
+
+export default function SubmitEventPage() {
+  return (
+    <>
+      <SiteHeader />
+      <main className="flex flex-1 flex-col bg-background px-4 py-12 sm:px-6">
+        <div className="mx-auto w-full max-w-2xl">
+          <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Submit an Event</h1>
+          <p className="mt-1 mb-6 text-text-secondary">
+            Share a community event. Submissions are reviewed by our team before they appear publicly.
+          </p>
+          <PostEventForm />
+        </div>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}

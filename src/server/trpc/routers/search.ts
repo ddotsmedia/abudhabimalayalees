@@ -8,6 +8,7 @@ import { UAE_EMIRATE_VALUES, SUPPLIER_TYPE_VALUES, BUSINESS_CATEGORY_VALUES } fr
 import { AMENITY_VALUES } from '@/lib/business-amenities';
 import { nowInUae, computeHoursStatus } from '@/lib/business-hours';
 import { parseBusinessSearchQuery } from '@/lib/ai/business-search-parser';
+import { enforceAiRateLimit } from '@/lib/ai-rate-limit';
 import { logSearchAnalytics } from '@/lib/search-analytics';
 
 // Advanced Business Directory Listing Page — task's own literal price
@@ -674,7 +675,8 @@ export const searchRouter = createTRPCRouter({
   // keyword search unchanged.
   parseNaturalLanguageQuery: publicProcedure
     .input(z.object({ query: z.string().trim().min(1).max(300) }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      await enforceAiRateLimit('search-parse', ctx.clientIp ?? 'unknown');
       const parsed = await parseBusinessSearchQuery(input.query);
       if (!parsed) return null;
 

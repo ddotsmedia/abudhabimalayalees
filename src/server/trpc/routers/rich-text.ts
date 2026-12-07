@@ -4,6 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, protectedProcedure, publicProcedure } from '@/server/trpc/trpc';
 import { uploadBuffer } from '@/lib/storage';
 import { suggestContinuation, checkGrammar, adjustTone } from '@/lib/ai/rich-text-assist';
+import { enforceAiRateLimit } from '@/lib/ai-rate-limit';
 
 // PWA & Rich Text Phase 3 — the new shared `RichTextEditor`'s image
 // insertion needs one upload endpoint usable from all 4 integration
@@ -53,13 +54,22 @@ export const richTextRouter = createTRPCRouter({
   // this app — that's expected on this deployment, not a gap.
   assistContinue: publicProcedure
     .input(z.object({ text: z.string().trim().max(4000) }))
-    .mutation(async ({ input }) => ({ text: await suggestContinuation(input.text) })),
+    .mutation(async ({ ctx, input }) => {
+      await enforceAiRateLimit('rich-text', ctx.clientIp ?? 'unknown');
+      return { text: await suggestContinuation(input.text) };
+    }),
 
   assistGrammar: publicProcedure
     .input(z.object({ text: z.string().trim().min(1).max(4000) }))
-    .mutation(async ({ input }) => ({ text: await checkGrammar(input.text) })),
+    .mutation(async ({ ctx, input }) => {
+      await enforceAiRateLimit('rich-text', ctx.clientIp ?? 'unknown');
+      return { text: await checkGrammar(input.text) };
+    }),
 
   assistTone: publicProcedure
     .input(z.object({ text: z.string().trim().min(1).max(4000), tone: z.enum(['professional', 'friendly', 'concise']) }))
-    .mutation(async ({ input }) => ({ text: await adjustTone(input.text, input.tone) })),
+    .mutation(async ({ ctx, input }) => {
+      await enforceAiRateLimit('rich-text', ctx.clientIp ?? 'unknown');
+      return { text: await adjustTone(input.text, input.tone) };
+    }),
 });

@@ -13,6 +13,7 @@ import { RichTextEditor } from '@/components/editor/rich-text-editor';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { UAE_AREA_VALUES } from '@/server/db/schema/enums';
+import { normalizeUaeMobile, MOBILE_ERROR } from '@/lib/uae-phone';
 import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;
@@ -140,14 +141,23 @@ function ProfileFormFields({
       return;
     }
 
+    // Same UAE mobile rule the server enforces; checked here so the member
+    // sees the message next to the form instead of a generic save error.
+    const phoneValue = phone.trim() ? normalizeUaeMobile(phone.trim()) : null;
+    const whatsappValue = whatsapp.trim() ? normalizeUaeMobile(whatsapp.trim()) : null;
+    if ((phone.trim() && !phoneValue) || (whatsapp.trim() && !whatsappValue)) {
+      setFormError(MOBILE_ERROR);
+      return;
+    }
+
     const file = fileInputRef.current?.files?.[0];
 
     try {
       await saveProfile.mutateAsync({
         name: name.trim(),
         email: email.trim() || undefined,
-        phone: phone.trim() || undefined,
-        whatsapp: whatsapp.trim() || undefined,
+        phone: phoneValue ?? undefined,
+        whatsapp: whatsappValue ?? undefined,
         occupation: occupation.trim() || undefined,
         company: company.trim() || undefined,
         uaeArea: uaeArea || undefined,

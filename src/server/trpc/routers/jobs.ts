@@ -16,9 +16,16 @@ import { checkFirstJobApplicationAchievement, checkJobPostedAchievement } from '
 import { resolveRichTextFields } from '@/lib/sanitize-html';
 import { indexJob, deleteJobFromIndex } from '@/lib/algolia';
 import { logSearchAnalytics } from '@/lib/search-analytics';
+import { httpUrlSchema } from '@/lib/http-url';
+import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
+// Spam control on public posting (REGISTRATION-AUDIT job-posting :: f). Per user,
+// hourly. Admins are not exempt on purpose: a compromised admin account is a
+// spam vector too, and posting volume here is never legitimately high.
+const CREATE_LIMIT = 5;
+const CREATE_WINDOW_SECONDS = 60 * 60;
 
 // Same contactInfoVisible pattern as Phase 3/4 (members/businesses) — the
 // contact-sensitive field here is applyEmail (legacy Job.js has no
@@ -164,11 +171,19 @@ export const jobsRouter = createTRPCRouter({
         salaryVisible: z.boolean().default(false),
         applyMethod: z.enum(['internal', 'email', 'external_url']).default('internal'),
         applyEmail: z.string().trim().email().optional(),
-        applyUrl: z.string().trim().url().optional(),
+        applyUrl: httpUrlSchema.optional(),
         expiresAt: z.string().datetime().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const rateLimit = await checkRateLimit(`jobs:create:user:${ctx.userId}`, CREATE_LIMIT, CREATE_WINDOW_SECONDS);
+      if (!rateLimit.allowed) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: `You've posted the maximum number of jobs for now. Please try again in about ${formatRetryAfter(rateLimit.retryAfterSeconds)}.`,
+        });
+      }
+
       const { plain: descriptionPlain, html: descriptionHtml } = resolveRichTextFields(input.description, input.descriptionHtml, 8000);
 
       const [created] = await ctx.db
@@ -250,7 +265,7 @@ export const jobsRouter = createTRPCRouter({
         salaryVisible: z.boolean().optional(),
         applyMethod: z.enum(jobApplyMethodEnum.enumValues).optional(),
         applyEmail: z.string().trim().email().nullable().optional(),
-        applyUrl: z.string().trim().url().nullable().optional(),
+        applyUrl: httpUrlSchema.nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -351,7 +366,7 @@ export const jobsRouter = createTRPCRouter({
         salaryVisible: z.boolean().optional(),
         applyMethod: z.enum(jobApplyMethodEnum.enumValues).optional(),
         applyEmail: z.string().trim().email().nullable().optional(),
-        applyUrl: z.string().trim().url().nullable().optional(),
+        applyUrl: httpUrlSchema.nullable().optional(),
         status: z.enum(jobStatusEnum.enumValues).optional(),
       })
     )

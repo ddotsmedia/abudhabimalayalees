@@ -7,6 +7,11 @@ import { events, user } from '@/server/db/schema';
 import { eventCategoryEnum, eventTypeEnum, eventStatusEnum } from '@/server/db/schema/enums';
 import { uploadBuffer, guessImageExtension, deleteStoredFile } from '@/lib/storage';
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
+import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+
+// Member event submissions: per user, hourly (REGISTRATION-AUDIT FIX-PLAN 5).
+const CREATE_LIMIT = 5;
+const CREATE_WINDOW_SECONDS = 60 * 60;
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -147,10 +152,21 @@ export const eventsRouter = createTRPCRouter({
         priceAmount: z.number().min(0).optional(),
         priceCurrency: z.enum(['AED', 'USD', 'INR']).default('AED'),
         tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+      }).refine((d) => new Date(d.endDate).getTime() >= new Date(d.startDate).getTime(), {
+        message: 'End date must be on or after the start date.',
+        path: ['endDate'],
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const slug = `${input.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${randomUUID().slice(0, 8)}`;
+      const rateLimit = await checkRateLimit(`events:create:user:${ctx.userId}`, CREATE_LIMIT, CREATE_WINDOW_SECONDS);
+      if (!rateLimit.allowed) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: `You've submitted the maximum number of events for now. Please try again in about ${formatRetryAfter(rateLimit.retryAfterSeconds)}.`,
+        });
+      }
+
+      const slug =`${input.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${randomUUID().slice(0, 8)}`;
 
       const [created] = await ctx.db
         .insert(events)
