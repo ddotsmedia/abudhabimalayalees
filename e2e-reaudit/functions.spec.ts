@@ -23,7 +23,7 @@ async function formSweep(ctx: BrowserContext, who: string) {
   for (const route of FORM_ROUTES) {
     const page = await ctx.newPage(); const errs = watch(page);
     try {
-      await page.goto(BASE + route, { waitUntil: 'networkidle', timeout: 30000 });
+      await page.goto(BASE + route, { waitUntil: 'load', timeout: 30000 });
       const final = page.url().replace(BASE, '');
       if (final.split('?')[0] !== route) { rec('forms', `${who} ${route}`, 'info', `redirected to ${final}`); await page.close(); continue; }
       const forms = await page.locator('form').count();
@@ -48,7 +48,7 @@ async function searchSweep(ctx: BrowserContext) {
   for (const route of ['/business-directory', '/jobs', '/events', '/classifieds', '/directory', '/healthcare', '/search', '/news']) {
     const page = await ctx.newPage(); const errs = watch(page);
     try {
-      await page.goto(BASE + route, { waitUntil: 'networkidle', timeout: 30000 });
+      await page.goto(BASE + route, { waitUntil: 'load', timeout: 30000 });
       const box = page.locator('input[type=search], input[name=q], input[placeholder*="earch" i], input[aria-label*="earch" i]').first();
       if (!(await box.count())) rec('search', route, 'info', 'no search box found');
       else {
@@ -70,13 +70,13 @@ async function searchSweep(ctx: BrowserContext) {
 
 async function adminSweep(ctx: BrowserContext) {
   const page = await ctx.newPage(); const errs = watch(page);
-  await page.goto(BASE + '/admin', { waitUntil: 'networkidle' });
+  await page.goto(BASE + '/admin', { waitUntil: 'load' });
   const links = await page.$$eval('a[href^="/admin"]', (as) => [...new Set(as.map((a) => (a as HTMLAnchorElement).getAttribute('href') as string))]);
   rec('admin', '/admin', 'info', `${links.length} admin links in nav`);
   for (const l of links) {
     const before = errs.length;
     try {
-      const res = await page.goto(BASE + l, { waitUntil: 'networkidle', timeout: 30000 });
+      const res = await page.goto(BASE + l, { waitUntil: 'load', timeout: 30000 }); await page.waitForLoadState('networkidle', { timeout: 2500 }).catch(() => undefined);
       const tabs = page.locator('[role=tab]'); const nt = Math.min(await tabs.count(), 6);
       for (let i = 0; i < nt; i++) await tabs.nth(i).click({ timeout: 2000 }).catch(() => undefined);
       const btns = await page.locator('main button:visible').count();
@@ -102,27 +102,27 @@ test('re-audit functions', async ({ browser }) => {
 
   // language + ui switch + auth round trip + notifications
   const page = await m.newPage(); const errs = watch(page);
-  await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+  await page.goto(BASE + '/', { waitUntil: 'load' });
   const lang = await page.locator('[aria-label*="language" i], [hreflang], button:has-text("മലയാളം"), a:has-text("മലയാളം"), select[name*=lang i]').count();
   rec('language', '/', lang ? 'ok' : 'issue', lang ? 'a language switch control exists' : 'no language switch found (site has no en/ml toggle)');
   const ml = (await page.locator('body').innerText()).match(/[ഀ-ൿ]+/g)?.length ?? 0;
   rec('language', '/', 'info', `${ml} Malayalam-script text runs on home page`);
   const home1 = await page.content();
-  await page.goto(BASE + '/?ui=v2', { waitUntil: 'networkidle' });
+  await page.goto(BASE + '/?ui=v2', { waitUntil: 'load' });
   const home2 = await page.content();
   rec('ui-switch', '/?ui=v2', home1 === home2 ? 'issue' : 'ok', home1 === home2 ? 'v2 preview renders identical HTML to v1' : 'v2 preview differs from v1');
-  await page.goto(BASE + '/?ui=v1', { waitUntil: 'networkidle' });
-  await page.goto(BASE + '/notifications', { waitUntil: 'networkidle' });
+  await page.goto(BASE + '/?ui=v1', { waitUntil: 'load' });
+  await page.goto(BASE + '/notifications', { waitUntil: 'load' });
   rec('notifications', '/notifications', (await page.locator('main').innerText()).length > 20 ? 'ok' : 'issue', 'page renders');
   const bell = await page.locator('[aria-label*="notification" i]').count();
   rec('notifications', 'header bell', bell ? 'ok' : 'issue', bell ? 'bell present' : 'no notification bell in header when signed in');
-  await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+  await page.goto(BASE + '/', { waitUntil: 'load' });
   const out = page.locator('button:has-text("Log out"), button:has-text("Sign out"), a:has-text("Log out"), a:has-text("Sign out"), button:has-text("Logout")').first();
   if (!(await out.count())) { await page.locator('[aria-label*="account" i], [aria-label*="user menu" i], [aria-label*="profile" i], header button:has(img), header [role=button]').first().click({ timeout: 2000 }).catch(() => undefined); }
   const out2 = page.locator('button:has-text("Log out"), button:has-text("Sign out"), a:has-text("Log out"), a:has-text("Sign out"), [role=menuitem]:has-text("out")').first();
   if (await out2.count()) {
     await out2.click({ timeout: 3000 }).catch(() => undefined); await page.waitForTimeout(1500);
-    await page.goto(BASE + '/dashboard', { waitUntil: 'networkidle' });
+    await page.goto(BASE + '/dashboard', { waitUntil: 'load' });
     rec('auth', 'logout', /login/.test(page.url()) ? 'ok' : 'issue', `after logout /dashboard -> ${page.url().replace(BASE, '')}`);
   } else rec('auth', 'logout', 'issue', 'no visible Log out control found for a signed-in member');
   if (errs.length) rec('misc', 'server errors', 'issue', [...new Set(errs)].join(' | '));

@@ -59,15 +59,17 @@ async function visit(ctx: BrowserContext, ctxName: string, p: string, viewport: 
   page.on('requestfailed', (r) => { if (!/_next\/static|favicon|googletagmanager|hcaptcha|fonts\./.test(r.url())) bad.push(`FAILED ${r.method()} ${r.url().replace(BASE, '')} ${r.failure()?.errorText}`); });
   page.on('response', (r) => { const s = r.status(); const u = r.url(); if (s >= 400 && u.startsWith(BASE) && !u.includes(p.split('?')[0] + '#')) bad.push(`${s} ${r.request().method()} ${u.replace(BASE, '').slice(0, 140)}`); });
   const t0 = Date.now();
-  let status = 0; let finalUrl = p; let chain = '';
+  let status = 0; let finalUrl = p; let chain = ''; let slowIdle = false;
   try {
-    const res = await page.goto(BASE + p, { waitUntil: 'networkidle', timeout: 30000 });
+    const res = await page.goto(BASE + p, { waitUntil: 'load', timeout: 30000 });
+    await page.waitForLoadState('networkidle', { timeout: 2500 }).catch(() => { slowIdle = true; });
     status = res?.status() ?? 0; finalUrl = page.url().replace(BASE, '') || '/';
     const hops: string[] = []; let rq = res?.request().redirectedFrom();
     while (rq) { hops.unshift(rq.url().replace(BASE, '') || '/'); rq = rq.redirectedFrom(); }
     chain = hops.length ? [...hops, finalUrl].join(' -> ') : '';
   } catch (e) { add('nav-error', ctxName, p, (e as Error).message); await page.close(); return; }
   pages.push({ ctx: ctxName, url: p, status, finalUrl, chain, ms: Date.now() - t0 });
+  if (slowIdle) add('never-idle', ctxName, p, 'network not idle 2.5s after load (polling or hanging request)');
   if (status >= 400) add('http-' + status, ctxName, p, 'page status ' + status);
   if (chain && (chain.split(' -> ').length > 3)) add('redirect-chain', ctxName, p, chain);
   if (finalUrl.split('?')[0] !== p.split('?')[0] && status < 400) add('redirect', ctxName, p, `-> ${finalUrl}`);
