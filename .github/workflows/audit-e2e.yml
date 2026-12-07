@@ -76,7 +76,9 @@ jobs:
           curl -fs http://localhost:3100/api/health
       - name: Re-audit (crawl + functions)
         if: inputs.suite == 'reaudit'
-        run: pnpm exec playwright test -c playwright.reaudit.config.ts
+        run: |
+          if [ -n "${{ inputs.grep }}" ]; then G="--grep ${{ inputs.grep }}"; fi
+          pnpm exec playwright test -c playwright.reaudit.config.ts $G
       - name: Audit E2E
         if: inputs.suite != 'reaudit'
         run: |
