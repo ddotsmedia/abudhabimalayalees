@@ -14,7 +14,7 @@ export default function VerifyPage() {
           <div>
             <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Identity Verification</h1>
             <p className="mt-1 text-text-secondary">
-              Verify your email, phone, identity document, and employment to build trust with other members.
+              Verify your email, phone, and employment to build trust with other members.
             </p>
           </div>
           <VerifySection />

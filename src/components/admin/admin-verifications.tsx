@@ -13,7 +13,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 const TYPE_LABELS: Record<string, string> = {
   email: 'Email',
   phone: 'Phone',
-  document: 'Identity document',
   professional: 'Professional (Employment)',
 };
 
@@ -69,7 +68,7 @@ export function AdminVerifications() {
     {
       page,
       status,
-      type: typeFilter === 'all' ? undefined : (typeFilter as 'email' | 'phone' | 'document' | 'professional'),
+      type: typeFilter === 'all' ? undefined : (typeFilter as 'email' | 'phone' | 'professional'),
       sort,
     },
     { enabled: tab !== 'documents' }

@@ -74,8 +74,11 @@ test.describe('private-documents', () => {
     const rows = await sql`select file_url from document_vault`;
     expect(rows.length).toBeGreaterThan(0);
     // pointer is encrypted; the verification path below checks the plain private ref shape.
-    const sub = await trpc(oCtx, 'verification.submitRequest', { verificationType: 'document', file: { filename: 'a.html', contentType: 'image/png', dataBase64: b64(PNG) } });
+    const sub = await trpc(oCtx, 'verification.submitRequest', { verificationType: 'professional', file: { filename: 'a.html', contentType: 'image/png', dataBase64: b64(PNG) } });
     expect(sub.ok, sub.message).toBe(true);
+    // identity-document verification was removed: the server must reject that type
+    const idDoc = await trpc(oCtx, 'verification.submitRequest', { verificationType: 'document', file: { filename: 'a.png', contentType: 'image/png', dataBase64: b64(PNG) } });
+    expect(idDoc.ok).toBe(false);
     const [v] = await sql`select document_url from verification_requests order by created_at desc limit 1`;
     expect(v.document_url).toMatch(/^private:verification\/[0-9a-f-]{36}\.png$/);
   });

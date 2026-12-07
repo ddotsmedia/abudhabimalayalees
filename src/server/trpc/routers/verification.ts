@@ -13,11 +13,11 @@ const MAX_DOCUMENT_UPLOAD_BYTES = 15 * 1024 * 1024;
 // of an Emirates ID/passport/employment letter, not arbitrary file types.
 const ACCEPTED_DOCUMENT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const;
 
-// Only 'document' (Emirates ID/passport) and 'professional' (employment)
-// require this submit-a-document-for-review flow — email/phone are
+// Only 'professional' (employment) requires this submit-a-document-for-review
+// flow (identity-document verification was removed) — email/phone are
 // already fully automatic elsewhere, see enums.ts's own comment on
 // IDENTITY_VERIFICATION_TYPE_VALUES.
-const SUBMITTABLE_TYPES = ['document', 'professional'] as const;
+const SUBMITTABLE_TYPES = ['professional'] as const;
 
 async function resolveOwnMemberId(db: typeof Db, userId: string): Promise<string> {
   const [row] = await db.select({ id: members.id }).from(members).where(eq(members.userId, userId)).limit(1);

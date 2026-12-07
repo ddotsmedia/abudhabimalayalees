@@ -83,7 +83,7 @@ export default function ProfilePage() {
             <BadgeCheck className="size-5 text-gold" />
             <div>
               <p className="font-heading text-lg font-semibold text-foreground">Identity Verification</p>
-              <p className="text-sm text-text-secondary">Verify your email, phone, ID document, and employment.</p>
+              <p className="text-sm text-text-secondary">Verify your email, phone, and employment.</p>
             </div>
           </Link>
           <Link
