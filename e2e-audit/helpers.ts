@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import postgres from 'postgres';
 import Redis from 'ioredis';
-import { expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, request as pwRequest, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 export const BASE = process.env.AUDIT_BASE_URL ?? 'http://localhost:3100';
 if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE)) throw new Error('audit helpers refuse a non-local base URL');
@@ -24,14 +24,17 @@ export async function flushRateLimits() {
 export type TestUser = { id: string; email: string; password: string; name: string };
 
 /** Creates an account through the real Better Auth endpoint (captcha test mode) and returns it. */
-export async function createUser(request: APIRequestContext, tag: string, role: 'user' | 'admin' = 'user'): Promise<TestUser> {
+export async function createUser(_shared: APIRequestContext, tag: string, role: 'user' | 'admin' = 'user'): Promise<TestUser> {
   const email = `${uniq(tag)}@example.com`;
   const name = `Audit ${tag}`;
+  // own throwaway context: the sign-up response sets a session cookie, which must not leak into the shared anonymous client
+  const request = await pwRequest.newContext();
   const res = await request.post(`${BASE}/api/auth/sign-up/email`, {
     headers: { origin: BASE, 'x-captcha-response': CAPTCHA_OK, ...ipHeaders() },
     data: { email, password: PASSWORD, name },
   });
   expect(res.ok(), `sign-up failed: ${res.status()} ${await res.text()}`).toBeTruthy();
+  await request.dispose();
   const [u] = await sql`select id from "user" where email = ${email}`;
   if (role === 'admin') await sql`update "user" set role = 'admin' where id = ${u.id}`;
   return { id: u.id, email, password: PASSWORD, name };

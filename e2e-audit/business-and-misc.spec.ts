@@ -121,8 +121,11 @@ test.describe('healthcare', () => {
   });
   test('healthcare :: d :: the directory lists a seeded published doctor (v2)', async ({ page }) => {
     await page.context().addCookies([{ name: 'ui_preview', value: 'v2', url: BASE }]);
-    await page.goto(`${BASE}/healthcare?f=1`, { waitUntil: 'networkidle' });
-    await expect(page.getByText('Audit Doc').first()).toBeVisible();
+    const logs: string[] = [];
+    page.on('console', (m) => { if (m.type() === 'error') logs.push(m.text().slice(0, 200)); });
+    page.on('pageerror', (e) => logs.push('pageerror ' + e.message.slice(0, 200)));
+    await page.goto(`${BASE}/healthcare?f=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await expect(page.getByText('Audit Doc').first(), `page did not show the doctor; console: ${logs.join(' | ')}`).toBeVisible({ timeout: 15000 });
   });
 });
 
