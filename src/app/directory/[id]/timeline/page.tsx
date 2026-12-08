@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const caller = await getServerCaller();
   const member = await caller.members.getById({ id }).catch((err) => {
-    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    if (err instanceof TRPCError && (err.code === 'NOT_FOUND' || err.code === 'BAD_REQUEST')) return null;
     throw err;
   });
   if (!member) return { title: 'Profile not found | Abu Dhabi Malayalees' };
@@ -31,7 +31,7 @@ export default async function MemberTimelinePage({ params }: { params: Promise<{
   const caller = await getServerCaller();
 
   const member = await caller.members.getById({ id }).catch((err) => {
-    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    if (err instanceof TRPCError && (err.code === 'NOT_FOUND' || err.code === 'BAD_REQUEST')) return null;
     throw err;
   });
   if (!member) notFound();
