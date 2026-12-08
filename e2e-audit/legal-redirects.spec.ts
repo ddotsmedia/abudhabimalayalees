@@ -14,6 +14,14 @@ test.describe('legal-redirects', () => {
       expect(await dest.text()).not.toMatch(/placeholder policy pending legal review/i);
     });
   }
+  test('legal-redirects :: /llh-registration -> 301 /adm-llh-privilege-card, pages keep no-store', async () => {
+    const api = await pwRequest.newContext();
+    const r = await api.get(BASE + '/llh-registration', { maxRedirects: 0 });
+    expect(r.status()).toBe(301);
+    expect(new URL(r.headers()['location'], BASE).pathname).toBe('/adm-llh-privilege-card');
+    const home = await api.get(BASE + '/');
+    expect(home.headers()['cache-control']).toBe('private, no-cache, no-store, max-age=0, must-revalidate');
+  });
   test('legal-redirects :: sitemap lists neither old URL', async () => {
     const api = await pwRequest.newContext();
     for (const p of ['/sitemap.xml', '/sitemap_index.xml']) {
