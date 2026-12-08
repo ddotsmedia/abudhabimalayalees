@@ -44,6 +44,10 @@ const nextConfig: NextConfig = {
         destination: "/adm-llh-privilege-card",
         statusCode: 301,
       },
+      // The /privacy and /terms pages are the real legal copy (linked from the footer); these two older
+      // placeholder URLs now permanently redirect there (308).
+      { source: "/privacy-policy", destination: "/privacy", permanent: true },
+      { source: "/terms-of-service", destination: "/terms", permanent: true },
     ];
   },
   // Optimization Phase 4 — these pages' server-rendered HTML shell is
