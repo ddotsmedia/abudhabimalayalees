@@ -51,7 +51,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const caller = await getServerCaller();
   const member = await caller.members.getById({ id }).catch((err) => {
-    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    if (err instanceof TRPCError && (err.code === 'NOT_FOUND' || err.code === 'BAD_REQUEST')) return null;
     throw err;
   });
   if (!member) return getPageMetadata({ pageType: 'notFound', entityLabel: 'Profile' });
@@ -81,7 +81,7 @@ export default async function MemberDetailPage({
   const [caller, session] = await Promise.all([getServerCaller(), auth.api.getSession({ headers: requestHeaders })]);
 
   const member = await caller.members.getById({ id }).catch((err) => {
-    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    if (err instanceof TRPCError && (err.code === 'NOT_FOUND' || err.code === 'BAD_REQUEST')) return null;
     throw err;
   });
 
