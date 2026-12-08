@@ -7,10 +7,12 @@ const nextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
-  // NOTE: next.config.js takes precedence over next.config.ts, so only THIS file is active in the Docker build
-  // (see docs/WORK-QUEUE.md: the .ts config is currently ignored). Legal placeholder URLs -> real pages (308).
+  // This is the ONLY Next config (next.config.ts was removed; see docs/CONFIG-RECONCILIATION.md).
   async redirects() {
     return [
+      // Old URL of the LLH privilege card page.
+      { source: '/llh-registration', destination: '/adm-llh-privilege-card', statusCode: 301 },
+      // Legal placeholder URLs -> the real pages (308).
       { source: '/privacy-policy', destination: '/privacy', permanent: true },
       { source: '/terms-of-service', destination: '/terms', permanent: true },
     ];
