@@ -34,9 +34,12 @@ Merged recently: #58–#68 (Jobs/Events, Community, registration, healthcare sch
    Batch 3 follow-up: **Emirates ID purge migration** (separate PR, only after the owner says "delete Emirates ID data" and a verified age-encrypted pg_dump exists): drop llh_registrations.emirates_id_number (+unique constraint), business_owners.emirates_id / id_document_url / id_ocr_extracted_data, business_documents.ocr_extracted_data.
    **RE-AUDIT FIX BATCHES (docs/REAUDIT-2026-12-07.md, proposed — start only after you approve; after #78 and batch 7 unless you say otherwise):**
    - R0 (P0): #78 (`/events/new`) merged and deployed. No other P0.
-   - R1 (P1): legal pages — 308 `/privacy-policy` → `/privacy`, `/terms-of-service` → `/terms`; remove the "placeholder policy" pages (decide which copy is final).
-   - R2 (P1): `/directory/[id]` invalid id → 404 (currently 500); skip link target `id="main-content"` in the shared layout.
-   - R3 (P1): `/api/auth/get-session` 429 + browser `load` hang after ~10 admin page loads — measure session calls per page, tune the Better Auth limit, dedupe `useSession`; re-run the admin sweep.
+   - R1 (P1, DONE #81): legal pages — 308 `/privacy-policy` → `/privacy`, `/terms-of-service` → `/terms`; remove the "placeholder policy" pages (decide which copy is final).
+   - R2 (P1, PR #82): `/directory/[id]` invalid id → 404 (currently 500); skip link target `id="main-content"` in the shared layout.
+   - R3 (P1, DONE #80 except admin hang, see below): `/api/auth/get-session` 429 + browser `load` hang after ~10 admin page loads — measure session calls per page, tune the Better Auth limit, dedupe `useSession`; re-run the admin sweep.
+   - STATUS 2026-12-08: R0 (#78), R3 (#80), R1 (#81) merged and deployed; R2 = PR #82. R3 outcome: get-session limiter exempted (the 100/10 s per-IP bucket was real, proven by a burst test that fails on old code with 50 × 429), but the ADMIN BROWSER HANG IS NOT FIXED in CI (7/56 admin pages load in one tab).
+   - ADMIN-HANG (P2, CI-only unless a real admin reports a freeze): diagnostic result — in one Playwright tab, after ~7 admin navigations Chromium holds 6/6 HTTP/1.1 sockets to the app (the per-host limit) and a script chunk waits for a socket forever; the server stays healthy (fresh client gets /api/health 200 while the tab is stuck). A fresh tab per navigation never hangs (14/14). Blocking /api/admin/live did not help, so the SSE stream is not the only holder; which request keeps the sockets busy is NOT identified. Production sits behind nginx (HTTP/2 not verified), so it may not occur there. Parked; revisit only on a real admin freeze report.
+   - CONFIG (next batch, report first): docs/CONFIG-RECONCILIATION.md — next.config.js shadows next.config.ts, so the .ts settings are not applied in production.
    - R4 (P1): labels on remaining controls (`/categories/*`, search boxes, `/search`, `/news`, `/profile`, `/complete-profile`) — fold into batch 7.
    - R5 (P2): `/settings/notifications` render, industries zero-state, no-results messages, event search, external-link + Maps/hCaptcha re-checks.
    - R6: re-run the re-audit once real content exists (detail pages).
