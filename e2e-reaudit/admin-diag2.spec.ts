@@ -9,7 +9,7 @@ test('admin-diag2', async ({ browser }) => {
   test.setTimeout(20 * 60_000);
   await flushRateLimits();
   const admin = await createUser(await pwRequest.newContext(), 'ad2-admin', 'admin');
-  async function pass(label: string, block: boolean, maxHang: number) {
+  async function pass(label: string, block: boolean, maxHang: number, routes: string[] = ROUTES) {
     const ctx = await loginContext(browser, admin);
     const page = await ctx.newPage();
     if (block) await page.route('**/api/admin/live', (r) => r.abort());
@@ -18,7 +18,7 @@ test('admin-diag2', async ({ browser }) => {
     const fin = (r: unknown) => pend.delete(r);
     page.on('requestfinished', fin); page.on('requestfailed', fin);
     let ok = 0, hang = 0; const out: string[] = [];
-    for (const p of ROUTES) {
+    for (const p of routes) {
       const t0 = Date.now();
       const good = await page.goto(BASE + p, { waitUntil: 'load', timeout: 12_000 }).then(() => true).catch(() => false);
       good ? ok++ : hang++;
@@ -33,6 +33,7 @@ test('admin-diag2', async ({ browser }) => {
     for (const o of out) console.log(`DIAG2 ${label} ${o}`);
     await ctx.close();
   }
-  await pass('A-stream-blocked', true, 3);
-  await pass('B-normal', false, 2);
+  await pass('C-classifieds-first', false, 1, ['/admin/classifieds']);
+  await pass('D-reversed-no-classifieds', false, 2, [...ROUTES].reverse().filter((r) => r !== '/admin/classifieds'));
+  await pass('E-classifieds-alone-stream-blocked', true, 1, ['/admin/classifieds']);
 });
