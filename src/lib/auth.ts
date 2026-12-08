@@ -263,6 +263,10 @@ export const auth = betterAuth({
   rateLimit: {
     customRules: {
       '/sign-up/email': false,
+      // Read-only session lookup, called by every page load (and by the whole page at once on shared
+      // IPs: office/mobile NAT, or a proxy that hides the client IP). Limiting it caused 429s during normal
+      // browsing and left the UI without a session. Auth-changing endpoints keep their limits.
+      '/get-session': false,
     },
   },
   secret: process.env.BETTER_AUTH_SECRET,
