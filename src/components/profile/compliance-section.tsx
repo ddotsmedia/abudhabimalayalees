@@ -56,7 +56,7 @@ export function ComplianceSection({ onStatusChange }: { onStatusChange?: (bothAc
         />
         <Label htmlFor="agree-privacy" className="font-normal">
           I agree to the{' '}
-          <Link href="/privacy-policy" target="_blank" className="text-gold-text underline">
+          <Link href="/privacy" target="_blank" className="text-gold-text underline">
             Privacy Policy
           </Link>
         </Label>
@@ -71,7 +71,7 @@ export function ComplianceSection({ onStatusChange }: { onStatusChange?: (bothAc
         />
         <Label htmlFor="agree-data-processing" className="font-normal">
           I consent to data processing as described in the{' '}
-          <Link href="/terms-of-service" target="_blank" className="text-gold-text underline">
+          <Link href="/terms" target="_blank" className="text-gold-text underline">
             Terms of Service
           </Link>
         </Label>
