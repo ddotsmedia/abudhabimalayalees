@@ -1,4 +1,4 @@
-import { BarChart3, Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, ScrollText, Mail, FileBarChart, Settings, IdCard, Download, WifiOff, type LucideIcon } from 'lucide-react';
+import { BarChart3, Users, Building2, Briefcase, Images, CalendarDays, ClipboardList, Tag, Newspaper, BookOpen, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, ScrollText, Mail, FileBarChart, Settings, IdCard, Download, WifiOff, type LucideIcon } from 'lucide-react';
 
 export type AdminNavGroup = 'Overview' | 'Community' | 'Content' | 'Operations' | 'Insights' | 'System';
 export type AdminNavItem = { label: string; href: string; icon: LucideIcon; group: AdminNavGroup };
@@ -22,6 +22,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: 'Gallery', href: '/admin/gallery', icon: Images, group: 'Content' },
   { label: 'Events', href: '/admin/events', icon: CalendarDays, group: 'Content' },
   { label: 'News', href: '/admin/news', icon: Newspaper, group: 'Content' },
+  { label: 'Info Hub', href: '/admin/info', icon: BookOpen, group: 'Content' },
   { label: 'Classifieds', href: '/admin/classifieds', icon: Tag, group: 'Content' },
   { label: 'LLH Registrations', href: '/admin/llh-registrations', icon: ClipboardList, group: 'Operations' },
   { label: 'ADM Group Registrations', href: '/admin/adm-group-registrations', icon: UserPlus, group: 'Operations' },

@@ -743,6 +743,13 @@
       "when": 1796660000000,
       "tag": "0105_llh_emirates_id_optional",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1797183609550,
+      "tag": "0106_info_hub",
+      "breakpoints": true
     }
   ]
 }
