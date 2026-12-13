@@ -1,21 +1,16 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { CheckCircle2, MessageCircle, Phone } from 'lucide-react';
+import { CheckCircle2, Download, MessageCircle, Phone } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { ConsentCheckbox } from '@/components/consent-checkbox';
+import { COMMUNITY_CONTACT, waLink } from '@/lib/community-contact';
 
-// Confirmation WhatsApp number for the community team — see BLOCKERS.md.
-const CONFIRMATION_WHATSAPP_NUMBER = '971509379212';
-
-function buildConfirmationWaLink(name: string, profession: string): string {
-  const text = `Hi, I just registered for ADM group membership. Name: ${name}, Profession: ${profession}`;
-  return `https://wa.me/${CONFIRMATION_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
-}
+const CONFIRMATION_WHATSAPP_NUMBER = COMMUNITY_CONTACT.phone.replace(/\D/g, '');
 
 export function AdmGroupRegistrationForm() {
   const submit = trpc.admGroupRegistrations.create.useMutation();
@@ -72,7 +67,6 @@ export function AdmGroupRegistrationForm() {
   };
 
   if (submit.isSuccess && submit.data) {
-    const waLink = buildConfirmationWaLink(submit.data.fullName, submit.data.profession);
     return (
       <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
         <CheckCircle2 className="size-10 text-gold" strokeWidth={1.5} />
@@ -96,13 +90,24 @@ export function AdmGroupRegistrationForm() {
             </a>
           </div>
         </div>
-        <Button
-          render={<a href={waLink} target="_blank" rel="noopener noreferrer" />}
-          className="mt-2 w-full bg-[#25D366] text-white hover:bg-[#25D366]/85 sm:w-auto"
-        >
-          <MessageCircle className="size-4" />
-          Message us on WhatsApp to confirm
-        </Button>
+        <div className="mt-2 flex w-full flex-col gap-3 text-left">
+          <p className="text-xs font-semibold tracking-wider text-gold uppercase">Step 1</p>
+          <Button
+            render={<a href="/api/contact-card" download />}
+            className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto"
+          >
+            <Download className="size-4" />
+            Save our number
+          </Button>
+          <p className="text-xs font-semibold tracking-wider text-gold uppercase">Step 2</p>
+          <Button
+            render={<a href={waLink('Hi, I just registered on Abu Dhabi Malayalees. Please save this number to get updates.')} target="_blank" rel="noopener noreferrer" />}
+            className="w-full bg-[#25D366] text-white hover:bg-[#25D366]/85 sm:w-auto"
+          >
+            <MessageCircle className="size-4" />
+            Open WhatsApp
+          </Button>
+        </div>
       </div>
     );
   }
