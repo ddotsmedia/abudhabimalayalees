@@ -46,6 +46,7 @@ import { adminBusinessBadgesRouter } from '@/server/trpc/routers/admin-business-
 import { businessToursRouter } from '@/server/trpc/routers/business-tours';
 import { businessAnalyticsRouter } from '@/server/trpc/routers/business-analytics';
 import { recommendationsRouter } from '@/server/trpc/routers/recommendations';
+import { infoRouter } from '@/server/trpc/routers/info';
 
 export const appRouter = createTRPCRouter({
   wishlist: wishlistRouter,
@@ -95,6 +96,7 @@ export const appRouter = createTRPCRouter({
   businessTours: businessToursRouter,
   businessAnalytics: businessAnalyticsRouter,
   recommendations: recommendationsRouter,
+  info: infoRouter,
 });
 
 export type AppRouter = typeof appRouter;

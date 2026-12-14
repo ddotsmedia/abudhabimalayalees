@@ -39,6 +39,7 @@ const MORE_LINKS = [
   { label: 'Gallery', href: '/gallery' },
   { label: 'Events', href: '/events' },
   { label: 'News', href: '/news' },
+  { label: 'Info Hub', href: '/info' },
   { label: 'Classifieds', href: '/classifieds' },
   { label: 'ADM-LLH Privilege Card', href: '/adm-llh-privilege-card' },
 ];
