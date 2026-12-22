@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { safeRedirect } from '@/lib/safe-redirect';
-import { configuredSocialProviders } from '@/lib/social-providers';
+import { configuredSocialProviders, socialErrorMessage } from '@/lib/social-providers';
 
 describe('configuredSocialProviders', () => {
   it('lists only providers with both keys', () => {
@@ -15,5 +15,13 @@ describe('safeRedirect', () => {
   });
   it.each([null, '', 'https://evil.test', '//evil.test', '/\\evil.test', '/.//evil.test', '/\t/evil.test', 'javascript:alert(1)', '/login'])('sends %j home', (t) => {
     expect(safeRedirect(t)).toBe('/');
+  });
+});
+
+describe('socialErrorMessage', () => {
+  it('never shows the raw code', () => {
+    expect(socialErrorMessage(null)).toBeNull();
+    expect(socialErrorMessage('account_not_linked')).toContain('already have an account');
+    expect(socialErrorMessage('<b>x</b>')).not.toContain('<b>');
   });
 });

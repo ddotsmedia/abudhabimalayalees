@@ -58,6 +58,7 @@ export function SocialAuthButtons({ mode, providers, callbackURL = '/' }: { mode
     const { error: signInError } = await authClient.signIn.social({
       provider,
       callbackURL,
+      errorCallbackURL: '/login',
       newUserCallbackURL: '/complete-profile',
     });
     if (signInError) {

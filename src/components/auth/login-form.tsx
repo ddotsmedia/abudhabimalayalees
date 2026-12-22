@@ -20,9 +20,9 @@ const loginSchema = z.object({
 
 type LoginValues = z.infer<typeof loginSchema>;
 
-export function LoginForm({ providers, redirectTo }: { providers: SocialProvider[]; redirectTo: string }) {
+export function LoginForm({ providers, redirectTo, initialError }: { providers: SocialProvider[]; redirectTo: string; initialError: string | null }) {
   const router = useRouter();
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(initialError);
   const {
     register,
     handleSubmit,
