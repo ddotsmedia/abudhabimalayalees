@@ -1,1 +1,0 @@
-ALTER TABLE "members" ADD COLUMN "photo_alt_text" text;
