@@ -1,6 +1,6 @@
 name: Backup
 
-# Nightly 03:00 Dubai: pg_dump + uploads -> verified -> age-encrypted -> artifact (30d). Read-only on the host.
+# Nightly 03:00 Dubai: pg_dump + uploads + private documents -> verified -> age-encrypted -> artifact (30d). Read-only on the host.
 on:
   schedule:
     - cron: '0 23 * * *'
@@ -35,6 +35,13 @@ jobs:
           S="ssh -i key -p $PORT_ -o StrictHostKeyChecking=accept-new $USER_@$HOST"
           $S "docker exec adm-db pg_dump -Fc -U adm_user abudhabimalayalees" > out/db.dump
           $S "tar -czf - -C /opt/ADM uploads" > out/uploads.tar.gz
+          # Member documents. Read through the app container, which owns the files. A failure here is reported at the
+          # end, so it never stops the database and uploads backup.
+          if $S "docker exec adm-app tar -czf - -C /app private-uploads" > out/private-uploads.tar.gz && tar -tzf out/private-uploads.tar.gz >/dev/null; then
+            echo "private-uploads entries: $(tar -tzf out/private-uploads.tar.gz | wc -l)"
+          else
+            rm -f out/private-uploads.tar.gz; echo "PRIVATE_FAILED=1" >> "$GITHUB_ENV"
+          fi
       - name: Verify
         run: |
           n=$(docker run --rm -i postgres:16-alpine pg_restore --list < out/db.dump | grep -vc '^;')
@@ -46,9 +53,10 @@ jobs:
       - name: Checksum and encrypt
         run: |
           cd out
-          sha256sum db.dump uploads.tar.gz > checksums.txt
-          for f in db.dump uploads.tar.gz checksums.txt; do age -r "$AGE_RECIPIENT" -o "$f.age" "$f"; done
-          rm -f db.dump uploads.tar.gz checksums.txt
+          files=$(ls)
+          sha256sum $files > checksums.txt
+          for f in $files checksums.txt; do age -r "$AGE_RECIPIENT" -o "$f.age" "$f"; done
+          rm -f $files checksums.txt
           ls -l
       - uses: actions/upload-artifact@v4
         with:
@@ -56,6 +64,8 @@ jobs:
           path: out/*.age
           retention-days: 30
           if-no-files-found: error
+      - name: Private documents were backed up
+        run: '[ -z "$PRIVATE_FAILED" ] || { echo "::error::private-uploads could not be backed up"; exit 1; }'
       - name: Report failure
         if: failure()
         env:
