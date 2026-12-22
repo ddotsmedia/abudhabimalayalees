@@ -1,6 +1,7 @@
 import { test, expect, request as pwRequest, type APIRequestContext } from '@playwright/test';
 import { sql, createUser, loginContext, flushRateLimits, fakeIp, BASE, BAD_INPUTS, PHONES, type TestUser } from './helpers';
 import { trpc } from './trpc';
+import { emiratesIdFields } from './emirates-id';
 
 // Public lead-capture flows: ADM group registration, LLH privilege card, business inquiry.
 let api: APIRequestContext;
@@ -113,8 +114,7 @@ for (const L of LEADS) {
     test(`${L.flow} :: k :: no Emirates ID field and a consent checkbox linking /privacy`, async ({ page }) => {
       const path = L.flow === 'adm-group' ? '/adm-group-registration' : '/adm-llh-privilege-card';
       await page.goto(BASE + path, { waitUntil: 'networkidle' });
-      const eid = await page.locator('input, label, [placeholder]').evaluateAll((els) => els.filter((e) => /emirates\s*id/i.test((e.textContent ?? '') + (e.getAttribute('placeholder') ?? '') + (e.getAttribute('name') ?? ''))).length);
-      expect(eid, 'Emirates ID field still present').toBe(0);
+      expect(await emiratesIdFields(page), 'Emirates ID field still present').toEqual([]);
       const consent = await page.locator('input[type=checkbox]').count();
       const privacyLink = await page.locator('a[href="/privacy"]').count();
       expect(consent > 0 && privacyLink > 0, `consent checkbox=${consent}, /privacy link=${privacyLink}`).toBe(true);
@@ -175,6 +175,24 @@ test.describe('emirates-id-removed', () => {
     const list = await trpc(aCtx, 'llhRegistrations.adminListAll', undefined, { query: true });
     expect(list.ok, list.message).toBe(true);
     expect(JSON.stringify(list.data)).not.toMatch(/emiratesId|emirates_id|784-\d{4}-\d{7}-\d/i);
+  });
+  test('llh-card :: a :: a visitor can complete all three steps and the row is stored', async ({ page }) => {
+    const digits = `50${Math.floor(1000000 + Math.random() * 8999999)}`;
+    await page.goto(BASE + '/adm-llh-privilege-card', { waitUntil: 'networkidle' });
+    const form = page.locator('#register');
+    for (const i of [0, 1, 2]) await form.locator(`#eligibility-${i}`).check();
+    await form.locator('#fullName').fill('Audit Llh Visitor');
+    await form.locator('#llh-consent').check();
+    await form.getByRole('button', { name: 'Continue' }).click();
+    await form.locator('#whatsapp').fill(digits);
+    await form.getByRole('button', { name: 'Musaffah' }).click();
+    await form.locator('#district').selectOption('Thrissur');
+    await form.getByRole('button', { name: 'Continue' }).click();
+    await form.getByRole('button', { name: 'Submit registration' }).click();
+    await expect(form.getByRole('heading', { name: 'Registration received' })).toBeVisible();
+    await expect(form.getByRole('link', { name: 'Join our WhatsApp group' })).toHaveAttribute('href', /^https:\/\/(wa\.me|chat\.whatsapp\.com|whatsapp\.com)\//);
+    const rows = await sql`select full_name, uae_location, kerala_location, status from llh_registrations where whatsapp_number = ${'+971' + digits}`;
+    expect([...rows]).toEqual([{ full_name: 'Audit Llh Visitor', uae_location: 'Musaffah', kerala_location: 'Thrissur', status: 'pending' }]);
   });
   test('llh-card :: e :: the same WhatsApp number cannot register twice (replaces the Emirates ID uniqueness)', async () => {
     const input = { fullName: 'Audit Dup Person', whatsappNumber: `05015${Math.floor(10000 + Math.random() * 89999)}`, uaeLocation: 'Musaffah', keralaLocation: 'Kollam', consent: true };

@@ -1,6 +1,7 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type Page } from '@playwright/test';
 import { sql, createUser, loginContext, flushRateLimits, unlabeledControls, hasHorizontalOverflow, fakeIp, BASE, CAPTCHA_OK, PASSWORD, PHONES, uniq, type TestUser } from './helpers';
 import { trpc } from './trpc';
+import { emiratesIdFields } from './emirates-id';
 
 // UI-level checks for every form page: renders at 1440 and 390, every control labelled, empty submit shows errors,
 // no overflow, consent checkbox + no Emirates ID where personal data is collected. Plus the /register account flow.
@@ -12,7 +13,7 @@ type Form = { flow: string; path: string; login?: boolean; personalData: boolean
 const FORMS: Form[] = [
   { flow: 'register', path: '/register', personalData: true, submit: /create account|register|join|sign up/i },
   { flow: 'adm-group', path: '/adm-group-registration', personalData: true, submit: /submit|register|join/i },
-  { flow: 'llh-card', path: '/adm-llh-privilege-card', personalData: true, submit: /submit|register|apply/i },
+  { flow: 'llh-card', path: '/adm-llh-privilege-card', personalData: true, submit: /^continue$/i },
   { flow: 'business-register', path: '/business-register', login: true, personalData: true, submit: /register|submit|list/i },
   { flow: 'job-posting', path: '/jobs/new', login: true, personalData: true, submit: /post|publish|submit/i },
   { flow: 'classifieds', path: '/classifieds/new', login: true, personalData: true, submit: /post|publish|submit/i },
@@ -60,8 +61,7 @@ for (const f of FORMS) {
       const ctx = f.login ? await loginContext(browser, user) : await browser.newContext({ baseURL: BASE });
       const page = await ctx.newPage();
       await page.goto(BASE + f.path, { waitUntil: 'networkidle' });
-      const html = (await page.locator('form').first().innerText().catch(() => '')) + (await page.locator('form').first().innerHTML().catch(() => ''));
-      expect(/emirates\s*id/i.test(html), 'Emirates ID collected').toBe(false);
+      expect(await emiratesIdFields(page), 'Emirates ID collected').toEqual([]);
       const consent = await page.locator('input[type=checkbox]').count();
       const link = await page.locator('a[href="/privacy"]').count();
       expect(consent > 0 && link > 0, `consent checkbox=${consent}, /privacy link=${link}`).toBe(true);
