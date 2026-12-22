@@ -194,7 +194,7 @@ export default async function MemberDetailPage({
                 )}
               </div>
               {member.isFeatured && (
-                <span className="absolute -top-1 -right-1 flex size-6 items-center justify-center rounded-full bg-gold text-foreground">
+                <span className="absolute -top-1 -right-1 flex size-6 items-center justify-center rounded-full bg-gold text-gold-foreground">
                   <Star className="size-3.5" fill="currentColor" strokeWidth={0} />
                 </span>
               )}
@@ -202,9 +202,9 @@ export default async function MemberDetailPage({
 
             <div>
               <div className="flex flex-wrap items-center justify-center gap-2">
-                <h1 className="font-heading text-2xl font-semibold text-foreground">{member.name}</h1>
+                <h1 className="font-heading text-2xl font-semibold text-gold-foreground">{member.name}</h1>
                 {member.careerLevel && (
-                  <span className="rounded-full bg-gold px-2 py-0.5 text-xs font-medium text-foreground">
+                  <span className="rounded-full bg-gold px-2 py-0.5 text-xs font-medium text-gold-foreground">
                     {CAREER_LEVEL_LABELS[member.careerLevel as CareerLevel]}
                   </span>
                 )}
@@ -324,7 +324,7 @@ export default async function MemberDetailPage({
                       : 'This profile is only visible to signed-in members.'}
                   </span>
                   {!hasSession && (
-                    <Button render={<Link href={`/login?redirect=/directory/${member.id}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+                    <Button render={<Link href={`/login?redirect=/directory/${member.id}`} />} className="bg-gold text-gold-foreground hover:bg-gold/85">
                       Sign in
                     </Button>
                   )}
@@ -333,7 +333,7 @@ export default async function MemberDetailPage({
                 member.phone || member.email ? (
                   <div className="flex flex-col items-center gap-1 text-sm">
                     {member.phone && (
-                      <span className="flex items-center gap-1.5 text-foreground">
+                      <span className="flex items-center gap-1.5 text-gold-foreground">
                         <Phone className="size-4 text-gold" />
                         {member.phone}
                       </span>
@@ -349,7 +349,7 @@ export default async function MemberDetailPage({
                     <Lock className="size-4" />
                     Sign in to view contact information
                   </span>
-                  <Button render={<Link href={`/login?redirect=/directory/${member.id}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+                  <Button render={<Link href={`/login?redirect=/directory/${member.id}`} />} className="bg-gold text-gold-foreground hover:bg-gold/85">
                     Sign in
                   </Button>
                 </div>

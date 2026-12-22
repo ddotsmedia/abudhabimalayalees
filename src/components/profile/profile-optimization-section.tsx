@@ -49,7 +49,7 @@ function SuggestionCard({ suggestion }: { suggestion: ProfileSuggestion }) {
           <Button
             type="button"
             size="sm"
-            className="self-start bg-gold text-foreground hover:bg-gold/85"
+            className="self-start bg-gold text-gold-foreground hover:bg-gold/85"
             disabled={apply.isPending || !editedText.trim()}
             onClick={() => apply.mutate({ suggestionId: suggestion.id, field: 'bio', text: editedText.trim() })}
           >

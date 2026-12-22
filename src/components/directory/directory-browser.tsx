@@ -83,7 +83,7 @@ export function DirectoryBrowser() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="h-11 w-full rounded-lg bg-card sm:w-56">
+          <SelectTrigger aria-label="Area" className="h-11 w-full rounded-lg bg-card sm:w-56">
             <SelectValue placeholder={t('directory.allAreas')} />
           </SelectTrigger>
           <SelectContent>

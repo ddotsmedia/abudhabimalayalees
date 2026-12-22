@@ -220,7 +220,7 @@ export function BusinessDirectoryBrowser() {
               setPage(1);
             }}
           >
-            <SelectTrigger className="h-10 w-full rounded-lg bg-card sm:w-64">
+            <SelectTrigger aria-label="Area" className="h-10 w-full rounded-lg bg-card sm:w-64">
               <SelectValue placeholder={`All areas in ${emirate}`} />
             </SelectTrigger>
             <SelectContent>
@@ -253,7 +253,7 @@ export function BusinessDirectoryBrowser() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="h-11 w-full rounded-lg bg-card sm:w-56">
+          <SelectTrigger aria-label="Category" className="h-11 w-full rounded-lg bg-card sm:w-56">
             <SelectValue placeholder="All categories" />
           </SelectTrigger>
           <SelectContent>
@@ -298,7 +298,7 @@ export function BusinessDirectoryBrowser() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="h-10 w-full rounded-lg bg-card sm:w-56">
+          <SelectTrigger aria-label="Verification level" className="h-10 w-full rounded-lg bg-card sm:w-56">
             <SelectValue placeholder="Any verification level" />
           </SelectTrigger>
           <SelectContent>

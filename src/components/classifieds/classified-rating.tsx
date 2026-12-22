@@ -72,7 +72,7 @@ function ReviewForm({
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-2">
-      <p className="text-sm font-medium text-foreground">{myRating ? 'Update your review' : 'Add a review'}</p>
+      <p className="text-sm font-medium text-gold-foreground">{myRating ? 'Update your review' : 'Add a review'}</p>
       <StarRow value={rating} size="size-6" interactive onChange={setRating} />
       <Textarea
         value={reviewText}
@@ -85,7 +85,7 @@ function ReviewForm({
         type="submit"
         size="sm"
         disabled={rating < 1 || addRating.isPending}
-        className="w-fit bg-gold text-foreground hover:bg-gold/85"
+        className="w-fit bg-gold text-gold-foreground hover:bg-gold/85"
       >
         {addRating.isPending ? 'Saving...' : myRating ? 'Update review' : 'Submit review'}
       </Button>

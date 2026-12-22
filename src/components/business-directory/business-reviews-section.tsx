@@ -42,7 +42,7 @@ function OwnerReplyForm({ reviewId }: { reviewId: string }) {
       <div className="flex items-center justify-between">
         <span className="text-xs text-text-secondary">{replyText.length}/500</span>
         {respond.error && <p className="text-xs text-error">{respond.error.message}</p>}
-        <Button type="submit" size="sm" disabled={!replyText.trim() || respond.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button type="submit" size="sm" disabled={!replyText.trim() || respond.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
           {respond.isPending ? 'Posting...' : 'Post reply'}
         </Button>
       </div>
@@ -140,11 +140,11 @@ function SubmitReviewForm({ businessId }: { businessId: string }) {
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-2">
-      <p className="text-sm font-medium text-foreground">Write a review</p>
+      <p className="text-sm font-medium text-gold-foreground">Write a review</p>
       <StarRow value={rating} size="size-6" interactive onChange={setRating} />
       <RichTextEditor value={reviewTextHtml} onChange={setReviewTextHtml} maxLength={2000} placeholder="Share your experience with this business (optional)" ariaLabel="Review text" />
       {submitReview.error && !isLikelyOfflineError(submitReview.error) && <p className="text-sm text-error">{submitReview.error.message}</p>}
-      <Button type="submit" size="sm" disabled={rating < 1 || submitReview.isPending} className="w-fit bg-gold text-foreground hover:bg-gold/85">
+      <Button type="submit" size="sm" disabled={rating < 1 || submitReview.isPending} className="w-fit bg-gold text-gold-foreground hover:bg-gold/85">
         {submitReview.isPending ? 'Submitting...' : 'Submit review'}
       </Button>
     </form>

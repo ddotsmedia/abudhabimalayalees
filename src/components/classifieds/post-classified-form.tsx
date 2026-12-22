@@ -371,7 +371,7 @@ export function PostClassifiedForm() {
               <button
                 type="button"
                 onClick={removeVideo}
-                className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-background/80 text-foreground"
+                className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-background/80 text-gold-foreground"
                 aria-label="Remove video"
               >
                 <X className="size-3" />
@@ -404,7 +404,7 @@ export function PostClassifiedForm() {
       <Button
         type="submit"
         disabled={createClassified.isPending || videoUploadPct != null}
-        className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
+        className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
       >
         {videoUploadPct != null ? `Uploading video... ${videoUploadPct}%` : createClassified.isPending ? 'Posting...' : 'Post listing'}
       </Button>

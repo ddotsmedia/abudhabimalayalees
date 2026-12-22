@@ -47,7 +47,7 @@ export default async function InfoHubPage({ searchParams }: { searchParams: Prom
                   className="h-11 w-full rounded-lg border border-border bg-card pr-3 pl-9 text-sm text-foreground"
                 />
               </div>
-              <button type="submit" className="h-11 rounded-lg bg-gold px-4 text-sm font-medium text-foreground hover:bg-gold/85">
+              <button type="submit" className="h-11 rounded-lg bg-gold px-4 text-sm font-medium text-gold-foreground hover:bg-gold/85">
                 Search
               </button>
             </form>

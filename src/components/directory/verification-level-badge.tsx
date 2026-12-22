@@ -11,7 +11,7 @@ import { Shield, ShieldCheck, ShieldUser } from 'lucide-react';
 const LEVEL_CONFIG = {
   1: { Icon: Shield, label: 'Email Verified', className: 'bg-muted text-text-secondary' },
   2: { Icon: ShieldCheck, label: 'Phone Verified', className: 'bg-gold/10 text-gold' },
-  3: { Icon: ShieldUser, label: 'Professional Verified', className: 'bg-gold text-foreground' },
+  3: { Icon: ShieldUser, label: 'Professional Verified', className: 'bg-gold text-gold-foreground' },
 } as const;
 
 export function VerificationLevelBadge({ level }: { level: number }) {

@@ -141,7 +141,7 @@ export function AdminProfessionsManager() {
             {data ? `${data.professions.length} total` : 'Loading...'} — controls the profession picker shown during registration.
           </p>
         </div>
-        <Button type="button" onClick={openCreateModal} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button type="button" onClick={openCreateModal} className="bg-gold text-gold-foreground hover:bg-gold/85">
           <Plus className="size-4" />
           Add profession
         </Button>

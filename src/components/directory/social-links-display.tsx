@@ -21,7 +21,7 @@ export function SocialLinksDisplay({ links }: { links: { platform: SocialPlatfor
           aria-label={SOCIAL_PLATFORM_CONFIG[link.platform].label}
           // SEO Phase 6.2 task 4 -- was size-9 (36px), under the 48px
           // minimum touch-target size; icon stays size-4.
-          className="flex size-12 items-center justify-center rounded-full bg-gold/10 text-gold transition-colors hover:bg-gold hover:text-foreground"
+          className="flex size-12 items-center justify-center rounded-full bg-gold/10 text-gold transition-colors hover:bg-gold hover:text-gold-foreground"
         >
           <SocialIcon platform={link.platform} className="size-4" />
         </a>

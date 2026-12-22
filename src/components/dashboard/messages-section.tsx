@@ -70,13 +70,13 @@ export function MessagesSection() {
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-foreground">{c.otherPartyName}</p>
+              <p className="truncate text-sm font-medium text-gold-foreground">{c.otherPartyName}</p>
               <p className="truncate text-xs text-text-secondary">{c.listingTitle}</p>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
               <span className="text-[0.65rem] text-text-secondary">{formatRelativeTime(c.lastMessageAt)}</span>
               {c.unreadCount > 0 && (
-                <span className="flex size-5 items-center justify-center rounded-full bg-gold text-[0.65rem] font-semibold text-foreground">
+                <span className="flex size-5 items-center justify-center rounded-full bg-gold text-[0.65rem] font-semibold text-gold-foreground">
                   {c.unreadCount}
                 </span>
               )}

@@ -158,7 +158,7 @@ export function ClassifiedsBrowser() {
         </div>
         <Button
           render={<Link href={session?.user ? '/classifieds/new' : '/login?redirect=/classifieds/new'} />}
-          className="hidden shrink-0 bg-gold text-foreground hover:bg-gold/85 sm:inline-flex"
+          className="hidden shrink-0 bg-gold text-gold-foreground hover:bg-gold/85 sm:inline-flex"
         >
           Post a Listing
         </Button>
@@ -172,7 +172,7 @@ export function ClassifiedsBrowser() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="h-10 w-full rounded-lg bg-card">
+          <SelectTrigger aria-label="Category" className="h-10 w-full rounded-lg bg-card">
             <SelectValue placeholder="Any category" />
           </SelectTrigger>
           <SelectContent>
@@ -191,7 +191,7 @@ export function ClassifiedsBrowser() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="h-10 w-full rounded-lg bg-card">
+          <SelectTrigger aria-label="Area" className="h-10 w-full rounded-lg bg-card">
             <SelectValue placeholder="Any area" />
           </SelectTrigger>
           <SelectContent>
@@ -212,7 +212,7 @@ export function ClassifiedsBrowser() {
           size="sm"
           onClick={() => setView('list')}
           aria-pressed={view === 'list'}
-          className={view === 'list' ? 'flex-1 bg-gold text-foreground hover:bg-gold/85 sm:flex-none' : 'flex-1 sm:flex-none'}
+          className={view === 'list' ? 'flex-1 bg-gold text-gold-foreground hover:bg-gold/85 sm:flex-none' : 'flex-1 sm:flex-none'}
         >
           <List className="size-3.5" />
           List View
@@ -223,7 +223,7 @@ export function ClassifiedsBrowser() {
           size="sm"
           onClick={() => setView('map')}
           aria-pressed={view === 'map'}
-          className={view === 'map' ? 'flex-1 bg-gold text-foreground hover:bg-gold/85 sm:flex-none' : 'flex-1 sm:flex-none'}
+          className={view === 'map' ? 'flex-1 bg-gold text-gold-foreground hover:bg-gold/85 sm:flex-none' : 'flex-1 sm:flex-none'}
         >
           <MapIcon className="size-3.5" />
           Map View
@@ -242,7 +242,7 @@ export function ClassifiedsBrowser() {
             <SlidersHorizontal className="size-3.5" />
             Advanced filters
             {activeFilterCount > 0 && (
-              <span className="ml-1 flex size-4.5 items-center justify-center rounded-full bg-gold text-[0.65rem] font-semibold text-foreground">
+              <span className="ml-1 flex size-4.5 items-center justify-center rounded-full bg-gold text-[0.65rem] font-semibold text-gold-foreground">
                 {activeFilterCount}
               </span>
             )}
@@ -299,7 +299,7 @@ export function ClassifiedsBrowser() {
               />
             </div>
             <div className="flex flex-col justify-end gap-2 pb-1.5">
-              <label className="flex items-center gap-2 text-sm text-foreground">
+              <label className="flex items-center gap-2 text-sm text-gold-foreground">
                 <Checkbox
                   checked={minRating4Plus}
                   onCheckedChange={(c) => {
@@ -309,7 +309,7 @@ export function ClassifiedsBrowser() {
                 />
                 4+ stars only
               </label>
-              <label className="flex items-center gap-2 text-sm text-foreground">
+              <label className="flex items-center gap-2 text-sm text-gold-foreground">
                 <Checkbox
                   checked={verifiedOnly}
                   onCheckedChange={(c) => {
@@ -326,7 +326,7 @@ export function ClassifiedsBrowser() {
 
       <Button
         render={<Link href={session?.user ? '/classifieds/new' : '/login?redirect=/classifieds/new'} />}
-        className="mb-8 w-full bg-gold text-foreground hover:bg-gold/85 sm:hidden"
+        className="mb-8 w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:hidden"
       >
         Post a Listing
       </Button>

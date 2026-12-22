@@ -18,13 +18,23 @@ function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   )
 }
 
-function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
+// "full_time" -> "Full time". Values that are already readable are returned unchanged.
+const readableValue = (value: unknown) =>
+  typeof value === "string" && /^[a-z0-9]+(_[a-z0-9]+)*$/.test(value)
+    ? value.charAt(0).toUpperCase() + value.slice(1).replaceAll("_", " ")
+    : (value as React.ReactNode)
+
+function SelectValue({ className, placeholder, children, ...props }: SelectPrimitive.Value.Props) {
   return (
     <SelectPrimitive.Value
       data-slot="select-value"
       className={cn("flex flex-1 text-left", className)}
+      placeholder={placeholder}
       {...props}
-    />
+    >
+      {/* Filters use the value "all" for "no filter"; show their placeholder instead of the raw word. */}
+      {children ?? (placeholder ? (value) => (value == null || value === "" || value === "all" ? placeholder : readableValue(value)) : undefined)}
+    </SelectPrimitive.Value>
   )
 }
 

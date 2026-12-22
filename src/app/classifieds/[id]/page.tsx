@@ -213,7 +213,7 @@ export default async function ClassifiedDetailPage({
               {item.contactInfoVisible ? (
                 item.contactPhone ? (
                   <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:justify-between">
-                    <Button render={<a href={`tel:${item.contactPhone}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+                    <Button render={<a href={`tel:${item.contactPhone}`} />} className="bg-gold text-gold-foreground hover:bg-gold/85">
                       <Phone className="size-4" />
                       {item.contactPhone}
                     </Button>
@@ -230,7 +230,7 @@ export default async function ClassifiedDetailPage({
                   </span>
                   <Button
                     render={<Link href={`/login?redirect=/classifieds/${item.id}`} />}
-                    className="bg-gold text-foreground hover:bg-gold/85"
+                    className="bg-gold text-gold-foreground hover:bg-gold/85"
                   >
                     Sign in
                   </Button>

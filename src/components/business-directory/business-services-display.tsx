@@ -38,7 +38,7 @@ function InquireButton({ serviceId, serviceName, businessId }: { serviceId: stri
       <Button
         size="sm"
         render={<Link href={`/login?redirect=/business-directory/${businessId}`} />}
-        className="bg-gold text-foreground hover:bg-gold/85"
+        className="bg-gold text-gold-foreground hover:bg-gold/85"
       >
         Sign in to Inquire
       </Button>
@@ -51,7 +51,7 @@ function InquireButton({ serviceId, serviceName, businessId }: { serviceId: stri
       <Button
         size="sm"
         render={<a href={`https://wa.me/${inquire.data.whatsapp.replace(/[^0-9]/g, '')}?text=${message}`} target="_blank" rel="noopener noreferrer" />}
-        className="bg-gold text-foreground hover:bg-gold/85"
+        className="bg-gold text-gold-foreground hover:bg-gold/85"
       >
         <MessageCircle className="size-4" />
         WhatsApp
@@ -67,7 +67,7 @@ function InquireButton({ serviceId, serviceName, businessId }: { serviceId: stri
   }
 
   return (
-    <Button size="sm" disabled={inquire.isPending} onClick={() => inquire.mutate({ id: serviceId })} className="bg-gold text-foreground hover:bg-gold/85">
+    <Button size="sm" disabled={inquire.isPending} onClick={() => inquire.mutate({ id: serviceId })} className="bg-gold text-gold-foreground hover:bg-gold/85">
       {inquire.isPending ? 'Loading...' : 'Inquire'}
     </Button>
   );
@@ -82,7 +82,7 @@ export function BusinessServicesDisplay({ businessId, businessName }: { business
   return (
     <div className="mt-4 rounded-lg border border-border bg-card p-6">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 font-heading text-lg font-semibold text-foreground">
+        <h2 className="flex items-center gap-2 font-heading text-lg font-semibold text-gold-foreground">
           <Package className="size-5 text-gold" strokeWidth={1.75} />
           Services
         </h2>

@@ -86,7 +86,7 @@ export function SocialLinksSection({ target, onSaved }: { target: SocialLinksTar
           aria-describedby={error ? 'socialLinkError' : undefined}
           className="flex-1"
         />
-        <Button type="button" disabled={addLink.isPending} onClick={onAdd} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button type="button" disabled={addLink.isPending} onClick={onAdd} className="bg-gold text-gold-foreground hover:bg-gold/85">
           {addLink.isPending ? 'Adding...' : 'Add'}
         </Button>
       </div>

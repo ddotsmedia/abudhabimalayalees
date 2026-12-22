@@ -110,7 +110,7 @@ function FeedCard({ item, onDismiss }: { item: FeedItem; onDismiss: () => void }
             {photo ? <Image src={photo} alt={title} fill sizes="44px" className="object-cover" /> : <Icon className="size-5" strokeWidth={1.75} />}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate font-heading text-sm font-semibold text-foreground">{title}</p>
+            <p className="truncate font-heading text-sm font-semibold text-gold-foreground">{title}</p>
             {subtitle && <p className="truncate text-xs text-text-secondary">{subtitle}</p>}
           </div>
           <span className="shrink-0 text-xs text-text-secondary">{formatRelativeTime(item.createdAt)}</span>
@@ -126,7 +126,7 @@ function FeedCard({ item, onDismiss }: { item: FeedItem; onDismiss: () => void }
           </div>
         )}
 
-        <Button size="sm" render={<Link href={href} />} className="mt-1 w-fit bg-gold text-foreground hover:bg-gold/85">
+        <Button size="sm" render={<Link href={href} />} className="mt-1 w-fit bg-gold text-gold-foreground hover:bg-gold/85">
           {actionLabel}
         </Button>
       </CardContent>

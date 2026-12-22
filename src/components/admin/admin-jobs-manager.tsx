@@ -264,7 +264,7 @@ export function AdminJobsManager() {
 
               {updateJob.error && <p className="text-sm text-error">{updateJob.error.message}</p>}
 
-              <Button type="submit" disabled={updateJob.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={updateJob.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {updateJob.isPending ? 'Saving...' : 'Save changes'}
               </Button>
             </form>

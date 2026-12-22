@@ -146,7 +146,7 @@ export function DashboardView() {
             <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card py-16 text-center">
               <User className="size-10 text-text-secondary" strokeWidth={1.5} />
               <p className="text-text-secondary">Manage your member profile details.</p>
-              <Button render={<Link href="/profile" />} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button render={<Link href="/profile" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 <ExternalLink className="size-4" />
                 Go to profile
               </Button>

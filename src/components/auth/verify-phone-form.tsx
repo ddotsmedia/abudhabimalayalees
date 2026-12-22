@@ -100,7 +100,7 @@ export function VerifyPhoneForm() {
               rather than a dangling `<Label>` with nothing to associate
               to. */}
           <div className="flex flex-col gap-1.5">
-            <p className="text-sm font-medium text-foreground">Delivery method</p>
+            <p className="text-sm font-medium text-gold-foreground">Delivery method</p>
             <p className="text-xs text-text-secondary">We&apos;ll send your code via WhatsApp if available, otherwise SMS.</p>
           </div>
           {error && (
@@ -112,7 +112,7 @@ export function VerifyPhoneForm() {
             type="button"
             disabled={sendOTP.isPending}
             onClick={handleSend}
-            className="w-full bg-gold text-foreground hover:bg-gold/85"
+            className="w-full bg-gold text-gold-foreground hover:bg-gold/85"
           >
             {sendOTP.isPending ? 'Sending...' : 'Send code'}
           </Button>
@@ -151,7 +151,7 @@ export function VerifyPhoneForm() {
             {error}
           </p>
         )}
-        <Button type="submit" disabled={verifyOTP.isPending} className="w-full bg-gold text-foreground hover:bg-gold/85">
+        <Button type="submit" disabled={verifyOTP.isPending} className="w-full bg-gold text-gold-foreground hover:bg-gold/85">
           {verifyOTP.isPending ? 'Verifying...' : 'Verify phone'}
         </Button>
       </form>

@@ -59,7 +59,7 @@ function SimilarProfileCard({ profile }: { profile: SimilarProfileData }) {
           <div className="flex flex-wrap items-center justify-center gap-1.5">
             <h3 className="font-heading text-sm font-semibold text-foreground">{profile.name}</h3>
             {profile.careerLevel && (
-              <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.6rem] font-medium text-foreground">
+              <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.6rem] font-medium text-gold-foreground">
                 {CAREER_LEVEL_LABELS[profile.careerLevel as CareerLevel]}
               </span>
             )}

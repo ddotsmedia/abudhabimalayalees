@@ -138,7 +138,7 @@ export function PersonalityQuizFlow() {
           type="button"
           disabled={!selected || submitQuiz.isPending}
           onClick={goNext}
-          className="bg-gold text-foreground hover:bg-gold/85"
+          className="bg-gold text-gold-foreground hover:bg-gold/85"
         >
           {submitQuiz.isPending ? 'Calculating…' : isLast ? 'See My Results' : 'Next'}
         </Button>

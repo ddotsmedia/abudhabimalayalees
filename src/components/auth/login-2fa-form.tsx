@@ -69,7 +69,7 @@ export function Login2faForm() {
             {error}
           </p>
         )}
-        <Button type="submit" disabled={isVerifying} className="w-full bg-gold text-foreground hover:bg-gold/85">
+        <Button type="submit" disabled={isVerifying} className="w-full bg-gold text-gold-foreground hover:bg-gold/85">
           {isVerifying ? 'Verifying...' : 'Verify'}
         </Button>
       </form>

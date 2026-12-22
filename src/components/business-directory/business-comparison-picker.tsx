@@ -124,7 +124,7 @@ export function BusinessComparisonPicker({ currentBusinessId, currentBusinessNam
           )}
 
           <Button
-            className="mt-5 w-full bg-gold text-foreground hover:bg-gold/85"
+            className="mt-5 w-full bg-gold text-gold-foreground hover:bg-gold/85"
             disabled={selected.length === 0}
             onClick={startCompare}
           >

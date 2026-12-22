@@ -89,7 +89,7 @@ export function AnalyticsSection() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2">
           {TIME_RANGES.map(({ key, label }) => (
-            <Button key={key} size="sm" variant={days === key ? undefined : 'outline'} className={days === key ? 'bg-gold text-foreground hover:bg-gold/85' : ''} onClick={() => setDays(key)}>
+            <Button key={key} size="sm" variant={days === key ? undefined : 'outline'} className={days === key ? 'bg-gold text-gold-foreground hover:bg-gold/85' : ''} onClick={() => setDays(key)}>
               {label}
             </Button>
           ))}

@@ -36,8 +36,15 @@ const inter = Inter({
 // `viewport` below, not here — Next 13.4+ moved it out of the
 // `Metadata` type entirely; setting it on `metadata` is a silent no-op
 // in this Next version.
+// The homepage's canonical and og:url are left out here and set in app/page.tsx. Every page without its own
+// metadata inherits this object, so keeping them would tell search engines and link previews that those pages
+// are copies of the homepage.
+const siteMetadata = getPageMetadata({ pageType: 'homepage' });
+
 export const metadata: Metadata = {
-  ...getPageMetadata({ pageType: 'homepage' }),
+  ...siteMetadata,
+  alternates: undefined,
+  openGraph: { ...siteMetadata.openGraph, url: undefined },
   manifest: '/manifest.json',
   icons: {
     icon: [

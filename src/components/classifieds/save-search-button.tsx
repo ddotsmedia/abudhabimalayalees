@@ -80,7 +80,7 @@ export function SaveSearchButton({ filters }: { filters: SavedSearchFilters }) {
               />
             </div>
             {saveSearch.error && <p className="text-sm text-error">{saveSearch.error.message}</p>}
-            <Button type="submit" disabled={saveSearch.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+            <Button type="submit" disabled={saveSearch.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
               {saveSearch.isPending ? 'Saving...' : 'Save search'}
             </Button>
           </form>

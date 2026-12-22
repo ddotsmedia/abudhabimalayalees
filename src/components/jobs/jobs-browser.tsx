@@ -67,7 +67,7 @@ export function JobsBrowser() {
         </div>
         <Button
           render={<Link href={session?.user ? '/jobs/new' : '/login?redirect=/jobs/new'} />}
-          className="hidden shrink-0 bg-gold text-foreground hover:bg-gold/85 sm:inline-flex"
+          className="hidden shrink-0 bg-gold text-gold-foreground hover:bg-gold/85 sm:inline-flex"
         >
           Post a Job
         </Button>
@@ -93,7 +93,7 @@ export function JobsBrowser() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="h-10 w-full rounded-lg bg-card">
+          <SelectTrigger aria-label="Job type" className="h-10 w-full rounded-lg bg-card">
             <SelectValue placeholder="Any type" />
           </SelectTrigger>
           <SelectContent>
@@ -109,7 +109,7 @@ export function JobsBrowser() {
 
       <Button
         render={<Link href={session?.user ? '/jobs/new' : '/login?redirect=/jobs/new'} />}
-        className="mb-8 w-full bg-gold text-foreground hover:bg-gold/85 sm:hidden"
+        className="mb-8 w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:hidden"
       >
         Post a Job
       </Button>

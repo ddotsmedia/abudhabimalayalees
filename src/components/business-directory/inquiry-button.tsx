@@ -96,7 +96,7 @@ export function InquiryButton({
   return (
     <>
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card p-3 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
-        <Button type="button" className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto" onClick={openDialog}>
+        <Button type="button" className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto" onClick={openDialog}>
           <MessageSquarePlus className="size-4" />
           Contact Supplier
         </Button>
@@ -145,7 +145,7 @@ export function InquiryButton({
 
               {submitInquiry.error && <p className="text-sm text-error">{submitInquiry.error.message}</p>}
 
-              <Button type="submit" disabled={submitInquiry.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={submitInquiry.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {submitInquiry.isPending ? 'Sending...' : 'Send Message'}
               </Button>
             </form>

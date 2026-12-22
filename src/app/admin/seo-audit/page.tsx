@@ -580,12 +580,12 @@ export default async function AdminSeoAuditPage() {
                     <Link
                       href={`/business-directory/emirates/${slugify(e.emirate)}`}
                       target="_blank"
-                      className="w-32 shrink-0 truncate text-foreground hover:text-gold hover:underline"
+                      className="w-32 shrink-0 truncate text-gold-foreground hover:text-gold hover:underline"
                     >
                       {e.emirate}
                     </Link>
                   ) : (
-                    <span className="w-32 shrink-0 truncate text-foreground">{e.emirate}</span>
+                    <span className="w-32 shrink-0 truncate text-gold-foreground">{e.emirate}</span>
                   )}
                   <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
                     <div
@@ -601,7 +601,7 @@ export default async function AdminSeoAuditPage() {
         </div>
 
         <div className="rounded-lg border border-border p-4">
-          <h3 className="font-medium text-foreground">Profile Completeness Distribution</h3>
+          <h3 className="font-medium text-gold-foreground">Profile Completeness Distribution</h3>
           <div className="mt-3 flex flex-col gap-2">
             {Object.entries(localSeoDashboard.completenessDistribution).map(([band, total]) => (
               <div key={band} className="flex items-center gap-2 text-sm">
@@ -698,7 +698,7 @@ export default async function AdminSeoAuditPage() {
               <ul className="mt-3 flex flex-col gap-2">
                 {searchAnalytics.noResults.map((row, i) => (
                   <li key={`${row.entityType}-${row.query}-${i}`} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="truncate text-foreground">
+                    <span className="truncate text-gold-foreground">
                       {row.query} <span className="text-xs text-text-secondary">({row.entityType})</span>
                     </span>
                     <span className="shrink-0 text-error">{row.searchCount}&times;</span>
@@ -709,7 +709,7 @@ export default async function AdminSeoAuditPage() {
           </div>
 
           <div className="rounded-lg border border-border p-4">
-            <h3 className="font-medium text-foreground">Search volume trend</h3>
+            <h3 className="font-medium text-gold-foreground">Search volume trend</h3>
             <p className="mt-1 text-xs text-text-secondary">Searches per day, all entity types combined.</p>
             {searchAnalytics.trend.length === 0 ? (
               <p className="mt-4 text-sm text-text-secondary">No trend data yet.</p>

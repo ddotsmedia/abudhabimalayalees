@@ -28,7 +28,7 @@ export function NewsBrowser() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="h-10 w-full rounded-lg bg-card">
+          <SelectTrigger aria-label="Category" className="h-10 w-full rounded-lg bg-card">
             <SelectValue placeholder="Any category" />
           </SelectTrigger>
           <SelectContent>

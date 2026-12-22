@@ -71,7 +71,7 @@ export function MyClassifiedsSection() {
         <Tag className="size-10 text-text-secondary" strokeWidth={1.5} />
         <p className="text-text-secondary">You haven&apos;t posted any classifieds yet.</p>
         <div className="flex flex-wrap justify-center gap-2">
-          <Button render={<Link href="/classifieds/new" />} className="bg-gold text-foreground hover:bg-gold/85">
+          <Button render={<Link href="/classifieds/new" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
             Post a classified
           </Button>
           <Button variant="outline" render={<Link href="/classifieds/bulk" />}>
@@ -209,7 +209,7 @@ export function MyClassifiedsSection() {
 
               {updateItem.error && <p className="text-sm text-error">{updateItem.error.message}</p>}
 
-              <Button type="submit" disabled={updateItem.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={updateItem.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {updateItem.isPending ? 'Saving...' : 'Save changes'}
               </Button>
             </form>

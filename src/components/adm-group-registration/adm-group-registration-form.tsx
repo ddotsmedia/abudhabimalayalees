@@ -70,13 +70,13 @@ export function AdmGroupRegistrationForm() {
     return (
       <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
         <CheckCircle2 className="size-10 text-gold" strokeWidth={1.5} />
-        <p className="font-heading text-lg font-semibold text-foreground">Registration received</p>
+        <p className="font-heading text-lg font-semibold text-gold-foreground">Registration received</p>
         <p className="text-sm text-text-secondary">
           Thank you for registering for ADM group membership. Confirm with our community team on WhatsApp to
           finish the process.
         </p>
         <div className="mt-2 flex w-full items-start gap-3 rounded-xl border border-gold/40 bg-gold/10 p-4 text-left">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gold text-foreground">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gold text-gold-foreground">
             <Phone className="size-4" />
           </span>
           <div className="flex min-w-0 flex-col gap-1">
@@ -94,7 +94,7 @@ export function AdmGroupRegistrationForm() {
           <p className="text-xs font-semibold tracking-wider text-gold uppercase">Step 1</p>
           <Button
             render={<a href="/api/contact-card" download />}
-            className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto"
+            className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto"
           >
             <Download className="size-4" />
             Save our number
@@ -160,7 +160,7 @@ export function AdmGroupRegistrationForm() {
       {formError && <p className="text-sm text-error">{formError}</p>}
 
       <ConsentCheckbox id="adm-consent" checked={consent} onChange={setConsent} purpose="to process my community group registration" />
-      <Button type="submit" disabled={submit.isPending} className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
+      <Button type="submit" disabled={submit.isPending} className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
         {submit.isPending ? 'Submitting...' : 'Submit registration'}
       </Button>
     </form>

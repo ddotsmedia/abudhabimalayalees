@@ -165,7 +165,7 @@ export default async function JobDetailPage({
               {job.applyMethod === 'external_url' && job.applyUrl ? (
                 <Button
                   render={<ApplyTrackingLink jobId={job.id} href={job.applyUrl} target="_blank" rel="noopener noreferrer" />}
-                  className="bg-gold text-foreground hover:bg-gold/85"
+                  className="bg-gold text-gold-foreground hover:bg-gold/85"
                 >
                   <Globe className="size-4" />
                   Apply externally
@@ -173,7 +173,7 @@ export default async function JobDetailPage({
               ) : job.applyMethod === 'email' ? (
                 job.contactInfoVisible ? (
                   job.applyEmail ? (
-                    <Button render={<ApplyTrackingLink jobId={job.id} href={`mailto:${job.applyEmail}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+                    <Button render={<ApplyTrackingLink jobId={job.id} href={`mailto:${job.applyEmail}`} />} className="bg-gold text-gold-foreground hover:bg-gold/85">
                       <Mail className="size-4" />
                       {job.applyEmail}
                     </Button>
@@ -188,7 +188,7 @@ export default async function JobDetailPage({
                     </span>
                     <Button
                       render={<Link href={`/login?redirect=/jobs/${job.id}`} />}
-                      className="bg-gold text-foreground hover:bg-gold/85"
+                      className="bg-gold text-gold-foreground hover:bg-gold/85"
                     >
                       Sign in
                     </Button>

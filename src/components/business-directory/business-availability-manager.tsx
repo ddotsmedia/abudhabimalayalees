@@ -100,7 +100,7 @@ function ServiceAvailabilityForm({
         ))}
       </div>
       {setAvailability.error && <p className="text-sm text-error">{setAvailability.error.message}</p>}
-      <Button size="sm" disabled={setAvailability.isPending} onClick={onSave} className="w-fit bg-gold text-foreground hover:bg-gold/85">
+      <Button size="sm" disabled={setAvailability.isPending} onClick={onSave} className="w-fit bg-gold text-gold-foreground hover:bg-gold/85">
         {setAvailability.isPending ? 'Saving...' : 'Save hours'}
       </Button>
     </div>
@@ -151,7 +151,7 @@ export function BusinessAvailabilityManager() {
       <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
         <CalendarClock className="size-8 text-text-secondary" strokeWidth={1.5} />
         <p className="text-text-secondary">You don&apos;t have any registered businesses yet.</p>
-        <Button render={<Link href="/business-register" />} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button render={<Link href="/business-register" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
           Register a business
         </Button>
       </div>

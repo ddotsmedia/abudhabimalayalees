@@ -144,7 +144,7 @@ function AboutForm({ business }: { business: MyBusiness }) {
 
       {updateAbout.error && <p className="text-sm text-error">{updateAbout.error.message}</p>}
       {updateAbout.isSuccess && <p className="text-sm text-success">Saved.</p>}
-      <Button type="submit" disabled={updateAbout.isPending} className="self-start bg-gold text-foreground hover:bg-gold/85">
+      <Button type="submit" disabled={updateAbout.isPending} className="self-start bg-gold text-gold-foreground hover:bg-gold/85">
         {updateAbout.isPending ? 'Saving...' : 'Save About section'}
       </Button>
     </form>
@@ -169,7 +169,7 @@ export function BusinessAboutManager() {
       <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
         <BookText className="size-8 text-text-secondary" strokeWidth={1.5} />
         <p className="text-text-secondary">You don&apos;t have any registered businesses yet.</p>
-        <Button render={<Link href="/business-register" />} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button render={<Link href="/business-register" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
           Register a business
         </Button>
       </div>

@@ -164,7 +164,7 @@ export function PhotoCropModal({
             <Button type="button" variant="outline" className="flex-1" onClick={onCancel}>
               Cancel
             </Button>
-            <Button type="button" className="flex-1 bg-gold text-foreground hover:bg-gold/85" onClick={onSave}>
+            <Button type="button" className="flex-1 bg-gold text-gold-foreground hover:bg-gold/85" onClick={onSave}>
               Save crop
             </Button>
           </div>

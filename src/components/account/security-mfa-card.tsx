@@ -153,7 +153,7 @@ export function SecurityMfaCard() {
       <CardContent className="flex flex-col gap-4">
         <div ref={stepContainerRef} aria-live="polite" className="flex flex-col gap-4">
           {step === 'status' && !mfaEnabled && (
-            <Button onClick={() => setStep('enable-password')} className="w-fit bg-gold text-foreground hover:bg-gold/85">
+            <Button onClick={() => setStep('enable-password')} className="w-fit bg-gold text-gold-foreground hover:bg-gold/85">
               Enable MFA
             </Button>
           )}
@@ -189,7 +189,7 @@ export function SecurityMfaCard() {
                 </p>
               )}
               <div className="flex gap-2">
-                <Button type="submit" disabled={isBusy} className="bg-gold text-foreground hover:bg-gold/85">
+                <Button type="submit" disabled={isBusy} className="bg-gold text-gold-foreground hover:bg-gold/85">
                   {isBusy ? 'Starting...' : 'Continue'}
                 </Button>
                 <Button type="button" variant="ghost" onClick={resetToStatus}>
@@ -247,7 +247,7 @@ export function SecurityMfaCard() {
                   </p>
                 )}
                 <div className="flex gap-2">
-                  <Button type="submit" disabled={isBusy} className="bg-gold text-foreground hover:bg-gold/85">
+                  <Button type="submit" disabled={isBusy} className="bg-gold text-gold-foreground hover:bg-gold/85">
                     {isBusy ? 'Verifying...' : 'Verify and enable'}
                   </Button>
                   <Button type="button" variant="ghost" onClick={resetToStatus}>
@@ -309,7 +309,7 @@ export function SecurityMfaCard() {
                 </p>
               )}
               <div className="flex gap-2">
-                <Button type="submit" disabled={isBusy} className="bg-gold text-foreground hover:bg-gold/85">
+                <Button type="submit" disabled={isBusy} className="bg-gold text-gold-foreground hover:bg-gold/85">
                   {isBusy ? 'Generating...' : 'Regenerate codes'}
                 </Button>
                 <Button type="button" variant="ghost" onClick={resetToStatus}>
@@ -330,7 +330,7 @@ export function SecurityMfaCard() {
                 <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => downloadBackupCodes(backupCodes)}>
                   Download codes
                 </Button>
-                <Button type="button" onClick={resetToStatus} className="bg-gold text-foreground hover:bg-gold/85">
+                <Button type="button" onClick={resetToStatus} className="bg-gold text-gold-foreground hover:bg-gold/85">
                   Done
                 </Button>
               </div>

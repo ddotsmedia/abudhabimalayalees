@@ -64,7 +64,7 @@ export default async function GlobalNotFound() {
         <p className="max-w-md text-text-secondary">
           The page you&apos;re looking for doesn&apos;t exist or may have been removed.
         </p>
-        <Link href="/" className="rounded-full bg-gold px-5 py-2 text-sm font-medium text-foreground hover:bg-gold/85">
+        <Link href="/" className="rounded-full bg-gold px-5 py-2 text-sm font-medium text-gold-foreground hover:bg-gold/85">
           Back to homepage
         </Link>
       </main>

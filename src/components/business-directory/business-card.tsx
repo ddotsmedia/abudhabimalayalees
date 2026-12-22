@@ -128,7 +128,7 @@ function BusinessCardImpl({ business, featuredRibbon, index }: { business: Busin
       style={style}
       className="relative overflow-hidden rounded-lg shadow-sm ring-border transition-transform animate-in fade-in slide-in-from-bottom-2 fill-mode-backwards duration-300 hover:-translate-y-0.5 hover:shadow-md">
       {featuredRibbon && (
-        <span className="absolute top-0 left-0 z-10 rounded-br-lg bg-gold px-2 py-0.5 text-[10px] font-semibold tracking-wide text-foreground uppercase">
+        <span className="absolute top-0 left-0 z-10 rounded-br-lg bg-gold px-2 py-0.5 text-[10px] font-semibold tracking-wide text-gold-foreground uppercase">
           Featured
         </span>
       )}
@@ -146,7 +146,7 @@ function BusinessCardImpl({ business, featuredRibbon, index }: { business: Busin
               )}
             </div>
             {business.isFeatured && (
-              <span className="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full bg-gold text-foreground">
+              <span className="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full bg-gold text-gold-foreground">
                 <Star className="size-3" fill="currentColor" strokeWidth={0} />
               </span>
             )}
@@ -155,7 +155,7 @@ function BusinessCardImpl({ business, featuredRibbon, index }: { business: Busin
             {/* SEO Phase 5.1 -- business name is real content, not decoration;
                 same "card grid = sibling h2 entries" treatment as member/
                 classified cards. */}
-            <h2 className="font-heading text-base font-semibold text-foreground">{business.name}</h2>
+            <h2 className="font-heading text-base font-semibold text-gold-foreground">{business.name}</h2>
             <p className="text-sm text-text-secondary">
               {CATEGORY_LABELS[business.category] ?? business.category}
             </p>

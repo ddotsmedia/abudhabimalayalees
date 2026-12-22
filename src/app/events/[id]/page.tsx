@@ -168,7 +168,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
                       </span>
                       <Button
                         render={<Link href={`/login?redirect=/events/${event.id}`} />}
-                        className="bg-gold text-foreground hover:bg-gold/85"
+                        className="bg-gold text-gold-foreground hover:bg-gold/85"
                       >
                         Sign in
                       </Button>

@@ -280,7 +280,7 @@ export default async function BusinessDetailPage({
                 )}
               </div>
               {business.isFeatured && (
-                <span className="absolute -top-1 -right-1 flex size-6 items-center justify-center rounded-full bg-gold text-foreground">
+                <span className="absolute -top-1 -right-1 flex size-6 items-center justify-center rounded-full bg-gold text-gold-foreground">
                   <Star className="size-3.5" fill="currentColor" strokeWidth={0} />
                 </span>
               )}
@@ -288,7 +288,7 @@ export default async function BusinessDetailPage({
 
             <div>
               <div className="flex items-center gap-1">
-                <h1 className="font-heading text-2xl font-semibold text-foreground">{business.name}</h1>
+                <h1 className="font-heading text-2xl font-semibold text-gold-foreground">{business.name}</h1>
                 <WishlistButton id={business.id} name={business.name} />
               </div>
               {/* SEO Phase 5.3 task 1 -- "business profile links to related

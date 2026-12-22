@@ -87,7 +87,7 @@ export function SignaturePad({ onSave, isSaving }: { onSave: (dataUrl: string) =
           <Eraser className="size-3.5" />
           Clear
         </Button>
-        <Button type="button" size="sm" onClick={onSaveClick} disabled={!hasDrawn || isSaving} className="gap-1.5 bg-gold text-foreground hover:bg-gold/85">
+        <Button type="button" size="sm" onClick={onSaveClick} disabled={!hasDrawn || isSaving} className="gap-1.5 bg-gold text-gold-foreground hover:bg-gold/85">
           {isSaving ? <Loader2 className="size-3.5 animate-spin" /> : null}
           {isSaving ? 'Saving...' : 'Save signature'}
         </Button>
@@ -172,7 +172,7 @@ export function SignatureUploadArea({ onSave, isSaving }: { onSave: (dataUrl: st
           {error}
         </p>
       )}
-      <Button type="button" size="sm" disabled={!previewUrl || isSaving} onClick={() => previewUrl && onSave(previewUrl)} className="w-fit gap-1.5 bg-gold text-foreground hover:bg-gold/85">
+      <Button type="button" size="sm" disabled={!previewUrl || isSaving} onClick={() => previewUrl && onSave(previewUrl)} className="w-fit gap-1.5 bg-gold text-gold-foreground hover:bg-gold/85">
         {isSaving ? <Loader2 className="size-3.5 animate-spin" /> : null}
         {isSaving ? 'Saving...' : 'Save signature'}
       </Button>

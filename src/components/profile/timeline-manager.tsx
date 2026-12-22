@@ -207,7 +207,7 @@ export function TimelineManager() {
         )}
 
         <div className="flex gap-2">
-          <Button type="submit" disabled={mutation.isPending || atCap} className="bg-gold text-foreground hover:bg-gold/85">
+          <Button type="submit" disabled={mutation.isPending || atCap} className="bg-gold text-gold-foreground hover:bg-gold/85">
             {mutation.isPending ? 'Saving…' : editingId ? 'Save Changes' : 'Add Entry'}
           </Button>
           {editingId && (
