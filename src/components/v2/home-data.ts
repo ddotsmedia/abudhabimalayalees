@@ -6,7 +6,7 @@ import { businesses, events, jobs, classifieds, infoArticles, posts } from '@/se
 export async function getHomeData() {
   const now = new Date();
   const pubBiz = eq(businesses.status, 'published');
-  const [bizCount, medicalCount, restaurantCount, jobCount, eventCount, classifiedCount, newsCount, areas, featured, upcoming, latestJobs, guides] = await Promise.all([
+  const [bizCount, medicalCount, restaurantCount, jobCount, eventCount, classifiedCount, newsCount, featured, upcoming, latestJobs, guides] = await Promise.all([
     db.select({ n: count() }).from(businesses).where(pubBiz),
     db.select({ n: count() }).from(businesses).where(and(pubBiz, eq(businesses.category, 'medical'))),
     db.select({ n: count() }).from(businesses).where(and(pubBiz, eq(businesses.category, 'restaurant'))),
@@ -14,13 +14,6 @@ export async function getHomeData() {
     db.select({ n: count() }).from(events).where(and(eq(events.status, 'published'), gte(events.endDate, now))),
     db.select({ n: count() }).from(classifieds).where(eq(classifieds.status, 'active')),
     db.select({ n: count() }).from(posts).where(eq(posts.status, 'published')),
-    db
-      .select({ area: businesses.area, n: count() })
-      .from(businesses)
-      .where(and(pubBiz, sql`${businesses.area} is not null and ${businesses.area} <> ''`))
-      .groupBy(businesses.area)
-      .orderBy(desc(count()))
-      .limit(8),
     db
       .select({
         id: businesses.id,
@@ -70,7 +63,6 @@ export async function getHomeData() {
       classifieds: classifiedCount[0].n,
       news: newsCount[0].n,
     },
-    areas: areas.map((a) => a.area as string),
     featured,
     upcoming,
     latestJobs,

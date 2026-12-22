@@ -257,3 +257,36 @@
 .v2-ml { font-family: var(--v2-ml), system-ui, sans-serif; }
 .v2-wrap { max-width: 1200px; margin-inline: auto; padding-inline: 24px; }
 .v2-card { background: #fff; border: 1px solid var(--color-v2-line); border-radius: 16px; }
+
+/* UI v2 — pages that keep their existing markup (forms, login, members, news, info hub, admin…) take the v2 colours,
+   fonts and corners from these variables, so the whole site matches when v2 is on. Nothing here applies to v1. */
+html[data-ui='v2'] {
+  --background: #f6f7fb;
+  --foreground: #0f172a;
+  --card-foreground: #0f172a;
+  --popover-foreground: #0f172a;
+  --primary: #1f4fd8;
+  --secondary: #163ba6;
+  --accent: #e6f0ff;
+  --accent-foreground: #0f172a;
+  --muted: #eef1f6;
+  --muted-foreground: #5b6478;
+  --text-secondary: #5b6478;
+  --border: #e4e8f1;
+  --input: #cbd3e3;
+  --ring: #1f4fd8;
+  --gold: #1f4fd8;
+  --gold-secondary: #163ba6;
+  --gold-text: #1f4fd8;
+  --success: #0e7a53;
+  --error: #b42318;
+  --destructive: #b42318;
+  --font-playfair: var(--v2-head), system-ui, sans-serif;
+}
+html[data-ui='v2'] .font-heading {
+  font-weight: 700;
+}
+/* Page title strip on list pages: same look as the v2 Businesses page. */
+html[data-ui='v2'] main > .border-b.bg-card.text-center:first-child {
+  background: #eef3ff;
+}

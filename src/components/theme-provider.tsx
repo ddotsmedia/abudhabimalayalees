@@ -11,9 +11,10 @@ import { ThemeProvider as NextThemesProvider } from 'next-themes';
 // `.dark` class this app's globals.css already keys every dark-mode
 // CSS variable off of (`@custom-variant dark (&:is(.dark *));`), which
 // existed since the Phase 0 scaffold but was never reachable until now.
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
+// The v2 design has light colours only, so v2 pins the light theme whatever the visitor's saved or system setting is.
+export function ThemeProvider({ children, forcedTheme }: { children: React.ReactNode; forcedTheme?: 'light' }) {
   return (
-    <NextThemesProvider attribute="class" defaultTheme="system" enableSystem>
+    <NextThemesProvider attribute="class" defaultTheme="system" enableSystem forcedTheme={forcedTheme}>
       {children}
     </NextThemesProvider>
   );

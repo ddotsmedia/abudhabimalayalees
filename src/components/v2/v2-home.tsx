@@ -35,20 +35,12 @@ export async function V2Home() {
             <span className="v2-ml text-lg text-v2-gold">അബുദാബി മലയാളികൾ</span>
             <h1 className="v2-head text-[34px] font-extrabold leading-[1.1] md:text-[52px]">Everything Malayalees need in Abu Dhabi, in one place</h1>
             <p className="max-w-[560px] text-lg leading-relaxed text-[#c7d0e6]">Jobs, trusted businesses, events and guides from your own community. Free for everyone.</p>
-            <form action="/business-directory" method="get" className="flex max-w-[640px] flex-wrap gap-2 rounded-2xl bg-white p-2">
+            <form action="/search" method="get" role="search" className="flex max-w-[640px] flex-wrap gap-2 rounded-2xl bg-white p-2">
               <label className="flex min-h-11 flex-1 basis-[200px] items-center gap-2 px-3 text-v2-muted">
                 <Search className="size-[22px]" aria-hidden="true" />
                 <span className="sr-only">Search</span>
-                <input name="search" type="search" placeholder="Search jobs, businesses, restaurants…" className="w-full bg-transparent text-[15px] text-v2-ink outline-none placeholder:text-v2-muted" />
+                <input name="q" type="search" required minLength={2} placeholder="Search businesses, jobs, members…" className="w-full bg-transparent text-[15px] text-v2-ink outline-none placeholder:text-v2-muted" />
               </label>
-              {d.areas.length > 0 && (
-                <select name="area" aria-label="Area" className="min-h-11 rounded-lg border border-v2-line bg-white px-3 text-sm text-v2-ink">
-                  <option value="">All Abu Dhabi</option>
-                  {d.areas.map((a) => (
-                    <option key={a} value={a}>{a}</option>
-                  ))}
-                </select>
-              )}
               <button type="submit" className="min-h-11 rounded-[10px] bg-v2-brand px-6 text-sm font-semibold text-white hover:bg-v2-brand-hover">Search</button>
             </form>
             <div className="flex flex-wrap items-center gap-2 text-sm">

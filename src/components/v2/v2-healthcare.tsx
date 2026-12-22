@@ -216,7 +216,7 @@ export async function V2Healthcare({ parsed }: { parsed: HcParams }) {
           {tabs.map(([name, key, n]) => (
             <Link key={key} role="tab" aria-selected={p.tab === key} href={href(p, { tab: key, page: 1, view: 'list', sort: 'best' })}
               className={`inline-flex min-h-11 items-center rounded-xl border px-5 text-[15px] font-bold ${p.tab === key ? 'border-v2-teal bg-v2-teal text-white' : 'border-[#CBD3E3] bg-white text-v2-ink'}`}>
-              {name} <span className="ml-1 font-medium opacity-80">· {n}</span>
+              {name} <span className="ml-1 font-medium">· {n}</span>
             </Link>
           ))}
         </div>

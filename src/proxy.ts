@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSessionCookie } from 'better-auth/cookies';
 
+// Must live in src/ next to app/: Next.js ignores this file at the repository root. (`proxy` is Next 16's name for middleware.)
+
 // Cookie-presence check only — deliberately NOT calling auth.api.getSession()
 // here. Tried that (see BLOCKERS.md #17): Next's middleware bundler pulls in
 // Better Auth's edge/kysely adapter build instead of our Drizzle/postgres.js
@@ -14,7 +16,7 @@ function matchesPrefix(pathname: string, prefixes: string[]) {
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // UI preview switch: ?ui=v1|v2 sets a 7-day cookie, then redirects to the same URL without the param
