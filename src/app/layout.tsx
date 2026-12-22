@@ -10,6 +10,7 @@ import { ThemeProvider } from '@/components/theme-provider';
 import { WebVitalsReporter } from '@/components/web-vitals-reporter';
 import { PwaInstallTracker } from '@/components/pwa/pwa-install-tracker';
 import { getPageMetadata } from '@/lib/metadata';
+import { v2FontVars } from '@/components/v2/fonts';
 import './globals.css';
 
 const playfair = Playfair_Display({
@@ -75,11 +76,12 @@ export default async function RootLayout({
     <html
       lang={locale}
       dir={dirForLocale(locale)}
-      className={`${playfair.variable} ${inter.variable} h-full antialiased`}
+      data-ui={uiVersion}
+      className={`${playfair.variable} ${inter.variable} ${uiVersion === 'v2' ? v2FontVars : ''} h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col bg-background">
-        <ThemeProvider>
+        <ThemeProvider forcedTheme={uiVersion === 'v2' ? 'light' : undefined}>
           <TRPCProvider>
             <LocaleProvider initialLocale={locale}>
               <SkipToContentLink />

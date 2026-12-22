@@ -197,7 +197,7 @@ export async function V2Healthcare({ parsed }: { parsed: HcParams }) {
                 const [bg, fg] = tone(s.slug);
                 const on = p.specialty === s.slug;
                 return (
-                  <Link key={s.id} href={href({ ...p, tab: 'doctors' }, { tab: 'doctors', specialty: on ? null : s.slug, page: 1 })} aria-pressed={on}
+                  <Link key={s.id} href={href({ ...p, tab: 'doctors' }, { tab: 'doctors', specialty: on ? null : s.slug, page: 1 })} aria-current={on ? "true" : undefined}
                     className={`flex min-h-11 flex-col items-center gap-2 rounded-[14px] border bg-white px-1.5 py-3.5 text-center text-v2-ink ${on ? 'border-v2-teal' : 'border-[#CDE6EA]'}`}>
                     <span className="grid size-11 place-items-center rounded-xl" style={{ background: bg, color: fg }}>
                       <svg viewBox="0 0 24 24" className="size-[22px] fill-none stroke-current" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[s.icon ?? ''] ?? ICONS.stethoscope} /></svg>
@@ -216,7 +216,7 @@ export async function V2Healthcare({ parsed }: { parsed: HcParams }) {
           {tabs.map(([name, key, n]) => (
             <Link key={key} role="tab" aria-selected={p.tab === key} href={href(p, { tab: key, page: 1, view: 'list', sort: 'best' })}
               className={`inline-flex min-h-11 items-center rounded-xl border px-5 text-[15px] font-bold ${p.tab === key ? 'border-v2-teal bg-v2-teal text-white' : 'border-[#CBD3E3] bg-white text-v2-ink'}`}>
-              {name} <span className="ml-1 font-medium opacity-80">· {n}</span>
+              {name} <span className="ml-1 font-medium">· {n}</span>
             </Link>
           ))}
         </div>
