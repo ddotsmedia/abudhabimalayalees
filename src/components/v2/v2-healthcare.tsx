@@ -197,7 +197,7 @@ export async function V2Healthcare({ parsed }: { parsed: HcParams }) {
                 const [bg, fg] = tone(s.slug);
                 const on = p.specialty === s.slug;
                 return (
-                  <Link key={s.id} href={href({ ...p, tab: 'doctors' }, { tab: 'doctors', specialty: on ? null : s.slug, page: 1 })} aria-pressed={on}
+                  <Link key={s.id} href={href({ ...p, tab: 'doctors' }, { tab: 'doctors', specialty: on ? null : s.slug, page: 1 })} aria-current={on ? "true" : undefined}
                     className={`flex min-h-11 flex-col items-center gap-2 rounded-[14px] border bg-white px-1.5 py-3.5 text-center text-v2-ink ${on ? 'border-v2-teal' : 'border-[#CDE6EA]'}`}>
                     <span className="grid size-11 place-items-center rounded-xl" style={{ background: bg, color: fg }}>
                       <svg viewBox="0 0 24 24" className="size-[22px] fill-none stroke-current" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[s.icon ?? ''] ?? ICONS.stethoscope} /></svg>

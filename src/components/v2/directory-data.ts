@@ -67,7 +67,7 @@ export async function getDirectory(p: DirectoryParams) {
     db.select({ total: count() }).from(businesses).where(where),
     db
       .select({
-        id: businesses.id, name: businesses.name, category: businesses.category, categoryId: businesses.categoryId, area: businesses.area, emirate: businesses.emirate,
+        id: businesses.id, name: businesses.name, description: businesses.description, category: businesses.category, categoryId: businesses.categoryId, area: businesses.area, emirate: businesses.emirate,
         phone: businesses.phone, whatsapp: businesses.whatsapp, logoUrl: businesses.logoUrl, coverImageUrl: businesses.coverImageUrl,
         latitude: businesses.latitude, longitude: businesses.longitude, createdAt: businesses.createdAt, isFeatured: businesses.isFeatured,
         verified: sql<boolean>`${businesses.verificationStatus} = 'verified'`,

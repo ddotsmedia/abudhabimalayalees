@@ -38,7 +38,7 @@ export async function V2Directory({ searchParams }: { searchParams: Record<strin
     <main id="main-content" className={`${v2FontVars} flex-1 bg-v2-ground text-v2-ink`}>
       <section className="border-b border-v2-line bg-[#EEF3FF]">
         <div className="v2-wrap py-10">
-          <nav aria-label="Breadcrumb" className="text-sm text-v2-muted"><Link href="/" className="text-v2-brand">Home</Link> / Businesses</nav>
+          <nav aria-label="Breadcrumb" className="text-sm text-v2-muted"><Link href="/" className="text-v2-brand underline underline-offset-2">Home</Link> / Businesses</nav>
           <h1 className="v2-head mt-2 text-[30px] font-extrabold md:text-4xl">Find trusted businesses in Abu Dhabi</h1>
           <form action="/business-directory" method="get" className="mt-6 flex max-w-[760px] flex-wrap gap-2 rounded-2xl bg-white p-2">
             <label className="flex min-h-11 flex-1 basis-[220px] items-center gap-2 px-3 text-v2-muted">
@@ -65,7 +65,7 @@ export async function V2Directory({ searchParams }: { searchParams: Record<strin
         <section className="v2-wrap pt-8">
           <div className="flex flex-wrap gap-3">
             {d.tiles.map((t) => (
-              <Link key={t.slug} href={href(p, { category: p.category === t.slug ? undefined : t.slug, page: 1 })} aria-pressed={p.category === t.slug}
+              <Link key={t.slug} href={href(p, { category: p.category === t.slug ? undefined : t.slug, page: 1 })} aria-current={p.category === t.slug ? "true" : undefined}
                 className={`v2-card inline-flex min-h-11 items-center gap-2 px-4 text-sm font-semibold ${p.category === t.slug ? 'border-v2-brand text-v2-brand' : ''}`}>
                 {t.name}{t.n > 0 && <span className="text-v2-muted">{t.n}</span>}
               </Link>

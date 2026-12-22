@@ -59,9 +59,9 @@ export async function V2Events({ searchParams }: { searchParams: Record<string, 
         )}
 
         <div role="group" aria-label="Filter events" className="mt-6 flex flex-wrap gap-2">
-          <Link href={href()} aria-pressed={!d.category} className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ${!d.category ? 'bg-v2-ink text-white' : 'border border-v2-line bg-white'}`}>All{allN > 0 ? ` (${allN})` : ''}</Link>
+          <Link href={href()} aria-current={!d.category ? "true" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ${!d.category ? 'bg-v2-ink text-white' : 'border border-v2-line bg-white'}`}>All{allN > 0 ? ` (${allN})` : ''}</Link>
           {EVENT_CATS.filter((c) => n.get(c)).map((c) => (
-            <Link key={c} href={href(d.category === c ? undefined : c)} aria-pressed={d.category === c} className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ${d.category === c ? 'bg-v2-ink text-white' : 'border border-v2-line bg-white'}`}>{CAT[c]} ({n.get(c)})</Link>
+            <Link key={c} href={href(d.category === c ? undefined : c)} aria-current={d.category === c ? "true" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ${d.category === c ? 'bg-v2-ink text-white' : 'border border-v2-line bg-white'}`}>{CAT[c]} ({n.get(c)})</Link>
           ))}
         </div>
       </section>

@@ -3,19 +3,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu, Search, X } from 'lucide-react';
+import { ChevronDown, Menu, Search, X } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
+import { BrandTile } from '@/components/v2/v2-brand';
 import { v2FontVars } from '@/components/v2/fonts';
 
 const NAV = [
-  { label: 'Directory', href: '/directory' },
-  { label: 'Healthcare', href: '/healthcare' },
-  { label: 'Businesses', href: '/business-directory' },
-  { label: 'Jobs', href: '/jobs' },
+  { label: 'Community', href: '/community' },
   { label: 'Events', href: '/events' },
+  { label: 'Jobs', href: '/jobs' },
+  { label: 'Businesses', href: '/business-directory' },
+  { label: 'Healthcare', href: '/healthcare' },
+  { label: 'Info Hub', href: '/info' },
+];
+const MORE = [
+  { label: 'LLH Privilege Card', href: '/adm-llh-privilege-card' },
+  { label: 'Members', href: '/directory' },
   { label: 'News', href: '/news' },
   { label: 'Classifieds', href: '/classifieds' },
-  { label: 'Community', href: '/about' },
+  { label: 'Gallery', href: '/gallery' },
+  { label: 'About us', href: '/about' },
+  { label: 'Contact', href: '/contact' },
 ];
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex="-1"])';
@@ -24,6 +32,7 @@ export function V2Header() {
   const pathname = usePathname();
   const { data: session } = authClient.useSession();
   const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
   const menuBtn = useRef<HTMLButtonElement | null>(null);
   const drawer = useRef<HTMLDivElement | null>(null);
   const active = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
@@ -64,8 +73,11 @@ export function V2Header() {
     };
   }, [open, close]);
 
-  // route change closes the drawer
-  useEffect(() => setOpen(false), [pathname]);
+  // route change closes the drawer and the More menu
+  useEffect(() => {
+    setOpen(false);
+    setMore(false);
+  }, [pathname]);
 
   const authLinks = session ? (
     <Link href="/dashboard" className="inline-flex min-h-11 items-center justify-center rounded-[10px] bg-v2-brand px-[18px] text-sm font-semibold text-white hover:bg-v2-brand-hover">
@@ -77,22 +89,22 @@ export function V2Header() {
         Log in
       </Link>
       <Link href="/register" className="inline-flex min-h-11 items-center justify-center rounded-[10px] bg-v2-brand px-[18px] text-sm font-semibold text-white hover:bg-v2-brand-hover">
-        Join the community
+        Join free
       </Link>
     </>
   );
 
   const logo = (
     <Link href="/" className="flex min-h-11 items-center gap-2.5 text-v2-ink">
-      <span className="v2-head grid size-10 place-items-center rounded-xl bg-v2-brand text-base font-extrabold text-white">AM</span>
-      <span className="v2-head text-lg font-bold">Abu Dhabi Malayalees</span>
+      <BrandTile />
+      <span className="v2-head text-[17px] leading-[1.15] font-bold">Abu Dhabi<br />Malayalees</span>
     </Link>
   );
 
   return (
     <header className={`${v2FontVars} border-b border-v2-line bg-white text-v2-ink`}>
-      {/* mobile (<768px): logo + search + menu */}
-      <div className="v2-wrap flex min-h-[64px] items-center justify-between gap-2 md:hidden">
+      {/* mobile (<1024px): logo + search + menu */}
+      <div className="v2-wrap flex min-h-[64px] items-center justify-between gap-2 lg:hidden">
         {logo}
         <div className="flex items-center gap-1">
           <Link href="/search" aria-label="Search" className="grid size-11 place-items-center rounded-[10px] text-v2-ink">
@@ -105,28 +117,45 @@ export function V2Header() {
       </div>
 
       {/* desktop */}
-      <div className="v2-wrap hidden min-h-[72px] flex-wrap items-center gap-x-8 gap-y-2 py-2 md:flex">
+      <div className="v2-wrap hidden min-h-[76px] items-center gap-8 lg:flex">
         {logo}
-        <nav aria-label="Main" className="flex flex-1 flex-wrap gap-x-6 gap-y-0 text-[15px] font-medium">
+        <nav aria-label="Main" className="flex flex-1 items-center gap-6 text-[15px] font-medium whitespace-nowrap">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} aria-current={active(n.href) ? 'page' : undefined} className={`inline-flex min-h-11 items-center border-b-2 ${active(n.href) ? 'border-v2-brand text-v2-brand' : 'border-transparent text-v2-ink hover:text-v2-brand'}`}>
               {n.label}
             </Link>
           ))}
+          <div className="relative" onKeyDown={(e) => e.key === 'Escape' && setMore(false)} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setMore(false)}>
+            <button type="button" aria-expanded={more} aria-controls="v2-more" onClick={() => setMore((v) => !v)} className="inline-flex min-h-11 items-center gap-1 text-v2-ink hover:text-v2-brand">
+              More <ChevronDown className={`size-4 transition-transform motion-reduce:transition-none ${more ? 'rotate-180' : ''}`} aria-hidden="true" />
+            </button>
+            {more && (
+              <div id="v2-more" className="absolute top-full right-0 z-40 mt-2 flex w-60 flex-col rounded-2xl border border-v2-line bg-white p-2 shadow-lg">
+                {MORE.map((n) => (
+                  <Link key={n.href} href={n.href} className="flex min-h-11 items-center rounded-lg px-3 hover:bg-v2-ground">{n.label}</Link>
+                ))}
+              </div>
+            )}
+          </div>
         </nav>
-        <div className="flex gap-2.5">{authLinks}</div>
+        <div className="flex items-center gap-2.5">
+          <Link href="/search" aria-label="Search" className="grid size-11 place-items-center rounded-[10px] hover:bg-v2-ground">
+            <Search className="size-5" aria-hidden="true" />
+          </Link>
+          {authLinks}
+        </div>
       </div>
 
       {/* mobile drawer */}
       {open && (
-        <div className="fixed inset-0 z-50 md:hidden">
+        <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-v2-navy/60" onClick={close} aria-hidden="true" />
           <div ref={drawer} id="v2-drawer" role="dialog" aria-modal="true" aria-label="Menu" className={`${v2FontVars} absolute right-0 top-0 flex h-full w-[84%] max-w-[340px] flex-col gap-2 overflow-y-auto bg-white p-5 shadow-xl animate-in slide-in-from-right duration-200`}>
             <button type="button" aria-label="Close menu" onClick={close} className="ml-auto grid size-11 place-items-center rounded-[10px] text-v2-ink">
               <X className="size-6" aria-hidden="true" />
             </button>
             <nav aria-label="Main" className="flex flex-col">
-              {NAV.map((n) => (
+              {[...NAV, ...MORE].map((n) => (
                 <Link key={n.href} href={n.href} aria-current={active(n.href) ? 'page' : undefined} className={`flex min-h-11 items-center border-b border-v2-line text-base font-medium ${active(n.href) ? 'text-v2-brand' : 'text-v2-ink'}`}>
                   {n.label}
                 </Link>

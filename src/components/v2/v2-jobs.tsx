@@ -30,7 +30,7 @@ export async function V2Jobs({ searchParams }: { searchParams: Record<string, st
       <section className="bg-v2-green text-white">
         <div className="v2-wrap py-12">
           <h1 className="v2-head max-w-2xl text-[30px] font-extrabold leading-tight md:text-4xl">Find work in Abu Dhabi, through people you trust</h1>
-          <p className="mt-2 text-[#d6f0e4]">Jobs posted by community businesses and verified employers.</p>
+          <p className="mt-2 text-white">Jobs posted by community businesses and verified employers.</p>
           <form action="/jobs" method="get" className="mt-6 flex max-w-[760px] flex-wrap gap-2 rounded-2xl bg-white p-2 text-v2-ink">
             <label className="flex min-h-11 flex-1 basis-[200px] items-center gap-2 px-3 text-v2-muted">
               <Search className="size-5" aria-hidden="true" /><span className="sr-only">Job title or skill</span>
@@ -49,7 +49,7 @@ export async function V2Jobs({ searchParams }: { searchParams: Record<string, st
             <div className="mt-6 flex flex-wrap gap-3">
               {d.sectors.map((s) => (
                 <Link key={s.name} href={qs({ ...p, industry: p.industry === s.name ? undefined : s.name, page: 1 })} className="inline-flex min-h-11 flex-col justify-center rounded-xl bg-white/10 px-4 py-2 text-white hover:bg-white/20">
-                  <b className="text-sm">{s.name}</b><span className="text-xs text-[#d6f0e4]">{s.n} open {s.n === 1 ? 'role' : 'roles'}</span>
+                  <b className="text-sm">{s.name}</b><span className="text-xs text-white">{s.n} open {s.n === 1 ? 'role' : 'roles'}</span>
                 </Link>
               ))}
             </div>
@@ -60,9 +60,9 @@ export async function V2Jobs({ searchParams }: { searchParams: Record<string, st
       <section className="v2-wrap grid gap-6 py-8 lg:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap gap-2" role="group" aria-label="Job type">
-            <Link href={qs({ ...p, type: undefined, page: 1 })} aria-pressed={!p.type} className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ${!p.type ? 'bg-v2-ink text-white' : 'border border-v2-line bg-white'}`}>All</Link>
+            <Link href={qs({ ...p, type: undefined, page: 1 })} aria-current={!p.type ? "true" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ${!p.type ? 'bg-v2-ink text-white' : 'border border-v2-line bg-white'}`}>All</Link>
             {JOB_TYPES.filter((t) => typeN.get(t)).map((t) => (
-              <Link key={t} href={qs({ ...p, type: p.type === t ? undefined : t, page: 1 })} aria-pressed={p.type === t} className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ${p.type === t ? 'bg-v2-ink text-white' : 'border border-v2-line bg-white'}`}>{TYPE_LABEL[t]}</Link>
+              <Link key={t} href={qs({ ...p, type: p.type === t ? undefined : t, page: 1 })} aria-current={p.type === t ? "true" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ${p.type === t ? 'bg-v2-ink text-white' : 'border border-v2-line bg-white'}`}>{TYPE_LABEL[t]}</Link>
             ))}
           </div>
 
