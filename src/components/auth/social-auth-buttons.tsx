@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
+import type { SocialProvider as Provider } from '@/lib/social-providers';
 
-type Provider = 'google' | 'linkedin' | 'apple';
 
 const PROVIDERS: { id: Provider; label: string; icon: React.ReactNode }[] = [
   {
@@ -48,7 +48,7 @@ const PROVIDERS: { id: Provider; label: string; icon: React.ReactNode }[] = [
   },
 ];
 
-export function SocialAuthButtons({ mode }: { mode: 'signin' | 'signup' }) {
+export function SocialAuthButtons({ mode, providers, callbackURL = '/' }: { mode: 'signin' | 'signup'; providers: Provider[]; callbackURL?: string }) {
   const [pending, setPending] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,7 +57,7 @@ export function SocialAuthButtons({ mode }: { mode: 'signin' | 'signup' }) {
     setPending(provider);
     const { error: signInError } = await authClient.signIn.social({
       provider,
-      callbackURL: '/',
+      callbackURL,
       newUserCallbackURL: '/complete-profile',
     });
     if (signInError) {
@@ -68,6 +68,8 @@ export function SocialAuthButtons({ mode }: { mode: 'signin' | 'signup' }) {
     // further local state update needed, the page is navigating away.
   };
 
+  if (providers.length === 0) return null;
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
@@ -76,7 +78,7 @@ export function SocialAuthButtons({ mode }: { mode: 'signin' | 'signup' }) {
         <div className="h-px flex-1 bg-border" />
       </div>
       <div className="flex flex-col gap-2">
-        {PROVIDERS.map(({ id, label, icon }) => (
+        {PROVIDERS.filter(({ id }) => providers.includes(id)).map(({ id, label, icon }) => (
           <Button
             key={id}
             type="button"
