@@ -27,8 +27,9 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The router tests need a live database, so they are not part of this quick check.
       - name: Unit tests
-        run: pnpm test
+        run: pnpm test --exclude 'src/server/trpc/routers/__tests__/**'
         env:
           DATABASE_URL: postgresql://unused:unused@127.0.0.1:1/unused
           REDIS_URL: redis://127.0.0.1:1
