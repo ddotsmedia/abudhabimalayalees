@@ -195,7 +195,7 @@ export function AdminInfoManager() {
             {data ? `${data.total} guides` : 'Loading...'} — only published guides appear on /info.
           </p>
         </div>
-        <Button onClick={openNew} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button onClick={openNew} className="bg-gold text-gold-foreground hover:bg-gold/85">
           New guide
         </Button>
       </div>
@@ -241,7 +241,7 @@ export function AdminInfoManager() {
 
       {showEditor && (
         <form onSubmit={onSave} className="mt-6 flex flex-col gap-4 rounded-lg border border-border bg-card p-6 shadow-sm">
-          <p className="font-heading text-sm font-semibold text-foreground">
+          <p className="font-heading text-sm font-semibold text-gold-foreground">
             {editingId ? 'Edit guide' : 'New guide'}
           </p>
 
@@ -340,7 +340,7 @@ export function AdminInfoManager() {
           {error && <p className="text-sm text-error">{error}</p>}
 
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={save.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+            <Button type="submit" disabled={save.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
               Save draft
             </Button>
             <Button type="button" onClick={onPublish} disabled={save.isPending || publish.isPending} className="bg-[#25D366] text-white hover:bg-[#25D366]/85">
@@ -383,7 +383,7 @@ export function AdminInfoManager() {
         {rows.map((row) => (
           <div key={row.id} className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="font-medium text-foreground">{row.title}</p>
+              <p className="font-medium text-gold-foreground">{row.title}</p>
               <p className="text-xs text-text-secondary">
                 {KIND_LABELS[row.kind]} · {row.status.replace('_', ' ')} · {row.category}
                 {row.sourceName ? ` · ${row.sourceName}` : ''}

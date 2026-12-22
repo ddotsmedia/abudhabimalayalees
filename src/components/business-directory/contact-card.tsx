@@ -194,7 +194,7 @@ export function ContactCard({ business }: { business: ContactBusiness }) {
         <div className="flex flex-col items-center gap-2 rounded-lg bg-muted/50 py-4 text-center text-sm text-text-secondary">
           <Lock className="size-4" />
           Sign in to view phone, WhatsApp, and email contact details
-          <Button render={<Link href={`/login?redirect=/business-directory/${business.id}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+          <Button render={<Link href={`/login?redirect=/business-directory/${business.id}`} />} className="bg-gold text-gold-foreground hover:bg-gold/85">
             Sign in
           </Button>
         </div>
@@ -219,7 +219,7 @@ export function ContactCard({ business }: { business: ContactBusiness }) {
         <div className="flex flex-col gap-2 border-t border-border pt-3">
           {business.address && (
             <div className="flex items-start justify-between gap-2">
-              <span className="flex items-start gap-2 text-sm text-foreground">
+              <span className="flex items-start gap-2 text-sm text-gold-foreground">
                 <MapPin className="mt-0.5 size-4 shrink-0 text-gold" />
                 {business.address}
               </span>

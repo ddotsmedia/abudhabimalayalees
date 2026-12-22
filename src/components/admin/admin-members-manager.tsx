@@ -101,7 +101,7 @@ export function AdminMembersManager() {
               <p className="flex flex-wrap items-center gap-1.5 truncate font-medium text-foreground">
                 {m.name}
                 {m.careerLevel && (
-                  <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-foreground">{CAREER_LEVEL_LABELS[m.careerLevel]}</span>
+                  <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-gold-foreground">{CAREER_LEVEL_LABELS[m.careerLevel]}</span>
                 )}
               </p>
               <p className="truncate text-xs text-text-secondary">{m.email ?? 'no email'}</p>
@@ -371,7 +371,7 @@ export function AdminMembersManager() {
 
               {updateMember.error && <p className="text-sm text-error">{updateMember.error.message}</p>}
 
-              <Button type="submit" disabled={updateMember.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={updateMember.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {updateMember.isPending ? 'Saving...' : 'Save changes'}
               </Button>
             </form>

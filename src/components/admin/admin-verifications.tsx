@@ -242,7 +242,7 @@ function ReviewDialogContent({ item, onDone }: { item: PendingItem; onDone: () =
           </Button>
           <Button
             disabled={reviewVerification.isPending}
-            className="bg-gold text-foreground hover:bg-gold/85"
+            className="bg-gold text-gold-foreground hover:bg-gold/85"
             onClick={() => reviewVerification.mutate({ requestId: item.id, approved: true, notes: notes.trim() || undefined })}
           >
             Approve
@@ -387,7 +387,7 @@ function DocumentReviewDialogContent({ item, onDone }: { item: PendingDocument; 
           </Button>
           <Button
             disabled={reviewDocument.isPending}
-            className="bg-gold text-foreground hover:bg-gold/85"
+            className="bg-gold text-gold-foreground hover:bg-gold/85"
             onClick={() => reviewDocument.mutate({ documentId: item.id, approved: true, notes: notes.trim() || undefined })}
           >
             Approve

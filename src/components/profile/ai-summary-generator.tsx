@@ -66,7 +66,7 @@ export function AiSummaryGenerator({
           <Button
             type="button"
             size="sm"
-            className="self-start bg-gold text-foreground hover:bg-gold/85"
+            className="self-start bg-gold text-gold-foreground hover:bg-gold/85"
             onClick={() => {
               onGenerated(preview);
               setPreview(null);

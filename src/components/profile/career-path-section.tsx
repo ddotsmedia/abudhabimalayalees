@@ -316,7 +316,7 @@ export function CareerPathSection() {
               <span className="w-fit rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-sm font-medium text-foreground">{currentRoleLabel}</span>
             )}
           </div>
-          <Button type="button" disabled={generate.isPending || regenerateLocked} onClick={() => generate.mutate()} className="bg-gold text-foreground hover:bg-gold/85">
+          <Button type="button" disabled={generate.isPending || regenerateLocked} onClick={() => generate.mutate()} className="bg-gold text-gold-foreground hover:bg-gold/85">
             {generate.isPending ? (
               'Generating…'
             ) : suggestions ? (

@@ -99,7 +99,7 @@ export function LoginForm() {
             {formError}
           </p>
         )}
-        <Button type="submit" disabled={isSubmitting} className="w-full bg-gold text-foreground hover:bg-gold/85">
+        <Button type="submit" disabled={isSubmitting} className="w-full bg-gold text-gold-foreground hover:bg-gold/85">
           {isSubmitting ? 'Signing in...' : 'Sign in'}
         </Button>
       </form>

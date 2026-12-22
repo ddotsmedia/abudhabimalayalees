@@ -18,7 +18,7 @@ export function EventsBrowser() {
       <div className="mb-8 flex gap-2">
         <Button
           variant={when === 'upcoming' ? 'default' : 'outline'}
-          className={when === 'upcoming' ? 'bg-gold text-foreground hover:bg-gold/85' : ''}
+          className={when === 'upcoming' ? 'bg-gold text-gold-foreground hover:bg-gold/85' : ''}
           onClick={() => {
             setWhen('upcoming');
             setPage(1);
@@ -28,7 +28,7 @@ export function EventsBrowser() {
         </Button>
         <Button
           variant={when === 'past' ? 'default' : 'outline'}
-          className={when === 'past' ? 'bg-gold text-foreground hover:bg-gold/85' : ''}
+          className={when === 'past' ? 'bg-gold text-gold-foreground hover:bg-gold/85' : ''}
           onClick={() => {
             setWhen('past');
             setPage(1);

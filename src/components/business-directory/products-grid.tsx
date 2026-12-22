@@ -237,7 +237,7 @@ export function ProductsGrid({ businessId }: { businessId: string }) {
         <div className="fixed inset-x-0 bottom-0 z-40 flex justify-center border-t border-border bg-card p-3 shadow-lg">
           <Button
             onClick={() => router.push(`/products/compare?products=${selectedProductIds.join(',')}`)}
-            className="bg-gold text-foreground hover:bg-gold/85"
+            className="bg-gold text-gold-foreground hover:bg-gold/85"
           >
             <Scale className="size-4" />
             Compare Selected ({selectedProductIds.length})

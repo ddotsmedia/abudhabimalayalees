@@ -133,7 +133,7 @@ export function EndorsedSkillsSection({ memberId, isOwnProfile, memberSkillNames
                   Remove endorsement
                 </Button>
               ) : (
-                <Button type="button" disabled={!pickedSkill || endorse.isPending} onClick={() => endorse.mutate({ endorsedMemberId: memberId, skill: pickedSkill })} className="bg-gold text-foreground hover:bg-gold/85">
+                <Button type="button" disabled={!pickedSkill || endorse.isPending} onClick={() => endorse.mutate({ endorsedMemberId: memberId, skill: pickedSkill })} className="bg-gold text-gold-foreground hover:bg-gold/85">
                   Endorse
                 </Button>
               )}

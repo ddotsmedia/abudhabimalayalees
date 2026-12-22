@@ -170,7 +170,7 @@ export function ProfessionModal({
 
           {error && <p className="text-sm text-error">{error}</p>}
 
-          <Button type="submit" disabled={isSubmitting} className="bg-gold text-foreground hover:bg-gold/85">
+          <Button type="submit" disabled={isSubmitting} className="bg-gold text-gold-foreground hover:bg-gold/85">
             {isSubmitting ? 'Saving...' : initialValue ? 'Save changes' : 'Add profession'}
           </Button>
         </form>

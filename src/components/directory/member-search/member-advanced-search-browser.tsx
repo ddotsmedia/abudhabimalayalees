@@ -295,7 +295,7 @@ export function MemberAdvancedSearchBrowser() {
               />
             </div>
             {saveSearch.error && <p className="text-sm text-error">{saveSearch.error.message}</p>}
-            <Button type="submit" disabled={saveSearch.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+            <Button type="submit" disabled={saveSearch.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
               {saveSearch.isPending ? 'Saving...' : 'Save search'}
             </Button>
           </form>
@@ -312,7 +312,7 @@ export function MemberAdvancedSearchBrowser() {
                 <button
                   type="button"
                   onClick={() => applySavedSearch(s.queryFilters)}
-                  className="min-w-0 flex-1 truncate text-left text-sm font-medium text-foreground hover:text-gold"
+                  className="min-w-0 flex-1 truncate text-left text-sm font-medium text-gold-foreground hover:text-gold"
                 >
                   {s.title}
                 </button>

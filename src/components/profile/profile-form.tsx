@@ -213,7 +213,7 @@ function ProfileFormFields({
           <div className="flex items-center gap-2">
             <Label htmlFor="name">Name</Label>
             {profile?.careerLevel && (
-              <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-foreground">
+              <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-gold-foreground">
                 {CAREER_LEVEL_LABELS[profile.careerLevel]}
               </span>
             )}
@@ -315,7 +315,7 @@ function ProfileFormFields({
         </p>
       )}
 
-      <Button type="submit" disabled={saveProfile.isPending} className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
+      <Button type="submit" disabled={saveProfile.isPending} className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
         {saveProfile.isPending ? 'Saving...' : 'Save profile'}
       </Button>
     </form>

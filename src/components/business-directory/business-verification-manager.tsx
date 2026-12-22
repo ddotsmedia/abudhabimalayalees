@@ -171,7 +171,7 @@ function BusinessVerificationSection({ business }: { business: MyBusiness }) {
         </div>
         {error && <p className="text-sm text-error">{error}</p>}
         {requestVerification.error && <p className="text-sm text-error">{requestVerification.error.message}</p>}
-        <Button type="submit" disabled={requestVerification.isPending} className="self-start bg-gold text-foreground hover:bg-gold/85">
+        <Button type="submit" disabled={requestVerification.isPending} className="self-start bg-gold text-gold-foreground hover:bg-gold/85">
           <Upload className="size-4" />
           {requestVerification.isPending ? 'Submitting...' : 'Submit for verification'}
         </Button>
@@ -192,7 +192,7 @@ export function BusinessVerificationManager() {
       <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
         <ShieldCheck className="size-8 text-text-secondary" strokeWidth={1.5} />
         <p className="text-text-secondary">You don&apos;t have any registered businesses yet.</p>
-        <Button render={<Link href="/business-register" />} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button render={<Link href="/business-register" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
           Register a business
         </Button>
       </div>

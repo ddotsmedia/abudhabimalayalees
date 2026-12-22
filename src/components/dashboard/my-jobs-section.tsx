@@ -65,7 +65,7 @@ export function MyJobsSection() {
       <div className="flex flex-col items-center gap-3 py-16 text-center">
         <Briefcase className="size-10 text-text-secondary" strokeWidth={1.5} />
         <p className="text-text-secondary">You haven&apos;t posted any jobs yet.</p>
-        <Button render={<Link href="/jobs/new" />} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button render={<Link href="/jobs/new" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
           Post a job
         </Button>
       </div>
@@ -171,7 +171,7 @@ export function MyJobsSection() {
 
               {updateJob.error && <p className="text-sm text-error">{updateJob.error.message}</p>}
 
-              <Button type="submit" disabled={updateJob.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={updateJob.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {updateJob.isPending ? 'Saving...' : 'Save changes'}
               </Button>
             </form>

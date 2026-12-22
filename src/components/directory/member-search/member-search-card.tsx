@@ -40,7 +40,7 @@ export function MemberSearchCard({ member }: { member: MemberSearchCardData }) {
               )}
             </div>
             {member.isFeatured && (
-              <span className="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full bg-gold text-foreground">
+              <span className="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full bg-gold text-gold-foreground">
                 <Star className="size-3" fill="currentColor" strokeWidth={0} />
               </span>
             )}
@@ -48,9 +48,9 @@ export function MemberSearchCard({ member }: { member: MemberSearchCardData }) {
 
           <div>
             <div className="flex flex-wrap items-center justify-center gap-1.5">
-              <h2 className="font-heading text-base font-semibold text-foreground">{member.name}</h2>
+              <h2 className="font-heading text-base font-semibold text-gold-foreground">{member.name}</h2>
               {member.careerLevel && (
-                <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-foreground">
+                <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-gold-foreground">
                   {CAREER_LEVEL_LABELS[member.careerLevel as CareerLevel]}
                 </span>
               )}

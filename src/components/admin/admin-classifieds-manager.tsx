@@ -80,7 +80,7 @@ function FraudFlagsDialog({ listing, onClose }: { listing: Classified; onClose: 
             {flags.map((f) => (
               <div key={f.id} className="rounded-lg border border-border bg-background p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-foreground">{FLAG_TYPE_LABELS[f.flagType] ?? f.flagType}</span>
+                  <span className="text-sm font-medium text-gold-foreground">{FLAG_TYPE_LABELS[f.flagType] ?? f.flagType}</span>
                   <span className="text-xs text-text-secondary">+{f.riskScore}</span>
                 </div>
                 <p className="mt-1 text-xs text-text-secondary">Flagged {new Date(f.flaggedAt).toLocaleString('en-GB')}</p>
@@ -108,7 +108,7 @@ function FraudFlagsDialog({ listing, onClose }: { listing: Classified; onClose: 
         {listing.needsReview && (
           <Button
             type="button"
-            className="mt-4 w-full bg-gold text-foreground hover:bg-gold/85"
+            className="mt-4 w-full bg-gold text-gold-foreground hover:bg-gold/85"
             disabled={approveListing.isPending}
             onClick={() => approveListing.mutate({ id: listing.id, needsReview: false })}
           >
@@ -359,7 +359,7 @@ export function AdminClassifiedsManager() {
 
               {updateClassified.error && <p className="text-sm text-error">{updateClassified.error.message}</p>}
 
-              <Button type="submit" disabled={updateClassified.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={updateClassified.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {updateClassified.isPending ? 'Saving...' : 'Save changes'}
               </Button>
             </form>

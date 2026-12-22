@@ -90,7 +90,7 @@ export function PwaInstallTracker() {
         <p className="text-sm text-foreground">Install Abu Dhabi Malayalees for quicker access and offline support.</p>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        <Button size="sm" onClick={onInstallClick} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button size="sm" onClick={onInstallClick} className="bg-gold text-gold-foreground hover:bg-gold/85">
           Install
         </Button>
         <Button size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={() => setDismissed(true)}>

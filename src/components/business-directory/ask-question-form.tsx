@@ -46,7 +46,7 @@ export function AskQuestionForm({ businessId }: { businessId: string }) {
         type="submit"
         size="sm"
         disabled={question.trim().length < 5 || askQuestion.isPending}
-        className="w-fit bg-gold text-foreground hover:bg-gold/85"
+        className="w-fit bg-gold text-gold-foreground hover:bg-gold/85"
       >
         {askQuestion.isPending ? 'Sending...' : 'Send question'}
       </Button>

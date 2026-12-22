@@ -167,7 +167,7 @@ function ProfileVisibilityFields({
         type="button"
         disabled={save.isPending}
         onClick={onSave}
-        className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
+        className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
       >
         {save.isPending ? 'Saving...' : 'Save visibility settings'}
       </Button>

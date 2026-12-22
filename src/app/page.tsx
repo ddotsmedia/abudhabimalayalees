@@ -13,8 +13,10 @@ import { ForBusinessesSection } from '@/components/home/for-businesses-section';
 import { getUiVersion } from '@/lib/ui-version';
 import { V2Home } from '@/components/v2/v2-home';
 import { getSetting } from '@/lib/settings';
-import { resolveContentImage } from '@/lib/metadata';
+import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
 import { buildOrganizationSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
+
+export const metadata = getPageMetadata({ pageType: 'homepage' });
 
 export default async function Home() {
   // SEO Phase 7.5 — Organization schema, homepage only. Reuses the same

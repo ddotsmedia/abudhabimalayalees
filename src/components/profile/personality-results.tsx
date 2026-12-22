@@ -56,7 +56,7 @@ export function PersonalityResults({ result, onRetake }: { result: PersonalityRe
       </div>
 
       <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-        <Button type="button" className="bg-gold text-foreground hover:bg-gold/85" render={<Link href="/profile" />}>
+        <Button type="button" className="bg-gold text-gold-foreground hover:bg-gold/85" render={<Link href="/profile" />}>
           Add to Profile
         </Button>
         {onRetake && (

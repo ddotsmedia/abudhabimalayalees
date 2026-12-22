@@ -223,7 +223,7 @@ export function PostJobForm() {
 
       {formError && <p className="text-sm text-error">{formError}</p>}
 
-      <Button type="submit" disabled={createJob.isPending} className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
+      <Button type="submit" disabled={createJob.isPending} className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
         {createJob.isPending ? 'Posting...' : 'Post job'}
       </Button>
     </form>

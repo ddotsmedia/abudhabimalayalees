@@ -80,7 +80,7 @@ export function ResetPasswordForm() {
           {errors.confirmPassword && <p className="text-xs text-error">{errors.confirmPassword.message}</p>}
         </div>
         {formError && <p className="text-sm text-error">{formError}</p>}
-        <Button type="submit" disabled={isSubmitting} className="w-full bg-gold text-foreground hover:bg-gold/85">
+        <Button type="submit" disabled={isSubmitting} className="w-full bg-gold text-gold-foreground hover:bg-gold/85">
           {isSubmitting ? 'Resetting...' : 'Reset password'}
         </Button>
       </form>

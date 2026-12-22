@@ -73,7 +73,7 @@ export function ImportSection() {
             onChange={(e) => setUrl(e.target.value)}
             className="flex-1"
           />
-          <Button type="button" disabled={importMutation.isPending || !url.trim() || remaining <= 0} onClick={handleAnalyze} className="bg-gold text-foreground hover:bg-gold/85">
+          <Button type="button" disabled={importMutation.isPending || !url.trim() || remaining <= 0} onClick={handleAnalyze} className="bg-gold text-gold-foreground hover:bg-gold/85">
             {importMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
             Analyze Profile
           </Button>
@@ -108,7 +108,7 @@ export function ImportSection() {
               size="sm"
               disabled={applySuggestion.isPending}
               onClick={handleAcceptSummary}
-              className="mt-4 bg-gold text-foreground hover:bg-gold/85"
+              className="mt-4 bg-gold text-gold-foreground hover:bg-gold/85"
             >
               Accept
             </Button>
@@ -134,14 +134,14 @@ export function ImportSection() {
                           })
                         }
                       />
-                      <Label htmlFor={id} className="text-sm font-normal text-foreground">
+                      <Label htmlFor={id} className="text-sm font-normal text-gold-foreground">
                         {skill}
                       </Label>
                     </div>
                   );
                 })}
               </div>
-              <Button type="button" size="sm" disabled={applySuggestion.isPending || selectedSkills.size === 0} onClick={handleAddSkills} className="mt-4 bg-gold text-foreground hover:bg-gold/85">
+              <Button type="button" size="sm" disabled={applySuggestion.isPending || selectedSkills.size === 0} onClick={handleAddSkills} className="mt-4 bg-gold text-gold-foreground hover:bg-gold/85">
                 Add Selected
               </Button>
             </div>
@@ -149,7 +149,7 @@ export function ImportSection() {
 
           {result.suggestions.timelineSuggestions.length > 0 && (
             <div className="rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
-              <h2 className="font-heading text-lg font-semibold text-foreground">Timeline Suggestions</h2>
+              <h2 className="font-heading text-lg font-semibold text-gold-foreground">Timeline Suggestions</h2>
               <div className="mt-3 flex flex-col gap-3">
                 {result.suggestions.timelineSuggestions.map((item, i) => (
                   <div key={`${item.title}-${i}`} className="flex flex-col gap-1 rounded-lg border border-border bg-background p-3">

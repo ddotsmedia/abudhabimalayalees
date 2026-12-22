@@ -122,7 +122,7 @@ async function SiteFooterV1() {
 
           {/* Built & managed credit — bottom of every page, same row as the copyright. */}
           <div className="flex items-center gap-3 rounded-xl border border-gold/30 bg-background px-3 py-2">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gold font-heading text-sm font-bold text-foreground">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gold font-heading text-sm font-bold text-gold-foreground">
               D
             </span>
             <div className="flex flex-col leading-tight">

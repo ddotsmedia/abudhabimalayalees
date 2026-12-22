@@ -53,7 +53,7 @@ function BusinessGmbLinkCard({ business }: { business: MyBusiness }) {
           type="button"
           onClick={() => update.mutate({ id: business.id, gmbUrl: value.trim() })}
           disabled={update.isPending || value.trim() === (business.gmbUrl ?? '')}
-          className="bg-gold text-foreground hover:bg-gold/85"
+          className="bg-gold text-gold-foreground hover:bg-gold/85"
         >
           {update.isPending ? 'Saving...' : 'Save'}
         </Button>

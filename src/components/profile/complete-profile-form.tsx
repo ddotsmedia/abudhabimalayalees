@@ -376,7 +376,7 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
         <Button
           type="submit"
           disabled={!canSubmit || saveProfile.isPending}
-          className="w-full bg-gold text-foreground hover:bg-gold/85 disabled:opacity-50 sm:w-auto"
+          className="w-full bg-gold text-gold-foreground hover:bg-gold/85 disabled:opacity-50 sm:w-auto"
         >
           {saveProfile.isPending ? t('completeProfile.saving') : t('completeProfile.saveAndContinue')}
         </Button>

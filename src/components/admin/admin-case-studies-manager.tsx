@@ -46,21 +46,21 @@ function CaseStudyDialog({ caseStudy, onClose, onToggle, isPending }: { caseStud
 
         <div className="mt-4 flex flex-col gap-4">
           <div>
-            <h3 className="font-heading text-sm font-semibold text-foreground">The Challenge</h3>
+            <h3 className="font-heading text-sm font-semibold text-gold-foreground">The Challenge</h3>
             <ProseMarkdown content={caseStudy.challengeSection} />
           </div>
           <div>
-            <h3 className="font-heading text-sm font-semibold text-foreground">The Solution</h3>
+            <h3 className="font-heading text-sm font-semibold text-gold-foreground">The Solution</h3>
             <ProseMarkdown content={caseStudy.solutionSection} />
           </div>
           <div>
-            <h3 className="font-heading text-sm font-semibold text-foreground">The Results</h3>
+            <h3 className="font-heading text-sm font-semibold text-gold-foreground">The Results</h3>
             <ProseMarkdown content={caseStudy.resultsSection} />
           </div>
         </div>
 
         <div className="mt-6 flex items-center gap-2">
-          <Button disabled={isPending} onClick={onToggle} className={caseStudy.isPublished ? '' : 'bg-gold text-foreground hover:bg-gold/85'} variant={caseStudy.isPublished ? 'outline' : 'default'}>
+          <Button disabled={isPending} onClick={onToggle} className={caseStudy.isPublished ? '' : 'bg-gold text-gold-foreground hover:bg-gold/85'} variant={caseStudy.isPublished ? 'outline' : 'default'}>
             {caseStudy.isPublished ? 'Unpublish' : 'Approve & Publish'}
           </Button>
           {caseStudy.isPublished && (

@@ -430,7 +430,7 @@ export function AdminBusinessesManager() {
 
               {updateBusiness.error && <p className="text-sm text-error">{updateBusiness.error.message}</p>}
 
-              <Button type="submit" disabled={updateBusiness.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={updateBusiness.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {updateBusiness.isPending ? 'Saving...' : 'Save changes'}
               </Button>
             </form>
@@ -555,7 +555,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
         ) : (
           <Button
             size="sm"
-            className="bg-gold text-foreground hover:bg-gold/85"
+            className="bg-gold text-gold-foreground hover:bg-gold/85"
             disabled={setAddressVerification.isPending}
             onClick={() => setAddressVerification.mutate({ businessId: business.id, verified: true })}
           >
@@ -582,7 +582,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
         {business.verificationStatus === 'suspended' && (
           <Button
             disabled={setSuspension.isPending}
-            className="bg-gold text-foreground hover:bg-gold/85"
+            className="bg-gold text-gold-foreground hover:bg-gold/85"
             onClick={() => setSuspension.mutate({ businessId: business.id, suspended: false, notes: notes.trim() || undefined })}
           >
             Reactivate
@@ -599,7 +599,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
             </Button>
             <Button
               disabled={verifyBusiness.isPending}
-              className="bg-gold text-foreground hover:bg-gold/85"
+              className="bg-gold text-gold-foreground hover:bg-gold/85"
               onClick={() => verifyBusiness.mutate({ businessId: business.id, approved: true, notes: notes.trim() || undefined })}
             >
               Approve
@@ -638,14 +638,14 @@ function AttributeBadgeManager({ businessId }: { businessId: string }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm font-medium text-foreground">Attribute badges</p>
+      <p className="text-sm font-medium text-gold-foreground">Attribute badges</p>
       {isLoading ? (
         <Skeleton className="h-8 rounded-lg" />
       ) : (
         <div className="flex flex-wrap gap-2">
           {current && current.length > 0 ? (
             current.map((b) => (
-              <span key={b.badgeType} className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
+              <span key={b.badgeType} className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-gold-foreground">
                 {ATTRIBUTE_BADGE_LABELS[b.badgeType]}
                 <button type="button" onClick={() => remove.mutate({ businessId, badgeType: b.badgeType })} disabled={remove.isPending} className="text-text-secondary hover:text-error">
                   &times;
@@ -716,7 +716,7 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
                     <Button
                       size="sm"
                       disabled={verifyLicense.isPending}
-                      className="bg-gold text-foreground hover:bg-gold/85"
+                      className="bg-gold text-gold-foreground hover:bg-gold/85"
                       onClick={() => verifyLicense.mutate({ licenseId: license.id, isVerified: true })}
                     >
                       Approve
@@ -730,7 +730,7 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
       </div>
 
       <div>
-        <h3 className="text-sm font-semibold text-foreground">Uploaded documents</h3>
+        <h3 className="text-sm font-semibold text-gold-foreground">Uploaded documents</h3>
         {documents.isLoading ? (
           <Skeleton className="mt-2 h-24 rounded-lg" />
         ) : !documents.data || documents.data.length === 0 ? (

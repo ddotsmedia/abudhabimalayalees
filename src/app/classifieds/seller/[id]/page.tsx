@@ -76,7 +76,7 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
           <div className="mt-6 border-t border-border pt-6">
             {profile.contactInfoVisible ? (
               profile.contactPhone ? (
-                <Button render={<a href={`tel:${profile.contactPhone}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+                <Button render={<a href={`tel:${profile.contactPhone}`} />} className="bg-gold text-gold-foreground hover:bg-gold/85">
                   <Phone className="size-4" />
                   {profile.contactPhone}
                 </Button>
@@ -91,7 +91,7 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
                 </span>
                 <Button
                   render={<Link href={`/login?redirect=/classifieds/seller/${id}`} />}
-                  className="bg-gold text-foreground hover:bg-gold/85"
+                  className="bg-gold text-gold-foreground hover:bg-gold/85"
                 >
                   Sign in
                 </Button>
@@ -100,7 +100,7 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
           </div>
 
           <section className="mt-10">
-            <h2 className="font-heading text-lg font-semibold text-foreground">Active Listings ({listings.length})</h2>
+            <h2 className="font-heading text-lg font-semibold text-gold-foreground">Active Listings ({listings.length})</h2>
             {listings.length === 0 ? (
               <p className="mt-3 text-sm text-text-secondary">No active listings right now.</p>
             ) : (
@@ -113,7 +113,7 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
           </section>
 
           <section className="mt-10">
-            <h2 className="font-heading text-lg font-semibold text-foreground">Reviews ({reviews.total})</h2>
+            <h2 className="font-heading text-lg font-semibold text-gold-foreground">Reviews ({reviews.total})</h2>
             {reviews.items.length === 0 ? (
               <p className="mt-3 text-sm text-text-secondary">No reviews yet.</p>
             ) : (

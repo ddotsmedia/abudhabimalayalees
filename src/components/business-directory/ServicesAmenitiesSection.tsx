@@ -174,7 +174,7 @@ function AmenitiesGroupedEditor({ businessId }: { businessId: string }) {
           <div key={group.label} className="flex flex-col gap-1.5 rounded-lg border border-border p-3">
             <p className="text-xs font-medium text-text-secondary">{group.label}</p>
             {group.values.map((value) => (
-              <label key={value} className="flex items-center gap-2 text-sm text-foreground">
+              <label key={value} className="flex items-center gap-2 text-sm text-gold-foreground">
                 <Checkbox checked={current.includes(value)} onCheckedChange={(c) => toggle(value, c === true)} />
                 {AMENITY_LABELS[value]}
               </label>
@@ -187,7 +187,7 @@ function AmenitiesGroupedEditor({ businessId }: { businessId: string }) {
           Saved.
         </p>
       )}
-      <Button type="button" disabled={update.isPending} onClick={onSave} className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
+      <Button type="button" disabled={update.isPending} onClick={onSave} className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
         {update.isPending ? 'Saving...' : 'Save amenities'}
       </Button>
     </div>
@@ -352,7 +352,7 @@ function ServiceAreasEditor({ businessId, latitude, longitude }: { businessId: s
           Saved.
         </p>
       )}
-      <Button type="button" disabled={update.isPending} onClick={onSave} className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
+      <Button type="button" disabled={update.isPending} onClick={onSave} className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
         {update.isPending ? 'Saving...' : 'Save service areas'}
       </Button>
     </div>

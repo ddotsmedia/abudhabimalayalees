@@ -32,7 +32,7 @@ export function UserMenu() {
 
   if (!session?.user) {
     return (
-      <Button render={<Link href="/login" />} className="bg-gold text-foreground hover:bg-gold/85">
+      <Button render={<Link href="/login" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
         Login
       </Button>
     );
