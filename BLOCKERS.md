@@ -14844,3 +14844,8 @@ instruction and may need revisiting.
      `ALGOLIA_*` vars first, and if still absent, this entry (plus #248)
      is still the complete, current answer.
      path is live and enforcing auth, not crashing.
+
+## LLH form 2027: WhatsApp group link not supplied yet (2026-12-22)
+
+`WHATSAPP_GROUP_URL` in `src/lib/community-contact.ts` is empty, so "Join our WhatsApp group" opens a chat with the
+community team asking to be added. Set the constant to the group invite URL to link straight to the group.

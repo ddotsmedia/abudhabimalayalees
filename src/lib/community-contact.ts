@@ -4,3 +4,10 @@ export const COMMUNITY_CONTACT = { name: 'Abu Dhabi Malayalees', phone: '+971509
 
 export const waLink = (message: string) =>
   `https://wa.me/${COMMUNITY_CONTACT.phone.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+
+// Community WhatsApp group invite (https://chat.whatsapp.com/…). While empty, "join" links open a chat
+// with the community team asking to be added.
+export const WHATSAPP_GROUP_URL: string = '';
+
+export const groupJoinLink = () =>
+  WHATSAPP_GROUP_URL || waLink('Hi, I registered for the LLH Privilege Card. Please add me to the WhatsApp group.');

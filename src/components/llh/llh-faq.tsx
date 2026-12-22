@@ -20,8 +20,8 @@ const FAQ_ITEMS = [
     answer: 'Discounts are applied as per LLH hospital policy across the partner hospital network in the UAE.',
   },
   {
-    question: 'How long does registration take to process?',
-    answer: 'Our community team verifies each registration within 2-3 business days and contacts you on WhatsApp once your card is ready for collection or activation.',
+    question: 'How will I get updates?',
+    answer: 'Applications will be approved after verification by Abudhabi Malayalees admin team. Join our WhatsApp group after you register for further updates.',
   },
   {
     question: 'Do I need to register each family member separately?',
@@ -49,7 +49,7 @@ export function LlhFaq() {
               className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
             >
               <span className="font-medium text-foreground">{item.question}</span>
-              <ChevronDown className={`size-4 shrink-0 text-success transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`size-4 shrink-0 text-[#0b4da2] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
             </button>
             {isOpen && <p className="px-5 pb-4 text-sm text-text-secondary">{item.answer}</p>}
           </div>
