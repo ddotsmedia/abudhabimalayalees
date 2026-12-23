@@ -290,3 +290,12 @@ html[data-ui='v2'] .font-heading {
 html[data-ui='v2'] main > .border-b.bg-card.text-center:first-child {
   background: #eef3ff;
 }
+
+/* Malayalam pages: one readable typeface for text and headings, with room for tall and deep letters. */
+main:lang(ml),
+main:lang(ml) :is(.font-heading, button, input) {
+  font-family: var(--font-inter), var(--v2-ml), system-ui, sans-serif;
+}
+main:lang(ml) :is(h1, h2, h3, p, li, label, button, a) {
+  line-height: 1.6;
+}

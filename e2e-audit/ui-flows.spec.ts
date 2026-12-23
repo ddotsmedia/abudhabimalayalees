@@ -12,8 +12,8 @@ test.beforeAll(async () => { api = await pwRequest.newContext(); await flushRate
 type Form = { flow: string; path: string; login?: boolean; personalData: boolean; submit?: RegExp };
 const FORMS: Form[] = [
   { flow: 'register', path: '/register', personalData: true, submit: /create account|register|join|sign up/i },
-  { flow: 'adm-group', path: '/adm-group-registration', personalData: true, submit: /submit|register|join/i },
-  { flow: 'llh-card', path: '/adm-llh-privilege-card', personalData: true, submit: /^submit application$/i },
+  { flow: 'adm-group', path: '/adm-group-registration', personalData: true, submit: /^രജിസ്റ്റർ ചെയ്ത്/ },
+  { flow: 'llh-card', path: '/adm-llh-privilege-card', personalData: true, submit: /^അപേക്ഷ അയയ്ക്കുക$/ },
   { flow: 'business-register', path: '/business-register', login: true, personalData: true, submit: /register|submit|list/i },
   { flow: 'job-posting', path: '/jobs/new', login: true, personalData: true, submit: /post|publish|submit/i },
   { flow: 'classifieds', path: '/classifieds/new', login: true, personalData: true, submit: /post|publish|submit/i },

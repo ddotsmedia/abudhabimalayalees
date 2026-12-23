@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import { Check } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
+import { v2FontVars } from '@/components/v2/fonts';
 import { SiteFooter } from '@/components/site-footer';
 import { LlhRegistrationForm } from '@/components/llh/llh-registration-form';
 import { LlhFaq } from '@/components/llh/llh-faq';
@@ -11,14 +12,14 @@ export const metadata: Metadata = {
   description: 'Exclusive healthcare benefits for Abu Dhabi Malayalees.',
 };
 
-const FACTS = ['Free for group members', 'One card per family', 'Discounts as per hospital policy'] as const;
+const FACTS = ['ഗ്രൂപ്പ് അംഗങ്ങൾക്ക് സൗജന്യം', 'ഒരു കുടുംബത്തിന് ഒരു കാർഡ്', 'ആശുപത്രിയുടെ നയപ്രകാരം ഇളവുകൾ'] as const;
 
 // 2027 redesign: navy, gold and LLH blue are taken from the card emblem and are specific to this page.
 export default function LlhRegistrationPage() {
   return (
     <>
       <SiteHeader />
-      <main className="flex flex-1 flex-col bg-background">
+      <main lang="ml" className={`${v2FontVars} flex flex-1 flex-col bg-background`}>
         {/* Modern UI Redesign v2 (contact-number prompt) — a slim,
             page-local bar rather than a SiteHeader change, since that
             component is shared site-wide and this contact number is
@@ -33,7 +34,7 @@ export default function LlhRegistrationPage() {
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 text-sm font-medium text-[#0b4da2] hover:underline dark:text-[#7fb0f5]"
             >
-              For enquiries: 📞 +971 50 937 9212
+              അന്വേഷണങ്ങൾക്ക്: 📞 +971 50 937 9212
             </a>
           </div>
         </div>
@@ -50,10 +51,10 @@ export default function LlhRegistrationPage() {
             />
             <div>
               <h1 className="font-heading text-[2.125rem] leading-tight font-semibold text-balance md:text-[2.875rem]">
-                LLH Privilege Card 2027
+                LLH പ്രിവിലേജ് കാർഡ് 2027
               </h1>
               <p className="mx-auto mt-4 max-w-[46ch] text-[#c9d0ec] md:mx-0 md:text-lg">
-                Healthcare benefits for Abu Dhabi Malayalees. Apply with your membership number. One card covers your whole family.
+                അബുദാബി മലയാളികൾക്കുള്ള ആരോഗ്യ ആനുകൂല്യങ്ങൾ. മെമ്പർഷിപ്പ് നമ്പർ ഉപയോഗിച്ച് അപേക്ഷിക്കുക. കുടുംബത്തിന് മുഴുവൻ ഒരു കാർഡ് മതി.
               </p>
               <ul className="mt-6 flex flex-wrap justify-center gap-x-7 gap-y-2.5 text-[15px] md:justify-start">
                 {FACTS.map((fact) => (
@@ -76,7 +77,7 @@ export default function LlhRegistrationPage() {
         <section className="bg-background px-4 py-14 sm:px-6">
           <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
             <div className="text-center">
-              <h2 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Frequently Asked Questions</h2>
+              <h2 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">പതിവ് ചോദ്യങ്ങൾ</h2>
             </div>
             <LlhFaq />
           </div>

@@ -12,28 +12,28 @@ import { ChevronDown } from 'lucide-react';
 // canvas instead of a library).
 const FAQ_ITEMS = [
   {
-    question: 'Who is eligible for the LLH Privilege Card?',
-    answer: 'Any Abu Dhabi resident visa holder with a valid Emirates ID and valid insurance can register. There is no fee to apply.',
+    question: 'LLH പ്രിവിലേജ് കാർഡിന് ആർക്കൊക്കെ അപേക്ഷിക്കാം?',
+    answer: 'അബുദാബി റെസിഡൻസ് വിസയും സാധുവായ എമിറേറ്റ്സ് ഐഡിയും ഇൻഷുറൻസും ഉള്ള ഗ്രൂപ്പ് അംഗങ്ങൾക്ക് അപേക്ഷിക്കാം. അപേക്ഷയ്ക്ക് ഫീസില്ല.',
   },
   {
-    question: 'What is the membership number?',
-    answer: 'Every Abudhabi Malayalees group member gets a free number, such as ADM-00012. You need it to apply for the card. If you registered before or lost your number, fill in the group registration form again with the same name and WhatsApp number, and it will show your number.',
+    question: 'എന്താണ് മെമ്പർഷിപ്പ് നമ്പർ?',
+    answer: 'അബുദാബി മലയാളീസ് ഗ്രൂപ്പിലെ ഓരോ അംഗത്തിനും ADM-00012 പോലുള്ള ഒരു സൗജന്യ നമ്പർ ലഭിക്കും. കാർഡിന് അപേക്ഷിക്കാൻ ഈ നമ്പർ വേണം. നേരത്തെ രജിസ്റ്റർ ചെയ്തവരും നമ്പർ മറന്നുപോയവരും അതേ പേരും വാട്സ്ആപ്പ് നമ്പറും നൽകി ഗ്രൂപ്പ് രജിസ്ട്രേഷൻ ഫോം വീണ്ടും പൂരിപ്പിക്കുക. നിങ്ങളുടെ നമ്പർ കാണാം.',
   },
   {
-    question: 'What discounts does the card offer?',
-    answer: 'Discounts are applied as per LLH hospital policy across the partner hospital network in the UAE.',
+    question: 'കാർഡിൽ എന്തൊക്കെ ഇളവുകൾ ലഭിക്കും?',
+    answer: 'യുഎഇയിലെ പങ്കാളി ആശുപത്രികളിൽ LLH ആശുപത്രിയുടെ നയപ്രകാരമുള്ള ഇളവുകൾ ലഭിക്കും.',
   },
   {
-    question: 'How will I get updates?',
-    answer: 'Applications will be approved after verification by Abudhabi Malayalees admin team. Join our WhatsApp group after you register for further updates.',
+    question: 'കൂടുതൽ വിവരങ്ങൾ എങ്ങനെ അറിയാം?',
+    answer: 'അബുദാബി മലയാളീസ് അഡ്മിൻ ടീം പരിശോധിച്ച ശേഷം അപേക്ഷകൾ അംഗീകരിക്കും. അപേക്ഷിച്ച ശേഷം കൂടുതൽ വിവരങ്ങൾക്കായി ഞങ്ങളുടെ വാട്സ്ആപ്പ് ഗ്രൂപ്പിൽ ചേരുക.',
   },
   {
-    question: 'Do I need to register each family member separately?',
-    answer: 'No — one LLH Privilege Card covers your entire family. Only one family member needs to complete this registration; there\'s no need to submit individual registrations for everyone.',
+    question: 'കുടുംബാംഗങ്ങൾ ഓരോരുത്തരും അപേക്ഷിക്കണോ?',
+    answer: 'വേണ്ട. ഒരു LLH പ്രിവിലേജ് കാർഡ് കുടുംബത്തിന് മുഴുവൻ ഉപയോഗിക്കാം. കുടുംബത്തിൽ ഒരാൾ മാത്രം അപേക്ഷിച്ചാൽ മതി.',
   },
   {
-    question: 'What if I entered something incorrectly?',
-    answer: 'Contact our community team on WhatsApp with your registered WhatsApp number and we\'ll help correct your details before the card is issued.',
+    question: 'നൽകിയ വിവരങ്ങളിൽ തെറ്റുണ്ടെങ്കിൽ എന്ത് ചെയ്യണം?',
+    answer: 'രജിസ്റ്റർ ചെയ്ത വാട്സ്ആപ്പ് നമ്പർ സഹിതം വാട്സ്ആപ്പിൽ ഞങ്ങളെ ബന്ധപ്പെടുക. കാർഡ് നൽകുന്നതിന് മുമ്പ് വിവരങ്ങൾ തിരുത്താം.',
   },
 ] as const;
 
