@@ -1,5 +1,6 @@
 "use client";
 
+import { ExportButtons } from "@/components/admin/export-buttons";
 import { useState, useEffect } from "react";
 import { Loader, ChevronDown, Check, X, Eye, EyeOff } from "lucide-react";
 import { trpc } from "@/lib/trpc/client";
@@ -198,7 +199,10 @@ export default function BusinessApprovalsPanel() {
       </div>
 
       {/* Header */}
-      <h1 className="mb-6 font-heading text-2xl font-semibold text-foreground sm:text-3xl">Businesses</h1>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Businesses</h1>
+        <ExportButtons list="businesses" />
+      </div>
 
       {/* Controls */}
       <div className="mb-6 flex flex-wrap gap-3">

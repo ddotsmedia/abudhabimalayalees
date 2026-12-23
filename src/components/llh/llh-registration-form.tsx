@@ -30,7 +30,7 @@ export function LlhRegistrationForm() {
   const submit = trpc.llhRegistrations.create.useMutation();
   const [errors, setErrors] = useState<Errors>({});
   const [memberNo, setMemberNo] = useState('');
-  const [whatsappDigits, setWhatsappDigits] = useState('');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
   const [eligible, setEligible] = useState<boolean[]>(ELIGIBILITY.map(() => false));
   const [consent, setConsent] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -45,10 +45,10 @@ export function LlhRegistrationForm() {
     try {
       const saved: unknown = JSON.parse(sessionStorage.getItem(MEMBER_STORAGE_KEY) ?? 'null');
       if (!saved || typeof saved !== 'object') return;
-      const { memberNo: n, whatsappDigits: d } = saved as Record<string, unknown>;
+      const { memberNo: n, whatsappNumber: d } = saved as Record<string, unknown>;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage only exists in the browser
       if (typeof n === 'number') setMemberNo(formatMemberNo(n));
-      if (typeof d === 'string') setWhatsappDigits(d);
+      if (typeof d === 'string') setWhatsappNumber(d);
     } catch {
       // Storage blocked or unreadable: the person types the numbers.
     }
@@ -62,7 +62,6 @@ export function LlhRegistrationForm() {
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (submit.isPending) return;
-    const whatsappNumber = `+971${whatsappDigits}`;
     const found: Errors = {};
     if (!parseMemberNo(memberNo)) found.memberNo = 'മെമ്പർഷിപ്പ് നമ്പർ നൽകുക. ഉദാഹരണം: ADM-00012.';
     if (!normalizeUaeWhatsapp(whatsappNumber)) found.whatsapp = WHATSAPP_ERROR;
@@ -122,9 +121,9 @@ export function LlhRegistrationForm() {
             </div>
 
             <WhatsappField
-              digits={whatsappDigits}
+              value={whatsappNumber}
               onChange={(d) => {
-                setWhatsappDigits(d);
+                setWhatsappNumber(d);
                 clearError('whatsapp');
               }}
               error={errors.whatsapp}

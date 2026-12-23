@@ -1,27 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { escapeCsvCell } from '@/lib/csv';
 import { formatMemberNo } from '@/lib/member-number';
-import { Search, Trash2, ClipboardList, Download } from 'lucide-react';
+import { Search, Trash2, ClipboardList } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { ExportButtons } from '@/components/admin/export-buttons';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const STATUS_VALUES = ['pending', 'contacted', 'completed'] as const;
 const STATUS_LABELS: Record<string, string> = { pending: 'Pending', contacted: 'Contacted', completed: 'Completed' };
-
-const CSV_COLUMNS = [
-  'fullName',
-  'whatsappNumber',
-  'uaeLocation',
-  'keralaLocation',
-  'status',
-  'createdAt',
-] as const;
-const CSV_HEADERS = ['Full Name', 'WhatsApp Number', 'UAE Location', 'Kerala Location', 'Status', 'Submitted At'];
 
 export function AdminLlhRegistrationsManager() {
   const utils = trpc.useUtils();
@@ -29,7 +19,6 @@ export function AdminLlhRegistrationsManager() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<(typeof STATUS_VALUES)[number] | 'all'>('all');
   const [page, setPage] = useState(1);
-  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -52,29 +41,6 @@ export function AdminLlhRegistrationsManager() {
     onSuccess: () => utils.llhRegistrations.adminList.invalidate(),
   });
 
-  const exportCsv = async () => {
-    setExporting(true);
-    try {
-      const all = await utils.llhRegistrations.adminListAll.fetch();
-      const rows = all.map((row) =>
-        CSV_COLUMNS.map((col) => {
-          const value = row[col as keyof typeof row];
-          return escapeCsvCell(value instanceof Date ? value.toISOString() : value);
-        }).join(',')
-      );
-      const csv = [CSV_HEADERS.join(','), ...rows].join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `llh-registrations-${new Date().toISOString().slice(0, 10)}.csv`;
-      link.click();
-      URL.revokeObjectURL(url);
-    } finally {
-      setExporting(false);
-    }
-  };
-
   return (
     <div className="px-4 py-8 sm:px-6 sm:py-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -82,10 +48,7 @@ export function AdminLlhRegistrationsManager() {
           <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">LLH Registrations</h1>
           <p className="mt-1 text-sm text-text-secondary">{data ? `${data.total} total` : 'Loading...'}</p>
         </div>
-        <Button variant="outline" onClick={exportCsv} disabled={exporting}>
-          <Download className="size-3.5" />
-          {exporting ? 'Exporting...' : 'Export CSV'}
-        </Button>
+        <ExportButtons list="llh-card" />
       </div>
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row">

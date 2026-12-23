@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { neutralizeCsvFormula, escapeCsvCell, toCsv } from '../csv';
 
 describe('neutralizeCsvFormula', () => {
-  it.each([['=SUM(A1:A2)'], ['+1+1'], ['-2+3'], ['@SUM(1)'], ['\tcmd'], ['\rcmd']])('prefixes formula trigger %j with an apostrophe', (v) => {
+  it.each([['=SUM(A1:A2)'], ['+1+1'], ['+971501234567+1'], ['-2+3'], ['@SUM(1)'], ['\tcmd'], ['\rcmd']])('prefixes formula trigger %j with an apostrophe', (v) => {
     expect(neutralizeCsvFormula(v)).toBe(`'${v}`);
   });
-  it.each([['plain'], [''], ['a=b'], [' =leading space'], ['Name: +971']])('leaves %j alone', (v) => {
+  it.each([['plain'], [''], ['a=b'], [' =leading space'], ['Name: +971'], ['+971501234567']])('leaves %j alone', (v) => {
     expect(neutralizeCsvFormula(v)).toBe(v);
   });
 });
