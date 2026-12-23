@@ -1,0 +1,38 @@
+name: Google login keys
+
+# Run by hand after adding or changing the GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET repository secrets.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: adm-deploy
+
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the keys
+        env:
+          GOOGLE_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          [[ "$GOOGLE_ID" =~ ^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$ ]] || { echo "::error::GOOGLE_CLIENT_ID is missing or wrong. It ends with .apps.googleusercontent.com (no spaces)."; exit 1; }
+          [[ "$GOOGLE_SECRET" =~ ^[A-Za-z0-9_-]{20,}$ ]] || { echo "::error::GOOGLE_CLIENT_SECRET is missing or wrong. Copy it again without spaces."; exit 1; }
+      - name: Apply on the server
+        env:
+          GOOGLE_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST: ${{ secrets.VPS_HOST }}
+          USER_: ${{ secrets.VPS_USER }}
+          PORT_: ${{ secrets.VPS_PORT }}
+        run: |
+          install -m 600 /dev/null key && printf '%s\n' "$SSH_KEY" > key
+          { printf 'GOOGLE_ID=%q\nGOOGLE_SECRET=%q\n' "$GOOGLE_ID" "$GOOGLE_SECRET"; cat .github/google-login-remote.sh; } \
+            | ssh -i key -p "$PORT_" -o StrictHostKeyChecking=accept-new "$USER_@$HOST" 'bash -s'
