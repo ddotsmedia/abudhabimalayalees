@@ -36,6 +36,7 @@ const PRIMARY_LINKS = [
 ];
 
 const MORE_LINKS = [
+  { label: 'Group Registration', href: '/adm-group-registration' },
   { label: 'Gallery', href: '/gallery' },
   { label: 'Events', href: '/events' },
   { label: 'News', href: '/news' },

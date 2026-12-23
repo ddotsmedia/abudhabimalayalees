@@ -35,6 +35,7 @@ export async function V2Home() {
             <span className="v2-ml text-lg text-v2-gold">അബുദാബി മലയാളികൾ</span>
             <h1 className="v2-head text-[34px] font-extrabold leading-[1.1] md:text-[52px]">Everything Malayalees need in Abu Dhabi, in one place</h1>
             <p className="max-w-[560px] text-lg leading-relaxed text-[#c7d0e6]">Jobs, trusted businesses, events and guides from your own community. Free for everyone.</p>
+            <Link href="/adm-group-registration" className="inline-flex min-h-12 items-center justify-center self-start rounded-[10px] bg-v2-gold px-6 font-semibold text-v2-navy hover:brightness-105">Join Abudhabi Malayalees</Link>
             <form action="/search" method="get" role="search" className="flex max-w-[640px] flex-wrap gap-2 rounded-2xl bg-white p-2">
               <label className="flex min-h-11 flex-1 basis-[200px] items-center gap-2 px-3 text-v2-muted">
                 <Search className="size-[22px]" aria-hidden="true" />
