@@ -3,6 +3,10 @@ import { notFound } from 'next/navigation';
 import { Mail, Globe, Phone, Navigation } from 'lucide-react';
 import { getBusinessProfile } from '@/components/v2/directory-data';
 import { V2Map } from '@/components/v2/v2-map';
+import WishlistButton from '@/components/business/wishlist';
+import { InquiryButton } from '@/components/business-directory/inquiry-button';
+import { BusinessServicesDisplay } from '@/components/business-directory/business-services-display';
+import { BusinessReviewsSection } from '@/components/business-directory/business-reviews-section';
 import { v2FontVars } from '@/components/v2/fonts';
 
 const CAT_LABEL: Record<string, string> = {
@@ -27,7 +31,7 @@ const stars = (n: number) => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math
 export async function V2Profile({ id }: { id: string }) {
   const data = await getBusinessProfile(id);
   if (!data) notFound();
-  const { b, reviews, agg, similar } = data;
+  const { b, agg, similar } = data;
   const today = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Dubai' })).getDay();
   const hoursLines = (b.businessHours ?? '').split(/\r?\n|;/).map((s) => s.trim()).filter(Boolean);
   const wa = b.whatsapp?.replace(/\D/g, '');
@@ -50,19 +54,26 @@ export async function V2Profile({ id }: { id: string }) {
 
       <section className="v2-wrap -mt-6">
         <div className="v2-card flex flex-wrap items-center gap-5 p-6">
-          <span className="v2-head grid size-[72px] shrink-0 place-items-center rounded-2xl bg-[#E6F0FF] text-3xl font-extrabold text-v2-brand">{b.name.trim().charAt(0).toUpperCase()}</span>
+          {b.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={b.logoUrl} alt={b.logoAltText || `${b.name} logo`} className="size-[72px] shrink-0 rounded-2xl border border-v2-line bg-white object-contain" />
+          ) : (
+            <span className="v2-head grid size-[72px] shrink-0 place-items-center rounded-2xl bg-[#E6F0FF] text-3xl font-extrabold text-v2-brand">{b.name.trim().charAt(0).toUpperCase()}</span>
+          )}
           <div className="min-w-0 flex-1 basis-[260px]">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="v2-head text-[26px] font-extrabold leading-tight">{b.name}</h1>
               {b.verificationStatus === 'verified' && <span className="rounded-full bg-v2-green-tint px-2.5 py-1 text-xs font-semibold text-v2-green">✓ Verified</span>}
+              <WishlistButton id={b.id} name={b.name} />
             </div>
             <p className="mt-1 text-sm text-v2-muted">{[catName, place].filter(Boolean).join(' · ')}</p>
             {agg.n > 0 && agg.avg != null && <p className="mt-2 text-sm font-semibold"><span className="text-v2-gold" aria-hidden="true">★</span> {agg.avg.toFixed(1)} · {agg.n} {agg.n === 1 ? 'review' : 'reviews'}</p>}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {wa && <a href={`https://wa.me/${wa}`} className={`${btn} bg-v2-green text-white`}>WhatsApp</a>}
             {tel && <a href={`tel:${tel}`} className={`${btn} border border-[#cbd3e3]`}><Phone className="size-4" aria-hidden="true" />Call</a>}
             {mapsUrl && <a href={mapsUrl} className={`${btn} border border-[#cbd3e3]`}><Navigation className="size-4" aria-hidden="true" />Directions</a>}
+            <InquiryButton businessId={b.id} businessName={b.name} source="business_page" />
           </div>
         </div>
       </section>
@@ -77,7 +88,7 @@ export async function V2Profile({ id }: { id: string }) {
           )}
           {agg.n > 0 && (
             <div className="v2-card p-6">
-              <h2 className="v2-head text-xl font-bold">Reviews</h2>
+              <h2 className="v2-head text-xl font-bold">Rating</h2>
               <div className="mt-3 flex flex-wrap items-center gap-6">
                 <div><div className="v2-head text-4xl font-extrabold">{agg.avg?.toFixed(1)}</div><div className="text-v2-gold" aria-label={`${agg.avg?.toFixed(1)} out of 5`}>{stars(agg.avg ?? 0)}</div><div className="text-sm text-v2-muted">{agg.n} {agg.n === 1 ? 'review' : 'reviews'}</div></div>
                 <div className="flex-1 basis-[200px] space-y-1.5">
@@ -86,13 +97,11 @@ export async function V2Profile({ id }: { id: string }) {
                   ))}
                 </div>
               </div>
-              <ul className="mt-5 divide-y divide-v2-line">
-                {reviews.map((r) => (
-                  <li key={r.id} className="py-3"><span className="text-v2-gold" aria-label={`${r.rating} out of 5`}>{stars(r.rating)}</span>{r.text && <p className="mt-1 text-[#334155]">{r.text}</p>}</li>
-                ))}
-              </ul>
             </div>
           )}
+          <BusinessServicesDisplay businessId={b.id} businessName={b.name} />
+          <BusinessReviewsSection businessId={b.id} businessOwnerId={b.ownerId} />
+          <Link href={`/business-directory/${b.id}/qa`} className="inline-flex min-h-11 items-center self-start font-semibold text-v2-brand">Questions and answers →</Link>
         </div>
 
         <aside className="flex flex-col gap-6">
@@ -102,7 +111,7 @@ export async function V2Profile({ id }: { id: string }) {
               <div className="p-4 text-sm">
                 {b.address && <b className="block">{b.address}</b>}
                 <span className="text-v2-muted">{place}</span>
-                {mapsUrl && <a href={mapsUrl} className="mt-2 inline-flex min-h-11 items-center font-semibold text-v2-brand">Open in Google Maps →</a>}
+                {mapsUrl && <a href={mapsUrl} className="mt-1 flex min-h-11 items-center font-semibold text-v2-brand">Open in Google Maps →</a>}
               </div>
             </div>
           )}

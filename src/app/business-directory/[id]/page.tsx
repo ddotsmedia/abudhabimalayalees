@@ -102,6 +102,28 @@ export async function generateMetadata({
 // below, only when this pageType has an override configured.
 const BUSINESS_OG_TYPE = getOgTypeOverride('business');
 
+/** What Google reads about the business: address, phone, rating, reviews and social links. */
+async function BusinessSchema({ id }: { id: string }) {
+  const caller = await getServerCaller();
+  const business = await caller.businesses.getById({ id }).catch(() => null);
+  if (!business) return null;
+  const [social, credentials, image, priceRange, reviews] = await Promise.all([
+    caller.profile.getSocialLinks({ businessId: id }),
+    caller.businesses.getCredentialsSummary({ businessId: id }),
+    resolveContentImage(business.coverImageUrl ?? business.logoUrl),
+    caller.businesses.getPriceRange({ businessId: id }),
+    caller.businesses.getReviews({ businessId: id }),
+  ]);
+  const sameAs = [business.gmbUrl, ...social.map((l) => l.profileUrl)].filter((u): u is string => !!u);
+  const jsonLd = safeBuildSchema(() => buildLocalBusinessSchema(business, credentials, image, priceRange ?? undefined, reviews.slice(0, 3), sameAs));
+  return (
+    <>
+      {BUSINESS_OG_TYPE && <OgTypeMeta content={BUSINESS_OG_TYPE} />}
+      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
+    </>
+  );
+}
+
 export default async function BusinessDetailPage({
   params,
   searchParams,
@@ -114,6 +136,7 @@ export default async function BusinessDetailPage({
     return (
       <>
         <SiteHeader />
+        <BusinessSchema id={id} />
         <V2Profile id={id} />
         <SiteFooter />
       </>

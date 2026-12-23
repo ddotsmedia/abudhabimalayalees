@@ -47,6 +47,9 @@ export default async function Home() {
       <>
         <SiteHeader />
         {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
+        <Suspense fallback={null}>
+          <ForbiddenBanner />
+        </Suspense>
         <V2Home />
         <SiteFooter />
       </>
