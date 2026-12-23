@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, timestamp } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, timestamp, serial } from 'drizzle-orm/pg-core';
 import { llhStatusEnum } from './enums';
 
 // Public ADM group membership registration — distinct from the LLH
@@ -9,6 +9,8 @@ import { llhStatusEnum } from './enums';
 // reason to duplicate the pg enum. See BLOCKERS.md.
 export const admGroupRegistrations = pgTable('adm_group_registrations', {
   id: uuid('id').primaryKey().defaultRandom(),
+  // Unique membership number, shown as ADM-00012. The database hands it out, so two people never get the same one.
+  memberNo: serial('member_no').notNull().unique(),
   fullName: varchar('full_name', { length: 200 }).notNull(),
   whatsappNumber: varchar('whatsapp_number', { length: 20 }).notNull(),
   uaeLocation: varchar('uae_location', { length: 120 }).notNull(),

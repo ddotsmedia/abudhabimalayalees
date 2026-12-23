@@ -17,6 +17,7 @@ const NAV = [
   { label: 'Info Hub', href: '/info' },
 ];
 const MORE = [
+  { label: 'Group registration', href: '/adm-group-registration' },
   { label: 'LLH Privilege Card', href: '/adm-llh-privilege-card' },
   { label: 'Members', href: '/directory' },
   { label: 'News', href: '/news' },

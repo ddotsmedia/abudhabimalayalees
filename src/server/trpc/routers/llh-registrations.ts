@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, count, desc, eq, ilike, or } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, ilike, or } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { llhRegistrations } from '@/server/db/schema';
+import { admGroupRegistrations, llhRegistrations } from '@/server/db/schema';
 import { llhStatusEnum } from '@/server/db/schema/enums';
+import { parseMemberNo } from '@/lib/member-number';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 
@@ -36,10 +37,8 @@ export const llhRegistrationsRouter = createTRPCRouter({
   create: publicProcedure
     .input(
       z.object({
-        fullName: z.string().trim().min(2).max(200),
+        membershipNumber: z.string().trim().min(1).max(20),
         whatsappNumber: z.string().trim().min(8).max(20),
-        uaeLocation: z.string().trim().min(2).max(120),
-        keralaLocation: z.string().trim().min(2).max(120),
         consent: z.literal(true, { message: 'Please accept the Privacy Policy to continue.' }),
       })
     )
@@ -60,6 +59,23 @@ export const llhRegistrationsRouter = createTRPCRouter({
         });
       }
 
+      // Only group members can apply. The number and the WhatsApp number must belong together, and the answer
+      // is the same whichever one is wrong, so the form cannot be used to look people up.
+      const memberNo = parseMemberNo(input.membershipNumber);
+      const [member] = memberNo
+        ? await ctx.db
+            .select()
+            .from(admGroupRegistrations)
+            .where(and(eq(admGroupRegistrations.memberNo, memberNo), eq(admGroupRegistrations.whatsappNumber, whatsappNumber)))
+            .limit(1)
+        : [];
+      if (!member) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'This membership number and WhatsApp number do not match our records. Check both, or register as a group member first.',
+        });
+      }
+
       const [existing] = await ctx.db
         .select({ id: llhRegistrations.id })
         .from(llhRegistrations)
@@ -75,17 +91,18 @@ export const llhRegistrationsRouter = createTRPCRouter({
         if (!duplicate.allowed) {
           throw rateLimitedError(duplicate.retryAfterSeconds);
         }
-        throw new TRPCError({ code: 'CONFLICT', message: 'This WhatsApp number is already registered.' });
+        throw new TRPCError({ code: 'CONFLICT', message: 'This WhatsApp number is already registered for the card. One card covers the whole family.' });
       }
 
       {
         const [created] = await ctx.db
           .insert(llhRegistrations)
           .values({
-            fullName: input.fullName,
+            groupRegistrationId: member.id,
+            fullName: member.fullName,
             whatsappNumber,
-            uaeLocation: input.uaeLocation,
-            keralaLocation: input.keralaLocation,
+            uaeLocation: member.uaeLocation,
+            keralaLocation: member.keralaLocation,
           })
           .returning({ id: llhRegistrations.id });
 
@@ -116,8 +133,9 @@ export const llhRegistrationsRouter = createTRPCRouter({
 
       const [rows, totalRows] = await Promise.all([
         ctx.db
-          .select()
+          .select({ ...getTableColumns(llhRegistrations), memberNo: admGroupRegistrations.memberNo })
           .from(llhRegistrations)
+          .leftJoin(admGroupRegistrations, eq(admGroupRegistrations.id, llhRegistrations.groupRegistrationId))
           .where(where)
           .orderBy(desc(llhRegistrations.createdAt))
           .limit(ADMIN_PAGE_SIZE)

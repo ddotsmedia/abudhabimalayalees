@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { escapeCsvCell } from '@/lib/csv';
+import { formatMemberNo } from '@/lib/member-number';
 import { Search, Trash2, ClipboardList, Download } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
@@ -13,6 +14,7 @@ const STATUS_VALUES = ['pending', 'contacted', 'completed'] as const;
 const STATUS_LABELS: Record<string, string> = { pending: 'Pending', contacted: 'Contacted', completed: 'Completed' };
 
 const CSV_COLUMNS = [
+  'memberNo',
   'fullName',
   'whatsappNumber',
   'uaeLocation',
@@ -21,7 +23,7 @@ const CSV_COLUMNS = [
   'status',
   'submittedAt',
 ] as const;
-const CSV_HEADERS = ['Full Name', 'WhatsApp Number', 'UAE Location', 'Kerala Location', 'Profession', 'Status', 'Submitted At'];
+const CSV_HEADERS = ['Membership Number', 'Full Name', 'WhatsApp Number', 'UAE Location', 'Kerala Location', 'Profession', 'Status', 'Submitted At'];
 
 export function AdminAdmGroupRegistrationsManager() {
   const utils = trpc.useUtils();
@@ -58,7 +60,7 @@ export function AdminAdmGroupRegistrationsManager() {
       const all = await utils.admGroupRegistrations.adminListAll.fetch();
       const rows = all.map((row) =>
         CSV_COLUMNS.map((col) => {
-          const value = row[col as keyof typeof row];
+          const value = col === 'memberNo' ? formatMemberNo(row.memberNo) : row[col as keyof typeof row];
           return escapeCsvCell(value instanceof Date ? value.toISOString() : value);
         }).join(',')
       );
@@ -93,7 +95,7 @@ export function AdminAdmGroupRegistrationsManager() {
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-secondary" />
           <Input
             type="search"
-            placeholder="Search name or profession..."
+            placeholder="Search name, WhatsApp or ADM number..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             className="h-10 rounded-lg bg-card pl-9 text-sm"
@@ -139,7 +141,7 @@ export function AdminAdmGroupRegistrationsManager() {
               className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
-                <p className="truncate font-medium text-foreground">{r.fullName}</p>
+                <p className="truncate font-medium text-foreground">{formatMemberNo(r.memberNo)} · {r.fullName}</p>
                 <p className="truncate text-sm text-text-secondary">
                   {r.profession} · {r.whatsappNumber}
                 </p>

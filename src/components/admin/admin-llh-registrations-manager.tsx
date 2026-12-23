@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { escapeCsvCell } from '@/lib/csv';
+import { formatMemberNo } from '@/lib/member-number';
 import { Search, Trash2, ClipboardList, Download } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
@@ -138,7 +139,7 @@ export function AdminLlhRegistrationsManager() {
               className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
-                <p className="truncate font-medium text-foreground">{r.fullName}</p>
+                <p className="truncate font-medium text-foreground">{r.memberNo ? `${formatMemberNo(r.memberNo)} · ` : ''}{r.fullName}</p>
                 <p className="truncate text-sm text-text-secondary">
                   {r.whatsappNumber}
                 </p>

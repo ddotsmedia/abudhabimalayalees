@@ -4,6 +4,7 @@ import { and, count, desc, eq, ilike, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { admGroupRegistrations } from '@/server/db/schema';
 import { llhStatusEnum } from '@/server/db/schema/enums';
+import { parseMemberNo } from '@/lib/member-number';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 
@@ -16,16 +17,18 @@ const ADMIN_PAGE_SIZE = 30;
 const GENERAL_LIMIT = 6;
 const WINDOW_SECONDS = 60 * 60;
 
+const plainText = (max: number) => z.string().trim().min(2).max(max).regex(/^[^<>]*$/, 'Please remove the < and > signs.');
+
 export const admGroupRegistrationsRouter = createTRPCRouter({
   // Public — no login required, same lead-capture shape as LLH.
   create: publicProcedure
     .input(
       z.object({
-        fullName: z.string().trim().min(2).max(200),
+        fullName: plainText(200),
         whatsappNumber: z.string().trim().min(8).max(20),
-        uaeLocation: z.string().trim().min(2).max(120),
-        keralaLocation: z.string().trim().min(2).max(120),
-        profession: z.string().trim().min(2).max(150),
+        uaeLocation: plainText(120),
+        keralaLocation: plainText(120),
+        profession: plainText(150),
         consent: z.literal(true, { message: 'Please accept the Privacy Policy to continue.' }),
       })
     )
@@ -48,9 +51,10 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
 
       // Duplicate check (REGISTRATION-AUDIT adm-group :: e): the same person
       // with the same WhatsApp number is not registered twice. Name is compared
-      // case- and whitespace-insensitively. Friendly CONFLICT, not a DB error.
+      // case- and whitespace-insensitively.
+      // They get their existing membership number back, which is also how earlier members find theirs.
       const [existing] = await ctx.db
-        .select({ id: admGroupRegistrations.id })
+        .select({ id: admGroupRegistrations.id, memberNo: admGroupRegistrations.memberNo })
         .from(admGroupRegistrations)
         .where(
           and(
@@ -58,13 +62,9 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
             sql`lower(regexp_replace(trim(${admGroupRegistrations.fullName}), '\\s+', ' ', 'g')) = ${input.fullName.replace(/\s+/g, ' ').toLowerCase()}`
           )
         )
+        .orderBy(admGroupRegistrations.memberNo)
         .limit(1);
-      if (existing) {
-        throw new TRPCError({
-          code: 'CONFLICT',
-          message: 'These details are already registered with us. No need to submit again.',
-        });
-      }
+      if (existing) return { ...existing, alreadyRegistered: true };
 
       const [created] = await ctx.db
         .insert(admGroupRegistrations)
@@ -75,9 +75,9 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
           keralaLocation: input.keralaLocation,
           profession: input.profession,
         })
-        .returning({ id: admGroupRegistrations.id, fullName: admGroupRegistrations.fullName, profession: admGroupRegistrations.profession });
+        .returning({ id: admGroupRegistrations.id, memberNo: admGroupRegistrations.memberNo });
 
-      return created;
+      return { ...created, alreadyRegistered: false };
     }),
 
   // Admin-only from here — role==='admin' enforced by adminProcedure
@@ -94,8 +94,14 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
       const conditions = [];
       if (input.search) {
         const term = `%${input.search}%`;
+        const memberNo = parseMemberNo(input.search);
         conditions.push(
-          or(ilike(admGroupRegistrations.fullName, term), ilike(admGroupRegistrations.profession, term))!
+          or(
+            ilike(admGroupRegistrations.fullName, term),
+            ilike(admGroupRegistrations.profession, term),
+            ilike(admGroupRegistrations.whatsappNumber, term),
+            memberNo && memberNo < 2 ** 31 ? eq(admGroupRegistrations.memberNo, memberNo) : undefined
+          )!
         );
       }
       if (input.status) conditions.push(eq(admGroupRegistrations.status, input.status));

@@ -13,7 +13,11 @@ import { ChevronDown } from 'lucide-react';
 const FAQ_ITEMS = [
   {
     question: 'Who is eligible for the LLH Privilege Card?',
-    answer: 'Any Abu Dhabi resident visa holder with a valid Emirates ID and valid insurance can register. There is no separate membership fee to apply.',
+    answer: 'Any Abu Dhabi resident visa holder with a valid Emirates ID and valid insurance can register. There is no fee to apply.',
+  },
+  {
+    question: 'What is the membership number?',
+    answer: 'Every Abudhabi Malayalees group member gets a free number, such as ADM-00012. You need it to apply for the card. If you registered before or lost your number, fill in the group registration form again with the same name and WhatsApp number, and it will show your number.',
   },
   {
     question: 'What discounts does the card offer?',
