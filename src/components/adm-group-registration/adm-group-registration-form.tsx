@@ -47,7 +47,7 @@ export function AdmGroupRegistrationForm() {
     if (uaeLocation.length < 2) found.area = 'താമസിക്കുന്ന സ്ഥലം എഴുതുക.';
     if (plain(town).length < 2) found.town = 'നാട്ടിലെ സ്ഥലം എഴുതുക.';
     if (plain(district).length < 2) found.district = 'ജില്ല എഴുതുക.';
-    if (profession.trim().length < 2) found.profession = 'തൊഴിൽ എഴുതുക.';
+    if (profession.trim().length < 2) found.profession = 'ജോലി, ബിസിനസ് അല്ലെങ്കിൽ വീട്ടമ്മ എന്ന് എഴുതുക.';
     else if (/[<>]/.test(profession)) found.profession = NO_SIGNS;
     if (!consent) found.consent = CONSENT_ERROR;
     setErrors(found);
@@ -160,7 +160,7 @@ export function AdmGroupRegistrationForm() {
       </div>
 
       <div>
-        <Label htmlFor="profession" className={FIELD_LABEL}>തൊഴിൽ</Label>
+        <Label htmlFor="profession" className={FIELD_LABEL}>ജോലി / ബിസിനസ് / വീട്ടമ്മ</Label>
         <Input
           id="profession"
           maxLength={150}
@@ -170,10 +170,9 @@ export function AdmGroupRegistrationForm() {
             clearError('profession');
           }}
           aria-invalid={!!errors.profession}
-          aria-describedby={errors.profession ? 'profession-err profession-hint' : 'profession-hint'}
+          aria-describedby={errors.profession ? 'profession-err' : undefined}
           className={FIELD}
         />
-        <p id="profession-hint" className="mt-1.5 text-[13px] text-text-secondary">ബിസിനസ്, വീട്ടമ്മ, വിദ്യാർത്ഥി എന്നിങ്ങനെയും എഴുതാം.</p>
         <FieldError id="profession-err">{errors.profession}</FieldError>
       </div>
 
