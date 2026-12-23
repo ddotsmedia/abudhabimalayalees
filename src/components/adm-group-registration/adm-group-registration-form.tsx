@@ -85,12 +85,11 @@ export function AdmGroupRegistrationForm() {
             setFullName(e.target.value);
             clearError('fullName');
           }}
-          placeholder="Anoop Kumar Nair"
           aria-invalid={!!errors.fullName}
           aria-describedby={errors.fullName ? 'fullName-err fullName-hint' : 'fullName-hint'}
           className={FIELD}
         />
-        <p id="fullName-hint" className="mt-1.5 text-[13px] text-text-secondary">എമിറേറ്റ്സ് ഐഡിയിൽ ഉള്ളതുപോലെ ഇംഗ്ലീഷിൽ എഴുതുക.</p>
+        <p id="fullName-hint" className="mt-1.5 text-[13px] text-text-secondary">എമിറേറ്റ്സ് ഐഡിയിൽ ഉള്ളതുപോലെ മുഴുവൻ പേര് ഇംഗ്ലീഷിൽ എഴുതുക.</p>
         <FieldError id="fullName-err">{errors.fullName}</FieldError>
       </div>
 
