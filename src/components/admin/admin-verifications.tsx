@@ -111,7 +111,7 @@ export function AdminVerifications() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="w-44">
+          <SelectTrigger aria-label="Filter by type" className="w-44">
             <SelectValue placeholder="All types" />
           </SelectTrigger>
           <SelectContent>
@@ -125,7 +125,7 @@ export function AdminVerifications() {
         </Select>
 
         <Select value={sort} onValueChange={(v) => setSort(v as 'oldest' | 'newest')}>
-          <SelectTrigger className="w-36">
+          <SelectTrigger aria-label="Filter by status" className="w-36">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

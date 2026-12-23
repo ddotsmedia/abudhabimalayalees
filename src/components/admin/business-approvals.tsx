@@ -187,34 +187,34 @@ export default function BusinessApprovalsPanel() {
   };
 
   return (
-    <div className="w-full p-6 bg-white rounded-lg shadow">
+    <div>
       {/* Toasts */}
       <div className="fixed top-4 right-4 z-50 space-y-2">
         {toasts.map((toast) => (
-          <div key={toast.id} className={`p-3 rounded-lg text-sm font-medium ${toast.type === "success" ? "bg-green-500 text-white" : "bg-red-500 text-white"}`}>
+          <div key={toast.id} className={`p-3 rounded-lg text-sm font-medium ${toast.type === "success" ? "bg-green-700 text-white" : "bg-red-700 text-white"}`}>
             {toast.message}
           </div>
         ))}
       </div>
 
       {/* Header */}
-      <h1 className="text-3xl font-bold mb-6">Business Approvals</h1>
+      <h1 className="mb-6 font-heading text-2xl font-semibold text-foreground sm:text-3xl">Businesses</h1>
 
       {/* Controls */}
-      <div className="flex gap-4 mb-6">
+      <div className="mb-6 flex flex-wrap gap-3">
         <input
           type="text"
           aria-label="Search businesses"
           placeholder="Search by name or email..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="h-10 min-w-0 flex-1 basis-60 rounded-lg border border-border bg-card px-4 focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
         <select
           aria-label="Filter businesses"
           value={filter}
           onChange={(e) => setFilter(e.target.value as any)}
-          className="px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="h-10 rounded-lg border border-border bg-card px-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
           <option value="all">All</option>
           <option value="pending">Awaiting review</option>
@@ -233,7 +233,7 @@ export default function BusinessApprovalsPanel() {
           <button
             onClick={handleBulkApprove}
             disabled={loading}
-            className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:bg-gray-400 flex items-center gap-2"
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 flex items-center gap-2"
           >
             {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             Approve Selected ({selectedIds.size})
@@ -242,9 +242,9 @@ export default function BusinessApprovalsPanel() {
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table className="w-full text-sm">
-          <thead className="bg-gray-100 border-b">
+          <thead className="border-b border-border bg-muted whitespace-nowrap">
             <tr>
               <th className="px-4 py-3 text-left">
                 <input
@@ -267,7 +267,7 @@ export default function BusinessApprovalsPanel() {
           </thead>
           <tbody>
             {businesses.map((business) => (
-              <tr key={business.id} className="border-b hover:bg-gray-50">
+              <tr key={business.id} className="border-b border-border last:border-0 hover:bg-muted/50">
                 <td className="px-4 py-3">
                   <input
                     type="checkbox"
@@ -288,21 +288,23 @@ export default function BusinessApprovalsPanel() {
                 </td>
                 <td className="px-4 py-3 text-sm">{business.status === "published" ? "Published" : "Draft"}</td>
                 <td className="px-4 py-3 text-sm">{business.createdAt ? new Date(business.createdAt).toLocaleDateString() : "N/A"}</td>
-                <td className="px-4 py-3 space-x-2 flex">
+                <td className="flex gap-2 px-4 py-3">
                   {(business.verificationStatus === "unverified" || business.verificationStatus === "pending") && (
                     <>
                       <button
                         onClick={() => handleApprove(business.id)}
                         disabled={processingId === business.id}
-                        className="px-2 py-1 bg-green-500 text-white text-xs rounded hover:bg-green-600 disabled:bg-gray-400"
+                        className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-green-700 px-2.5 text-xs font-semibold text-white hover:bg-green-800 disabled:bg-gray-500"
                       >
-                        {processingId === business.id ? <Loader className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3 inline" />}
+                        {processingId === business.id ? <Loader className="w-3 h-3 animate-spin" /> : <Check className="size-3" aria-hidden="true" />}
+                        Approve
                       </button>
                       <button
                         onClick={() => setRejectingId(business.id)}
-                        className="px-2 py-1 bg-red-500 text-white text-xs rounded hover:bg-red-600"
+                        className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-red-700 px-2.5 text-xs font-semibold text-red-700 hover:bg-red-50"
                       >
-                        <X className="w-3 h-3 inline" />
+                        <X className="size-3" aria-hidden="true" />
+                        Reject
                       </button>
                     </>
                   )}
@@ -310,7 +312,7 @@ export default function BusinessApprovalsPanel() {
                     onClick={() => publish([business.id], business.status !== "published")}
                     disabled={setPublished.isPending}
                     title={business.status === "published" ? "Unpublish" : "Publish"}
-                    className="px-2 py-1 bg-gray-700 text-white text-xs rounded hover:bg-gray-800 disabled:bg-gray-400 inline-flex items-center gap-1"
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-60"
                   >
                     {business.status === "published" ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                     {business.status === "published" ? "Unpublish" : "Publish"}
@@ -318,9 +320,10 @@ export default function BusinessApprovalsPanel() {
                   <button
                     aria-label="Show details"
                     onClick={() => setExpandedId(expandedId === business.id ? null : business.id)}
-                    className="px-2 py-1 bg-blue-500 text-white text-xs rounded hover:bg-blue-600"
+                    aria-expanded={expandedId === business.id}
+                    className="grid size-8 shrink-0 place-items-center rounded-lg border border-border bg-card text-foreground hover:bg-muted"
                   >
-                    <ChevronDown className="w-3 h-3 inline" />
+                    <ChevronDown className="size-4" aria-hidden="true" />
                   </button>
                 </td>
               </tr>
@@ -347,10 +350,11 @@ export default function BusinessApprovalsPanel() {
 
       {/* Reject Modal */}
       {rejectingId && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
             <h2 className="text-xl font-bold mb-4">Reject Business</h2>
             <textarea
+              aria-label="Rejection reason"
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               placeholder="Enter rejection reason..."
@@ -370,7 +374,7 @@ export default function BusinessApprovalsPanel() {
               <button
                 onClick={() => handleReject(rejectingId)}
                 disabled={processingId === rejectingId || !rejectReason.trim()}
-                className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 disabled:bg-gray-400"
+                className="px-4 py-2 bg-red-700 text-white rounded-lg hover:bg-red-800 disabled:bg-gray-400"
               >
                 {processingId === rejectingId ? <Loader className="w-4 h-4 animate-spin inline" /> : "Reject"}
               </button>

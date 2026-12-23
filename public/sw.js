@@ -15,7 +15,8 @@
 // when the lift is small (the canvas-based signature pad, the
 // hand-rolled MOD-97 IBAN checksum) — a plain `public/sw.js` plus a
 // small registration hook needs no library at all for this.
-const CACHE_VERSION = 'adm-v1';
+// v2 also clears v1 copies, which included admin lists (names and phone numbers).
+const CACHE_VERSION = 'adm-v2';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -45,6 +46,14 @@ function isStaticAsset(url) {
   );
 }
 
+// Never touch these: sign-in state, anything the admin panel loads (personal data must not stay on the device), and
+// live streams. Saving a copy of a live stream keeps its connection open for good, which blocks later pages.
+function isPrivateOrStream(request, url) {
+  if (/^\/api\/(?:auth|admin)(?:\/|$)/.test(url.pathname)) return true;
+  if ((request.headers.get('accept') || '').includes('text/event-stream')) return true;
+  return request.referrer !== '' && /^\/admin(?:\/|$)/.test(new URL(request.referrer).pathname) && isApiOrTrpc(url);
+}
+
 function isApiOrTrpc(url) {
   return url.pathname.startsWith('/api/') || url.pathname.startsWith('/trpc') || url.pathname.includes('/api/trpc');
 }
@@ -55,6 +64,8 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return; // Same-origin only — never proxy third-party requests (Mapbox, hCaptcha, etc.).
+
+  if (isPrivateOrStream(request, url)) return;
 
   // Cache-first for the built static bundle + real image assets —
   // these are content-hashed or rarely change, so a stale-while-serving

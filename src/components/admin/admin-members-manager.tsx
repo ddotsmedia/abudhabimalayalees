@@ -163,7 +163,7 @@ export function AdminMembersManager() {
 
   return (
     <div className="px-4 py-8 sm:px-6 sm:py-10">
-      <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Members</h1>
+      <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Website Accounts</h1>
       <p className="mt-1 text-sm text-text-secondary">
         {data ? `${data.total} total` : 'Loading...'} — self-registered via sign-up, edit or remove here.
       </p>

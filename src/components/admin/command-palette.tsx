@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Command } from 'cmdk';
 import { Search } from 'lucide-react';
 import { ADMIN_NAV_ITEMS } from '@/lib/admin-nav';
+import { OPEN_ADMIN_SEARCH } from '@/components/admin/admin-sidebar';
 
 // Admin Panel Upgrade V2 — Cmd+K quick nav across all real admin
 // sections, reading the same ADMIN_NAV_ITEMS list AdminSidebar renders
@@ -22,8 +23,13 @@ export function AdminCommandPalette() {
         setOpen((o) => !o);
       }
     }
+    const onOpen = () => setOpen(true); // the search box in the top bar
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    document.addEventListener(OPEN_ADMIN_SEARCH, onOpen);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener(OPEN_ADMIN_SEARCH, onOpen);
+    };
   }, []);
 
   if (!open) {

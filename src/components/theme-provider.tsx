@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { ThemeProvider as NextThemesProvider } from 'next-themes';
 
 // Registration Phase 8.3 task 4 — `defaultTheme="system"` +
@@ -13,8 +14,10 @@ import { ThemeProvider as NextThemesProvider } from 'next-themes';
 // existed since the Phase 0 scaffold but was never reachable until now.
 // The v2 design has light colours only, so v2 pins the light theme whatever the visitor's saved or system setting is.
 export function ThemeProvider({ children, forcedTheme }: { children: React.ReactNode; forcedTheme?: 'light' }) {
+  // The admin panel has one light design, whichever site design is on.
+  const isAdmin = usePathname()?.startsWith('/admin');
   return (
-    <NextThemesProvider attribute="class" defaultTheme="system" enableSystem forcedTheme={forcedTheme}>
+    <NextThemesProvider attribute="class" defaultTheme="system" enableSystem forcedTheme={isAdmin ? 'light' : forcedTheme}>
       {children}
     </NextThemesProvider>
   );

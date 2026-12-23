@@ -7,18 +7,14 @@ import {
   members,
   businesses,
   jobs,
-  galleryImages,
   events,
-  llhRegistrations,
   classifieds,
-  posts,
   user,
   verificationBadges,
   licenses,
   complianceAudits,
   documentVault,
   businessReviews,
-  caseStudies,
   featuredBusinesses,
   productCategories,
   webVitalsLog,
@@ -185,57 +181,7 @@ function validateBusinessRow(raw: Record<string, string>, row: number) {
   return { outcome: null, data: { name: name!, phone, category, area, businessHours } };
 }
 
-// Counts span every domain table, so this lives on its own router rather
-// than being bolted onto one of members/businesses/jobs/gallery/events.
 export const adminRouter = createTRPCRouter({
-  dashboardCounts: adminProcedure.query(async ({ ctx }) => {
-    const [
-      [membersTotal],
-      [businessesTotal],
-      [jobsTotal],
-      [galleryTotal],
-      [eventsTotal],
-      [llhTotal],
-      [classifiedsTotal],
-      [newsTotal],
-      [pendingReviewsTotal],
-      [pendingCaseStudiesTotal],
-      [pendingVerificationsTotal],
-    ] = await Promise.all([
-      ctx.db.select({ total: count() }).from(members),
-      ctx.db.select({ total: count() }).from(businesses),
-      ctx.db.select({ total: count() }).from(jobs),
-      ctx.db.select({ total: count() }).from(galleryImages),
-      ctx.db.select({ total: count() }).from(events),
-      ctx.db.select({ total: count() }).from(llhRegistrations),
-      ctx.db.select({ total: count() }).from(classifieds),
-      ctx.db.select({ total: count() }).from(posts),
-      // Business Directory Phase 1.2 — unbriefed but consistent with
-      // every other content type already on this dashboard.
-      ctx.db.select({ total: count() }).from(businessReviews).where(or(eq(businessReviews.moderationStatus, 'pending'), eq(businessReviews.moderationStatus, 'flagged'))),
-      // Business Directory Phase 1.4 — same reasoning, case studies
-      // awaiting admin approval.
-      ctx.db.select({ total: count() }).from(caseStudies).where(eq(caseStudies.isPublished, false)),
-      // Advanced Security Phase 4, re-prompted — task's own literal
-      // "Dashboard widget: Pending Verifications: 23 (count)."
-      ctx.db.select({ total: count() }).from(verificationRequests).where(eq(verificationRequests.status, 'pending')),
-    ]);
-
-    return {
-      members: membersTotal?.total ?? 0,
-      businesses: businessesTotal?.total ?? 0,
-      jobs: jobsTotal?.total ?? 0,
-      galleryImages: galleryTotal?.total ?? 0,
-      events: eventsTotal?.total ?? 0,
-      llhRegistrations: llhTotal?.total ?? 0,
-      classifieds: classifiedsTotal?.total ?? 0,
-      newsPosts: newsTotal?.total ?? 0,
-      pendingReviews: pendingReviewsTotal?.total ?? 0,
-      pendingCaseStudies: pendingCaseStudiesTotal?.total ?? 0,
-      pendingVerifications: pendingVerificationsTotal?.total ?? 0,
-    };
-  }),
-
   // Registration Phase 4.1 task 2 — "manual approval for license/business
   // badges." `license`/`business` are the only two badge types this
   // procedure handles (email/phone/linkedin are auto-granted, see

@@ -84,12 +84,12 @@ export function AdminFeaturedBusinessesManager() {
   return (
     <div className="flex flex-col gap-6 p-6 sm:p-8">
       <div>
-        <h1 className="font-heading text-2xl font-semibold text-gold-foreground sm:text-3xl">Featured Businesses</h1>
+        <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Featured Businesses</h1>
         <p className="mt-1 text-text-secondary">Promote businesses on the directory homepage, category pages, and search results.</p>
       </div>
 
       <form onSubmit={onSubmit} className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6 shadow-sm">
-        <h2 className="font-heading text-lg font-semibold text-gold-foreground">Add a featured slot</h2>
+        <h2 className="font-heading text-lg font-semibold text-foreground">Add a featured slot</h2>
 
         <Label className="flex flex-col items-start gap-1">
           Business
@@ -181,7 +181,7 @@ export function AdminFeaturedBusinessesManager() {
       </form>
 
       <div className="flex flex-col gap-3">
-        <h2 className="font-heading text-lg font-semibold text-gold-foreground">Current featured slots</h2>
+        <h2 className="font-heading text-lg font-semibold text-foreground">Current featured slots</h2>
         {list.isLoading ? (
           <Skeleton className="h-32 rounded-lg" />
         ) : !list.data || list.data.length === 0 ? (
