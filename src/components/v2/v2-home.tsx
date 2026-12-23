@@ -40,7 +40,7 @@ export async function V2Home() {
               <label className="flex min-h-11 flex-1 basis-[200px] items-center gap-2 px-3 text-v2-muted">
                 <Search className="size-[22px]" aria-hidden="true" />
                 <span className="sr-only">Search</span>
-                <input name="q" type="search" required minLength={2} placeholder="Search businesses, jobs, members…" className="w-full bg-transparent text-[15px] text-v2-ink outline-none placeholder:text-v2-muted" />
+                <input name="q" type="search" required minLength={2} placeholder="Search businesses and jobs…" className="w-full bg-transparent text-[15px] text-v2-ink outline-none placeholder:text-v2-muted" />
               </label>
               <button type="submit" className="min-h-11 rounded-[10px] bg-v2-brand px-6 text-sm font-semibold text-white hover:bg-v2-brand-hover">Search</button>
             </form>

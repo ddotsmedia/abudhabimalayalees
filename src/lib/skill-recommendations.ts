@@ -1,3 +1,4 @@
+import { publicMemberWhere } from '@/lib/member-privacy';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import type { db as Db } from '@/server/db';
 import { members, memberSkills, skills, jobs } from '@/server/db/schema';
@@ -25,7 +26,6 @@ export type SkillRecommendation = {
   reason: string;
 };
 
-const publicMemberWhere = and(eq(members.showOnDirectory, true), eq(members.isPubliclyVisible, true), eq(members.profileVisibility, 'public'));
 
 // career_level and job_experience_level are two independently-evolved
 // enums (see Registration Phase 2.1's own note on why career_level was

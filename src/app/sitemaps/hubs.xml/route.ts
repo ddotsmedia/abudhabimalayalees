@@ -5,7 +5,7 @@ import { getSiteUrl, buildUrlsetXml, XML_RESPONSE_HEADERS } from '@/lib/sitemap'
 // Static list, no DB query: these are the section landing pages themselves.
 export const revalidate = 3600;
 
-const HUB_PATHS = ['/directory', '/business-directory', '/industries', '/jobs', '/events', '/news', '/classifieds'];
+const HUB_PATHS = ['/business-directory', '/industries', '/jobs', '/events', '/news', '/classifieds'];
 
 export async function GET() {
   const siteUrl = getSiteUrl();
