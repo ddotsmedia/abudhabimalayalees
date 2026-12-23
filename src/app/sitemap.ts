@@ -132,7 +132,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   // Audit F11 — public section hubs, mirrored in src/app/sitemaps/hubs.xml.
-  const hubEntries: MetadataRoute.Sitemap = ['/directory', '/business-directory', '/industries', '/jobs', '/events', '/news', '/classifieds'].map((path) => ({
+  const hubEntries: MetadataRoute.Sitemap = ['/business-directory', '/industries', '/jobs', '/events', '/news', '/classifieds'].map((path) => ({
     url: `${siteUrl}${path}`,
     changeFrequency: 'weekly',
     priority: 0.8,

@@ -31,7 +31,7 @@ export async function V2About() {
   const eyebrow = 'text-[13px] font-bold uppercase tracking-widest';
   const btn = 'inline-flex min-h-11 items-center justify-center rounded-xl px-6 py-3.5 font-bold';
   const tiers = [
-    { tag: '', name: 'Community member', price: '', perks: ['Area WhatsApp group', 'Jobs & event updates', 'Help desk access', 'Member directory listing'], box: 'bg-white border-v2-line', tagCls: 'bg-v2-green-tint text-v2-green', tick: 'text-v2-green', cta: 'Join free', href: '/register', ctaCls: 'bg-v2-green text-white' },
+    { tag: '', name: 'Community member', price: '', perks: ['Area WhatsApp group', 'Jobs & event updates', 'Help desk access'], box: 'bg-white border-v2-line', tagCls: 'bg-v2-green-tint text-v2-green', tick: 'text-v2-green', cta: 'Join free', href: '/register', ctaCls: 'bg-v2-green text-white' },
     { tag: 'Membership', name: 'ADM Group Membership', price: ABOUT.tiers.adm.price, perks: ABOUT.tiers.adm.perks, box: 'bg-v2-navy text-white border-v2-navy', tagCls: 'bg-v2-gold text-v2-navy', tick: 'text-v2-gold', cta: 'Become a member', href: '/adm-group-registration', ctaCls: 'bg-v2-gold text-v2-navy' },
     { tag: 'Card', name: 'LLH Privilege Card', price: ABOUT.tiers.llh.price, perks: ABOUT.tiers.llh.perks, box: 'bg-[#fff8e8] border-[#f2d08a]', tagCls: 'bg-v2-gold-tint text-[#6b4600]', tick: 'text-[#8a5a00]', cta: 'Get the card', href: '/adm-llh-privilege-card', ctaCls: 'bg-v2-ink text-white' },
   ];

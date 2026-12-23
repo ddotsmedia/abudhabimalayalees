@@ -1,3 +1,5 @@
+import { eq } from 'drizzle-orm';
+import { members } from '@/server/db/schema';
 import { initTRPC, TRPCError } from '@trpc/server';
 import superjson from 'superjson';
 import { ZodError } from 'zod';
@@ -65,6 +67,23 @@ export const protectedProcedure = publicProcedure.use(({ ctx, next }) => {
     throw new TRPCError({ code: 'UNAUTHORIZED' });
   }
   return next({ ctx: { ...ctx, userId: ctx.userId, session: ctx.session } });
+});
+
+// Anything about one member (profile, skills, timeline, badges…). Members are visible to admins only, so this answers
+// "not found" unless the caller is that member or an admin. Calls that name no member (a business, or the caller's own
+// data) pass through to the procedure's own checks.
+export const ownMemberProcedure = publicProcedure.use(async ({ ctx, next, getRawInput, path }) => {
+  const raw = (await getRawInput()) as Record<string, unknown> | undefined;
+  const id = raw?.memberId ?? raw?.targetMemberId ?? (path.startsWith('members.') ? raw?.id : undefined);
+  const handle = path.startsWith('members.') ? raw?.handle : undefined;
+  if (id === undefined && handle === undefined) return next();
+  if (ctx.session?.user?.role === 'admin') return next();
+  const notFound = new TRPCError({ code: 'NOT_FOUND', message: 'Member not found' });
+  if (!ctx.userId || (typeof id !== 'string' && typeof handle !== 'string')) throw notFound;
+  const [own] = await ctx.db.select({ id: members.id, handle: members.profileHandle }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+  const mine = own && (typeof id === 'string' ? own.id === id : own.handle === String(handle).trim().toLowerCase());
+  if (!mine) throw notFound;
+  return next();
 });
 
 // The real security boundary for every /admin mutation (Phase 7 task 7) —

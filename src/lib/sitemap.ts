@@ -1,3 +1,4 @@
+import { publicMemberWhere } from '@/lib/member-privacy';
 import { eq, and, gte, or, isNull } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { businesses, products, productCategories, industries, classifieds, posts, jobs, members, events } from '@/server/db/schema';
@@ -163,7 +164,7 @@ export async function getSitemapMembers(): Promise<SitemapMemberEntry[]> {
   const rows = await db
     .select({ id: members.id, profileHandle: members.profileHandle, updatedAt: members.updatedAt, photo: members.photo, name: members.name })
     .from(members)
-    .where(and(eq(members.showOnDirectory, true), eq(members.isPubliclyVisible, true), eq(members.profileVisibility, 'public')));
+    .where(publicMemberWhere);
   return rows;
 }
 

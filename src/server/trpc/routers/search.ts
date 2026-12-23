@@ -1,3 +1,4 @@
+import { publicMemberWhere } from '@/lib/member-privacy';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
@@ -815,9 +816,7 @@ export const searchRouter = createTRPCRouter({
         .from(members)
         .where(
           and(
-            eq(members.showOnDirectory, true),
-            eq(members.isPubliclyVisible, true),
-            eq(members.profileVisibility, 'public'),
+            publicMemberWhere,
             or(ilike(members.name, term), ilike(members.occupation, term))!
           )
         )

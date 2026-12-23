@@ -100,7 +100,7 @@ export const SETTINGS_MANIFEST: SettingDefinition[] = [
     label: 'Welcome email — body (HTML)',
     description: 'Placeholders: {{name}}, {{url}}.',
     type: 'textarea',
-    default: `<p>Hi {{name}},</p><p>Welcome to the Abu Dhabi Malayalees community! Let's get your profile set up so other members can find and connect with you.</p><p><a href="{{url}}">Complete your profile &rarr;</a></p>`,
+    default: `<p>Hi {{name}},</p><p>Welcome to the Abu Dhabi Malayalees community! Please complete your profile.</p><p><a href="{{url}}">Complete your profile &rarr;</a></p>`,
   },
   {
     key: 'email_template:profile_incomplete_subject',

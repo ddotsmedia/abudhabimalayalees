@@ -1,3 +1,4 @@
+import { publicMemberWhere } from '@/lib/member-privacy';
 import { and, eq, gte, inArray, isNull, or } from 'drizzle-orm';
 import type { db as Db } from '@/server/db';
 import { members, jobs, businesses, events, posts, classifieds, feedItems } from '@/server/db/schema';
@@ -21,7 +22,6 @@ import {
 const CANDIDATES_PER_TYPE = 40;
 const FEED_SIZE = 50;
 
-const publicMemberWhere = and(eq(members.showOnDirectory, true), eq(members.isPubliclyVisible, true), eq(members.profileVisibility, 'public'));
 
 type FeedType = 'job' | 'business' | 'event' | 'post' | 'classified' | 'announcement';
 

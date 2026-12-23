@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import type { inferRouterOutputs } from '@trpc/server';
-import { Search as SearchIcon, Loader2, Building2, Briefcase, User } from 'lucide-react';
+import { Search as SearchIcon, Loader2, Building2, Briefcase } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { isAlgoliaConfiguredClient, ALGOLIA_CLIENT_INDICES } from '@/lib/algolia-client';
@@ -155,7 +155,7 @@ export function GlobalSearchTrigger({ variant = 'desktop' }: { variant?: 'deskto
 
   const results = useAlgolia ? (hasQuery ? algoliaResults : null) : nativeQuery.data;
   const loading = useAlgolia ? hasQuery && algoliaResultsQuery !== query : nativeQuery.isFetching;
-  const totalResults = results ? results.businesses.length + results.jobs.length + results.members.length : 0;
+  const totalResults = results ? results.businesses.length + results.jobs.length : 0;
 
   function close() {
     setOpen(false);
@@ -184,7 +184,7 @@ export function GlobalSearchTrigger({ variant = 'desktop' }: { variant?: 'deskto
               autoFocus
               value={rawQuery}
               onChange={(e) => setRawQuery(e.target.value)}
-              placeholder="Search businesses, jobs, members..."
+              placeholder="Search businesses and jobs..."
               className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-foreground/40"
             />
             {loading && <Loader2 className="size-4 shrink-0 animate-spin text-foreground/40" />}
@@ -225,21 +225,6 @@ export function GlobalSearchTrigger({ variant = 'desktop' }: { variant?: 'deskto
                   >
                     <span className="font-medium text-foreground">{j.title}</span>
                     <span className="shrink-0 text-xs text-text-secondary">{j.company}</span>
-                  </Link>
-                ))}
-              </ResultSection>
-            )}
-            {hasQuery && results && results.members.length > 0 && (
-              <ResultSection icon={<User className="size-3.5" />} label="Members">
-                {results.members.map((m) => (
-                  <Link
-                    key={m.id}
-                    href={`/directory/${m.id}`}
-                    onClick={close}
-                    className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm hover:bg-muted"
-                  >
-                    <span className="font-medium text-foreground">{m.name}</span>
-                    {m.occupation && <span className="shrink-0 text-xs text-text-secondary">{m.occupation}</span>}
                   </Link>
                 ))}
               </ResultSection>

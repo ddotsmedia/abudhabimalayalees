@@ -16,7 +16,7 @@ const COLUMNS = [
     title: 'Explore',
     links: [
       { label: 'Home', href: '/' },
-      { label: 'Directory', href: '/directory' },
+      { label: 'Businesses', href: '/business-directory' },
       { label: 'Events', href: '/events' },
       { label: 'News', href: '/news' },
     ],

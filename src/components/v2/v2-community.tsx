@@ -1,12 +1,12 @@
 import Link from 'next/link';
-import { BookOpen, Briefcase, CalendarDays, ChevronLeft, ChevronRight, IdCard, Images, Newspaper, Store, Tag, Users, type LucideIcon } from 'lucide-react';
+import { BookOpen, Briefcase, CalendarDays, ChevronLeft, ChevronRight, IdCard, Images, Newspaper, Store, Tag, type LucideIcon } from 'lucide-react';
 import { getCommunityData, parseMonth, type FeedItem } from '@/components/v2/community-data';
 import { CAT_LABEL, initial } from '@/components/v2/v2-business-card';
 import { v2FontVars } from '@/components/v2/fonts';
 
 const MENU: [string, string, LucideIcon][] = [
   ['Events', '/events', CalendarDays], ['Jobs', '/jobs', Briefcase], ['Businesses', '/business-directory', Store], ['Info Hub', '/info', BookOpen],
-  ['News', '/news', Newspaper], ['Classifieds', '/classifieds', Tag], ['Gallery', '/gallery', Images], ['Members', '/directory', Users], ['LLH card', '/adm-llh-privilege-card', IdCard],
+  ['News', '/news', Newspaper], ['Classifieds', '/classifieds', Tag], ['Gallery', '/gallery', Images], ['LLH card', '/adm-llh-privilege-card', IdCard],
 ];
 const KIND: Record<FeedItem['kind'], { Icon: LucideIcon; tint: string; cta: string }> = {
   News: { Icon: Newspaper, tint: 'bg-[#E6F0FF] text-v2-brand', cta: 'Read more' },
