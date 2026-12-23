@@ -5,7 +5,7 @@ import { v2FontVars } from '@/components/v2/fonts';
 
 const COLS = [
   { title: 'Explore', links: [['Directory', '/directory'], ['Businesses', '/business-directory'], ['Jobs', '/jobs'], ['Events', '/events'], ['Info Hub', '/info'], ['News', '/news']] },
-  { title: 'Community', links: [['Community', '/community'], ['LLH Privilege Card', '/adm-llh-privilege-card'], ['Membership', '/membership'], ['About us', '/about'], ['Contact', '/contact']] },
+  { title: 'Community', links: [['Community', '/community'], ['Group registration', '/adm-group-registration'], ['LLH Privilege Card', '/adm-llh-privilege-card'], ['Membership', '/membership'], ['About us', '/about'], ['Contact', '/contact']] },
   { title: 'Legal', links: [['Privacy policy', '/privacy'], ['Terms of service', '/terms']] },
 ] as const;
 

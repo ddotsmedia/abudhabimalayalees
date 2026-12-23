@@ -13,7 +13,7 @@ type Form = { flow: string; path: string; login?: boolean; personalData: boolean
 const FORMS: Form[] = [
   { flow: 'register', path: '/register', personalData: true, submit: /create account|register|join|sign up/i },
   { flow: 'adm-group', path: '/adm-group-registration', personalData: true, submit: /submit|register|join/i },
-  { flow: 'llh-card', path: '/adm-llh-privilege-card', personalData: true, submit: /^continue$/i },
+  { flow: 'llh-card', path: '/adm-llh-privilege-card', personalData: true, submit: /^submit application$/i },
   { flow: 'business-register', path: '/business-register', login: true, personalData: true, submit: /register|submit|list/i },
   { flow: 'job-posting', path: '/jobs/new', login: true, personalData: true, submit: /post|publish|submit/i },
   { flow: 'classifieds', path: '/classifieds/new', login: true, personalData: true, submit: /post|publish|submit/i },

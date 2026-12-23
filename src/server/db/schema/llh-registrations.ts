@@ -1,5 +1,6 @@
 import { pgTable, uuid, varchar, timestamp } from 'drizzle-orm/pg-core';
 import { llhStatusEnum } from './enums';
+import { admGroupRegistrations } from './adm-group-registrations';
 
 // Registrations of community interest in the LLH hospital-partnership
 // program. No legacy source exists for this — the old site was fully
@@ -19,6 +20,8 @@ export const llhRegistrations = pgTable(
   'llh_registrations',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    // The group member this card application belongs to. Empty for applications made before membership numbers.
+    groupRegistrationId: uuid('group_registration_id').references(() => admGroupRegistrations.id, { onDelete: 'set null' }),
     fullName: varchar('full_name', { length: 200 }).notNull(),
     whatsappNumber: varchar('whatsapp_number', { length: 20 }).notNull(),
     // NOTE: DB column `emirates_id_number` (now nullable, migration 0105) is deliberately absent here: the app no longer

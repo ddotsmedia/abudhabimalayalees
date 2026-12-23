@@ -9,5 +9,5 @@ export const waLink = (message: string) =>
 // with the community team asking to be added.
 export const WHATSAPP_GROUP_URL: string = '';
 
-export const groupJoinLink = () =>
-  WHATSAPP_GROUP_URL || waLink('Hi, I registered for the LLH Privilege Card. Please add me to the WhatsApp group.');
+export const groupJoinLink = (message = 'Hi, I registered for the LLH Privilege Card. Please add me to the WhatsApp group.') =>
+  WHATSAPP_GROUP_URL || waLink(message);

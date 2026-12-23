@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   description: 'Exclusive healthcare benefits for Abu Dhabi Malayalees.',
 };
 
-const FACTS = ['Free to register', 'One card per family', 'Discounts as per hospital policy'] as const;
+const FACTS = ['Free for group members', 'One card per family', 'Discounts as per hospital policy'] as const;
 
 // 2027 redesign: navy, gold and LLH blue are taken from the card emblem and are specific to this page.
 export default function LlhRegistrationPage() {
@@ -53,7 +53,7 @@ export default function LlhRegistrationPage() {
                 LLH Privilege Card 2027
               </h1>
               <p className="mx-auto mt-4 max-w-[46ch] text-[#c9d0ec] md:mx-0 md:text-lg">
-                Healthcare benefits for Abu Dhabi Malayalees. Register once and your whole family is covered by one card.
+                Healthcare benefits for Abu Dhabi Malayalees. Apply with your membership number. One card covers your whole family.
               </p>
               <ul className="mt-6 flex flex-wrap justify-center gap-x-7 gap-y-2.5 text-[15px] md:justify-start">
                 {FACTS.map((fact) => (
