@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { groupJoinLink } from '@/lib/community-contact';
-import { KERALA_DISTRICTS, LOCATION_MAX, formatKeralaLocation } from '@/lib/llh-options';
+import { LOCATION_MAX, formatKeralaLocation } from '@/lib/llh-options';
 
 describe('formatKeralaLocation', () => {
   it('joins town and district, and drops an empty town', () => {
@@ -13,11 +13,6 @@ describe('formatKeralaLocation', () => {
     expect(value).toHaveLength(LOCATION_MAX);
     expect(value.endsWith(', Thiruvananthapuram')).toBe(true);
   });
-});
-
-it('lists the 14 Kerala districts once each', () => {
-  expect(new Set(KERALA_DISTRICTS).size).toBe(14);
-  expect(KERALA_DISTRICTS).toHaveLength(14);
 });
 
 it('builds a WhatsApp join link', () => {

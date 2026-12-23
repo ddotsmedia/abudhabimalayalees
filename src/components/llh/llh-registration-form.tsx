@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { ConsentCheckbox } from '@/components/consent-checkbox';
-import { FIELD, FIELD_LABEL, FieldError, PANEL, PRIMARY, WhatsappField } from '@/components/registration/fields';
+import { CONSENT_ERROR, ConsentText, FIELD, FIELD_LABEL, FieldError, PANEL, PRIMARY, WHATSAPP_ERROR, WhatsappField, serverError } from '@/components/registration/fields';
 import { groupJoinLink } from '@/lib/community-contact';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { MEMBER_STORAGE_KEY, formatMemberNo, parseMemberNo } from '@/lib/member-number';
@@ -17,9 +17,9 @@ import { MEMBER_STORAGE_KEY, formatMemberNo, parseMemberNo } from '@/lib/member-
 // Only group members can apply. Name and places come from the member's group registration on the server.
 // The eligibility ticks are a self-check in the browser; they are never sent or stored.
 const ELIGIBILITY = [
-  'I have an Abu Dhabi residence visa',
-  'I have an Emirates ID',
-  'I have valid health insurance',
+  'എനിക്ക് അബുദാബി റെസിഡൻസ് വിസയുണ്ട്',
+  'എനിക്ക് എമിറേറ്റ്സ് ഐഡിയുണ്ട്',
+  'എനിക്ക് സാധുവായ ആരോഗ്യ ഇൻഷുറൻസുണ്ട്',
 ] as const;
 
 type FieldKey = 'memberNo' | 'whatsapp' | 'eligibility' | 'consent';
@@ -64,10 +64,10 @@ export function LlhRegistrationForm() {
     if (submit.isPending) return;
     const whatsappNumber = `+971${whatsappDigits}`;
     const found: Errors = {};
-    if (!parseMemberNo(memberNo)) found.memberNo = 'Enter your membership number, such as ADM-00012.';
-    if (!normalizeUaeWhatsapp(whatsappNumber)) found.whatsapp = 'Enter a UAE mobile number, such as 50 123 4567.';
-    if (!eligible.every(Boolean)) found.eligibility = "Tick all three to continue. If one doesn't apply, message us on WhatsApp.";
-    if (!consent) found.consent = 'Please accept the Privacy Policy to continue.';
+    if (!parseMemberNo(memberNo)) found.memberNo = 'മെമ്പർഷിപ്പ് നമ്പർ നൽകുക. ഉദാഹരണം: ADM-00012.';
+    if (!normalizeUaeWhatsapp(whatsappNumber)) found.whatsapp = WHATSAPP_ERROR;
+    if (!eligible.every(Boolean)) found.eligibility = 'തുടരാൻ മൂന്നും ടിക്ക് ചെയ്യുക. ഏതെങ്കിലും ബാധകമല്ലെങ്കിൽ വാട്സ്ആപ്പിൽ ഞങ്ങൾക്ക് മെസ്സേജ് അയയ്ക്കുക.';
+    if (!consent) found.consent = CONSENT_ERROR;
     setErrors(found);
     const first = (Object.keys(found) as FieldKey[])[0];
     if (first) {
@@ -88,21 +88,21 @@ export function LlhRegistrationForm() {
         ) : (
           <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
             <p className="rounded-[10px] bg-[#eaf2fd] px-4 py-3 text-[15px] font-medium text-[#0a3a7c]">
-              Applications will be approved after verification by Abudhabi Malayalees admin team.
+              അബുദാബി മലയാളീസ് അഡ്മിൻ ടീം പരിശോധിച്ച ശേഷം അപേക്ഷകൾ അംഗീകരിക്കും.
             </p>
-            <h2 className={heading}>Apply with your membership number</h2>
+            <h2 className={heading}>മെമ്പർഷിപ്പ് നമ്പർ ഉപയോഗിച്ച് അപേക്ഷിക്കുക</h2>
             <div className="flex flex-col gap-3 rounded-xl border border-[#f2c14e] bg-[#fff9e8] p-4 text-[#1b1b3a] sm:flex-row sm:items-center sm:justify-between">
               <p className="text-[15px]">
-                <strong className="block">No number yet, or lost it?</strong>
-                Register as a group member first. It&apos;s free.
+                <strong className="block">നമ്പർ ഇല്ലേ, അതോ മറന്നുപോയോ?</strong>
+                ആദ്യം ഗ്രൂപ്പ് അംഗമായി രജിസ്റ്റർ ചെയ്യുക. സൗജന്യമാണ്.
               </p>
               <Link href="/adm-group-registration" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-[#04042b] px-4 text-[15px] font-semibold text-white hover:bg-[#0a2f7c]">
-                Get my number
+                നമ്പർ നേടുക
               </Link>
             </div>
 
             <div>
-              <Label htmlFor="memberNo" className={FIELD_LABEL}>Membership number</Label>
+              <Label htmlFor="memberNo" className={FIELD_LABEL}>മെമ്പർഷിപ്പ് നമ്പർ</Label>
               <Input
                 id="memberNo"
                 autoComplete="off"
@@ -128,12 +128,12 @@ export function LlhRegistrationForm() {
                 clearError('whatsapp');
               }}
               error={errors.whatsapp}
-              hint="The same number you used for your group registration."
+              hint="ഗ്രൂപ്പ് രജിസ്ട്രേഷനിൽ നൽകിയ അതേ നമ്പർ."
             />
 
             <fieldset aria-describedby={errors.eligibility ? 'eligibility-err' : undefined}>
-              <legend className="mb-1.5 text-[15px] font-semibold text-foreground">Check you can apply</legend>
-              <p className="mb-2.5 text-[13px] text-text-secondary">Tick all three. We don&apos;t ask for any ID numbers.</p>
+              <legend className="mb-1.5 text-[15px] font-semibold text-foreground">അപേക്ഷിക്കാൻ യോഗ്യതയുണ്ടോ?</legend>
+              <p className="mb-2.5 text-[13px] text-text-secondary">മൂന്നും ടിക്ക് ചെയ്യുക. ഐഡി നമ്പറുകൾ ഞങ്ങൾ ചോദിക്കില്ല.</p>
               <div className="flex flex-col gap-2.5">
                 {ELIGIBILITY.map((text, i) => (
                   <label
@@ -171,11 +171,12 @@ export function LlhRegistrationForm() {
                 clearError('consent');
               }}
               error={errors.consent}
-              purpose="to process my Privilege Card registration"
-            />
-            {submit.error && <p role="alert" className="text-sm text-error">{submit.error.message}</p>}
+            >
+              <ConsentText purpose="പ്രിവിലേജ് കാർഡ് അപേക്ഷയ്ക്കായി" />
+            </ConsentCheckbox>
+            {submit.error && <p role="alert" className="text-sm text-error">{serverError(submit.error.data?.code)}</p>}
             <Button type="submit" disabled={submit.isPending} className={cn(PRIMARY, 'sm:self-start')}>
-              {submit.isPending ? 'Submitting…' : 'Submit application'}
+              {submit.isPending ? 'അയയ്ക്കുന്നു…' : 'അപേക്ഷ അയയ്ക്കുക'}
             </Button>
           </form>
         )}
@@ -185,11 +186,11 @@ export function LlhRegistrationForm() {
         <div className="mx-auto w-full max-w-[380px]">
           <SampleCard />
           <p className="mt-2 text-center text-[13px] text-text-secondary md:text-left">
-            Sample only. Your real card comes after approval.
+            ഇത് മാതൃക മാത്രം. അംഗീകാരത്തിന് ശേഷം യഥാർത്ഥ കാർഡ് ലഭിക്കും.
           </p>
         </div>
         <div className={cn(PANEL, 'hidden p-[22px] md:block')}>
-          <h2 className="mb-3.5 font-heading text-[1.1875rem] font-semibold text-foreground">How it works</h2>
+          <h2 className="mb-3.5 font-heading text-[1.1875rem] font-semibold text-foreground">എങ്ങനെ അപേക്ഷിക്കാം</h2>
           <Timeline />
         </div>
       </aside>
@@ -210,17 +211,17 @@ function SampleCard() {
           <p className="mt-1 text-xs font-medium text-[#c9d0ec]">Privilege Card</p>
         </div>
       </div>
-      <p className="truncate text-lg font-semibold">Your name</p>
+      <p className="truncate text-lg font-semibold">നിങ്ങളുടെ പേര്</p>
     </div>
   );
 }
 
 function Timeline({ done = 0 }: { done?: number }) {
   const items = [
-    ['Join the group', 'Register free and get your number'],
-    ['Apply for the card', 'Use your membership number'],
-    ['Verification and approval', 'By Abudhabi Malayalees admin team'],
-    ['WhatsApp update', 'Shared in our WhatsApp group'],
+    ['ഗ്രൂപ്പിൽ ചേരുക', 'സൗജന്യമായി രജിസ്റ്റർ ചെയ്ത് നമ്പർ നേടുക'],
+    ['കാർഡിന് അപേക്ഷിക്കുക', 'മെമ്പർഷിപ്പ് നമ്പർ ഉപയോഗിക്കുക'],
+    ['പരിശോധനയും അംഗീകാരവും', 'അബുദാബി മലയാളീസ് അഡ്മിൻ ടീം'],
+    ['വാട്സ്ആപ്പ് അറിയിപ്പ്', 'ഞങ്ങളുടെ വാട്സ്ആപ്പ് ഗ്രൂപ്പിൽ അറിയിക്കും'],
   ] as const;
   return (
     <ol>
@@ -240,7 +241,7 @@ function Timeline({ done = 0 }: { done?: number }) {
 }
 
 function SuccessPanel({ headingRef, headingClass }: { headingRef: RefObject<HTMLHeadingElement | null>; headingClass: string }) {
-  const [shareLabel, setShareLabel] = useState('Share with a friend');
+  const [shareLabel, setShareLabel] = useState('സുഹൃത്തുക്കളുമായി പങ്കിടുക');
 
   const share = async () => {
     const url = `${window.location.origin}${window.location.pathname}`;
@@ -251,17 +252,17 @@ function SuccessPanel({ headingRef, headingClass }: { headingRef: RefObject<HTML
     }
     try {
       await navigator.clipboard.writeText(url);
-      setShareLabel('Link copied');
+      setShareLabel('ലിങ്ക് കോപ്പി ചെയ്തു');
     } catch {
-      setShareLabel("Couldn't copy the link");
+      setShareLabel('ലിങ്ക് കോപ്പി ചെയ്യാൻ കഴിഞ്ഞില്ല');
     }
   };
 
-  const wide = 'h-12 w-full text-base font-semibold';
+  const wide = 'h-auto min-h-12 w-full py-2.5 text-center text-base font-semibold whitespace-normal';
   return (
     <div>
-      <h2 ref={headingRef} tabIndex={-1} className={headingClass}>Application received</h2>
-      <p className="mt-1.5 text-text-secondary">Thank you. Join our WhatsApp group for further updates.</p>
+      <h2 ref={headingRef} tabIndex={-1} className={headingClass}>അപേക്ഷ ലഭിച്ചു</h2>
+      <p className="mt-1.5 text-text-secondary">നന്ദി. കൂടുതൽ വിവരങ്ങൾക്കായി ഞങ്ങളുടെ വാട്സ്ആപ്പ് ഗ്രൂപ്പിൽ ചേരുക.</p>
       <div className="mt-6 mb-7 flex flex-col gap-2.5">
         <a
           href={groupJoinLink()}
@@ -269,16 +270,16 @@ function SuccessPanel({ headingRef, headingClass }: { headingRef: RefObject<HTML
           rel="noopener noreferrer"
           className={cn(buttonVariants(), wide, 'bg-[#137a3d] text-white hover:bg-[#0f6231]')}
         >
-          Join our WhatsApp group
+          വാട്സ്ആപ്പ് ഗ്രൂപ്പിൽ ചേരുക
         </a>
         <a href="/api/contact-card" download className={cn(buttonVariants({ variant: 'outline' }), wide)}>
-          Save our number
+          ഞങ്ങളുടെ നമ്പർ സേവ് ചെയ്യുക
         </a>
         <Button type="button" variant="outline" onClick={share} className={wide}>
           <span aria-live="polite">{shareLabel}</span>
         </Button>
       </div>
-      <h3 className="mb-3.5 font-heading text-[1.1875rem] font-semibold text-foreground">What happens next</h3>
+      <h3 className="mb-3.5 font-heading text-[1.1875rem] font-semibold text-foreground">ഇനി എന്ത്?</h3>
       <Timeline done={2} />
     </div>
   );
