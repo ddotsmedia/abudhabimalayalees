@@ -17,7 +17,6 @@ const NAV = [
   { label: 'Info Hub', href: '/info' },
 ];
 const MORE = [
-  { label: 'Group registration', href: '/adm-group-registration' },
   { label: 'LLH Privilege Card', href: '/adm-llh-privilege-card' },
   { label: 'Members', href: '/directory' },
   { label: 'News', href: '/news' },
@@ -86,13 +85,20 @@ export function V2Header() {
     </Link>
   ) : (
     <>
-      <Link href="/login" className="inline-flex min-h-11 items-center justify-center rounded-[10px] border border-[#cbd3e3] px-[18px] text-sm font-semibold text-v2-ink">
+      <Link href="/login" className="inline-flex whitespace-nowrap min-h-11 items-center justify-center rounded-[10px] border border-[#cbd3e3] px-[18px] text-sm font-semibold text-v2-ink">
         Log in
       </Link>
-      <Link href="/register" className="inline-flex min-h-11 items-center justify-center rounded-[10px] bg-v2-brand px-[18px] text-sm font-semibold text-white hover:bg-v2-brand-hover">
-        Join free
+      <Link href="/register" className="inline-flex whitespace-nowrap max-xl:lg:hidden min-h-11 items-center justify-center rounded-[10px] bg-v2-brand px-[18px] text-sm font-semibold text-white hover:bg-v2-brand-hover">
+        Sign up
       </Link>
     </>
+  );
+
+  // The main thing visitors come for, so it is always on screen: a button on desktop, first in the phone menu.
+  const joinGroup = (
+    <Link href="/adm-group-registration" className="inline-flex min-h-11 items-center justify-center rounded-[10px] bg-v2-gold px-[18px] text-sm font-semibold whitespace-nowrap text-v2-navy hover:brightness-105">
+      Join group
+    </Link>
   );
 
   const logo = (
@@ -118,9 +124,9 @@ export function V2Header() {
       </div>
 
       {/* desktop */}
-      <div className="v2-wrap hidden min-h-[76px] items-center gap-8 lg:flex">
+      <div className="v2-wrap hidden min-h-[76px] items-center gap-5 lg:flex xl:gap-8">
         {logo}
-        <nav aria-label="Main" className="flex flex-1 items-center gap-6 text-[15px] font-medium whitespace-nowrap">
+        <nav aria-label="Main" className="flex flex-1 items-center gap-3.5 text-sm xl:gap-6 xl:text-[15px] font-medium whitespace-nowrap">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} aria-current={active(n.href) ? 'page' : undefined} className={`inline-flex min-h-11 items-center border-b-2 ${active(n.href) ? 'border-v2-brand text-v2-brand' : 'border-transparent text-v2-ink hover:text-v2-brand'}`}>
               {n.label}
@@ -143,6 +149,7 @@ export function V2Header() {
           <Link href="/search" aria-label="Search" className="grid size-11 place-items-center rounded-[10px] hover:bg-v2-ground">
             <Search className="size-5" aria-hidden="true" />
           </Link>
+          {joinGroup}
           {authLinks}
         </div>
       </div>
@@ -155,6 +162,7 @@ export function V2Header() {
             <button type="button" aria-label="Close menu" onClick={close} className="ml-auto grid size-11 place-items-center rounded-[10px] text-v2-ink">
               <X className="size-6" aria-hidden="true" />
             </button>
+            {joinGroup}
             <nav aria-label="Main" className="flex flex-col">
               {[...NAV, ...MORE].map((n) => (
                 <Link key={n.href} href={n.href} aria-current={active(n.href) ? 'page' : undefined} className={`flex min-h-11 items-center border-b border-v2-line text-base font-medium ${active(n.href) ? 'text-v2-brand' : 'text-v2-ink'}`}>
