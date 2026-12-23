@@ -6,7 +6,6 @@ import { siteSettings } from '@/server/db/schema';
 import { setSetting } from '@/lib/settings';
 import { SETTINGS_MANIFEST } from '@/lib/settings-manifest';
 import { redis } from '@/lib/redis';
-import { revalidatePath } from 'next/cache';
 
 // Admin Panel Upgrade — /admin/settings. Every editable key is fixed
 // (SETTINGS_MANIFEST), not an arbitrary-key editor, so `updateSetting`
@@ -51,7 +50,6 @@ export const adminSettingsRouter = createTRPCRouter({
     }
 
     await setSetting(def.key, input.value, def.category, ctx.userId);
-    if (def.key === 'site_config:ui_version') revalidatePath('/', 'layout');
     return { success: true };
   }),
 
@@ -61,7 +59,6 @@ export const adminSettingsRouter = createTRPCRouter({
 
     await ctx.db.delete(siteSettings).where(eq(siteSettings.key, input.key));
     await redis.del(`site-setting:${input.key}`);
-    if (def.key === 'site_config:ui_version') revalidatePath('/', 'layout');
     return { success: true };
   }),
 });

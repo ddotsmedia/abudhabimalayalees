@@ -195,12 +195,10 @@ test.describe('healthcare', () => {
     const [s] = await sql`insert into specialties (slug, name) values (${'audit-' + Date.now()}, 'Audit') returning id`;
     const slug = `audit-doc-${Date.now()}`;
     await sql`insert into doctors (slug, name, specialty_id, status, verified_at) values (${slug}, 'Audit Doc', ${s.id}, 'published', now())`;
-    await page.context().addCookies([{ name: 'ui_preview', value: 'v2', url: BASE }]);
     const res = await page.goto(`${BASE}/healthcare/doctors/${slug}`);
     expect(res?.status(), 'doctor profile route is a 404').toBe(200);
   });
   test('healthcare :: d :: the directory lists a seeded published doctor (v2)', async ({ page }) => {
-    await page.context().addCookies([{ name: 'ui_preview', value: 'v2', url: BASE }]);
     const logs: string[] = [];
     page.on('console', (m) => { if (m.type() === 'error') logs.push(m.text().slice(0, 200)); });
     page.on('pageerror', (e) => logs.push('pageerror ' + e.message.slice(0, 200)));

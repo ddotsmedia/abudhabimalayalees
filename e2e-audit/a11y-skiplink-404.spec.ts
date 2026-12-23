@@ -10,12 +10,12 @@ test.describe('r2', () => {
     });
   }
   const PAGES = ['/', '/about', '/jobs', '/classifieds', '/events', '/news', '/search', '/business-directory', '/directory', '/login', '/contact', '/privacy', '/terms'];
-  for (const ui of ['v1', 'v2']) {
+  {
     for (const p of PAGES) {
-      test(`r2 :: skip link works on ${p} (${ui})`, async ({ browser }) => {
+      test(`r2 :: skip link works on ${p}`, async ({ browser }) => {
         const ctx = await browser.newContext();
         const page = await ctx.newPage();
-        await page.goto(`${BASE}${p}${ui === 'v2' ? '?ui=v2' : ''}`, { waitUntil: 'load' });
+        await page.goto(`${BASE}${p}`, { waitUntil: 'load' });
         await page.keyboard.press('Tab');
         const link = page.locator('a[href="#main-content"]').first();
         await expect(link).toBeFocused();

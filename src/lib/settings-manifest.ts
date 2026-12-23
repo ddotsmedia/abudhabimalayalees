@@ -27,18 +27,6 @@ export const SETTINGS_MANIFEST: SettingDefinition[] = [
     default: '',
   },
   {
-    key: 'site_config:ui_version',
-    category: 'site_config',
-    label: 'Site design',
-    description: 'Which design visitors see. Takes effect immediately, no deploy. (?ui=v1 / ?ui=v2 on any URL previews either for 7 days.)',
-    type: 'select',
-    default: 'v1',
-    options: [
-      { value: 'v1', label: 'Current design (v1)' },
-      { value: 'v2', label: 'New design (v2)' },
-    ],
-  },
-  {
     key: 'site_config:tagline',
     category: 'site_config',
     label: 'Site tagline',

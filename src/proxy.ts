@@ -19,14 +19,11 @@ function matchesPrefix(pathname: string, prefixes: string[]) {
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // UI preview switch: ?ui=v1|v2 sets a 7-day cookie, then redirects to the same URL without the param
-  const ui = request.nextUrl.searchParams.get('ui');
-  if (ui === 'v1' || ui === 'v2') {
+  // Old preview links (?ui=v1, ?ui=v2) go to the plain page: everyone sees the same design now
+  if (request.nextUrl.searchParams.has('ui')) {
     const clean = request.nextUrl.clone();
     clean.searchParams.delete('ui');
-    const res = NextResponse.redirect(clean);
-    res.cookies.set('ui_preview', ui, { maxAge: 60 * 60 * 24 * 7, path: '/', sameSite: 'lax', secure: true });
-    return res;
+    return NextResponse.redirect(clean);
   }
   if (!matchesPrefix(pathname, PROTECTED_PREFIXES)) return NextResponse.next();
 
