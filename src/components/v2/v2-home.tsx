@@ -74,9 +74,12 @@ export async function V2Home() {
           <Image src="/llh-emblem-2027.jpg" alt="" width={150} height={150} className="size-[130px] shrink-0 rounded-full md:size-[150px]" />
           <div className="flex-1">
             <h2 className="v2-head text-2xl font-bold md:text-[28px]">LLH Privilege Card 2027</h2>
-            <p className="mt-2 max-w-xl text-[#c9d0ec]">One free card for your whole family, with discounts as per hospital policy.</p>
+            <p className="mt-2 max-w-xl text-[#c9d0ec]">One free card for your whole family, with discounts as per hospital policy. Join Abudhabi Malayalees first to get your membership number, then apply for the card.</p>
           </div>
-          <Link href="/adm-llh-privilege-card" className="inline-flex min-h-12 items-center rounded-[10px] bg-v2-gold px-6 font-semibold text-v2-navy hover:brightness-105">Register free</Link>
+          <div className="flex w-full flex-col gap-3 sm:w-auto">
+            <Link href="/adm-group-registration" className="inline-flex min-h-12 items-center justify-center rounded-[10px] bg-v2-gold px-6 font-semibold text-v2-navy hover:brightness-105">Join Abudhabi Malayalees</Link>
+            <Link href="/adm-llh-privilege-card" className="inline-flex min-h-12 items-center justify-center rounded-[10px] border border-white/40 px-6 font-semibold text-white hover:bg-white/10">Apply for the card</Link>
+          </div>
         </div>
       </section>
 
