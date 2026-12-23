@@ -170,10 +170,9 @@ export function AdmGroupRegistrationForm() {
             clearError('profession');
           }}
           aria-invalid={!!errors.profession}
-          aria-describedby={errors.profession ? 'profession-err profession-hint' : 'profession-hint'}
+          aria-describedby={errors.profession ? 'profession-err' : undefined}
           className={FIELD}
         />
-        <p id="profession-hint" className="mt-1.5 text-[13px] text-text-secondary">ജോലിയുണ്ടെങ്കിൽ ഏത് ജോലിയാണെന്ന് എഴുതുക.</p>
         <FieldError id="profession-err">{errors.profession}</FieldError>
       </div>
 
