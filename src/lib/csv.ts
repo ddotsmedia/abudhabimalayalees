@@ -6,11 +6,13 @@
 // too, so the helpers are safe to use for every cell.
 
 const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+// "+" and digits only is a phone number: it cannot run anything, and a quote in front would break the number.
+const PHONE = /^\+\d{7,15}$/;
 
 // Neutralise a raw string for use as a spreadsheet cell. Does not add CSV
 // quoting — use with a CSV library (e.g. Papa.unparse) or `escapeCsvCell`.
 export function neutralizeCsvFormula(value: string): string {
-  return FORMULA_TRIGGER.test(value) ? `'${value}` : value;
+  return FORMULA_TRIGGER.test(value) && !PHONE.test(value) ? `'${value}` : value;
 }
 
 // One CSV cell: null/undefined become empty, Dates become ISO strings,

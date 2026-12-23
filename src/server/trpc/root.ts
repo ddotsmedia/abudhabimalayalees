@@ -36,6 +36,7 @@ import { adminAnalyticsRouter } from '@/server/trpc/routers/admin-analytics';
 import { adminAuditRouter } from '@/server/trpc/routers/admin-audit';
 import { adminNewsletterRouter } from '@/server/trpc/routers/admin-newsletter';
 import { adminReportsRouter } from '@/server/trpc/routers/admin-reports';
+import { adminExportsRouter } from '@/server/trpc/routers/admin-exports';
 import { adminSettingsRouter } from '@/server/trpc/routers/admin-settings';
 import { professionsRouter } from '@/server/trpc/routers/professions';
 import { seoRouter } from '@/server/trpc/routers/seo';
@@ -87,6 +88,7 @@ export const appRouter = createTRPCRouter({
   adminAudit: adminAuditRouter,
   adminNewsletter: adminNewsletterRouter,
   adminReports: adminReportsRouter,
+  adminExports: adminExportsRouter,
   adminSettings: adminSettingsRouter,
   professions: professionsRouter,
   seo: seoRouter,

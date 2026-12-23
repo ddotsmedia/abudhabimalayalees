@@ -55,7 +55,7 @@ export const llhRegistrationsRouter = createTRPCRouter({
       if (!whatsappNumber) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'Enter a UAE mobile number as 050 123 4567 or +971 50 123 4567.',
+          message: 'Enter the WhatsApp number as +9715xxxxxxxx.',
         });
       }
 

@@ -25,14 +25,12 @@ export function AdmGroupRegistrationForm() {
   const submit = trpc.admGroupRegistrations.create.useMutation();
   const [errors, setErrors] = useState<Errors>({});
   const [fullName, setFullName] = useState('');
-  const [whatsappDigits, setWhatsappDigits] = useState('');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
   const [area, setArea] = useState('');
   const [district, setDistrict] = useState('');
   const [town, setTown] = useState('');
   const [profession, setProfession] = useState('');
   const [consent, setConsent] = useState(false);
-
-  const whatsappNumber = `+971${whatsappDigits}`;
   const uaeLocation = plain(area);
   const keralaLocation = formatKeralaLocation(plain(town), plain(district));
   const clearError = (key: FieldKey) => setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
@@ -61,7 +59,7 @@ export function AdmGroupRegistrationForm() {
       {
         onSuccess: ({ memberNo }) => {
           try {
-            sessionStorage.setItem(MEMBER_STORAGE_KEY, JSON.stringify({ memberNo, whatsappDigits }));
+            sessionStorage.setItem(MEMBER_STORAGE_KEY, JSON.stringify({ memberNo, whatsappNumber }));
           } catch {
             // Storage can be blocked; the person then types the number on the card form.
           }
@@ -97,9 +95,9 @@ export function AdmGroupRegistrationForm() {
       </div>
 
       <WhatsappField
-        digits={whatsappDigits}
+        value={whatsappNumber}
         onChange={(d) => {
-          setWhatsappDigits(d);
+          setWhatsappNumber(d);
           clearError('whatsapp');
         }}
         error={errors.whatsapp}

@@ -13,3 +13,16 @@ export function normalizeUaeWhatsapp(raw: string): string | null {
   const local = /^05[02-8]\d{7}$/;
   return local.test(compact) ? `+971${compact.slice(1)}` : null;
 }
+
+/**
+ * Keeps a WhatsApp box in the one format we store, +9715XXXXXXXX, while the person types.
+ * 050…, 50…, 971…, 00971… and pasted numbers with spaces all turn into it.
+ */
+export function formatWhatsappInput(raw: string): string {
+  let d = raw.replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  d = d.replace(/^(?:971)?0?5/, '9715');
+  if (!d) return raw.trim().startsWith('+') ? '+' : '';
+  // A lone 0 may be the start of 05… or 00971…, so it waits for the next digit.
+  return d.startsWith('0') ? d.slice(0, 5) : `+${d.slice(0, 12)}`;
+}
