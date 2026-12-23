@@ -81,7 +81,7 @@ export function AdminAdmGroupRegistrationsManager() {
     <div className="px-4 py-8 sm:px-6 sm:py-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">ADM Group Registrations</h1>
+          <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Group Members</h1>
           <p className="mt-1 text-sm text-text-secondary">{data ? `${data.total} total` : 'Loading...'}</p>
         </div>
         <Button variant="outline" onClick={exportCsv} disabled={exporting}>
@@ -108,8 +108,8 @@ export function AdminAdmGroupRegistrationsManager() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="w-full sm:w-48">
-            <SelectValue />
+          <SelectTrigger aria-label="Filter by status" className="w-full sm:w-48">
+            <SelectValue>{(v: string) => (v === 'all' ? 'All statuses' : STATUS_LABELS[v as (typeof STATUS_VALUES)[number]])}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
@@ -154,8 +154,8 @@ export function AdminAdmGroupRegistrationsManager() {
                   value={r.status}
                   onValueChange={(v) => v && updateStatus.mutate({ id: r.id, status: v as (typeof STATUS_VALUES)[number] })}
                 >
-                  <SelectTrigger className="h-8 w-36">
-                    <SelectValue />
+                  <SelectTrigger aria-label={`Status of ${r.fullName}`} className="h-8 w-36">
+                    <SelectValue>{(v: string) => STATUS_LABELS[v as (typeof STATUS_VALUES)[number]]}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {STATUS_VALUES.map((s) => (

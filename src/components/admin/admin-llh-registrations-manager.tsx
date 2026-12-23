@@ -106,8 +106,8 @@ export function AdminLlhRegistrationsManager() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="w-full sm:w-48">
-            <SelectValue />
+          <SelectTrigger aria-label="Filter by status" className="w-full sm:w-48">
+            <SelectValue>{(v: string) => (v === 'all' ? 'All statuses' : STATUS_LABELS[v as (typeof STATUS_VALUES)[number]])}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
@@ -152,8 +152,8 @@ export function AdminLlhRegistrationsManager() {
                   value={r.status}
                   onValueChange={(v) => v && updateStatus.mutate({ id: r.id, status: v as (typeof STATUS_VALUES)[number] })}
                 >
-                  <SelectTrigger className="h-8 w-36">
-                    <SelectValue />
+                  <SelectTrigger aria-label={`Status of ${r.fullName}`} className="h-8 w-36">
+                    <SelectValue>{(v: string) => STATUS_LABELS[v as (typeof STATUS_VALUES)[number]]}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {STATUS_VALUES.map((s) => (

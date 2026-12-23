@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Download, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -29,6 +30,7 @@ function logPwaEvent(body: Record<string, unknown>) {
 export function PwaInstallTracker() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  const pathname = usePathname();
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -81,7 +83,7 @@ export function PwaInstallTracker() {
     setDeferredPrompt(null);
   };
 
-  if (!deferredPrompt || dismissed) return null;
+  if (!deferredPrompt || dismissed || pathname?.startsWith('/admin')) return null;
 
   return (
     <div className="fixed inset-x-4 bottom-4 z-50 flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 shadow-lg sm:inset-x-auto sm:right-4 sm:max-w-sm">

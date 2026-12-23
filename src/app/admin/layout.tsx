@@ -3,8 +3,9 @@ import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { Toaster } from 'sonner';
 import { auth } from '@/lib/auth';
-import { AdminSidebar } from '@/components/admin/admin-sidebar';
+import { AdminSidebar, AdminTopbar } from '@/components/admin/admin-sidebar';
 import { AdminCommandPalette } from '@/components/admin/command-palette';
+import { v2FontVars } from '@/components/v2/fonts';
 import { AdminLiveSync } from '@/components/admin/admin-live-sync';
 
 // SEO Phase 1.1 task 2 — ONE shared metadata entry covering all 15
@@ -40,9 +41,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   return (
-    <div className="flex min-h-screen flex-col sm:flex-row">
+    <div className={`${v2FontVars} admin-ui flex min-h-screen`}>
       <AdminSidebar />
-      <main className="min-w-0 flex-1 bg-background">{children}</main>
+      <div className="flex min-w-0 flex-1 flex-col bg-background">
+        <AdminTopbar name={session.user.name} email={session.user.email} />
+        <main className="min-w-0 flex-1">{children}</main>
+      </div>
       {/* Admin Panel Upgrade V2 — layered on top of the real auth gate
           above, not a replacement for it. Toaster/CommandPalette are
           both 'use client' components imported into this server

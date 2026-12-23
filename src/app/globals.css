@@ -260,7 +260,8 @@
 
 /* UI v2 — pages that keep their existing markup (forms, login, members, news, info hub, admin…) take the v2 colours,
    fonts and corners from these variables, so the whole site matches when v2 is on. Nothing here applies to v1. */
-html[data-ui='v2'] {
+html[data-ui='v2'],
+html:has(.admin-ui) {
   --background: #f6f7fb;
   --foreground: #0f172a;
   --card-foreground: #0f172a;
@@ -283,7 +284,14 @@ html[data-ui='v2'] {
   --destructive: #b42318;
   --font-playfair: var(--v2-head), system-ui, sans-serif;
 }
-html[data-ui='v2'] .font-heading {
+html:has(.admin-ui) {
+  --font-playfair: var(--font-inter), system-ui, sans-serif;
+}
+.admin-ui {
+  --font-playfair: var(--v2-head), system-ui, sans-serif;
+}
+html[data-ui='v2'] .font-heading,
+html:has(.admin-ui) .font-heading {
   font-weight: 700;
 }
 /* Page title strip on list pages: same look as the v2 Businesses page. */
