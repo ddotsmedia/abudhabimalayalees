@@ -1,8 +1,6 @@
 import { pageMetadata } from '@/lib/page-metadata';
-import { redirect } from 'next/navigation';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
-import { getUiVersion } from '@/lib/ui-version';
 import { parseHcParams } from '@/components/v2/healthcare-data';
 import { V2Healthcare } from '@/components/v2/v2-healthcare';
 
@@ -14,7 +12,6 @@ export const metadata = pageMetadata({
 
 export default async function HealthcarePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   // v1 has no healthcare section: keep its existing behaviour (healthcare business category)
-  if ((await getUiVersion()) !== 'v2') redirect('/business-directory?category=healthcare');
   return (
     <>
       <SiteHeader />

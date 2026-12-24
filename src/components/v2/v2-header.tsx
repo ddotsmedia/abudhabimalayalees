@@ -3,8 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, Menu, Search, X } from 'lucide-react';
+import { ChevronDown, LogOut, Menu, Search, X } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
+import { AccountMenu, accountLinks, useSignOut } from '@/components/auth/account-menu';
+import { NotificationBell } from '@/components/notifications/notification-bell';
+import { NotificationToastLayer } from '@/components/notifications/notification-toast-layer';
+import { PresenceHeartbeat } from '@/components/presence-heartbeat';
 import { BrandTile } from '@/components/v2/v2-brand';
 import { v2FontVars } from '@/components/v2/fonts';
 
@@ -30,6 +34,7 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input,select,textarea,[tabinde
 export function V2Header() {
   const pathname = usePathname();
   const { data: session } = authClient.useSession();
+  const { signOut, busy, label: signOutLabel } = useSignOut();
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
   const menuBtn = useRef<HTMLButtonElement | null>(null);
@@ -78,11 +83,9 @@ export function V2Header() {
     setMore(false);
   }, [pathname]);
 
-  const authLinks = session ? (
-    <Link href="/dashboard" className="inline-flex min-h-11 items-center justify-center rounded-[10px] bg-v2-brand px-[18px] text-sm font-semibold text-white hover:bg-v2-brand-hover">
-      My account
-    </Link>
-  ) : (
+  const user = session?.user;
+  const isAdmin = (user as { role?: string } | undefined)?.role === 'admin';
+  const guestLinks = (
     <>
       <Link href="/login" className="inline-flex whitespace-nowrap min-h-11 items-center justify-center rounded-[10px] border border-[#cbd3e3] px-[18px] text-sm font-semibold text-v2-ink">
         Log in
@@ -116,6 +119,7 @@ export function V2Header() {
           <Link href="/search" aria-label="Search" className="grid size-11 place-items-center rounded-[10px] text-v2-ink">
             <Search className="size-[22px]" aria-hidden="true" />
           </Link>
+          {user && <NotificationBell />}
           <button ref={menuBtn} type="button" aria-label="Open menu" aria-expanded={open} aria-controls="v2-drawer" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-[10px] text-v2-ink">
             <Menu className="size-6" aria-hidden="true" />
           </button>
@@ -148,8 +152,15 @@ export function V2Header() {
           <Link href="/search" aria-label="Search" className="grid size-11 place-items-center rounded-[10px] hover:bg-v2-ground">
             <Search className="size-5" aria-hidden="true" />
           </Link>
+          {user && <NotificationBell />}
           {joinGroup}
-          {authLinks}
+          {user ? (
+            <AccountMenu name={user.name || user.email} isAdmin={isAdmin} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[10px] bg-v2-brand px-[18px] text-sm font-semibold whitespace-nowrap text-white hover:bg-v2-brand-hover">
+              My account
+            </AccountMenu>
+          ) : (
+            guestLinks
+          )}
         </div>
       </div>
 
@@ -169,9 +180,29 @@ export function V2Header() {
                 </Link>
               ))}
             </nav>
-            <div className="mt-4 flex flex-col gap-2.5">{authLinks}</div>
+            {user ? (
+              <nav aria-label="My account" className="mt-4 flex flex-col">
+                <p className="truncate text-sm text-v2-muted">{user.name || user.email}</p>
+                {accountLinks(isAdmin).map(({ label, href, icon: Icon }) => (
+                  <Link key={href} href={href} className="flex min-h-11 items-center gap-2.5 border-b border-v2-line text-base font-medium text-v2-ink">
+                    <Icon className="size-[18px]" aria-hidden="true" /> {label}
+                  </Link>
+                ))}
+                <button type="button" disabled={busy} onClick={signOut} className="mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] border border-[#cbd3e3] px-[18px] text-sm font-semibold text-v2-ink disabled:opacity-60">
+                  <LogOut className="size-[18px]" aria-hidden="true" /> {signOutLabel}
+                </button>
+              </nav>
+            ) : (
+              <div className="mt-4 flex flex-col gap-2.5">{guestLinks}</div>
+            )}
           </div>
         </div>
+      )}
+      {user && (
+        <>
+          <NotificationToastLayer />
+          <PresenceHeartbeat />
+        </>
       )}
     </header>
   );

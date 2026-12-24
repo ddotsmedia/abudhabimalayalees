@@ -124,7 +124,8 @@ export default async function NewsDetailPage({
                 [&_blockquote]:border-l-2 [&_blockquote]:border-gold [&_blockquote]:pl-3 [&_blockquote]:text-text-secondary
                 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs"
             >
-              <ReactMarkdown>{post.content}</ReactMarkdown>
+              {/* the page title is the only H1 */}
+              <ReactMarkdown components={{ h1: 'h2' }}>{post.content}</ReactMarkdown>
             </div>
           </article>
         </div>

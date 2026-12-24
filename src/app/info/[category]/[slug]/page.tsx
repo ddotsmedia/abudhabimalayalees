@@ -143,7 +143,8 @@ export default async function InfoArticlePage({ params }: { params: Promise<{ ca
                 [&_a]:text-gold [&_a]:underline
                 [&_blockquote]:border-l-2 [&_blockquote]:border-gold [&_blockquote]:pl-3 [&_blockquote]:text-text-secondary"
             >
-              <ReactMarkdown>{guide.content}</ReactMarkdown>
+              {/* the page title is the only H1 */}
+              <ReactMarkdown components={{ h1: 'h2' }}>{guide.content}</ReactMarkdown>
             </div>
 
             <div className="print:hidden">

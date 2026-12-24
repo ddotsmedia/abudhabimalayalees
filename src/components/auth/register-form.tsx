@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { Briefcase, GraduationCap, Home, PartyPopper, Store } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc/client';
-import { useUiVersion } from '@/components/v2/ui-version-context';
 import { v2FontVars } from '@/components/v2/fonts';
 import { UAE_AREA_VALUES, KERALA_DISTRICT_VALUES } from '@/server/db/schema/enums';
 import { normalizeUaeMobile, MOBILE_ERROR } from '@/lib/uae-phone';
@@ -24,9 +23,10 @@ const TYPES: { value: MemberType; label: string; Icon: typeof Briefcase }[] = [
 type Errors = Partial<Record<'name' | 'mobile' | 'email' | 'password' | 'area' | 'district' | 'type' | 'profession' | 'consent' | 'form', ReactNode>>;
 
 // Single-page registration (replaces the 6-step wizard). Account creation is unchanged:
+const Title = ({ children }: { children: React.ReactNode }) => <h1 className="v2-head text-2xl font-extrabold">{children}</h1>;
+
 // authClient.signUp.email (name/email/password + hCaptcha), then members.registerSimple saves the profile.
 export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
-  const v2 = useUiVersion() === 'v2';
   const { data: session, isPending } = authClient.useSession();
   const signedIn = !!session?.user;
   const profile = trpc.members.getOwnProfile.useQuery(undefined, { enabled: signedIn });
@@ -49,14 +49,13 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
   const [captchaKey, setCaptchaKey] = useState(0);
 
   const cls = {
-    card: v2 ? `${v2FontVars} v2-card w-full max-w-xl p-6 sm:p-8 text-v2-ink` : 'w-full max-w-xl rounded-lg bg-card p-6 text-foreground shadow-sm ring-1 ring-border sm:p-8',
-    h1: v2 ? 'v2-head text-2xl font-extrabold' : 'font-heading text-xl font-medium',
-    sub: v2 ? 'text-v2-muted' : 'text-text-secondary',
-    input: `min-h-11 w-full rounded-[10px] border px-3 text-[15px] outline-none ${v2 ? 'border-[#cbd3e3] bg-white text-v2-ink focus:border-v2-brand' : 'border-input bg-background focus:border-ring'}`,
+    card: `${v2FontVars} v2-card w-full max-w-xl p-6 sm:p-8 text-v2-ink`,
+    sub: 'text-v2-muted',
+    input: `min-h-11 w-full rounded-[10px] border px-3 text-[15px] outline-none border-[#cbd3e3] bg-white text-v2-ink focus:border-v2-brand`,
     label: 'text-sm font-medium',
-    err: v2 ? 'text-sm text-[#b4421c]' : 'text-sm text-error',
-    btn: `inline-flex min-h-11 w-full items-center justify-center rounded-[10px] px-5 text-sm font-semibold disabled:opacity-50 ${v2 ? 'bg-v2-brand text-white hover:bg-v2-brand-hover' : 'bg-gold text-gold-foreground hover:bg-gold/85'}`,
-    link: v2 ? 'font-medium text-v2-brand underline' : 'font-medium text-gold-text underline',
+    err: 'text-sm text-[#b4421c]',
+    btn: `inline-flex min-h-11 w-full items-center justify-center rounded-[10px] px-5 text-sm font-semibold disabled:opacity-50 bg-v2-brand text-white hover:bg-v2-brand-hover`,
+    link: 'font-medium text-v2-brand underline',
   };
 
   if (isPending) return null;
@@ -64,7 +63,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
     return (
       <div className={`${cls.card} flex flex-col items-center gap-4 text-center`}>
         <PartyPopper className="size-10" aria-hidden="true" />
-        <h1 className={cls.h1}>Welcome to Abu Dhabi Malayalees!</h1>
+        <Title>Welcome to Abu Dhabi Malayalees!</Title>
         <p className={cls.sub}>Your registration is complete.</p>
         <div className="flex w-full flex-col gap-2 sm:max-w-xs">
           {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className={cls.btn}>Join our WhatsApp group</a>}
@@ -77,7 +76,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
   if (signedIn && profile.data && profile.data.registrationStep >= 6) {
     return (
       <div className={cls.card}>
-        <h1 className={cls.h1}>You&apos;re already registered</h1>
+        <Title>You&apos;re already registered</Title>
         <p className={`mt-1 ${cls.sub}`}>Your profile is already set up.</p>
         <Link href="/dashboard" className={`mt-4 inline-block ${cls.link}`}>Go to your dashboard</Link>
       </div>
@@ -135,7 +134,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
 
   return (
     <div className={cls.card}>
-      <h1 className={cls.h1}>Join the community</h1>
+      <Title>Join the community</Title>
       <p className={`mt-1 ${cls.sub}`}>It takes a minute. Every Malayalee in Abu Dhabi is welcome.</p>
       <form onSubmit={onSubmit} noValidate className="mt-6 flex flex-col gap-4">
         {field('reg-name', 'Full name', errors.name, <input {...aria('reg-name', errors.name)} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={cls.input} />)}
@@ -152,7 +151,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
             {TYPES.map(({ value, label, Icon }) => {
               const on = type === value;
               return (
-                <label key={value} className={`relative flex min-h-11 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 p-3 text-center text-sm font-medium focus-within:ring-2 ${on ? (v2 ? 'border-v2-brand bg-[#eef3ff]' : 'border-gold bg-muted') : (v2 ? 'border-v2-line bg-white' : 'border-border')}`}>
+                <label key={value} className={`relative flex min-h-11 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 p-3 text-center text-sm font-medium focus-within:ring-2 ${on ? 'border-v2-brand bg-[#eef3ff]' : 'border-v2-line bg-white'}`}>
                   <input type="radio" name="memberType" value={value} checked={on} onChange={() => setType(value)} className="absolute inset-0 cursor-pointer opacity-0" />
                   <Icon className="size-5" aria-hidden="true" />{label}
                 </label>

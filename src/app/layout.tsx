@@ -2,8 +2,6 @@ import type { Metadata, Viewport } from 'next';
 import { Playfair_Display, Inter } from 'next/font/google';
 import { TRPCProvider } from '@/lib/trpc/client';
 import { LocaleProvider } from '@/lib/i18n/context';
-import { getUiVersion } from '@/lib/ui-version';
-import { UiVersionProvider } from '@/components/v2/ui-version-context';
 import { getServerLocale, dirForLocale } from '@/lib/i18n/server';
 import { SkipToContentLink } from '@/components/skip-to-content-link';
 import { ThemeProvider } from '@/components/theme-provider';
@@ -78,22 +76,21 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await getServerLocale();
-  const uiVersion = await getUiVersion();
 
   return (
     <html
       lang={locale}
       dir={dirForLocale(locale)}
-      data-ui={uiVersion}
-      className={`${playfair.variable} ${inter.variable} ${uiVersion === 'v2' ? v2FontVars : ''} h-full antialiased`}
+      data-ui="v2"
+      className={`${playfair.variable} ${inter.variable} ${v2FontVars} h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col bg-background">
-        <ThemeProvider forcedTheme={uiVersion === 'v2' ? 'light' : undefined}>
+        <ThemeProvider forcedTheme="light">
           <TRPCProvider>
             <LocaleProvider initialLocale={locale}>
               <SkipToContentLink />
-              <UiVersionProvider value={uiVersion}>{children}</UiVersionProvider>
+              {children}
               <WebVitalsReporter />
               <PwaInstallTracker />
             </LocaleProvider>

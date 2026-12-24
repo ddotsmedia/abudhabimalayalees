@@ -52,6 +52,7 @@ export default async function InfoCategoryPage({
             <InfoDisclaimer />
           </div>
 
+          <h2 className="sr-only">Guides</h2>
           <div className="mt-6 flex flex-col gap-3">
             {page.items.length === 0 && <p className="text-sm text-text-secondary">No guides here yet.</p>}
             {page.items.map((item) => (
