@@ -4,6 +4,7 @@ import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, protectedProcedure, publicProcedure } from '@/server/trpc/trpc';
 import { uploadBuffer } from '@/lib/storage';
 import { suggestContinuation, checkGrammar, adjustTone } from '@/lib/ai/rich-text-assist';
+import { checkRateLimit } from '@/lib/rate-limit';
 import { enforceAiRateLimit } from '@/lib/ai-rate-limit';
 
 // PWA & Rich Text Phase 3 — the new shared `RichTextEditor`'s image
@@ -34,7 +35,9 @@ export const richTextRouter = createTRPCRouter({
         dataBase64: z.string().min(1),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      const limit = await checkRateLimit(`rich-text:image:user:${ctx.userId}`, 60, 24 * 60 * 60);
+      if (!limit.allowed) throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: 'Too many images for today. Please try again tomorrow.' });
       const buffer = Buffer.from(input.dataBase64, 'base64');
       if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Image is empty' });
       if (buffer.length > MAX_IMAGE_BYTES) {

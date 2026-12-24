@@ -1,3 +1,5 @@
+import { checkRateLimit } from '@/lib/rate-limit';
+import { getClientIp } from '@/lib/get-client-ip';
 import { db } from '@/server/db';
 import { pwaInstallEvents, pwaOfflineSessions } from '@/server/db/schema';
 import { auth } from '@/lib/auth';
@@ -36,6 +38,8 @@ type OfflineBeacon = {
 type Beacon = InstallBeacon | OfflineBeacon;
 
 export async function POST(req: Request) {
+  // Anyone can post here, so one visitor cannot fill the database.
+  if (!(await checkRateLimit(`beacon:pwa:${getClientIp(req.headers)}`, 120, 60 * 60).catch(() => ({ allowed: false }))).allowed) return new Response(null, { status: 204 });
   const body = (await req.json().catch(() => null)) as Beacon | null;
   if (!body || (body.kind !== 'install' && body.kind !== 'offline')) {
     return new Response(null, { status: 204 });
