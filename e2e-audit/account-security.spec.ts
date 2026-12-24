@@ -17,7 +17,9 @@ test.afterAll(flushRateLimits);
 test('guessing a password is stopped, and one right password clears the count', async () => {
   const { email } = await join();
   const c = await client();
-  const login = async (password: string) => (await c.post('/api/auth/sign-in/email', { data: { email, password } })).status();
+  // A production build also slows sign-in to 3 tries per 10 seconds, counted by x-forwarded-for. A new one each time
+  // keeps that out of the way, so this checks our own lock, which counts by x-real-ip.
+  const login = async (password: string) => (await c.post('/api/auth/sign-in/email', { headers: { 'x-forwarded-for': fakeIp() }, data: { email, password } })).status();
   for (let i = 0; i < 9; i++) expect(await login('wrong-pass-1')).toBe(401);
   expect(await login(PASSWORD)).toBe(200);
   for (let i = 0; i < 10; i++) expect(await login('wrong-pass-1')).toBe(401);
@@ -25,7 +27,7 @@ test('guessing a password is stopped, and one right password clears the count', 
   expect(await login(PASSWORD)).toBe(429);
   // The real owner, somewhere else, can still sign in.
   const owner = await client();
-  expect((await owner.post('/api/auth/sign-in/email', { data: { email, password: PASSWORD } })).status()).toBe(200);
+  expect((await owner.post('/api/auth/sign-in/email', { headers: { 'x-forwarded-for': fakeIp() }, data: { email, password: PASSWORD } })).status()).toBe(200);
 });
 
 test('a password reset signs out the other devices', async () => {
