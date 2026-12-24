@@ -4,6 +4,7 @@ import { RETRY_ON_RESTART } from '@/lib/retry-on-restart';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { TRPCClientError } from '@trpc/client';
 import { Briefcase, GraduationCap, Home, PartyPopper, Store } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc/client';
@@ -33,6 +34,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
   const signedIn = !!session?.user;
   const profile = trpc.members.getOwnProfile.useQuery(undefined, { enabled: signedIn });
   const register = trpc.members.registerSimple.useMutation(RETRY_ON_RESTART);
+  const checkMobile = trpc.members.mobileTaken.useMutation();
 
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
@@ -110,8 +112,13 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
     setErrors(er);
     if (Object.keys(er).length) return;
 
+    const mobileTaken = <>This mobile number is already registered. <Link href="/login" className={cls.link}>Log in instead</Link>.</>;
     setSubmitting(true);
     try {
+      if ((await checkMobile.mutateAsync({ mobile })).taken) {
+        setErrors({ mobile: mobileTaken });
+        return;
+      }
       if (!signedIn) {
         const { error } = await authClient.signUp.email({ name: name.trim(), email: email.trim(), password }, captchaToken ? { headers: { 'x-captcha-response': captchaToken } } : undefined);
         if (error) {
@@ -125,7 +132,8 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
       await register.mutateAsync({ name: name.trim(), mobile, uaeArea: area as (typeof UAE_AREA_VALUES)[number], keralaDistrict: district as (typeof KERALA_DISTRICT_VALUES)[number], memberType: type as MemberType, profession: profession.trim() || undefined, businessName: businessName.trim() || undefined, consent: true });
       setDone(true);
     } catch (err) {
-      setErrors({ form: err instanceof Error ? err.message : 'Something went wrong. Please try again.' });
+      if (err instanceof TRPCClientError && err.data?.code === 'CONFLICT') setErrors({ mobile: mobileTaken });
+      else setErrors({ form: err instanceof Error ? err.message : 'Something went wrong. Please try again.' });
     } finally {
       setSubmitting(false);
     }

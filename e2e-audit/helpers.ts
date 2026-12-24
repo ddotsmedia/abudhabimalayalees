@@ -3,6 +3,8 @@ import postgres from 'postgres';
 import Redis from 'ioredis';
 import { expect, request as pwRequest, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
+/** A UAE mobile number nobody else in the tests uses, as 05xxxxxxxx. */
+export const uniqMobile = () => `05${'024568'[Math.floor(Math.random() * 6)]}${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`;
 export const BASE = process.env.AUDIT_BASE_URL ?? 'http://localhost:3100';
 if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE)) throw new Error('audit helpers refuse a non-local base URL');
 if (!/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL ?? '')) throw new Error('audit helpers refuse a non-local DATABASE_URL');

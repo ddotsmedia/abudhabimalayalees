@@ -44,6 +44,7 @@ for (const kind of ['group', 'llh'] as const) {
     await sql`insert into registration_events (kind, registration_id, action, text) select ${kind}, id, 'message', ${TAG} from ${sql(table)} where status = 'completed'`;
     const page = await boss.newPage();
     await page.goto(BASE + path, { waitUntil: 'networkidle' });
+    await expect(page.getByTestId('registration').first()).toBeVisible(); // the page is ready for typing
     await page.getByLabel('Search').fill(TAG);
     const rows = page.getByTestId('registration');
     await expect(rows).toHaveCount(3);
@@ -92,6 +93,7 @@ for (const kind of ['group', 'llh'] as const) {
     const two = await add(kind, `${TAG}  same`, 2);
     const page = await boss.newPage();
     await page.goto(BASE + path, { waitUntil: 'networkidle' });
+    await expect(page.getByTestId('registration').first()).toBeVisible(); // the page is ready for typing
     await page.getByLabel('Search').fill(TAG);
     const rows = page.getByTestId('registration');
     await expect(rows).toHaveCount(2);

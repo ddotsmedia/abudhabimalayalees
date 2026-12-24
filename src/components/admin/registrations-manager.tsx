@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ExportButtons } from '@/components/admin/export-buttons';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { CheckBadges, LABEL, PANEL, RejectReasons, TABS, WhatsAppLink, useReload, when, type Kind, type Status } from './registrations/shared';
+import { CheckBadges, LABEL, PANEL, PhoneNumber, RejectReasons, TABS, WhatsAppLink, useReload, when, type Kind, type Status } from './registrations/shared';
 import { QuickReview } from './registrations/quick-review';
 import { MessageList } from './registrations/message-list';
 import { Compare } from './registrations/compare';
@@ -212,8 +212,8 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
                 />
                 <span className="min-w-0 text-sm text-text-secondary">
                   <span className="block font-medium break-words text-foreground">{r.memberNo ? `${formatMemberNo(r.memberNo)} · ` : ''}<button type="button" onClick={() => setOpen({ what: 'details', id: r.id })} className="text-left underline decoration-border underline-offset-4 hover:text-[#1f4fd8]">{r.fullName}</button></span>
-                  <span className="block break-words">{r.profession ? `${r.profession} · ` : ''}{r.whatsappNumber}</span>
-                  <span className="block text-xs break-words">UAE: {r.uaeLocation} · Kerala: {r.keralaLocation}</span>
+                  <span className="block"><PhoneNumber value={r.whatsappNumber} /></span>
+                  <span className="block text-xs break-words">{r.profession ? `${r.profession} · ` : ''}UAE: {r.uaeLocation} · Kerala: {r.keralaLocation}</span>
                   <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                     Registered {when.format(new Date(r.at))}
                     <CheckBadges r={r} />

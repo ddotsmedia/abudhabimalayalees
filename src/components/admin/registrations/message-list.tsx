@@ -3,7 +3,7 @@
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { PANEL, WhatsAppLink, useReload, whatsappText, type Kind } from './shared';
+import { PANEL, PhoneNumber, WhatsAppLink, useReload, whatsappText, type Kind } from './shared';
 import { useQueue } from './use-queue';
 
 /** Approved people who have not been told yet, one after another. The admin presses send in WhatsApp each time. */
@@ -22,7 +22,7 @@ export function MessageList({ kind, total, onClose }: { kind: Kind; total: numbe
           <>
             <p className="mt-4 text-sm text-text-secondary">{at + 1} of {Math.max(total, at + 1)}</p>
             <p data-testid="message-name" className="text-xl font-bold break-words text-foreground">{person.fullName}</p>
-            <p className="text-sm text-text-secondary">{person.whatsappNumber}</p>
+            <p><PhoneNumber value={person.whatsappNumber} /></p>
             <p lang="ml" className="mt-3 rounded-xl bg-[#e3f5ea] p-4 text-sm leading-relaxed text-foreground">{whatsappText(kind, person)}</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <div className="col-span-2 grid"><WhatsAppLink kind={kind} r={person} big onOpened={next} /></div>

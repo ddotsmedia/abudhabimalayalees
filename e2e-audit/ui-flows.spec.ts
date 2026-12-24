@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type Page } from '@playwright/test';
-import { sql, createUser, loginContext, flushRateLimits, unlabeledControls, hasHorizontalOverflow, fakeIp, BASE, CAPTCHA_OK, PASSWORD, PHONES, uniq, type TestUser } from './helpers';
+import { sql, createUser, loginContext, flushRateLimits, unlabeledControls, hasHorizontalOverflow, fakeIp, BASE, CAPTCHA_OK, PASSWORD, PHONES, uniq, type TestUser, uniqMobile } from './helpers';
 import { trpc } from './trpc';
 import { emiratesIdFields } from './emirates-id';
 
@@ -82,21 +82,23 @@ test.describe('register (account + member profile)', () => {
     const u = await createUser(api, 'reg-phone');
     const ctx = await loginContext(browser, u);
     for (const bad of PHONES.bad) expect((await trpc(ctx, 'members.registerSimple', mobile(bad))).ok, `accepted "${bad}"`).toBe(false);
-    for (const ok of ['0501234567', '+971501234567', '00971501234567']) {
+    const n = uniqMobile();
+    for (const ok of [n, `+971${n.slice(1)}`, `00971${n.slice(1)}`]) {
       const r = await trpc(ctx, 'members.registerSimple', mobile(ok));
       expect(r.ok, `rejected valid "${ok}": ${r.message}`).toBe(true);
     }
-    expect((await trpc(ctx, 'members.registerSimple', { ...mobile('0501234567'), consent: false })).ok, 'registered without consent').toBe(false);
-    expect((await trpc(ctx, 'members.registerSimple', { ...mobile('0501234567'), name: '<script>alert(1)</script>' })).ok === false || (await sql`select 1 from members where name ilike '%<script%'`).length === 0, 'script stored verbatim').toBe(true);
+    expect((await trpc(ctx, 'members.registerSimple', { ...mobile(n), consent: false })).ok, 'registered without consent').toBe(false);
+    expect((await trpc(ctx, 'members.registerSimple', { ...mobile(n), name: '<script>alert(1)</script>' })).ok === false || (await sql`select 1 from members where name ilike '%<script%'`).length === 0, 'script stored verbatim').toBe(true);
     await ctx.close();
   });
   test('register :: d :: valid account + member profile creates the DB rows with registration_type and +971 phone', async ({ browser }) => {
     const u = await createUser(api, 'reg-ok');
     const ctx = await loginContext(browser, u);
-    const r = await trpc(ctx, 'members.registerSimple', mobile('050 123 4567'));
+    const n = uniqMobile();
+    const r = await trpc(ctx, 'members.registerSimple', mobile(`${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}`));
     expect(r.ok, r.message).toBe(true);
     const [m] = await sql`select phone, registration_type, uae_area, kerala_district, registration_step from members where user_id = ${u.id}`;
-    expect(m.phone).toBe('+971501234567');
+    expect(m.phone).toBe(`+971${n.slice(1)}`);
     expect(m.registration_type).toBe('professional');
     expect(m.registration_step).toBe(6);
     const [c] = await sql`select 1 from user_compliance_status where user_id = ${u.id}`;
@@ -129,7 +131,7 @@ test.describe('register (account + member profile)', () => {
     const admin = await createUser(api, 'reg-admin', 'admin');
     const u = await createUser(api, 'reg-listed');
     const uctx = await loginContext(browser, u);
-    await trpc(uctx, 'members.registerSimple', mobile('0501234567'));
+    await trpc(uctx, 'members.registerSimple', mobile(uniqMobile()));
     const [m] = await sql`select membership_status from members where user_id = ${u.id}`;
     expect(m.membership_status).toBe('active');
     await uctx.close();

@@ -1,6 +1,6 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type BrowserContext } from '@playwright/test';
 import zlib from 'node:zlib';
-import { sql, createUser, loginContext, flushRateLimits, BASE, fakeIp, type TestUser } from './helpers';
+import { sql, createUser, loginContext, flushRateLimits, BASE, fakeIp, type TestUser, uniqMobile } from './helpers';
 import { trpc } from './trpc';
 
 // Batch 1: identity / licence / verification / vault documents are private.
@@ -52,7 +52,7 @@ test.beforeAll(async ({ browser }) => {
   aCtx = await loginContext(browser, admin);
   oCtx = await loginContext(browser, owner);
   xCtx = await loginContext(browser, other);
-  await trpc(oCtx, 'members.registerSimple', { name: 'Doc Owner', mobile: '0501234567', uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true });
+  await trpc(oCtx, 'members.registerSimple', { name: 'Doc Owner', mobile: uniqMobile(), uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true });
 });
 test.afterAll(async () => { await aCtx?.close(); await oCtx?.close(); await xCtx?.close(); });
 

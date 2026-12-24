@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type BrowserContext } from '@playwright/test';
-import { sql, createUser, loginContext, flushRateLimits, BASE, fakeIp, CAPTCHA_OK, type TestUser } from './helpers';
+import { sql, createUser, loginContext, flushRateLimits, BASE, fakeIp, CAPTCHA_OK, type TestUser, uniqMobile } from './helpers';
 import { trpc } from './trpc';
 
 let api: APIRequestContext;
@@ -171,8 +171,8 @@ test.describe('member-profile-edit', () => {
     expect(r.ok, 'free-text phone accepted by updateOwnProfile').toBe(false);
   });
   test('member-profile-edit :: h :: editing never targets another user (no id input; writes only own row)', async () => {
-    await trpc(oCtx, 'members.registerSimple', { name: 'Owner One', mobile: '0501234567', uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true });
-    await trpc(xCtx, 'members.registerSimple', { name: 'Other Two', mobile: '0507654321', uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true });
+    await trpc(oCtx, 'members.registerSimple', { name: 'Owner One', mobile: uniqMobile(), uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true });
+    await trpc(xCtx, 'members.registerSimple', { name: 'Other Two', mobile: uniqMobile(), uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true });
     await trpc(xCtx, 'members.updateOwnProfile', { name: 'Other Two Edited' });
     const [o] = await sql`select name from members where user_id = ${owner.id}`;
     expect(o.name).toBe('Owner One');

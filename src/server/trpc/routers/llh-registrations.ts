@@ -2,7 +2,7 @@ import { notRejected } from '@/server/group-membership';
 import { getGroupInvite } from '@/server/group-invite';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { admGroupRegistrations, llhRegistrations, registrationEvents } from '@/server/db/schema';
 import { llhStatusEnum } from '@/server/db/schema/enums';
@@ -76,12 +76,18 @@ export const llhRegistrationsRouter = createTRPCRouter({
         });
       }
 
-      const [existing] = await ctx.db
-        .select({ id: llhRegistrations.id })
-        .from(llhRegistrations)
-        .where(eq(llhRegistrations.whatsappNumber, whatsappNumber))
-        .limit(1);
-      if (existing) {
+      const created = await ctx.db.transaction(async (tx) => {
+        // Two taps at the same moment must not make two applications.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'llh-card:' + whatsappNumber}))`);
+        const [existing] = await tx.select({ id: llhRegistrations.id }).from(llhRegistrations).where(eq(llhRegistrations.whatsappNumber, whatsappNumber)).limit(1);
+        if (existing) return null;
+        const [row] = await tx
+          .insert(llhRegistrations)
+          .values({ groupRegistrationId: member.id, fullName: member.fullName, whatsappNumber, uaeLocation: member.uaeLocation, keralaLocation: member.keralaLocation })
+          .returning({ id: llhRegistrations.id });
+        return row;
+      });
+      if (!created) {
         // Stricter, separate budget — once it's exhausted, further
         // duplicate hits get the same generic rate-limit message instead
         // of the informative "already registered" response, closing the
@@ -93,21 +99,7 @@ export const llhRegistrationsRouter = createTRPCRouter({
         }
         throw new TRPCError({ code: 'CONFLICT', message: 'This WhatsApp number is already registered for the card. One card covers the whole family.' });
       }
-
-      {
-        const [created] = await ctx.db
-          .insert(llhRegistrations)
-          .values({
-            groupRegistrationId: member.id,
-            fullName: member.fullName,
-            whatsappNumber,
-            uaeLocation: member.uaeLocation,
-            keralaLocation: member.keralaLocation,
-          })
-          .returning({ id: llhRegistrations.id });
-
-        return { ...created, groupUrl: await getGroupInvite() };
-      }
+      return { ...created, groupUrl: await getGroupInvite() };
     }),
 
   // Admin-only from here — role==='admin' enforced by adminProcedure

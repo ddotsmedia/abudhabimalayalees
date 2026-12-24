@@ -1,4 +1,5 @@
 import { assertMyUpload } from '@/lib/upload-owner';
+import { MOBILE_TAKEN, mobileInUse } from '@/server/mobile-in-use';
 import { registerGroupMember } from '@/server/group-membership';
 import { getGroupInvite } from '@/server/group-invite';
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -991,6 +992,14 @@ export const membersRouter = createTRPCRouter({
   // fields this mutation sets plus the pre-existing photo/uaeArea from
   // /profile), not just the 4 fields in `input`, so a user who already set
   // a photo before ever reaching onboarding gets credit for it immediately.
+  /** Asked before the account is made, so a repeated mobile number never leaves a half-made account. Limited, so it cannot be used to look numbers up. */
+  mobileTaken: publicProcedure.input(z.object({ mobile: z.string().trim().min(1).max(40) })).mutation(async ({ ctx, input }) => {
+    const limit = await checkRateLimit(`members:mobile-taken:ip:${ctx.clientIp}`, 20, 60 * 60);
+    const phone = normalizeUaeMobile(input.mobile);
+    // Over the limit: no answer. registerSimple still refuses a repeated number.
+    return { taken: limit.allowed && !!phone && (await mobileInUse(ctx.db, phone, ctx.userId)) };
+  }),
+
   // Single-page registration: runs right after authClient.signUp.email (or for a signed-in visitor who never finished).
   // Writes only the simple-form fields into the existing members row; legacy wizard columns are left untouched.
   registerSimple: protectedProcedure
@@ -1013,7 +1022,12 @@ export const membersRouter = createTRPCRouter({
       const occupation = input.memberType === 'professional' ? input.profession! : input.memberType === 'business_owner' ? 'Business owner' : input.memberType === 'housewife' ? 'Housewife' : 'Student';
       const company = input.memberType === 'business_owner' && input.businessName ? input.businessName : null;
       const values = { name: input.name, phone, uaeArea: input.uaeArea, keralaDistrict: input.keralaDistrict, occupation, company, registrationType: input.memberType, registrationStep: 6 };
-      await ctx.db.insert(members).values({ userId: ctx.userId, ...values }).onConflictDoUpdate({ target: members.userId, set: { ...values, updatedAt: new Date() } });
+      await ctx.db.transaction(async (tx) => {
+        // Two people sending the same number at the same moment: the second one waits, then is refused.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'member-mobile:' + phone}))`);
+        if (await mobileInUse(tx as unknown as typeof Db, phone, ctx.userId)) throw new TRPCError({ code: 'CONFLICT', message: MOBILE_TAKEN });
+        await tx.insert(members).values({ userId: ctx.userId, ...values }).onConflictDoUpdate({ target: members.userId, set: { ...values, updatedAt: new Date() } });
+      });
       const now = new Date();
       await ctx.db
         .insert(userComplianceStatus)
