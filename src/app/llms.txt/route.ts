@@ -22,11 +22,11 @@ export async function GET() {
   const section = (title: string, lines: string[]) => (lines.length ? [`## ${title}`, '', ...lines, ''] : []);
 
   const body = [
-    '# Abu Dhabi Malayalees',
+    '# Abudhabi Malayalees',
     '',
     `> ${ABOUT.faqs[0].a}`,
     '',
-    'Also written as Abudhabi Malayalees and അബുദാബി മലയാളികൾ. Members’ personal details are never published.',
+    'Also written as Abu Dhabi Malayalees and അബുദാബി മലയാളികൾ. Members’ personal details are never published.',
     '',
     ...section('Main pages', [
       link('Group registration', '/adm-group-registration', 'Free. Gives each member a membership number. Form in Malayalam.'),

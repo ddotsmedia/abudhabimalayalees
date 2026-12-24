@@ -12,7 +12,7 @@ import { InquiryButton } from '@/components/business-directory/inquiry-button';
 import { formatUnitPrice } from '@/lib/product-format';
 import { BulkOrderTierTable } from '@/components/business-directory/bulk-order-info';
 
-export const metadata: Metadata = { title: 'Product | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Product | Abudhabi Malayalees' };
 
 // Business Directory Phase 9.2 — unbriefed but necessary prerequisite:
 // Business Directory Phase 9.1 only ever built the

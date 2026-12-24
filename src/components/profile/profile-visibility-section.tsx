@@ -8,7 +8,7 @@ export function ProfileVisibilitySection() {
       <div>
         <h2 className="font-heading text-lg font-semibold text-foreground">Your profile is private</h2>
         <p className="mt-1 text-sm text-text-secondary">
-          Only you and the Abu Dhabi Malayalees admin team can see it. It is not listed on the website. If you post an ad or a job, the contact details you put in it are public.
+          Only you and the Abudhabi Malayalees admin team can see it. It is not listed on the website. If you post an ad or a job, the contact details you put in it are public.
         </p>
       </div>
     </section>

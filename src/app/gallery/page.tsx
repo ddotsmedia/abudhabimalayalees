@@ -6,7 +6,7 @@ import { GalleryBrowser } from '@/components/gallery/gallery-browser';
 
 export const metadata = pageMetadata({
   title: 'Community Gallery',
-  description: 'Photos from Abu Dhabi Malayalees community events and celebrations.',
+  description: 'Photos from Abudhabi Malayalees community events and celebrations.',
   path: '/gallery',
 });
 
@@ -21,7 +21,7 @@ export default async function GalleryPage() {
             Community Gallery
           </h1>
           <p className="mt-2 text-text-secondary">
-            Photos from Abu Dhabi Malayalees community events and celebrations.
+            Photos from Abudhabi Malayalees community events and celebrations.
           </p>
         </div>
         <GalleryBrowser initial={initial} />

@@ -5,7 +5,7 @@ import { configuredSocialProviders, socialErrorMessage } from '@/lib/social-prov
 
 // Audit F12 — utility page: noindex, self-canonical (not the homepage).
 export const metadata: Metadata = {
-  title: 'Sign in | Abu Dhabi Malayalees',
+  title: 'Sign in | Abudhabi Malayalees',
   robots: { index: false, follow: false },
   alternates: { canonical: '/login' },
 };

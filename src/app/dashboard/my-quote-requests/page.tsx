@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { MyQuoteRequestsView } from '@/components/dashboard/my-quote-requests-view';
 
-export const metadata: Metadata = { title: 'My Quote Requests | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'My Quote Requests | Abudhabi Malayalees' };
 
 export default function MyQuoteRequestsPage() {
   return (

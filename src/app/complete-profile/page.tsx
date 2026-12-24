@@ -7,7 +7,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { CompleteProfileForm } from '@/components/profile/complete-profile-form';
 import { CompleteProfileHeading } from '@/components/profile/complete-profile-heading';
 
-export const metadata: Metadata = { title: 'Complete your profile | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Complete your profile | Abudhabi Malayalees' };
 
 // Redirect target for a brand-new OAuth sign-up (Better Auth's
 // newUserCallbackURL — see src/components/auth/social-auth-buttons.tsx).

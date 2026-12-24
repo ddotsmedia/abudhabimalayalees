@@ -21,11 +21,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const caller = await getServerCaller();
   const page = await caller.pages.getIndustryPage({ industrySlug: slug });
-  if (!page) return { title: 'Industry | Abu Dhabi Malayalees' };
+  if (!page) return { title: 'Industry | Abudhabi Malayalees' };
 
-  const title = `${page.industry.name} Suppliers in UAE | Abu Dhabi Malayalees`;
+  const title = `${page.industry.name} Suppliers in UAE | Abudhabi Malayalees`;
   const description =
-    page.industry.description ?? `Discover ${page.industry.name} businesses and suppliers across the UAE on Abu Dhabi Malayalees.`;
+    page.industry.description ?? `Discover ${page.industry.name} businesses and suppliers across the UAE on Abudhabi Malayalees.`;
 
   // Task 5's own explicit "og:title, og:description" ask -- no page in
   // this app sets Open Graph fields yet (checked before writing this),

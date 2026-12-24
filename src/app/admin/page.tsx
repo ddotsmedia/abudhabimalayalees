@@ -8,7 +8,7 @@ import { formatMemberNo } from '@/lib/member-number';
 import { AdminComplianceSummary } from '@/components/admin/admin-compliance-summary';
 import { RegistrationsChart } from '@/components/admin/registrations-chart';
 
-export const metadata: Metadata = { title: 'Admin Dashboard | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Admin Dashboard | Abudhabi Malayalees' };
 
 const PANEL = 'rounded-2xl border border-border bg-card';
 const TZ = 'Asia/Dubai';

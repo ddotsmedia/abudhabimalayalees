@@ -4,7 +4,7 @@ import { StaticPage } from '@/components/static-page';
 
 export const metadata = pageMetadata({
   title: 'Membership',
-  description: 'Three free ways to take part in Abu Dhabi Malayalees: a website account, group membership and the LLH Privilege Card.',
+  description: 'Three free ways to take part in Abudhabi Malayalees: a website account, group membership and the LLH Privilege Card.',
   path: '/membership',
 });
 
@@ -17,7 +17,7 @@ const OPTIONS = [
   },
   {
     title: 'Community group membership',
-    body: 'Join the Abu Dhabi Malayalees community group.',
+    body: 'Join the Abudhabi Malayalees community group.',
     href: '/adm-group-registration',
     cta: 'Join the group',
   },

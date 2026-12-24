@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { PostJobForm } from '@/components/jobs/post-job-form';
 
-export const metadata: Metadata = { title: 'Post a Job | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Post a Job | Abudhabi Malayalees' };
 
 export default function PostJobPage() {
   return (

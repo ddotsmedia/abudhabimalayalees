@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { TimelineManager } from '@/components/profile/timeline-manager';
 
-export const metadata: Metadata = { title: 'Career Timeline | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Career Timeline | Abudhabi Malayalees' };
 
 export default function TimelinePage() {
   return (

@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { SecurityMfaCard } from '@/components/account/security-mfa-card';
 
-export const metadata: Metadata = { title: 'Security | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Security | Abudhabi Malayalees' };
 
 // Signed-in gate: middleware.ts (cookie-presence redirect, matches
 // /profile's own pattern) plus every mutation this page's card calls is

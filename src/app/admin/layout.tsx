@@ -19,7 +19,7 @@ import { AdminLiveSync } from '@/components/admin/admin-live-sync';
 // `robots` field via Next's metadata inheritance, same as any other
 // nested layout/page metadata pair in the App Router. See BLOCKERS.md.
 export const metadata: Metadata = {
-  title: 'Admin | Abu Dhabi Malayalees',
+  title: 'Admin | Abudhabi Malayalees',
   robots: { index: false, follow: false },
 };
 

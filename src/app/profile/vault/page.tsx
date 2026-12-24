@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { VaultSection } from '@/components/profile/vault-section';
 
-export const metadata: Metadata = { title: 'Document Vault | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Document Vault | Abudhabi Malayalees' };
 
 export default function VaultPage() {
   return (

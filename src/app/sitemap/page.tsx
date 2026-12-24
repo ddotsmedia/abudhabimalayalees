@@ -8,7 +8,7 @@ import type { CategoryNode } from '@/server/trpc/routers/categories';
 
 export const metadata = pageMetadata({
   title: 'Sitemap',
-  description: 'All public pages on Abu Dhabi Malayalees: businesses, categories and industries.',
+  description: 'All public pages on Abudhabi Malayalees: businesses, categories and industries.',
   path: '/sitemap',
 });
 
@@ -74,7 +74,7 @@ export default async function SitemapPage() {
           </div>
           <h1 className="mt-3 font-heading text-3xl font-semibold text-foreground sm:text-4xl">Sitemap</h1>
           <p className="mx-auto mt-2 max-w-2xl text-text-secondary">
-            A human-readable map of businesses, product categories, and industries on Abu Dhabi Malayalees. Looking for the
+            A human-readable map of businesses, product categories, and industries on Abudhabi Malayalees. Looking for the
             machine-readable versions? See{' '}
             <Link href="/sitemap.xml" className="text-gold hover:underline">
               sitemap.xml

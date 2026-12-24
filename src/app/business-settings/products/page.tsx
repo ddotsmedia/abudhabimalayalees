@@ -7,7 +7,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessProductsManager } from '@/components/business-directory/business-products-manager';
 
-export const metadata: Metadata = { title: 'Business Products | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Business Products | Abudhabi Malayalees' };
 
 // Business Directory Phase 9.1 task 3's own literal
 // "/business-settings/products" — same real Server Component session

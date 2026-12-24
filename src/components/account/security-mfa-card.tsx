@@ -19,7 +19,7 @@ type Step = 'status' | 'enable-password' | 'setup-verify' | 'disable-password' |
 
 function downloadBackupCodes(codes: string[]) {
   const blob = new Blob(
-    [`Abu Dhabi Malayalees — two-factor backup codes\nEach code can only be used once.\n\n${codes.join('\n')}\n`],
+    [`Abudhabi Malayalees — two-factor backup codes\nEach code can only be used once.\n\n${codes.join('\n')}\n`],
     { type: 'text/plain' }
   );
   const url = URL.createObjectURL(blob);

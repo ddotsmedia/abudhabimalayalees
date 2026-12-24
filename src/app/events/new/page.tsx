@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { PostEventForm } from '@/components/events/post-event-form';
 
-export const metadata: Metadata = { title: 'Submit an Event | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Submit an Event | Abudhabi Malayalees' };
 
 export default function SubmitEventPage() {
   return (

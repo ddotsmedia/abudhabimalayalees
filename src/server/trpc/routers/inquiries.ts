@@ -106,7 +106,7 @@ export const inquiriesRouter = createTRPCRouter({
         if (owner?.email) {
           const subject = `New inquiry for ${business.name}`;
           const html = `
-            <p>You have a new inquiry on Abu Dhabi Malayalees for <strong>${escapeHtml(business.name)}</strong>.</p>
+            <p>You have a new inquiry on Abudhabi Malayalees for <strong>${escapeHtml(business.name)}</strong>.</p>
             <p><strong>From:</strong> ${escapeHtml(input.name)} (${escapeHtml(input.email)}, ${escapeHtml(input.phone)})</p>
             ${input.company ? `<p><strong>Company:</strong> ${escapeHtml(input.company)}</p>` : ''}
             <p><strong>Message:</strong><br/>${escapeHtml(input.message).replace(/\n/g, '<br/>')}</p>

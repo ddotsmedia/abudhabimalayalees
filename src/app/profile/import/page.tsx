@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { ImportSection } from '@/components/profile/import-section';
 
-export const metadata: Metadata = { title: 'Import from LinkedIn | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Import from LinkedIn | Abudhabi Malayalees' };
 
 export default function ImportPage() {
   return (

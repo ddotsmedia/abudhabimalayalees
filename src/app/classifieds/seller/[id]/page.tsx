@@ -13,7 +13,7 @@ import { StarRow } from '@/components/classifieds/classified-rating';
 import { TransactionHistory } from '@/components/classifieds/transaction-history';
 
 export const metadata: Metadata = {
-  title: 'Seller Profile | Abu Dhabi Malayalees',
+  title: 'Seller Profile | Abudhabi Malayalees',
   description: 'Listings, reviews, and performance for this classifieds seller.',
 };
 

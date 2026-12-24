@@ -8,7 +8,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { getServerCaller } from '@/lib/trpc/server';
 
-export const metadata: Metadata = { title: 'Case Studies | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Case Studies | Abudhabi Malayalees' };
 
 // Business Directory Phase 1.4 task 3 — public, published-only list.
 export default async function CaseStudiesPage({ params }: { params: Promise<{ id: string }> }) {

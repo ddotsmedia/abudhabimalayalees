@@ -6,7 +6,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { getServerCaller } from '@/lib/trpc/server';
 import { ProductComparisonView, type ComparisonProduct } from '@/components/products/product-comparison-view';
 
-export const metadata: Metadata = { title: 'Compare Products | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Compare Products | Abudhabi Malayalees' };
 
 // Business Directory Phase 13.1 task 3 -- "new top-level
 // `src/app/products/compare/page.tsx` ... this is genuinely the first

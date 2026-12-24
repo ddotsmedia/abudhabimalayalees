@@ -17,8 +17,8 @@ import { SearchPageClient } from '@/components/search/search-page-client';
 // someone happens to type), same reasoning as any other pure-search
 // results page.
 export const metadata: Metadata = {
-  title: 'Search — Abu Dhabi Malayalees',
-  description: 'Search businesses, jobs, and member profiles across Abu Dhabi Malayalees.',
+  title: 'Search — Abudhabi Malayalees',
+  description: 'Search businesses, jobs, and member profiles across Abudhabi Malayalees.',
   robots: { index: false, follow: true },
 };
 

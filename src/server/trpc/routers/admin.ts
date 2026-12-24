@@ -287,7 +287,7 @@ export const adminRouter = createTRPCRouter({
         if (owner?.email) {
           const subject = input.approved ? 'Your business has been verified' : 'Your business verification was not approved';
           const html = input.approved
-            ? `<p>Good news — <strong>${result.name}</strong> has been verified on Abu Dhabi Malayalees. The Verified Business badge is now live on your directory listing.</p>`
+            ? `<p>Good news — <strong>${result.name}</strong> has been verified on Abudhabi Malayalees. The Verified Business badge is now live on your directory listing.</p>`
             : `<p><strong>${result.name}</strong>'s verification was not approved this time.</p>${
                 input.notes ? `<p>Reviewer notes: ${input.notes}</p>` : ''
               }<p>You can update your details and re-submit for review.</p>`;

@@ -21,15 +21,15 @@ export async function sendApprovalNotification(
     const businessName = memberData.businessName || "Your Business";
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2>Business Verified - Abu Dhabi Malayalees</h2>
+        <h2>Business Verified - Abudhabi Malayalees</h2>
         <p>Your business ${businessName} has been verified and is now live in our directory.</p>
-        <p>Thank you for registering with Abu Dhabi Malayalees!</p>
+        <p>Thank you for registering with Abudhabi Malayalees!</p>
       </div>
     `;
     await transporter.sendMail({
       from: process.env.SMTP_USER || "noreply@abudhabimalayalees.com",
       to: email,
-      subject: "Business Verified - Abu Dhabi Malayalees",
+      subject: "Business Verified - Abudhabi Malayalees",
       html,
     });
   } catch (error) {
@@ -71,9 +71,9 @@ export async function sendCommunityRegistrationConfirmation(
   try {
     const html = `
       <div style="font-family: Arial; max-width: 600px;">
-        <h2>Abu Dhabi Malayalees - Registration Received</h2>
+        <h2>Abudhabi Malayalees - Registration Received</h2>
         <p>Hi ${memberData.name},</p>
-        <p>Thank you for registering with Abu Dhabi Malayalees Community.</p>
+        <p>Thank you for registering with Abudhabi Malayalees.</p>
         <p>Your details:<br>
         Abu Dhabi Location: ${memberData.abuDhabiLocation}<br>
         Kerala Location: ${memberData.keralaLocation}<br>
@@ -83,7 +83,7 @@ export async function sendCommunityRegistrationConfirmation(
     await transporter.sendMail({
       from: process.env.SMTP_USER || "noreply@abudhabimalayalees.com",
       to: email,
-      subject: "Abu Dhabi Malayalees - Registration Received",
+      subject: "Abudhabi Malayalees - Registration Received",
       html,
     });
   } catch (error) {

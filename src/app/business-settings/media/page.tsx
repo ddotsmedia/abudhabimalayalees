@@ -8,7 +8,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { BusinessVideoManager } from '@/components/business-directory/business-video-manager';
 import { BusinessTourManager } from '@/components/business-directory/business-tour-manager';
 
-export const metadata: Metadata = { title: 'Business Media | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Business Media | Abudhabi Malayalees' };
 
 // Registration Phase 6.3 — same real Server Component session check as
 // /business-register (not middleware.ts, which only does an optimistic

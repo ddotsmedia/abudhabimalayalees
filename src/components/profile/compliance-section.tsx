@@ -45,7 +45,7 @@ export function ComplianceSection({ onStatusChange }: { onStatusChange?: (bothAc
     <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
       <div>
         <h2 className="font-heading text-lg font-semibold text-foreground">Compliance</h2>
-        <p className="text-sm text-text-secondary">Required to use Abu Dhabi Malayalees.</p>
+        <p className="text-sm text-text-secondary">Required to use Abudhabi Malayalees.</p>
       </div>
 
       <div className="flex items-center gap-2">

@@ -1,18 +1,21 @@
+import { getSetting } from '@/lib/settings';
 import { pageMetadata } from '@/lib/page-metadata';
 import { StaticPage } from '@/components/static-page';
 import { SITE_INFO, infoOr } from '@/lib/site-info';
 
 export const metadata = pageMetadata({
   title: 'Privacy Policy',
-  description: 'How Abu Dhabi Malayalees collects and uses personal information.',
+  description: 'How Abudhabi Malayalees collects and uses personal information.',
   path: '/privacy',
 });
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const email = await getSetting('site_config:contact_email').catch(() => null);
+
   return (
     <StaticPage title="Privacy Policy">
       <h2 className="font-heading text-xl font-semibold">Who we are</h2>
-      <p>{infoOr(SITE_INFO.operatorName)}</p>
+      <p>{infoOr(SITE_INFO.operatorName)}, a free community website for Malayalees in Abu Dhabi, UAE.</p>
 
       <h2 className="font-heading text-xl font-semibold">What we collect</h2>
       <ul className="list-disc space-y-1 pl-6">
@@ -31,7 +34,7 @@ export default function PrivacyPage() {
       <p>{infoOr(SITE_INFO.dataRetention)}</p>
 
       <h2 className="font-heading text-xl font-semibold">Your choices</h2>
-      <p>You can ask us to correct or delete your information through the <a href="/contact" className="underline text-gold">contact page</a>.</p>
+      <p>You can ask us to correct or delete your information through the <a href="/contact" className="underline text-gold">contact page</a>{email && <> or by email at <a href={`mailto:${email}`} className="underline text-gold">{email}</a></>}.</p>
     </StaticPage>
   );
 }

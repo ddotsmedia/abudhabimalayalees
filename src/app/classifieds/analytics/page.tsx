@@ -5,7 +5,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { PriceHeatmapLazy } from '@/components/classifieds/price-heatmap-lazy';
 
 export const metadata: Metadata = {
-  title: 'Market Trends | Abu Dhabi Malayalees Classifieds',
+  title: 'Market Trends | Abudhabi Malayalees Classifieds',
   description: 'Price distribution and trends across community classifieds, by category and area.',
 };
 

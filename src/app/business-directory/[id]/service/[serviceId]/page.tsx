@@ -10,7 +10,7 @@ import { getServerCaller } from '@/lib/trpc/server';
 import { ServiceBookingCalendar } from '@/components/business-directory/service-booking-calendar';
 import { buildServiceSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 
-export const metadata: Metadata = { title: 'Service | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Service | Abudhabi Malayalees' };
 
 function formatPrice(price: string | null, currency: string) {
   if (price == null) return 'Price on request';

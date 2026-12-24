@@ -6,7 +6,7 @@ import { AdmGroupRegistrationForm } from '@/components/adm-group-registration/ad
 
 export const metadata = pageMetadata({
   title: 'Join Free: Group Registration',
-  description: 'അബുദാബി മലയാളീസിൽ സൗജന്യമായി രജിസ്റ്റർ ചെയ്യൂ. Register free as an Abu Dhabi Malayalees member and get your membership number.',
+  description: 'അബുദാബി മലയാളീസിൽ സൗജന്യമായി രജിസ്റ്റർ ചെയ്യൂ. Register free as an Abudhabi Malayalees member and get your membership number.',
   path: '/adm-group-registration',
 });
 

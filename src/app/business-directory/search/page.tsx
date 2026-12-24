@@ -5,7 +5,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { AdvancedSearchBrowser } from '@/components/business-directory/advanced-search-browser';
 
 export const metadata: Metadata = {
-  title: 'Advanced Search | Business Directory | Abu Dhabi Malayalees',
+  title: 'Advanced Search | Business Directory | Abudhabi Malayalees',
   description: 'Search Malayalee-owned businesses by category, emirate, and supplier type.',
   // Audit F12 — arbitrary filter combinations: noindex, self-canonical.
   robots: { index: false, follow: true },

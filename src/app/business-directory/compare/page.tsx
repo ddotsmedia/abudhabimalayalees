@@ -7,7 +7,7 @@ import { getServerCaller } from '@/lib/trpc/server';
 import { BusinessComparisonView, type ComparisonBusiness } from '@/components/business-directory/business-comparison-view';
 import { ComparisonPdfButton } from '@/components/business-directory/comparison-pdf-button';
 
-export const metadata: Metadata = { title: 'Compare Businesses | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Compare Businesses | Abudhabi Malayalees' };
 
 // Business Directory Phase 13.1 task 2 -- "reads the `businesses` query
 // param (comma-separated UUIDs, expects 2-3), calls

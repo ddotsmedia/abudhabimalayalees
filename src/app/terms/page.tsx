@@ -4,7 +4,7 @@ import { SITE_INFO, infoOr } from '@/lib/site-info';
 
 export const metadata = pageMetadata({
   title: 'Terms of Service',
-  description: 'Terms for using the Abu Dhabi Malayalees website.',
+  description: 'Terms for using the Abudhabi Malayalees website.',
   path: '/terms',
 });
 

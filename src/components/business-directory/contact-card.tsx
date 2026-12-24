@@ -43,7 +43,7 @@ type ContactBusiness = {
 // display.tsx, listing-qr-code.tsx).
 function waLink(phone: string, businessName: string): string {
   const digits = phone.replace(/[^0-9]/g, '');
-  return `https://wa.me/${digits}?text=${encodeURIComponent(`Hi, I found ${businessName} on Abu Dhabi Malayalees.`)}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(`Hi, I found ${businessName} on Abudhabi Malayalees.`)}`;
 }
 
 // Task 3's "address with map embed (Google Maps)." The plain

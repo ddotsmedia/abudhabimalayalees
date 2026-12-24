@@ -59,7 +59,7 @@ export const auth = betterAuth({
     sendResetPassword: async ({ user, url }) => {
       if (resend) {
         await resend.emails.send({
-          from: 'Abu Dhabi Malayalees <no-reply@abudhabimalayalees.com>',
+          from: 'Abudhabi Malayalees <no-reply@abudhabimalayalees.com>',
           to: user.email,
           subject: 'Reset your password',
           html: `<p>Click the link below to reset your password:</p><p><a href="${url}">${url}</a></p>`,
@@ -150,7 +150,7 @@ export const auth = betterAuth({
         if (type !== 'email-verification') return;
         if (resend) {
           await resend.emails.send({
-            from: 'Abu Dhabi Malayalees <no-reply@abudhabimalayalees.com>',
+            from: 'Abudhabi Malayalees <no-reply@abudhabimalayalees.com>',
             to: email,
             subject: 'Verify your email',
             html: `<p>Your verification code is:</p><p style="font-size:28px;font-weight:700;letter-spacing:0.25em">${otp}</p><p>This code expires in 15 minutes.</p>`,
@@ -175,7 +175,7 @@ export const auth = betterAuth({
       expiresIn: 15 * 60,
       phoneNumberValidator: (phone) => /^\+971[0-9]{9}$/.test(phone),
       async sendOTP({ phoneNumber: to, code }) {
-        const message = `Your Abu Dhabi Malayalees verification code is ${code}. It expires in 15 minutes.`;
+        const message = `Your Abudhabi Malayalees verification code is ${code}. It expires in 15 minutes.`;
         if (isWhatsAppConfigured() && (await sendMessage(to, message))) return;
         if (isSmsConfigured() && (await sendSms(to, message))) return;
         console.log(`[auth] Phone verification OTP for ${to}: ${code}`);
@@ -200,7 +200,7 @@ export const auth = betterAuth({
     // login flow only ever checks TOTP or a backup code, so an SMS-as-2FA
     // channel would be unused surface area, not a real requirement.
     twoFactor({
-      issuer: 'Abu Dhabi Malayalees',
+      issuer: 'Abudhabi Malayalees',
       allowPasswordless: true,
     }),
     // Registration Phase 8.4 task 2 — official `captcha` plugin rather

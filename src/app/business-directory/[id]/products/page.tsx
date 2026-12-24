@@ -7,7 +7,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { getServerCaller } from '@/lib/trpc/server';
 import { ProductsGrid } from '@/components/business-directory/products-grid';
 
-export const metadata: Metadata = { title: 'Products | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Products | Abudhabi Malayalees' };
 
 // Business Directory Phase 9.1 task 3 — "/business-directory/[id]/products
 // page (grid of product cards)," same server-shell-plus-client-grid split

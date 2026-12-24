@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 5
     env:
       SITE: abudhabimalayalees.com
-      TITLE: Abu Dhabi Malayalees
+      TITLE: 'Abu \?[Dd]habi Malayalees' # both spellings, so a page saved before the rename does not raise an alarm
     steps:
       - name: Checks
         id: chk

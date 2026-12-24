@@ -126,9 +126,9 @@ self.addEventListener('push', (event) => {
   try {
     payload = event.data.json();
   } catch {
-    payload = { title: 'Abu Dhabi Malayalees', body: event.data.text() };
+    payload = { title: 'Abudhabi Malayalees', body: event.data.text() };
   }
-  const title = payload.title || 'Abu Dhabi Malayalees';
+  const title = payload.title || 'Abudhabi Malayalees';
   event.waitUntil(
     self.registration.showNotification(title, {
       body: payload.body || '',

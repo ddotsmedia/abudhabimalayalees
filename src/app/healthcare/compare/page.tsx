@@ -5,7 +5,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { getDoctorsBySlug } from '@/components/v2/healthcare-data';
 import { v2FontVars } from '@/components/v2/fonts';
 
-export const metadata: Metadata = { title: 'Compare doctors | Abu Dhabi Malayalees', robots: { index: false } };
+export const metadata: Metadata = { title: 'Compare doctors | Abudhabi Malayalees', robots: { index: false } };
 const LEVEL: Record<string, string> = { gp: 'General practitioner', specialist: 'Specialist', consultant: 'Consultant' };
 const dr = (n: string) => (/^dr\.?\s/i.test(n) ? n : `Dr. ${n}`);
 
