@@ -28,9 +28,11 @@ test.beforeAll(async () => {
 
 type Lead = { flow: string; create: string; list: string; setStatus: string; del: string; table: string; valid: () => Record<string, unknown>; phoneKey: string; nameKey: string; col: string };
 const area = { uaeLocation: 'Musaffah', keralaLocation: 'Kollam' };
+// One WhatsApp number belongs to one member, so this must not be the number other tests sign up with.
+const OWN_PHONE = uniquePhone(60);
 const LEADS: Lead[] = [
   { flow: 'adm-group', create: 'admGroupRegistrations.create', list: 'admGroupRegistrations.adminListAll', setStatus: 'admGroupRegistrations.adminUpdateStatus', del: 'admGroupRegistrations.adminDelete', table: 'adm_group_registrations', phoneKey: 'whatsappNumber', nameKey: 'fullName', col: 'whatsapp_number',
-    valid: () => ({ fullName: 'Audit Person', whatsappNumber: '0501234567', ...area, profession: 'Engineer', consent: true }) },
+    valid: () => ({ fullName: 'Audit Person', whatsappNumber: OWN_PHONE, ...area, profession: 'Engineer', consent: true }) },
   { flow: 'llh-card', create: 'llhRegistrations.create', list: 'llhRegistrations.adminListAll', setStatus: 'llhRegistrations.adminUpdateStatus', del: 'llhRegistrations.adminDelete', table: 'llh_registrations', phoneKey: 'whatsappNumber', nameKey: 'membershipNumber', col: 'whatsapp_number',
     valid: () => ({ ...pool.pop()!, consent: true }) },
 ];
