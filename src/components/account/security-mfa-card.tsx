@@ -143,18 +143,18 @@ export function SecurityMfaCard() {
   return (
     <Card className="rounded-lg shadow-sm ring-border">
       <CardHeader>
-        <CardTitle className="font-heading text-lg">Two-factor authentication</CardTitle>
+        <CardTitle className="font-heading text-lg">Two-step sign-in</CardTitle>
         <CardDescription>
           {mfaEnabled
             ? 'Enabled — an authenticator app code is required every time you sign in.'
-            : 'Add an authenticator app as a second sign-in step.'}
+            : 'Scan a QR code with an authenticator app, such as Google Authenticator. After that, signing in needs your password and a code from the app.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div ref={stepContainerRef} aria-live="polite" className="flex flex-col gap-4">
           {step === 'status' && !mfaEnabled && (
             <Button onClick={() => setStep('enable-password')} className="w-fit bg-gold text-gold-foreground hover:bg-gold/85">
-              Enable MFA
+              Set up with QR code
             </Button>
           )}
 
@@ -172,7 +172,7 @@ export function SecurityMfaCard() {
           {step === 'enable-password' && (
             <form onSubmit={handleStartEnable} className="flex flex-col gap-3">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="mfa-password">Confirm your password</Label>
+                <Label htmlFor="mfa-password">Type your password to see the QR code</Label>
                 <Input
                   id="mfa-password"
                   type="password"
@@ -190,7 +190,7 @@ export function SecurityMfaCard() {
               )}
               <div className="flex gap-2">
                 <Button type="submit" disabled={isBusy} className="bg-gold text-gold-foreground hover:bg-gold/85">
-                  {isBusy ? 'Starting...' : 'Continue'}
+                  {isBusy ? 'Please wait...' : 'Show QR code'}
                 </Button>
                 <Button type="button" variant="ghost" onClick={resetToStatus}>
                   Cancel
@@ -203,7 +203,7 @@ export function SecurityMfaCard() {
             <div className="flex flex-col gap-4">
               <div className="flex flex-col items-center gap-2 rounded-lg border border-border bg-muted/40 p-4">
                 <div role="img" aria-label="QR code for two-factor authenticator setup" className="rounded-md bg-white p-2">
-                  <QRCodeCanvas value={totpURI} size={160} level="M" />
+                  <QRCodeCanvas value={totpURI} size={200} level="M" />
                 </div>
                 <p className="text-center text-xs text-text-secondary">
                   Scan with an authenticator app (Google Authenticator, Authy, 1Password...), or enter this key manually:
