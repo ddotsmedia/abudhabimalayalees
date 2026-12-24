@@ -50,7 +50,7 @@ for (const { list, path } of LISTS) {
       return { name: file.suggestedFilename(), body: await readFile(await file.path()) };
     };
     const excel = await download('Export Excel');
-    expect(excel.name).toMatch(new RegExp(`^${list}-\\d{4}-\\d\\d-\\d\\d\\.xlsx$`));
+    expect(excel.name).toMatch(new RegExp(`^${list}(-pending)?-\\d{4}-\\d\\d-\\d\\d\\.xlsx$`));
     const book = new ExcelJS.Workbook();
     await book.xlsx.load(excel.body as unknown as ArrayBuffer);
     const sheet = book.worksheets[0];

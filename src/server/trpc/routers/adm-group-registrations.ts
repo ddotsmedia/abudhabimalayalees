@@ -2,15 +2,13 @@ import { findMembership, linkMembership, registerGroupMember } from '@/server/gr
 import { getGroupInvite } from '@/server/group-invite';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, count, desc, eq, ilike, or } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { admGroupRegistrations, llhRegistrations, members } from '@/server/db/schema';
 import { llhStatusEnum } from '@/server/db/schema/enums';
 import { parseMemberNo } from '@/lib/member-number';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
-
-const ADMIN_PAGE_SIZE = 30;
 
 // Same budget as LLH's general limit (see llh-registrations.ts /
 // SECURITY_AUDIT.md §4) — no unique field here to dedupe on (unlike
@@ -100,52 +98,6 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
 
   // Admin-only from here — role==='admin' enforced by adminProcedure
   // itself, same as every other admin router in this codebase.
-  adminList: adminProcedure
-    .input(
-      z.object({
-        page: z.number().int().min(1).default(1),
-        search: z.string().trim().max(100).optional(),
-        status: z.enum(llhStatusEnum.enumValues).optional(),
-      })
-    )
-    .query(async ({ ctx, input }) => {
-      const conditions = [];
-      if (input.search) {
-        const term = `%${input.search}%`;
-        const memberNo = parseMemberNo(input.search);
-        conditions.push(
-          or(
-            ilike(admGroupRegistrations.fullName, term),
-            ilike(admGroupRegistrations.profession, term),
-            ilike(admGroupRegistrations.whatsappNumber, term),
-            memberNo && memberNo < 2 ** 31 ? eq(admGroupRegistrations.memberNo, memberNo) : undefined
-          )!
-        );
-      }
-      if (input.status) conditions.push(eq(admGroupRegistrations.status, input.status));
-      const where = conditions.length > 0 ? and(...conditions) : undefined;
-
-      const [rows, totalRows] = await Promise.all([
-        ctx.db
-          .select()
-          .from(admGroupRegistrations)
-          .where(where)
-          .orderBy(desc(admGroupRegistrations.submittedAt))
-          .limit(ADMIN_PAGE_SIZE)
-          .offset((input.page - 1) * ADMIN_PAGE_SIZE),
-        ctx.db.select({ total: count() }).from(admGroupRegistrations).where(where),
-      ]);
-
-      const total = totalRows[0]?.total ?? 0;
-      return {
-        items: rows,
-        page: input.page,
-        pageSize: ADMIN_PAGE_SIZE,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)),
-      };
-    }),
-
   // Unpaginated, all fields — backs the CSV export, always the full list.
   adminListAll: adminProcedure.query(async ({ ctx }) => {
     return ctx.db.select().from(admGroupRegistrations).orderBy(desc(admGroupRegistrations.submittedAt));

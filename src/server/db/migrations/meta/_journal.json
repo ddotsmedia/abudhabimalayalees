@@ -771,6 +771,13 @@
       "when": 1798124661863,
       "tag": "0109_community_services",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1798131775569,
+      "tag": "0110_registration_rejected",
+      "breakpoints": true
     }
   ]
 }

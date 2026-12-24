@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { CircleCheck, CircleX } from 'lucide-react';
 import { StaticPage } from '@/components/static-page';
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 // What a shop sees after scanning the QR. Only valid or not valid: never a name, number or any other detail.
 export default async function CardCheckPage({ params }: { params: Promise<{ code: string }> }) {
   const code = z.string().uuid().safeParse((await params).code);
-  const [row] = code.success ? await db.select({ id: admGroupRegistrations.id }).from(admGroupRegistrations).where(eq(admGroupRegistrations.cardCode, code.data)).limit(1) : [];
+  const [row] = code.success ? await db.select({ id: admGroupRegistrations.id }).from(admGroupRegistrations).where(and(eq(admGroupRegistrations.cardCode, code.data), ne(admGroupRegistrations.status, 'rejected'))).limit(1) : [];
   const Icon = row ? CircleCheck : CircleX;
   return (
     <StaticPage title="Card check">

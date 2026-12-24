@@ -48,7 +48,8 @@ const QUICK = [
 const STATUS = {
   pending: { label: 'Pending', cls: 'bg-v2-gold-tint text-[#8a5a00]' },
   contacted: { label: 'Contacted', cls: 'bg-[#e6eeff] text-[#1f4fd8]' },
-  completed: { label: 'Completed', cls: 'bg-v2-green-tint text-v2-green' },
+  completed: { label: 'Approved', cls: 'bg-v2-green-tint text-v2-green' },
+  rejected: { label: 'Rejected', cls: 'bg-[#fdecec] text-[#a11d1d]' },
 } as const;
 
 type Recent = { id: string; name: string; memberNo: number | null; place: string; status: keyof typeof STATUS; at: Date };
