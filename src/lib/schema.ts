@@ -674,7 +674,7 @@ export function buildOrganizationSchema(input: OrganizationSchemaInput): Record<
     '@context': 'https://schema.org',
     '@type': 'Organization',
     '@id': `${siteUrl}/#organization`,
-    name: 'Abu Dhabi Malayalees',
+    name: 'Abudhabi Malayalees',
     alternateName: SITE_ALTERNATE_NAMES,
     url: siteUrl,
     areaServed: { '@type': 'City', name: 'Abu Dhabi' },
@@ -1077,7 +1077,7 @@ export function validateJsonLdSchema(schema: unknown): { valid: boolean; errors:
 }
 
 /** Spellings people search for. Google uses these to pick the site name. */
-const SITE_ALTERNATE_NAMES = ['Abudhabi Malayalees', 'അബുദാബി മലയാളികൾ'];
+const SITE_ALTERNATE_NAMES = ['Abu Dhabi Malayalees', 'അബുദാബി മലയാളികൾ'];
 
 export function buildWebSiteSchema(): Record<string, unknown> {
   const siteUrl = getSiteUrl();
@@ -1085,7 +1085,7 @@ export function buildWebSiteSchema(): Record<string, unknown> {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     '@id': `${siteUrl}/#website`,
-    name: 'Abu Dhabi Malayalees',
+    name: 'Abudhabi Malayalees',
     alternateName: SITE_ALTERNATE_NAMES,
     url: `${siteUrl}/`,
     inLanguage: ['en', 'ml'],
@@ -1107,7 +1107,7 @@ export interface ArticleSchemaInput {
 
 export function buildArticleSchema(input: ArticleSchemaInput): Record<string, unknown> {
   const siteUrl = getSiteUrl();
-  const organization = { '@type': 'Organization', '@id': `${siteUrl}/#organization`, name: 'Abu Dhabi Malayalees', url: siteUrl };
+  const organization = { '@type': 'Organization', '@id': `${siteUrl}/#organization`, name: 'Abudhabi Malayalees', url: siteUrl };
   return {
     '@context': 'https://schema.org',
     '@type': input.type,

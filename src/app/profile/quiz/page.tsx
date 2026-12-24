@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { PersonalityQuizFlow } from '@/components/profile/personality-quiz-flow';
 
-export const metadata: Metadata = { title: 'Personality Quiz | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Personality Quiz | Abudhabi Malayalees' };
 
 export default function PersonalityQuizPage() {
   return (

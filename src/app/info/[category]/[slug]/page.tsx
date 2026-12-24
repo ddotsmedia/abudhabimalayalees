@@ -37,7 +37,7 @@ function isHttps(value: string | null): value is string {
 export async function generateMetadata({ params }: { params: Promise<{ category: string; slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const guide = await loadGuide(slug);
-  if (!guide) return { title: 'Guide not found | Abu Dhabi Malayalees' };
+  if (!guide) return { title: 'Guide not found | Abudhabi Malayalees' };
   return pageMetadata({
     title: guide.metaTitle ?? guide.title,
     description: guide.metaDescription ?? guide.summary ?? `${guide.title}: a guide for Malayalees in Abu Dhabi.`,

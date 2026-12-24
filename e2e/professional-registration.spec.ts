@@ -84,7 +84,7 @@ test.describe('Professional registration', () => {
       await page.getByRole('checkbox', { name: /Terms of Service/ }).click();
       await page.getByRole('button', { name: 'Complete Registration' }).click();
 
-      await expect(page.getByRole('heading', { name: 'Welcome to Abu Dhabi Malayalees!' })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByRole('heading', { name: 'Welcome to Abudhabi Malayalees!' })).toBeVisible({ timeout: 15000 });
       await expect(page.getByText(/Profile completion: \d+%/)).toBeVisible();
     } finally {
       await cleanupTestAccountByEmail(email);

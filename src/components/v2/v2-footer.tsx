@@ -15,7 +15,7 @@ export function V2Footer() {
       <div className="v2-wrap grid grid-cols-2 gap-8 py-12 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
         <div className="col-span-2 flex flex-col gap-2 lg:col-span-1">
           <Image src="/brand-emblem.webp" alt="" width={150} height={105} className="mb-2 h-auto w-[130px]" />
-          <span className="v2-head text-lg font-bold text-white">Abu Dhabi Malayalees</span>
+          <span className="v2-head text-lg font-bold text-white">Abudhabi Malayalees</span>
           <span className="max-w-xs text-sm">Community-run and free for every Malayalee in Abu Dhabi.</span>
         </div>
         {COLS.map((c) => (
@@ -31,7 +31,7 @@ export function V2Footer() {
       </div>
       <div className="border-t border-white/10">
         <div className="v2-wrap flex flex-col items-center justify-between gap-4 py-5 text-[13px] sm:flex-row">
-          <span>© {new Date().getFullYear()} Abu Dhabi Malayalees Community</span>
+          <span>© {new Date().getFullYear()} Abudhabi Malayalees</span>
           <a href="https://ddotsmedia.com" target="_blank" rel="noopener noreferrer" className="group inline-flex items-center gap-3 rounded-full border border-white/20 bg-white/5 py-2 pr-4 pl-3 transition-colors hover:border-v2-gold">
             <Image src="/ddotsmedia-mark.svg" alt="" width={27} height={32} unoptimized className="h-8 w-auto" />
             <span className="flex flex-col leading-tight">

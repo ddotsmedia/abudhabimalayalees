@@ -10,7 +10,7 @@ export type AchievementType = (typeof ACHIEVEMENT_TYPE_VALUES)[number];
 // icon — the task's own worked example set ("🎉 🏆 ⭐ 🎓 🚀 💪").
 const ACHIEVEMENT_DEFINITIONS: Record<AchievementType, { title: string; description: string; icon: string }> = {
   profile_complete: { title: 'Profile Complete', description: 'You completed your professional profile.', icon: '🎉' },
-  first_job_application: { title: 'First Job Application', description: "You applied to your first job on Abu Dhabi Malayalees.", icon: '🚀' },
+  first_job_application: { title: 'First Job Application', description: "You applied to your first job on Abudhabi Malayalees.", icon: '🚀' },
   first_endorsement: { title: 'First Endorsement', description: 'Another member endorsed one of your skills.', icon: '⭐' },
   first_connection: { title: 'First Connection', description: 'You started your first conversation with another member.', icon: '🤝' },
   connections_100: { title: '100 Connections', description: "You've connected with 100 different members.", icon: '🏆' },

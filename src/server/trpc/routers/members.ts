@@ -2040,7 +2040,7 @@ export const membersRouter = createTRPCRouter({
         await sendEmail({
           to: input.refereeEmail,
           subject: `${member.name} is requesting a professional reference`,
-          html: `<p>${member.name} has asked you to write them a short professional reference on Abu Dhabi Malayalees.</p><p><a href="${url}">Write a reference &rarr;</a></p>`,
+          html: `<p>${member.name} has asked you to write them a short professional reference on Abudhabi Malayalees.</p><p><a href="${url}">Write a reference &rarr;</a></p>`,
         });
         emailSent = true;
       }

@@ -79,7 +79,7 @@ const Brand = () => (
   <Link href="/admin" className="flex items-center gap-3 rounded-lg text-white outline-none focus-visible:ring-2 focus-visible:ring-v2-gold">
     <BrandTile className="size-10 ring-1 ring-white/20" />
     <span className="leading-tight">
-      <span className="block font-heading text-[15px] font-bold">Abu Dhabi Malayalees</span>
+      <span className="block font-heading text-[15px] font-bold">Abudhabi Malayalees</span>
       <span className="block text-xs text-[#9fb0d6]">Admin panel</span>
     </span>
   </Link>

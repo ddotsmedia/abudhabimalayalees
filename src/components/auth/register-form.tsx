@@ -63,7 +63,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
     return (
       <div className={`${cls.card} flex flex-col items-center gap-4 text-center`}>
         <PartyPopper className="size-10" aria-hidden="true" />
-        <Title>Welcome to Abu Dhabi Malayalees!</Title>
+        <Title>Welcome to Abudhabi Malayalees!</Title>
         <p className={cls.sub}>Your registration is complete.</p>
         <div className="flex w-full flex-col gap-2 sm:max-w-xs">
           {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className={cls.btn}>Join our WhatsApp group</a>}

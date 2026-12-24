@@ -23,7 +23,7 @@ type QrTarget = { memberId: string } | { businessId: string };
 // whoever I choose," unlike ListingQrCode's `wa.me/<phone>` (Classifieds
 // Phase 7), which messages one fixed seller.
 function buildShareWaLink(label: string, url: string): string {
-  const text = `Check out ${label} on Abu Dhabi Malayalees: ${url}`;
+  const text = `Check out ${label} on Abudhabi Malayalees: ${url}`;
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 

@@ -13,7 +13,7 @@ import { MemberSummarySection } from '@/components/profile/member-summary-sectio
 import { ProfileStrengthSection } from '@/components/profile/profile-strength-section';
 import { VideoIntroSection } from '@/components/profile/video-intro-section';
 
-export const metadata: Metadata = { title: 'My Profile | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'My Profile | Abudhabi Malayalees' };
 
 export default function ProfilePage() {
   return (

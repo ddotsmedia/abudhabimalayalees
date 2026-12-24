@@ -43,7 +43,7 @@ function richResultsUrl(path: string): string {
   return `https://search.google.com/test/rich-results?url=${encodeURIComponent(`${getSiteUrl()}${path}`)}`;
 }
 
-export const metadata: Metadata = { title: 'SEO Audit — NAP Consistency | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'SEO Audit — NAP Consistency | Abudhabi Malayalees' };
 
 // SEO Phase 4.1 task 2 — a genuine Server Component, deliberately NOT
 // this app's usual "thin page.tsx (metadata only) + 'use client'

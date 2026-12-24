@@ -6,7 +6,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessInquiriesManager } from '@/components/business-directory/business-inquiries-manager';
 
-export const metadata: Metadata = { title: 'Inquiries | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Inquiries | Abudhabi Malayalees' };
 
 // Business Directory Phase 11.3 task 5 -- the business dashboard inbox
 // for `inquiries.getInquiries`, same "/business-settings/<feature>"

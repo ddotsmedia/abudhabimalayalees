@@ -106,7 +106,7 @@ export function V2Header() {
   const logo = (
     <Link href="/" className="flex min-h-11 items-center gap-2.5 text-v2-ink">
       <BrandTile />
-      <span className="v2-head text-[17px] leading-[1.15] font-bold">Abu Dhabi<br />Malayalees</span>
+      <span className="v2-head text-[17px] leading-[1.15] font-bold">Abudhabi<br />Malayalees</span>
     </Link>
   );
 

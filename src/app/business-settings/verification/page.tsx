@@ -7,7 +7,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessVerificationManager } from '@/components/business-directory/business-verification-manager';
 
-export const metadata: Metadata = { title: 'Business Verification | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Business Verification | Abudhabi Malayalees' };
 
 // Business Directory Phase 8.1 — same real Server Component session
 // check as every other /business-settings/* page (see that hub page's

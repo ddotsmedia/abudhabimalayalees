@@ -7,7 +7,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessBookingsManager } from '@/components/business-directory/business-bookings-manager';
 
-export const metadata: Metadata = { title: 'Bookings | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Bookings | Abudhabi Malayalees' };
 
 export default async function BusinessBookingsSettingsPage() {
   const session = await auth.api.getSession({ headers: await headers() });

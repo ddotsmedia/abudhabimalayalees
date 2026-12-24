@@ -23,6 +23,6 @@ it('keeps a category only when it or something below it has a product', () => {
 
 it('gives each page its own share title, not the homepage one', () => {
   const m = pageMetadata({ title: 'Contact', description: 'x', path: '/contact' });
-  expect(m.openGraph).toMatchObject({ title: 'Contact | Abu Dhabi Malayalees', url: '/contact' });
+  expect(m.openGraph).toMatchObject({ title: 'Contact | Abudhabi Malayalees', url: '/contact' });
   expect(m.robots).toBeUndefined();
 });

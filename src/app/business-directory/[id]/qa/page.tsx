@@ -21,8 +21,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
     throw err;
   });
-  if (!business) return { title: 'Business not found | Abu Dhabi Malayalees' };
-  return { title: `Questions & Answers — ${business.name} | Abu Dhabi Malayalees` };
+  if (!business) return { title: 'Business not found | Abudhabi Malayalees' };
+  return { title: `Questions & Answers — ${business.name} | Abudhabi Malayalees` };
 }
 
 export default async function BusinessQaPage({ params }: { params: Promise<{ id: string }> }) {

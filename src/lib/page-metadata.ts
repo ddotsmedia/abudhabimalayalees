@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-const SITE = 'Abu Dhabi Malayalees';
+const SITE = 'Abudhabi Malayalees';
 
 /**
  * Metadata for a fixed page. Fills Open Graph and Twitter too: a page that sets only `title` inherits the

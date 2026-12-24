@@ -12,7 +12,7 @@ import { InfoDisclaimer } from '@/components/info/info-disclaimer';
 export async function generateMetadata({ params }: { params: Promise<{ category: string }> }): Promise<Metadata> {
   const { category } = await params;
   const info = isInfoCategory(category) ? getInfoCategory(category) : null;
-  if (!info) return { title: 'Info Hub | Abu Dhabi Malayalees' };
+  if (!info) return { title: 'Info Hub | Abudhabi Malayalees' };
   const { items } = await (await getServerCaller()).info.list({ category: info.slug, limit: 1 });
   return pageMetadata({
     title: `${info.label} in Abu Dhabi: Guides`,

@@ -11,7 +11,7 @@ export function Logo({ className }: { className?: string }) {
     <span className={cn('flex items-center gap-2.5', className)}>
       <Image
         src="/logo.jpeg"
-        alt="Abu Dhabi Malayalees"
+        alt="Abudhabi Malayalees"
         width={1133}
         height={1280}
         className="h-10 w-auto shrink-0 object-contain"
@@ -20,7 +20,7 @@ export function Logo({ className }: { className?: string }) {
         unoptimized
       />
       <span className="font-heading text-sm font-semibold tracking-wide text-foreground sm:text-base">
-        ABU DHABI MALAYALEES
+        ABUDHABI MALAYALEES
       </span>
     </span>
   );

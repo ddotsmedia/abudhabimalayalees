@@ -7,7 +7,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessAvailabilityManager } from '@/components/business-directory/business-availability-manager';
 
-export const metadata: Metadata = { title: 'Service Availability | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Service Availability | Abudhabi Malayalees' };
 
 // Business Directory Phase 2.2 task 4's own literal
 // "/business-settings/availability" — same real Server Component

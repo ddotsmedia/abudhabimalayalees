@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { ReferencesSection } from '@/components/profile/references-section';
 
-export const metadata: Metadata = { title: 'Professional References | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Professional References | Abudhabi Malayalees' };
 
 export default function ReferencesPage() {
   return (

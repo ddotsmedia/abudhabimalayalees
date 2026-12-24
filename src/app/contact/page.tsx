@@ -5,7 +5,7 @@ import { SITE_INFO } from '@/lib/site-info';
 
 export const metadata = pageMetadata({
   title: 'Contact',
-  description: 'Contact the Abu Dhabi Malayalees team with questions about membership, the LLH Privilege Card, business listings or the website.',
+  description: 'Contact the Abudhabi Malayalees team with questions about membership, the LLH Privilege Card, business listings or the website.',
   path: '/contact',
 });
 

@@ -7,7 +7,7 @@ function renderDigestHtml(memberName: string, windowLabel: string, items: { titl
   const rows = items
     .map((n) => `<li><strong>${n.title}</strong>${n.content ? ` — ${n.content}` : ''} <span style="color:#8a8a8a;font-size:12px">(${new Date(n.createdAt).toLocaleString()})</span></li>`)
     .join('');
-  return `<p>Hi ${memberName}, here's what you missed ${windowLabel} on Abu Dhabi Malayalees:</p><ul>${rows}</ul>`;
+  return `<p>Hi ${memberName}, here's what you missed ${windowLabel} on Abudhabi Malayalees:</p><ul>${rows}</ul>`;
 }
 
 // Engagement Phase 5, re-prompted — shared by both the daily and weekly

@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CareerPathSection } from '@/components/profile/career-path-section';
 
-export const metadata: Metadata = { title: 'Career Path Suggestions | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Career Path Suggestions | Abudhabi Malayalees' };
 
 export default function CareerPathPage() {
   return (

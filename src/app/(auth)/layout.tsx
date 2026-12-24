@@ -12,7 +12,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
     <main id="main-content" tabIndex={-1} className="relative flex flex-1 flex-col items-center justify-center gap-8 bg-background px-4 py-12 sm:px-6 outline-none">
       <Link href="/" className="flex items-center gap-3">
         <BrandTile className="size-14 rounded-2xl" />
-        <span className="v2-head text-xl leading-tight font-bold">Abu Dhabi<br />Malayalees</span>
+        <span className="v2-head text-xl leading-tight font-bold">Abudhabi<br />Malayalees</span>
       </Link>
       {children}
     </main>

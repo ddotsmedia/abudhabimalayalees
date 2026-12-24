@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { FeedView } from '@/components/dashboard/feed-view';
 
-export const metadata: Metadata = { title: 'Your Feed | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Your Feed | Abudhabi Malayalees' };
 
 export default function FeedPage() {
   return (

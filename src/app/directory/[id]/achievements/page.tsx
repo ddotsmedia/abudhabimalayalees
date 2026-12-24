@@ -17,8 +17,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     if (err instanceof TRPCError && (err.code === 'NOT_FOUND' || err.code === 'BAD_REQUEST')) return null;
     throw err;
   });
-  if (!member) return { title: 'Profile not found | Abu Dhabi Malayalees' };
-  return { title: `${member.name}'s Achievements | Abu Dhabi Malayalees` };
+  if (!member) return { title: 'Profile not found | Abudhabi Malayalees' };
+  return { title: `${member.name}'s Achievements | Abudhabi Malayalees` };
 }
 
 export default async function MemberAchievementsPage({ params }: { params: Promise<{ id: string }> }) {

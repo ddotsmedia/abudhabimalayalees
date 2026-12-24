@@ -38,7 +38,7 @@ export const SETTINGS_MANIFEST: SettingDefinition[] = [
     key: 'site_config:contact_email',
     category: 'site_config',
     label: 'Contact email',
-    description: 'Shown in the site footer when set. Left blank by default (no contact email was previously shown anywhere).',
+    description: 'Shown on the Contact, About and Privacy pages and to search engines. Send a test email to it first: it must be able to receive mail.',
     type: 'text',
     default: '',
   },
@@ -96,7 +96,7 @@ export const SETTINGS_MANIFEST: SettingDefinition[] = [
     label: 'Welcome email — subject',
     description: 'Sent ~1 second after signup. Placeholders: {{name}}, {{url}}.',
     type: 'text',
-    default: 'Welcome to Abu Dhabi Malayalees!',
+    default: 'Welcome to Abudhabi Malayalees!',
   },
   {
     key: 'email_template:welcome_body',
@@ -104,7 +104,7 @@ export const SETTINGS_MANIFEST: SettingDefinition[] = [
     label: 'Welcome email — body (HTML)',
     description: 'Placeholders: {{name}}, {{url}}.',
     type: 'textarea',
-    default: `<p>Hi {{name}},</p><p>Welcome to the Abu Dhabi Malayalees community! Please complete your profile.</p><p><a href="{{url}}">Complete your profile &rarr;</a></p>`,
+    default: `<p>Hi {{name}},</p><p>Welcome to the Abudhabi Malayalees community! Please complete your profile.</p><p><a href="{{url}}">Complete your profile &rarr;</a></p>`,
   },
   {
     key: 'email_template:profile_incomplete_subject',
@@ -120,6 +120,6 @@ export const SETTINGS_MANIFEST: SettingDefinition[] = [
     label: 'Incomplete-profile reminder — body (HTML)',
     description: 'Placeholders: {{name}}, {{url}}, {{score}}.',
     type: 'textarea',
-    default: `<p>Hi {{name}},</p><p>Your Abu Dhabi Malayalees profile is only {{score}}% complete. Members with a complete profile get discovered more often in the directory.</p><p><a href="{{url}}">Finish your profile &rarr;</a></p>`,
+    default: `<p>Hi {{name}},</p><p>Your Abudhabi Malayalees profile is only {{score}}% complete. Members with a complete profile get discovered more often in the directory.</p><p><a href="{{url}}">Finish your profile &rarr;</a></p>`,
   },
 ];

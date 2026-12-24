@@ -10,7 +10,7 @@ import { BusinessCaseStudiesManager } from '@/components/business-directory/busi
 import { BusinessAboutManager } from '@/components/business-directory/business-about-manager';
 import { BusinessHoursAmenitiesManager } from '@/components/business-directory/business-hours-amenities-manager';
 
-export const metadata: Metadata = { title: 'Business Settings | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Business Settings | Abudhabi Malayalees' };
 
 // Registration Phase 6.4 — the brief names this page "/business-settings"
 // (not "/business-settings/media" like Phase 6.3's page), so this is a

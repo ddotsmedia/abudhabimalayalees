@@ -80,7 +80,7 @@ import type { Locale } from '@/lib/i18n/dictionaries';
 
 const TITLE_MAX = 59; // "< 60 chars"
 const DESCRIPTION_MAX = 159; // "< 160 chars"
-const SITE_NAME = 'Abu Dhabi Malayalees';
+const SITE_NAME = 'Abudhabi Malayalees';
 const TITLE_SUFFIX = ` - ${SITE_NAME}`;
 const ELLIPSIS = '…';
 
@@ -136,7 +136,7 @@ function truncate(text: string, max: number): string {
   return cut.trimEnd() + ELLIPSIS;
 }
 
-// Builds "[Name] - Abu Dhabi Malayalees" (task 3's own literal dash
+// Builds "[Name] - Abudhabi Malayalees" (task 3's own literal dash
 // format), guaranteeing the result stays under TITLE_MAX even for a
 // pathologically long name — the suffix is reserved space-first so it
 // survives truncation rather than being the part that gets cut, e.g. a
@@ -766,7 +766,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // public <meta> tag — but composing a body from occupation-only
         // data (which the page DOES show for a restricted profile) is
         // still real, not fabricated.
-        const body = occupationLine ?? 'Community member profile on Abu Dhabi Malayalees.';
+        const body = occupationLine ?? 'Community member profile on Abudhabi Malayalees.';
         const title = buildTitle(input.name);
         const description = truncateDescription(body);
         return {
@@ -780,7 +780,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         };
       }
 
-      const body = input.bio?.trim() || occupationLine || `${input.name}'s member profile on Abu Dhabi Malayalees.`;
+      const body = input.bio?.trim() || occupationLine || `${input.name}'s member profile on Abudhabi Malayalees.`;
       const title = buildTitle(input.name);
       const description = buildDescription(body, input.uaeArea ? `Based in ${input.uaeArea}.` : '');
       return {
@@ -823,7 +823,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
       return {
         title,
         description,
-        keywords: buildKeywords('Classifieds', 'Buy and Sell', 'Abu Dhabi Malayalees', 'UAE'),
+        keywords: buildKeywords('Classifieds', 'Buy and Sell', 'Abudhabi Malayalees', 'UAE'),
         openGraph: buildOpenGraph({ title, description, path: '/classifieds', image: null, type: 'website' }),
         twitter: buildTwitter({ title, description, image: null }),
         // SEO Phase 1.3 task 4 — the one confirmed real pagination case
@@ -871,7 +871,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
       return {
         title,
         description,
-        keywords: buildKeywords('Jobs', 'Job Board', 'Careers', 'Abu Dhabi Malayalees'),
+        keywords: buildKeywords('Jobs', 'Job Board', 'Careers', 'Abudhabi Malayalees'),
         openGraph: buildOpenGraph({ title, description, path: '/jobs', image: null, type: 'website' }),
         twitter: buildTwitter({ title, description, image: null }),
         // /jobs-browser.tsx's own `page` state has no URL sync at all
@@ -912,11 +912,11 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
 
     case 'eventsList': {
       const title = truncateTitle(`Malayalee Events in Abu Dhabi${TITLE_SUFFIX}`);
-      const description = truncateDescription('Cultural nights, festivals and community gatherings hosted by Abu Dhabi Malayalees.');
+      const description = truncateDescription('Cultural nights, festivals and community gatherings hosted by Abudhabi Malayalees.');
       return {
         title,
         description,
-        keywords: buildKeywords('Events', 'Community Events', 'Abu Dhabi Malayalees', 'UAE'),
+        keywords: buildKeywords('Events', 'Community Events', 'Abudhabi Malayalees', 'UAE'),
         openGraph: buildOpenGraph({ title, description, path: '/events', image: null, type: 'website' }),
         twitter: buildTwitter({ title, description, image: null }),
         // events-browser.tsx's own `page` state has no URL sync (same
@@ -935,7 +935,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
       return {
         title,
         description,
-        keywords: buildKeywords(input.name, 'Business Directory', 'Abu Dhabi Malayalees'),
+        keywords: buildKeywords(input.name, 'Business Directory', 'Abudhabi Malayalees'),
         // No image field exists on categories at all (checked) — always
         // the shared generated fallback.
         openGraph: buildOpenGraph({ title, description, path: input.path, image: null, type: 'website', locale: input.locale }),
@@ -977,8 +977,8 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
       // The static community homepage — this is not a business page, so
       // no business name/category is invented here, just the real
       // community-directory content this app actually is.
-      // Fix Site Metadata task — was `Abu Dhabi Malayalees Community${TITLE_SUFFIX}`,
-      // which rendered as "Abu Dhabi Malayalees Community - Abu Dhabi
+      // Fix Site Metadata task — was `Abudhabi Malayalees${TITLE_SUFFIX}`,
+      // which rendered as "Abudhabi Malayalees - Abu Dhabi
       // Malayalees" (confirmed live via curl before this change) since
       // TITLE_SUFFIX already appends SITE_NAME — redundant on the one
       // page that IS the site. SITE_NAME alone, no suffix, matches this
@@ -990,7 +990,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
       return {
         title,
         description,
-        keywords: buildKeywords('Abu Dhabi Malayalees', 'Malayalee community UAE', 'Kerala community Abu Dhabi', 'Abu Dhabi directory'),
+        keywords: buildKeywords('Abudhabi Malayalees', 'Malayalee community UAE', 'Kerala community Abu Dhabi', 'Abu Dhabi directory'),
         openGraph: buildOpenGraph({ title, description, path: '/', image: null, type: 'website' }),
         twitter: buildTwitter({ title, description, image: null }),
         // `toAbsoluteUrl('/')` — `getSiteUrl()` (no trailing slash, per

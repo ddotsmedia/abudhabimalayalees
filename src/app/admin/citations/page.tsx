@@ -4,7 +4,7 @@ import { createTRPCContext } from '@/server/trpc/trpc';
 import { createCaller } from '@/server/trpc/root';
 import { AdminCitationExplorer } from '@/components/admin/admin-citation-explorer';
 
-export const metadata: Metadata = { title: 'Citation Tracker | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Citation Tracker | Abudhabi Malayalees' };
 
 const STATUS_LABELS: Record<string, string> = {
   not_submitted: 'Not submitted',

@@ -30,7 +30,7 @@ async function sendReengagementEmail(userId: string, name: string, email: string
   await sendEmail({
     to: email,
     subject: "We've missed you! Check out these opportunities",
-    html: `<p>Hi ${name},</p><p>It's been a while — here's what you might have missed on Abu Dhabi Malayalees:</p><ul><li><a href="${appUrl()}/jobs">New job postings</a></li><li><a href="${appUrl()}/classifieds">Fresh classifieds listings</a></li><li><a href="${appUrl()}/directory">Members in the community directory</a></li></ul><p><a href="${appUrl()}/profile">Update your profile &rarr;</a></p>${unsubscribeFooter(userId)}`,
+    html: `<p>Hi ${name},</p><p>It's been a while — here's what you might have missed on Abudhabi Malayalees:</p><ul><li><a href="${appUrl()}/jobs">New job postings</a></li><li><a href="${appUrl()}/classifieds">Fresh classifieds listings</a></li><li><a href="${appUrl()}/directory">Members in the community directory</a></li></ul><p><a href="${appUrl()}/profile">Update your profile &rarr;</a></p>${unsubscribeFooter(userId)}`,
   });
   await db.insert(emailCampaignLogs).values({ userId, campaignType: 'reengagement_churn_risk' });
 }

@@ -4,7 +4,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { PostClassifiedForm } from '@/components/classifieds/post-classified-form';
 
-export const metadata: Metadata = { title: 'Post a Classified | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Post a Classified | Abudhabi Malayalees' };
 
 export default function PostClassifiedPage() {
   return (

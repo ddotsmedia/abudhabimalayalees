@@ -7,7 +7,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CitationTrackerManager } from '@/components/business-directory/citation-tracker-manager';
 
-export const metadata: Metadata = { title: 'Citation Tracker | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Citation Tracker | Abudhabi Malayalees' };
 
 // SEO Phase 7.7 — same real Server Component session check as every
 // other /business-settings/* page (see business-settings/verification/

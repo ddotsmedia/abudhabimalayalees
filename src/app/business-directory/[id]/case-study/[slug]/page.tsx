@@ -10,7 +10,7 @@ import { ProseMarkdown } from '@/components/ui/prose-markdown';
 import { CaseStudyGallery } from '@/components/business-directory/case-study-gallery';
 import { getServerCaller } from '@/lib/trpc/server';
 
-export const metadata: Metadata = { title: 'Case Study | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Case Study | Abudhabi Malayalees' };
 
 // Business Directory Phase 1.4 task 3 — dedicated detail route, public,
 // published-only (businesses.getCaseStudy 404s otherwise — same as

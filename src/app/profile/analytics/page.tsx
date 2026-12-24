@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { AnalyticsSection } from '@/components/profile/analytics-section';
 
-export const metadata: Metadata = { title: 'Profile Analytics | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Profile Analytics | Abudhabi Malayalees' };
 
 export default function ProfileAnalyticsPage() {
   return (

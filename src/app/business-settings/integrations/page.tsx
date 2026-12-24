@@ -8,7 +8,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { BusinessGmbIntegrationManager } from '@/components/business-directory/business-gmb-integration-manager';
 import { BusinessGmbLinkManager } from '@/components/business-directory/business-gmb-link-manager';
 
-export const metadata: Metadata = { title: 'Integrations | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Integrations | Abudhabi Malayalees' };
 
 // SEO Phase 4.2 task 5 — same real Server Component session check as
 // every other /business-settings/* page (see business-settings/

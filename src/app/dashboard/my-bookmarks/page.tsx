@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { MyBookmarksView } from '@/components/dashboard/my-bookmarks-view';
 
-export const metadata: Metadata = { title: 'My Bookmarks | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'My Bookmarks | Abudhabi Malayalees' };
 
 export default function MyBookmarksPage() {
   return (

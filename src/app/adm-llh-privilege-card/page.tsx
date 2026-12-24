@@ -12,7 +12,7 @@ import { buildFaqSchema } from '@/lib/schema';
 
 export const metadata = pageMetadata({
   title: 'LLH Privilege Card 2027',
-  description: 'LLH പ്രിവിലേജ് കാർഡിന് അപേക്ഷിക്കാം. Free healthcare discount card for Abu Dhabi Malayalees members. One card covers the whole family.',
+  description: 'LLH പ്രിവിലേജ് കാർഡിന് അപേക്ഷിക്കാം. Free healthcare discount card for Abudhabi Malayalees members. One card covers the whole family.',
   path: '/adm-llh-privilege-card',
 });
 
@@ -47,7 +47,7 @@ export default function LlhRegistrationPage() {
           <div className="mx-auto grid w-full max-w-[1080px] items-center gap-6 px-5 pt-7 pb-24 text-center md:grid-cols-[minmax(0,1fr)_300px] md:gap-12 md:px-6 md:pt-12 md:pb-32 md:text-left">
             <Image
               src="/llh-emblem-2027.jpg"
-              alt="Abu Dhabi Malayalees and LLH Hospital Privilege Card 2027"
+              alt="Abudhabi Malayalees and LLH Hospital Privilege Card 2027"
               width={300}
               height={300}
               priority

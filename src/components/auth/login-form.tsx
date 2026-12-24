@@ -56,7 +56,7 @@ export function LoginForm({ providers, redirectTo, initialError }: { providers: 
   });
 
   return (
-    <AuthCard title="Welcome back" description="Sign in to your Abu Dhabi Malayalees account.">
+    <AuthCard title="Welcome back" description="Sign in to your Abudhabi Malayalees account.">
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="email">Email</Label>

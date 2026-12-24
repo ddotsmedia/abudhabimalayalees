@@ -4,7 +4,7 @@ import { ResetPasswordForm } from '@/components/auth/reset-password-form';
 
 // Audit F12 — utility page: noindex, self-canonical (not the homepage).
 export const metadata: Metadata = {
-  title: 'Reset password | Abu Dhabi Malayalees',
+  title: 'Reset password | Abudhabi Malayalees',
   robots: { index: false, follow: false },
   alternates: { canonical: '/reset-password' },
 };
