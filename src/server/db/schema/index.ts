@@ -87,3 +87,4 @@ export * from './search-analytics-log';
 export * from './wishlists';
 export * from './healthcare';
 export * from './info';
+export * from './registration-events';
