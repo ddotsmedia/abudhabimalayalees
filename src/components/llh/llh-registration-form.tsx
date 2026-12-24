@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { authClient } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc/client';
 import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
@@ -10,8 +11,8 @@ import { Input } from '@/components/ui/input';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { ConsentCheckbox } from '@/components/consent-checkbox';
 import { CONSENT_ERROR, ConsentText, FIELD, FIELD_LABEL, FieldError, PANEL, PRIMARY, WHATSAPP_ERROR, WhatsappField, serverError } from '@/components/registration/fields';
-import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
-import { MEMBER_STORAGE_KEY, formatMemberNo, parseMemberNo } from '@/lib/member-number';
+import { formatWhatsappInput, normalizeUaeWhatsapp } from '@/lib/llh-validation';
+import { formatMemberNo, parseMemberNo, recallMember } from '@/lib/member-number';
 
 // Only group members can apply. Name and places come from the member's group registration on the server.
 // The eligibility ticks are a self-check in the browser; they are never sent or stored.
@@ -39,19 +40,19 @@ export function LlhRegistrationForm() {
     if (done) headingRef.current?.focus();
   }, [done]);
 
-  // Someone who has just registered as a member arrives with both numbers filled in.
+  // The number is filled in from the account when signed in, otherwise from this device.
+  const { data: session } = authClient.useSession();
+  const mine = trpc.admGroupRegistrations.mine.useQuery(undefined, { enabled: !!session?.user });
+  const own = mine.data;
+  const typed = useRef(false);
+  const [filledIn, setFilledIn] = useState(false);
   useEffect(() => {
-    try {
-      const saved: unknown = JSON.parse(sessionStorage.getItem(MEMBER_STORAGE_KEY) ?? 'null');
-      if (!saved || typeof saved !== 'object') return;
-      const { memberNo: n, whatsappNumber: d } = saved as Record<string, unknown>;
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage only exists in the browser
-      if (typeof n === 'number') setMemberNo(formatMemberNo(n));
-      if (typeof d === 'string') setWhatsappNumber(d);
-    } catch {
-      // Storage blocked or unreadable: the person types the numbers.
-    }
-  }, []);
+    const known = own ?? recallMember();
+    if (!known || typed.current) return;
+    setFilledIn(true);
+    setMemberNo(formatMemberNo(known.memberNo));
+    setWhatsappNumber(formatWhatsappInput(known.whatsappNumber));
+  }, [own]);
 
   const clearError = (key: FieldKey) => {
     if (submit.error) submit.reset();
@@ -89,6 +90,7 @@ export function LlhRegistrationForm() {
               അബുദാബി മലയാളീസ് അഡ്മിൻ ടീം പരിശോധിച്ച ശേഷം അപേക്ഷകൾ അംഗീകരിക്കും.
             </p>
             <h2 className={heading}>മെമ്പർഷിപ്പ് നമ്പർ ഉപയോഗിച്ച് അപേക്ഷിക്കുക</h2>
+            {!filledIn && (
             <div className="flex flex-col gap-3 rounded-xl border border-[#f2c14e] bg-[#fff9e8] p-4 text-[#1b1b3a] sm:flex-row sm:items-center sm:justify-between">
               <p className="text-[15px]">
                 <strong className="block">നമ്പർ ഇല്ലേ, അതോ മറന്നുപോയോ?</strong>
@@ -98,6 +100,7 @@ export function LlhRegistrationForm() {
                 നമ്പർ നേടുക
               </Link>
             </div>
+            )}
 
             <div>
               <Label htmlFor="memberNo" className={FIELD_LABEL}>മെമ്പർഷിപ്പ് നമ്പർ</Label>
@@ -108,6 +111,7 @@ export function LlhRegistrationForm() {
                 maxLength={20}
                 value={memberNo}
                 onChange={(e) => {
+                  typed.current = true;
                   setMemberNo(e.target.value);
                   clearError('memberNo');
                 }}
@@ -122,6 +126,7 @@ export function LlhRegistrationForm() {
             <WhatsappField
               value={whatsappNumber}
               onChange={(d) => {
+                typed.current = true;
                 setWhatsappNumber(d);
                 clearError('whatsapp');
               }}

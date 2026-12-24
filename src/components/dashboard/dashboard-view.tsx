@@ -8,6 +8,7 @@ import { authClient } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { MembershipNumberSection } from '@/components/profile/membership-number';
 import { MyClassifiedsSection } from '@/components/dashboard/my-classifieds-section';
 import { MyJobsSection } from '@/components/dashboard/my-jobs-section';
 import { MyFavoritesSection } from '@/components/dashboard/my-favorites-section';
@@ -102,7 +103,8 @@ export function DashboardView() {
         </div>
       </div>
 
-      <div className="mt-6">
+      <div className="mt-6 space-y-4">
+        <MembershipNumberSection />
         <CompletionProgressSection />
       </div>
 
