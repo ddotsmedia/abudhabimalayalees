@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { groupJoinLink } from '@/lib/community-contact';
 import { LOCATION_MAX, formatKeralaLocation } from '@/lib/llh-options';
 
 describe('formatKeralaLocation', () => {
@@ -13,8 +12,4 @@ describe('formatKeralaLocation', () => {
     expect(value).toHaveLength(LOCATION_MAX);
     expect(value.endsWith(', Thiruvananthapuram')).toBe(true);
   });
-});
-
-it('builds a WhatsApp join link', () => {
-  expect(groupJoinLink()).toMatch(/^https:\/\/(wa\.me\/\d+\?text=|chat\.whatsapp\.com\/|whatsapp\.com\/channel\/)/);
 });

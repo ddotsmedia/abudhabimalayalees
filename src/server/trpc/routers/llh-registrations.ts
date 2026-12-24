@@ -1,3 +1,4 @@
+import { getGroupInvite } from '@/server/group-invite';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, count, desc, eq, getTableColumns, ilike, or } from 'drizzle-orm';
@@ -106,7 +107,7 @@ export const llhRegistrationsRouter = createTRPCRouter({
           })
           .returning({ id: llhRegistrations.id });
 
-        return created;
+        return { ...created, groupUrl: await getGroupInvite() };
       }
     }),
 

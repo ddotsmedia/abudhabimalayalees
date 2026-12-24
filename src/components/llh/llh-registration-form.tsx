@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/input';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { ConsentCheckbox } from '@/components/consent-checkbox';
 import { CONSENT_ERROR, ConsentText, FIELD, FIELD_LABEL, FieldError, PANEL, PRIMARY, WHATSAPP_ERROR, WhatsappField, serverError } from '@/components/registration/fields';
-import { groupJoinLink } from '@/lib/community-contact';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { MEMBER_STORAGE_KEY, formatMemberNo, parseMemberNo } from '@/lib/member-number';
 
@@ -83,7 +82,7 @@ export function LlhRegistrationForm() {
     <div className="grid grid-cols-1 items-start gap-7 md:grid-cols-[minmax(0,1fr)_320px] lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className={cn(PANEL, 'min-w-0 px-[18px] py-[22px] md:p-8')}>
         {done ? (
-          <SuccessPanel headingRef={headingRef} headingClass={heading} />
+          <SuccessPanel headingRef={headingRef} headingClass={heading} groupUrl={submit.data.groupUrl} />
         ) : (
           <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
             <p className="rounded-[10px] bg-[#eaf2fd] px-4 py-3 text-[15px] font-medium text-[#0a3a7c]">
@@ -239,7 +238,7 @@ function Timeline({ done = 0 }: { done?: number }) {
   );
 }
 
-function SuccessPanel({ headingRef, headingClass }: { headingRef: RefObject<HTMLHeadingElement | null>; headingClass: string }) {
+function SuccessPanel({ headingRef, headingClass, groupUrl }: { headingRef: RefObject<HTMLHeadingElement | null>; headingClass: string; groupUrl: string }) {
   const [shareLabel, setShareLabel] = useState('സുഹൃത്തുക്കളുമായി പങ്കിടുക');
 
   const share = async () => {
@@ -264,7 +263,7 @@ function SuccessPanel({ headingRef, headingClass }: { headingRef: RefObject<HTML
       <p className="mt-1.5 text-text-secondary">നന്ദി. കൂടുതൽ വിവരങ്ങൾക്കായി ഞങ്ങളുടെ വാട്സ്ആപ്പ് ഗ്രൂപ്പിൽ ചേരുക.</p>
       <div className="mt-6 mb-7 flex flex-col gap-2.5">
         <a
-          href={groupJoinLink()}
+          href={groupUrl}
           target="_blank"
           rel="noopener noreferrer"
           className={cn(buttonVariants(), wide, 'bg-[#137a3d] text-white hover:bg-[#0f6231]')}
