@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ChevronDown, ExternalLink, Menu, Search, X } from 'lucide-react';
+import { AccountMenu } from '@/components/auth/account-menu';
 import { BrandTile } from '@/components/v2/v2-brand';
 import { trpc } from '@/lib/trpc/client';
 import { cn } from '@/lib/utils';
@@ -117,7 +118,8 @@ export function AdminTopbar({ name, email }: { name: string; email: string }) {
         <Link href="/" target="_blank" className="hidden min-h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-foreground hover:bg-muted sm:inline-flex">
           View website <ExternalLink className="size-3.5" aria-hidden="true" />
         </Link>
-        <Link href="/profile" className="flex min-h-10 items-center gap-2.5 rounded-lg" aria-label={`Your account: ${name}`}>
+        <AccountMenu name={name || email} isAdmin className="flex min-h-10 items-center gap-2.5 rounded-lg text-left">
+          <span className="sr-only">Your account</span>
           <span className="grid size-9 place-items-center rounded-full bg-v2-navy text-sm font-bold text-v2-gold" aria-hidden="true">
             {(name || email).charAt(0).toUpperCase()}
           </span>
@@ -125,7 +127,7 @@ export function AdminTopbar({ name, email }: { name: string; email: string }) {
             <span className="block truncate font-semibold text-foreground">{name}</span>
             <span className="block truncate text-xs text-text-secondary">{email}</span>
           </span>
-        </Link>
+        </AccountMenu>
       </div>
 
       <dialog

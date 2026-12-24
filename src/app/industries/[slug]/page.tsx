@@ -80,11 +80,11 @@ export default async function IndustryPage({ params }: { params: Promise<{ slug:
           {/* Task 3's own "industry stats (# of businesses, # of products)." */}
           <div className="mb-10 grid grid-cols-2 gap-4 sm:max-w-md">
             <div className="rounded-lg border border-border bg-card p-4 text-center">
-              <p className="font-heading text-2xl font-semibold text-gold">{stats.businessCount}</p>
+              <p className="text-2xl font-semibold text-gold">{stats.businessCount}</p>
               <p className="text-sm text-text-secondary">Business{stats.businessCount === 1 ? '' : 'es'}</p>
             </div>
             <div className="rounded-lg border border-border bg-card p-4 text-center">
-              <p className="font-heading text-2xl font-semibold text-gold">{stats.productCount}</p>
+              <p className="text-2xl font-semibold text-gold">{stats.productCount}</p>
               <p className="text-sm text-text-secondary">Product{stats.productCount === 1 ? '' : 's'}</p>
             </div>
           </div>

@@ -88,7 +88,7 @@ export function ServiceBookingCalendar({
               }`}
             >
               <span className="text-xs text-text-secondary">{d.dayLabel}</span>
-              <span className="font-heading text-lg font-semibold">{d.day}</span>
+              <span className="text-lg font-semibold">{d.day}</span>
             </button>
           ))}
         </CardCarousel>

@@ -39,7 +39,7 @@ export default async function IndustriesIndexPage() {
                       <Building2 className="size-5" strokeWidth={1.75} />
                     </span>
                     <div>
-                      <p className="font-heading text-lg font-semibold text-foreground">{industry.name}</p>
+                      <h2 className="font-heading text-lg font-semibold text-foreground">{industry.name}</h2>
                       {industry.description && <p className="mt-1 text-sm text-text-secondary">{industry.description}</p>}
                     </div>
                     <div className="mt-auto flex items-center justify-between pt-2">

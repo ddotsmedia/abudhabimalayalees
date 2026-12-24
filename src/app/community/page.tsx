@@ -1,9 +1,7 @@
 import { pageMetadata } from '@/lib/page-metadata';
-import { redirect } from 'next/navigation';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { V2Community } from '@/components/v2/v2-community';
-import { getUiVersion } from '@/lib/ui-version';
 
 export const metadata = pageMetadata({
   title: 'Community',
@@ -13,7 +11,6 @@ export const metadata = pageMetadata({
 
 // Part of the v2 design. Until v2 is switched on, visitors go to the About page.
 export default async function CommunityPage({ searchParams }: { searchParams: Promise<{ month?: string | string[] }> }) {
-  if ((await getUiVersion()) !== 'v2') redirect('/about');
   const { month } = await searchParams;
   return (
     <>

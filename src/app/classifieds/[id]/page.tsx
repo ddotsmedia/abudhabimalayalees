@@ -176,7 +176,7 @@ export default async function ClassifiedDetailPage({
                   </span>
                 )}
               </div>
-              {price && <p className="font-heading text-xl font-semibold text-gold">{price}</p>}
+              {price && <p className="text-xl font-semibold text-gold">{price}</p>}
             </div>
 
             {item.status === 'sold' && (

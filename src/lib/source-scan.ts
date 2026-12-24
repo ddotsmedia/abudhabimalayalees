@@ -105,10 +105,20 @@ export function walkPageImportGraph(pageFile: string, visitFile: (content: strin
   scanFile(pageFile, new Set(), 0, visitFile);
 }
 
+// Pages behind a login or for admins only: search engines never see them, so they are not part of an SEO report.
+const PRIVATE_ROUTE = /^\/(?:admin|dashboard|profile|account|settings|business-settings|notifications|complete-profile|directory|reference|unsubscribe)(?:\/|$)/;
+
+/** Public pages that show something. A page that only redirects (an old address) has no headings or images to check. */
 export function findPageFiles(dir: string, out: string[]): void {
+  const all: string[] = [];
+  collectPageFiles(dir, all);
+  out.push(...all.filter((f) => !PRIVATE_ROUTE.test(routeFromPageFile(f)) && /<[A-Z][\w.]*[\s/>]|<main\b/.test(stripComments(fs.readFileSync(f, 'utf-8')).replace(/Promise<[^;{]*/g, ''))));
+}
+
+function collectPageFiles(dir: string, out: string[]): void {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) findPageFiles(full, out);
+    if (entry.isDirectory()) collectPageFiles(full, out);
     else if (entry.isFile() && entry.name === 'page.tsx') out.push(full);
   }
 }

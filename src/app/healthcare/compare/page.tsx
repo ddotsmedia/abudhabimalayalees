@@ -1,9 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
-import { getUiVersion } from '@/lib/ui-version';
 import { getDoctorsBySlug } from '@/components/v2/healthcare-data';
 import { v2FontVars } from '@/components/v2/fonts';
 
@@ -12,7 +10,6 @@ const LEVEL: Record<string, string> = { gp: 'General practitioner', specialist: 
 const dr = (n: string) => (/^dr\.?\s/i.test(n) ? n : `Dr. ${n}`);
 
 export default async function ComparePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  if ((await getUiVersion()) !== 'v2') redirect('/business-directory?category=healthcare');
   const raw = (await searchParams).d;
   const slugs = (Array.isArray(raw) ? raw.join(',') : raw ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   const docs = await getDoctorsBySlug(slugs);
