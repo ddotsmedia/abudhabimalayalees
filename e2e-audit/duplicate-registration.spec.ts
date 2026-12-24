@@ -41,7 +41,8 @@ test('the sign-up form refuses a used mobile number before making an account', a
   await page.locator('#reg-district').selectOption('Kollam');
   await page.locator('input[value="student"]').check({ force: true });
   await page.locator('form input[type="checkbox"]').first().check({ force: true });
-  await page.locator('form button[type="submit"]').click();
+  // The button waits for the "I am human" box where that is switched on. The number is checked before that matters, so the form is sent directly.
+  await page.locator('form').filter({ has: page.locator('#reg-mobile') }).evaluate((f: HTMLFormElement) => f.requestSubmit());
   await expect(page.locator('#reg-mobile-err')).toContainText('already registered');
   expect((await sql`select 1 from "user" where email = ${email}`).length).toBe(0);
 });
