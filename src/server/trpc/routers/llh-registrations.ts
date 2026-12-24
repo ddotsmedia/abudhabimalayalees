@@ -1,7 +1,8 @@
+import { notRejected } from '@/server/group-membership';
 import { getGroupInvite } from '@/server/group-invite';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, desc, eq, ne } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { admGroupRegistrations, llhRegistrations } from '@/server/db/schema';
 import { llhStatusEnum } from '@/server/db/schema/enums';
@@ -65,7 +66,7 @@ export const llhRegistrationsRouter = createTRPCRouter({
         ? await ctx.db
             .select()
             .from(admGroupRegistrations)
-            .where(and(eq(admGroupRegistrations.memberNo, memberNo), eq(admGroupRegistrations.whatsappNumber, whatsappNumber), ne(admGroupRegistrations.status, 'rejected')))
+            .where(and(eq(admGroupRegistrations.memberNo, memberNo), eq(admGroupRegistrations.whatsappNumber, whatsappNumber), notRejected))
             .limit(1)
         : [];
       if (!member) {

@@ -3,6 +3,9 @@ import { TRPCError } from '@trpc/server';
 import type { db as Db } from '@/server/db';
 import { admGroupRegistrations } from '@/server/db/schema';
 
+/** Compared as text: a new version starts a few seconds before its database update, when this status name may not exist yet. */
+export const notRejected = sql`${admGroupRegistrations.status}::text <> 'rejected'`;
+
 type Details = { fullName: string; whatsappNumber: string; uaeLocation: string; keralaLocation: string; profession: string };
 export type Membership = { id: string; memberNo: number; alreadyRegistered: boolean; /** Is this the number in the signed-in person's profile? */ savedToProfile: boolean };
 
