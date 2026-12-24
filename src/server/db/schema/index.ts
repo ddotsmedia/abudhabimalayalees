@@ -4,6 +4,7 @@ export * from './posts';
 export * from './events';
 export * from './gallery';
 export * from './members';
+export * from './member-offers';
 export * from './content-blocks';
 export * from './ads';
 export * from './businesses';

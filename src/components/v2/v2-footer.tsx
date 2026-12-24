@@ -4,8 +4,8 @@ import { ArrowUpRight } from 'lucide-react';
 import { v2FontVars } from '@/components/v2/fonts';
 
 const COLS = [
-  { title: 'Explore', links: [['Businesses', '/business-directory'], ['Jobs', '/jobs'], ['Events', '/events'], ['Info Hub', '/info'], ['News', '/news']] },
-  { title: 'Community', links: [['Community', '/community'], ['Group registration', '/adm-group-registration'], ['LLH Privilege Card', '/adm-llh-privilege-card'], ['Membership', '/membership'], ['About us', '/about'], ['Contact', '/contact']] },
+  { title: 'Explore', links: [['Businesses', '/business-directory'], ['Jobs', '/jobs'], ['Events', '/events'], ['Info Hub', '/info'], ['NORKA help', '/norka'], ['Rooms for rent', '/rooms'], ['News', '/news']] },
+  { title: 'Community', links: [['Community', '/community'], ['Group registration', '/adm-group-registration'], ['LLH Privilege Card', '/adm-llh-privilege-card'], ['Membership', '/membership'], ['Member offers', '/offers'], ['Associations', '/associations'], ['About us', '/about'], ['Contact', '/contact']] },
   { title: 'Legal', links: [['Privacy policy', '/privacy'], ['Terms of service', '/terms']] },
 ] as const;
 

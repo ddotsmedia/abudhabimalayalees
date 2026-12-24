@@ -195,7 +195,7 @@ export const llhStatusEnum = pgEnum('llh_status', LLH_STATUS_VALUES);
 // compete with it. 'services' alone still covers the classic classifieds
 // use case a structured job board doesn't fit — one-off gigs, tutoring,
 // domestic help, home services. See BLOCKERS.md.
-export const CLASSIFIED_CATEGORY_VALUES = ['for-sale', 'wanted', 'rent', 'services', 'other'] as const;
+export const CLASSIFIED_CATEGORY_VALUES = ['for-sale', 'wanted', 'rent', 'services', 'other', 'rooms'] as const;
 export const classifiedCategoryEnum = pgEnum('classified_category', CLASSIFIED_CATEGORY_VALUES);
 
 export const CLASSIFIED_STATUS_VALUES = ['active', 'expired', 'sold'] as const;

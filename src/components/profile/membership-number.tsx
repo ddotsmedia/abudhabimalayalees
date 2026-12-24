@@ -42,6 +42,7 @@ export function MembershipNumberSection() {
     return (
       <section aria-label="Membership number" className="flex flex-col gap-3">
         <MemberNumberCard memberNo={mine.data.memberNo} />
+        <Link href="/my-card" className={buttonVariants({ className: 'min-h-11 self-start' })}>Open my digital card</Link>
         <p className="text-sm text-text-secondary">
           This is your permanent Abudhabi Malayalees number. Only you and the admin team can see it.{' '}
           {mine.data.cardApplied ? 'You have applied for the LLH privilege card.' : <Link href="/adm-llh-privilege-card#register" className="font-semibold text-gold underline">Apply for the LLH privilege card</Link>}

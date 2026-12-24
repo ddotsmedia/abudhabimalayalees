@@ -22,6 +22,10 @@ const NAV = [
 ];
 const MORE = [
   { label: 'LLH Privilege Card', href: '/adm-llh-privilege-card' },
+  { label: 'Member offers', href: '/offers' },
+  { label: 'NORKA help', href: '/norka' },
+  { label: 'Rooms for rent', href: '/rooms' },
+  { label: 'Associations', href: '/associations' },
   { label: 'News', href: '/news' },
   { label: 'Classifieds', href: '/classifieds' },
   { label: 'Gallery', href: '/gallery' },

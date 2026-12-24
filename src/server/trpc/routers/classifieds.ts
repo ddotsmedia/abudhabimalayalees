@@ -1,3 +1,4 @@
+import { isRefusedRoom, ROOM_REFUSED } from '@/lib/room-rules';
 import { assertMyUpload } from '@/lib/upload-owner';
 import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -173,7 +174,8 @@ const LISTING_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 // meant to share the single-post budget. See BLOCKERS.md.
 const bulkRowSchema = z.object({
   title: z.string().trim().min(2).max(200),
-  category: z.enum(CLASSIFIED_CATEGORY_VALUES).default('other'),
+  // A room needs the owner's confirmation, so it is posted one at a time.
+  category: z.enum(CLASSIFIED_CATEGORY_VALUES).exclude(['rooms']).default('other'),
   price: z.number().int().min(0).optional(),
   description: z.string().trim().min(10).max(4000),
   area: z.enum(UAE_AREA_VALUES),
@@ -395,7 +397,7 @@ export const classifiedsRouter = createTRPCRouter({
       // (e.g. right after clicking "Mark as sold") — everyone else only
       // sees active, not-yet-expired listings, same as `list`.
       const isOwnerOrAdmin = ctx.userId === row.classified.posterId || ctx.session?.user?.role === 'admin';
-      if (!isOwnerOrAdmin && (row.classified.status !== 'active' || row.classified.expiresAt < new Date())) {
+      if (!isOwnerOrAdmin && (row.classified.status !== 'active' || row.classified.expiresAt < new Date() || (row.classified.category === 'rooms' && row.classified.needsReview))) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
       }
 
@@ -411,6 +413,7 @@ export const classifiedsRouter = createTRPCRouter({
 
       return {
         ...toDetail(row.classified, !!ctx.session?.user),
+        waitingForApproval: row.classified.category === 'rooms' && row.classified.needsReview,
         posterIsVerified: !!row.posterIsVerified,
         posterName: row.posterName ?? null,
         sellerScore: row.sellerScore,
@@ -889,6 +892,7 @@ export const classifiedsRouter = createTRPCRouter({
         // Just a plain string here, not re-validated against MIME/size
         // (the upload route already enforced both).
         videoUrl: z.string().trim().min(1).optional(),
+        roomConfirmed: z.boolean().optional(),
         consent: z.literal(true, { message: 'Please accept the Privacy Policy to continue.' }),
       })
     )
@@ -905,6 +909,8 @@ export const classifiedsRouter = createTRPCRouter({
         });
       }
 
+      if (input.category === 'rooms' && !input.roomConfirmed) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Please confirm the room rules.' });
+      if (isRefusedRoom(input.title, input.description) && ['rooms', 'rent'].includes(input.category)) throw new TRPCError({ code: 'BAD_REQUEST', message: ROOM_REFUSED });
       await assertMyUpload(ctx.userId, input.videoUrl);
 
       const photoUrls: string[] = [];
@@ -949,6 +955,8 @@ export const classifiedsRouter = createTRPCRouter({
           videoUrl: input.videoUrl ?? null,
           contactPhone: input.contactPhone,
           status: 'active',
+          // A room is shown only after an admin approves it.
+          needsReview: input.category === 'rooms',
           expiresAt: new Date(now.getTime() + LISTING_LIFETIME_MS),
         })
         .returning({ id: classifieds.id });
@@ -1381,9 +1389,14 @@ export const classifiedsRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const { id, ...patch } = input;
+      const [before] = await ctx.db.select({ category: classifieds.category, title: classifieds.title, description: classifieds.description }).from(classifieds).where(and(eq(classifieds.id, id), eq(classifieds.posterId, ctx.userId))).limit(1);
+      const category = patch.category ?? before?.category;
+      if (before && category !== before.category && category === 'rooms') throw new TRPCError({ code: 'BAD_REQUEST', message: 'Please post a room as a new listing.' });
+      if ((category === 'rooms' || category === 'rent') && isRefusedRoom(patch.title ?? before?.title, patch.description ?? before?.description)) throw new TRPCError({ code: 'BAD_REQUEST', message: ROOM_REFUSED });
       const [updated] = await ctx.db
         .update(classifieds)
-        .set({ ...patch, updatedAt: new Date() })
+        // A changed room goes back to the admin, also when its category is changed.
+        .set({ ...patch, ...(before?.category === 'rooms' ? { needsReview: true } : {}), updatedAt: new Date() })
         .where(and(eq(classifieds.id, id), eq(classifieds.posterId, ctx.userId)))
         .returning();
 

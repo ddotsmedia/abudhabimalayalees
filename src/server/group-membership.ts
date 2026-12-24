@@ -11,7 +11,7 @@ const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLower
 
 export async function findMembership(db: typeof Db, userId: string) {
   const [row] = await db
-    .select({ id: admGroupRegistrations.id, memberNo: admGroupRegistrations.memberNo, whatsappNumber: admGroupRegistrations.whatsappNumber })
+    .select({ id: admGroupRegistrations.id, memberNo: admGroupRegistrations.memberNo, whatsappNumber: admGroupRegistrations.whatsappNumber, fullName: admGroupRegistrations.fullName, cardCode: admGroupRegistrations.cardCode, since: admGroupRegistrations.submittedAt })
     .from(admGroupRegistrations)
     .where(eq(admGroupRegistrations.userId, userId))
     .limit(1);
