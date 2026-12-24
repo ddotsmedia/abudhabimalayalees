@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { eq } from 'drizzle-orm';
 import QRCode from 'qrcode';
 import { renderToBuffer } from '@react-pdf/renderer';
 import type { db as Db } from '@/server/db';
 import { members, memberSkills, skills, socialLinks } from '@/server/db/schema';
 import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
+import { isTrustedPhotoUrl, uploadDiskPath } from '@/lib/upload-url';
 import { buildVCard } from '@/lib/vcard';
 import { buildPersonSchema } from '@/lib/schema';
 import { buildLinkedInText } from '@/lib/linkedin-export';
@@ -34,12 +34,11 @@ export type ExportedFile = {
 async function readPhotoAsBase64(photoUrl: string | null): Promise<string | null> {
   if (!photoUrl) return null;
   try {
-    if (photoUrl.startsWith('/uploads/')) {
-      const filePath = path.join(process.cwd(), 'public', photoUrl);
-      const buffer = await readFile(filePath);
-      return buffer.toString('base64');
-    }
-    const res = await fetch(photoUrl);
+    // The stored address is not trusted: only files inside public/uploads, or a known photo host.
+    const filePath = uploadDiskPath(photoUrl);
+    if (filePath) return (await readFile(filePath)).toString('base64');
+    if (!isTrustedPhotoUrl(photoUrl)) return null;
+    const res = await fetch(photoUrl, { redirect: 'error' });
     if (!res.ok) return null;
     const buffer = Buffer.from(await res.arrayBuffer());
     return buffer.toString('base64');

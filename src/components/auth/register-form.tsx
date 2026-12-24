@@ -1,5 +1,6 @@
 'use client';
 
+import { RETRY_ON_RESTART } from '@/lib/retry-on-restart';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -31,7 +32,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
   const { data: session, isPending } = authClient.useSession();
   const signedIn = !!session?.user;
   const profile = trpc.members.getOwnProfile.useQuery(undefined, { enabled: signedIn });
-  const register = trpc.members.registerSimple.useMutation();
+  const register = trpc.members.registerSimple.useMutation(RETRY_ON_RESTART);
 
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');

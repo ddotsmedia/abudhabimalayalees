@@ -1,3 +1,4 @@
+import { assertMyUpload } from '@/lib/upload-owner';
 import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
@@ -904,6 +905,8 @@ export const classifiedsRouter = createTRPCRouter({
         });
       }
 
+      await assertMyUpload(ctx.userId, input.videoUrl);
+
       const photoUrls: string[] = [];
       // SEO Phase 5.2 -- index-aligned with photoUrls; see classifieds.ts
       // schema's own comment on why this is a parallel array, not a table.
@@ -1415,7 +1418,7 @@ export const classifiedsRouter = createTRPCRouter({
       for (const url of deleted.photoUrls ?? []) {
         await deleteStoredFile(url);
       }
-      if (deleted.videoUrl) await deleteStoredFile(deleted.videoUrl);
+      if (deleted.videoUrl) await deleteStoredFile(deleted.videoUrl, 'classifieds/');
 
       // Classifieds Phase 8.2 — an unbriefed but necessary third recompute
       // trigger: deleting a sold/expired listing changes its seller's
@@ -1571,7 +1574,7 @@ export const classifiedsRouter = createTRPCRouter({
       for (const url of deleted.photoUrls ?? []) {
         await deleteStoredFile(url);
       }
-      if (deleted.videoUrl) await deleteStoredFile(deleted.videoUrl);
+      if (deleted.videoUrl) await deleteStoredFile(deleted.videoUrl, 'classifieds/');
       await invalidateListingCaches();
       return { id: deleted.id };
     }),

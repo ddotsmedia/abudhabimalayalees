@@ -1,3 +1,4 @@
+import { assertMyUpload } from '@/lib/upload-owner';
 import { registerGroupMember } from '@/server/group-membership';
 import { getGroupInvite } from '@/server/group-invite';
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -957,7 +958,7 @@ export const membersRouter = createTRPCRouter({
         .returning();
 
       if (photoUrl && existing?.photo) {
-        await deleteStoredFile(existing.photo);
+        await deleteStoredFile(existing.photo, 'members/');
       }
 
       // Profile Enhancement Phase 2.6 — "Verified Identity"/"Profile
@@ -1171,7 +1172,7 @@ export const membersRouter = createTRPCRouter({
         .returning();
 
       if (photoUrl && existing?.photo) {
-        await deleteStoredFile(existing.photo);
+        await deleteStoredFile(existing.photo, 'members/');
       }
 
       // Profile Enhancement Phase 2.6 — "Profile Complete" keys off the
@@ -1855,6 +1856,8 @@ export const membersRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const [existing] = await ctx.db.select({ videoIntroUrl: members.videoIntroUrl, videoIntroThumbnailUrl: members.videoIntroThumbnailUrl }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
 
+      await assertMyUpload(ctx.userId, input.videoUrl, existing?.videoIntroUrl);
+      await assertMyUpload(ctx.userId, input.videoThumbnailUrl, existing?.videoIntroThumbnailUrl);
       const patch = {
         videoIntroUrl: input.videoUrl,
         videoIntroThumbnailUrl: input.videoThumbnailUrl ?? null,
@@ -1870,8 +1873,8 @@ export const membersRouter = createTRPCRouter({
       // Replacing an existing video — clean up the old files now that the
       // new ones are safely persisted, same ordering as updateOwnProfile's
       // own photo-replace cleanup.
-      if (existing?.videoIntroUrl && existing.videoIntroUrl !== input.videoUrl) await deleteStoredFile(existing.videoIntroUrl);
-      if (existing?.videoIntroThumbnailUrl && existing.videoIntroThumbnailUrl !== input.videoThumbnailUrl) await deleteStoredFile(existing.videoIntroThumbnailUrl);
+      if (existing?.videoIntroUrl && existing.videoIntroUrl !== input.videoUrl) await deleteStoredFile(existing.videoIntroUrl, 'members/videos/');
+      if (existing?.videoIntroThumbnailUrl && existing.videoIntroThumbnailUrl !== input.videoThumbnailUrl) await deleteStoredFile(existing.videoIntroThumbnailUrl, 'members/videos/');
 
       return result;
     }),
@@ -1885,8 +1888,8 @@ export const membersRouter = createTRPCRouter({
       .set({ videoIntroUrl: null, videoIntroThumbnailUrl: null, videoIntroDurationSeconds: null, updatedAt: new Date() })
       .where(eq(members.id, existing.id));
 
-    if (existing.videoIntroUrl) await deleteStoredFile(existing.videoIntroUrl);
-    if (existing.videoIntroThumbnailUrl) await deleteStoredFile(existing.videoIntroThumbnailUrl);
+    if (existing.videoIntroUrl) await deleteStoredFile(existing.videoIntroUrl, 'members/videos/');
+    if (existing.videoIntroThumbnailUrl) await deleteStoredFile(existing.videoIntroThumbnailUrl, 'members/videos/');
 
     return { id: existing.id };
   }),

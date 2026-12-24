@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import path from 'node:path';
+import { isTrustedPhotoUrl, uploadDiskPath } from '@/lib/upload-url';
 import type { Metadata } from 'next';
 import sharp from 'sharp';
 import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
@@ -285,11 +285,11 @@ function getFallbackImage(): OgImage {
 async function readImageDimensions(url: string): Promise<{ width: number; height: number } | null> {
   try {
     let buffer: Buffer;
-    if (url.startsWith('/uploads/')) {
-      const filePath = path.join(process.cwd(), 'public', url);
+    const filePath = uploadDiskPath(url);
+    if (filePath) {
       buffer = await readFile(filePath);
-    } else if (/^https?:\/\//i.test(url)) {
-      const res = await fetch(url);
+    } else if (isTrustedPhotoUrl(url)) {
+      const res = await fetch(url, { redirect: 'error' });
       if (!res.ok) return null;
       buffer = Buffer.from(await res.arrayBuffer());
     } else {

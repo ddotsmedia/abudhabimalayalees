@@ -1,3 +1,4 @@
+import { rememberUpload } from '@/lib/upload-owner';
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
@@ -84,5 +85,6 @@ export async function POST(request: Request) {
     thumbnailUrl = await uploadBuffer(thumbnailBuffer, thumbnailKey, 'image/jpeg');
   }
 
+  await rememberUpload(session.user.id, url, thumbnailUrl);
   return NextResponse.json({ url, thumbnailUrl });
 }
