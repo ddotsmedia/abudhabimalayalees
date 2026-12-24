@@ -28,6 +28,12 @@ export function MemberNumberCard({ memberNo }: { memberNo: number }) {
   );
 }
 
+/** Has the admin team approved this person? The reason for a rejection is never shown here. */
+export function MemberStatus({ status }: { status: string }) {
+  const [text, color] = status === 'completed' ? ['Approved', 'bg-[#e3f5ea] text-[#0b6b3a]'] : status === 'rejected' ? ['Not approved', 'bg-[#fdecec] text-[#a11d1d]'] : ['Waiting for approval', 'bg-[#fff0dc] text-[#8a4b00]'];
+  return <span data-testid="member-status" className={`rounded-full px-3 py-1 text-sm font-semibold ${color}`}>{text}</span>;
+}
+
 /** Profile and dashboard: the person's own permanent number, or a way to get it. Only the signed-in person sees this. */
 export function MembershipNumberSection() {
   const utils = trpc.useUtils();
@@ -42,6 +48,11 @@ export function MembershipNumberSection() {
     return (
       <section aria-label="Membership number" className="flex flex-col gap-3">
         <MemberNumberCard memberNo={mine.data.memberNo} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-text-secondary">
+          <span className="flex items-center gap-2">Membership <MemberStatus status={mine.data.status} /></span>
+          {mine.data.cardStatus && <span className="flex items-center gap-2">LLH card <MemberStatus status={mine.data.cardStatus} /></span>}
+        </div>
+        {mine.data.status === 'rejected' && <p className="text-sm text-text-secondary">Please <Link href="/contact" className="font-semibold text-gold underline">contact us</Link> about your membership.</p>}
         <Link href="/my-card" className={buttonVariants({ className: 'min-h-11 self-start' })}>Open my digital card</Link>
         <p className="text-sm text-text-secondary">
           This is your permanent Abudhabi Malayalees number. Only you and the admin team can see it.{' '}

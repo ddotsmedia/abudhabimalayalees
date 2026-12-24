@@ -3,41 +3,39 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Check, ClipboardList, MessageCircle, Search, Trash2 } from 'lucide-react';
+import { Check as CheckIcon, ClipboardList, Search, Send, Trash2, Zap } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { formatMemberNo } from '@/lib/member-number';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ExportButtons } from '@/components/admin/export-buttons';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { CheckBadges, LABEL, PANEL, RejectReasons, TABS, WhatsAppLink, useReload, when, type Kind, type Status } from './registrations/shared';
+import { QuickReview } from './registrations/quick-review';
+import { MessageList } from './registrations/message-list';
+import { Compare } from './registrations/compare';
+import { Details } from './registrations/details';
+import { Progress } from './registrations/progress';
 
-type Kind = 'group' | 'llh';
-type Status = 'pending' | 'contacted' | 'completed' | 'rejected';
-const TABS: { key: Status; label: string }[] = [
-  { key: 'pending', label: 'Pending' },
-  { key: 'contacted', label: 'Contacted' },
-  { key: 'completed', label: 'Approved' },
-  { key: 'rejected', label: 'Rejected' },
+type Check = '' | 'ok' | 'look' | 'repeated';
+const CHECKS: { key: Check; count: 'all' | 'ok' | 'look' | 'repeated'; label: string }[] = [
+  { key: '', count: 'all', label: 'Everyone' },
+  { key: 'ok', count: 'ok', label: 'Looks right' },
+  { key: 'look', count: 'look', label: 'Needs a look' },
+  { key: 'repeated', count: 'repeated', label: 'Duplicates' },
 ];
-const LABEL = Object.fromEntries(TABS.map((t) => [t.key, t.label])) as Record<Status, string>;
+type Open = { what: 'details' | 'compare'; id: string } | { what: 'reject'; ids: string[] } | { what: 'review' | 'message' } | null;
 const SELECT = 'h-11 rounded-lg border border-border bg-card px-3 text-sm';
-const when = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Dubai' });
-
-/** Opens WhatsApp with a message ready. Nothing is sent until the admin presses send there. */
-function whatsappLink(kind: Kind, r: { fullName: string; whatsappNumber: string; memberNo: number | null; status: string }) {
-  let text = `നമസ്കാരം ${r.fullName}, അബുദാബി മലയാളീസിൽ നിന്നാണ്.`;
-  if (r.status === 'completed' && kind === 'llh') text += ' നിങ്ങളുടെ LLH പ്രിവിലേജ് കാർഡ് അപേക്ഷ അംഗീകരിച്ചു.';
-  if (r.status === 'completed' && kind === 'group' && r.memberNo) text += ` നിങ്ങളുടെ രജിസ്ട്രേഷൻ അംഗീകരിച്ചു. മെമ്പർഷിപ്പ് നമ്പർ: ${formatMemberNo(r.memberNo)}`;
-  return `https://wa.me/${r.whatsappNumber.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
-}
 
 export function RegistrationsManager({ kind }: { kind: Kind }) {
-  const utils = trpc.useUtils();
+  const reload = useReload();
   const [tab, setTab] = useState<Status>('pending');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [days, setDays] = useState<0 | 1 | 7 | 30>(0);
-  const [repeated, setRepeated] = useState(false);
+  const [check, setCheck] = useState<Check>('');
+  const [open, setOpen] = useState<Open>(null);
   const [oldestFirst, setOldestFirst] = useState(false);
   const [page, setPage] = useState(1);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
@@ -57,13 +55,12 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
     return () => clearTimeout(id);
   }, [searchInput, search]);
 
-  const filters = { search: search || undefined, days: days || undefined, repeated: repeated || undefined };
+  const filters = { search: search || undefined, days: days || undefined, check: check || undefined };
   const list = trpc.registrationsAdmin.list.useQuery({ kind, status: tab, page, oldestFirst, ...filters }, { placeholderData: keepPreviousData });
   const data = list.data;
   const refresh = () => {
     setChosen(new Set());
-    void utils.registrationsAdmin.invalidate();
-    void utils.adminDashboard.invalidate();
+    reload();
   };
   const move = trpc.registrationsAdmin.move.useMutation({ onSettled: refresh, onError: () => toast.error('Could not save. Please try again.') });
   const removeGroup = trpc.admGroupRegistrations.adminDelete.useMutation({ onSettled: refresh });
@@ -72,10 +69,10 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
   const busy = move.isPending || remove.isPending || list.isPlaceholderData;
 
   type Target = Parameters<typeof move.mutate>[0]['target'];
-  const moveTo = (to: Status, target: Target) => {
+  const moveTo = (to: Status, target: Target, reason?: string) => {
     const from = tab;
     move.mutate(
-      { kind, to, target },
+      { kind, to, target, reason },
       {
         onSuccess: ({ count, ids }) =>
           toast.success(`${count} moved to ${LABEL[to]}`, {
@@ -86,10 +83,18 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
     );
   };
 
+  /** Rejecting asks for a reason first. */
+  const start = (to: Status, ids: string[]) => {
+    if (to === 'rejected') return setOpen({ what: 'reject', ids });
+    setOpen(null);
+    moveTo(to, { ids });
+  };
+  const toMessage = trpc.registrationsAdmin.toMessage.useQuery({ kind }, { enabled: tab === 'completed' });
+
   const items = data?.items ?? [];
   const allOnPage = items.length > 0 && items.every((r) => chosen.has(r.id));
   const others = TABS.filter((t) => t.key !== tab);
-  const filtered = !!(search || days || repeated);
+  const filtered = !!(search || days || check);
 
   return (
     <div className="px-4 py-8 sm:px-6 sm:py-10">
@@ -101,6 +106,8 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
         <ExportButtons list={kind === 'group' ? 'group-members' : 'llh-card'} status={tab} statusLabel={LABEL[tab]} />
       </div>
 
+      <Progress kind={kind} />
+
       <div role="tablist" aria-label="Registration lists" className="mt-6 flex gap-1 overflow-x-auto border-b border-border">
         {TABS.map((t) => (
           <button
@@ -108,7 +115,7 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
             type="button"
             role="tab"
             aria-selected={tab === t.key}
-            onClick={() => { setTab(t.key); restart(); }}
+            onClick={() => { setTab(t.key); if (t.key === 'completed' || t.key === 'rejected') setCheck(''); restart(); }}
             className={`flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-sm font-semibold ${tab === t.key ? 'border-[#1f4fd8] text-[#1f4fd8]' : 'border-transparent text-text-secondary hover:text-foreground'}`}
           >
             {t.label}
@@ -132,10 +139,20 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
           <option value="new">Newest first</option>
           <option value="old">Oldest first</option>
         </select>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" className="size-5" checked={repeated} onChange={(e) => { setRepeated(e.target.checked); restart(); }} /> Possible duplicates only
-        </label>
       </div>
+
+      {(tab === 'pending' || tab === 'contacted') && (
+        <div role="group" aria-label="Automatic check" className="mt-3 flex flex-wrap gap-2">
+          {CHECKS.map((c) => (
+            <button key={c.label} type="button" aria-pressed={check === c.key} onClick={() => { setCheck(c.key); restart(); }} className={`min-h-11 rounded-full border px-4 text-sm font-medium ${check === c.key ? 'border-[#1f4fd8] bg-[#e6eeff] text-[#1f4fd8]' : 'border-border bg-card text-text-secondary hover:text-foreground'}`}>
+              {c.label} {data?.byCheck[c.count] ?? ''}
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === 'completed' && !!toMessage.data?.total && (
+        <Button className="mt-3 min-h-11" onClick={() => setOpen({ what: 'message' })}><Send className="size-4" /> Message approved people ({toMessage.data.total})</Button>
+      )}
 
       {items.length > 0 && data && (
         <div className="sticky top-0 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-3 shadow-sm">
@@ -145,21 +162,24 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
           </label>
           {chosen.size > 0 ? (
             others.map((t) => (
-              <Button key={t.key} variant={t.key === 'completed' ? 'default' : 'outline'} className="min-h-11" disabled={busy} onClick={() => moveTo(t.key, { ids: [...chosen] })}>
+              <Button key={t.key} variant={t.key === 'completed' ? 'default' : 'outline'} className="min-h-11" disabled={busy} onClick={() => start(t.key, [...chosen])}>
                 {t.key === 'completed' ? 'Approve' : t.key === 'rejected' ? 'Reject' : `Move to ${t.label}`}
               </Button>
             ))
           ) : tab === 'pending' ? (
-            <Button
-              variant="outline"
-              className="min-h-11"
-              disabled={busy}
-              onClick={() => {
-                if (confirm(`Approve all ${data.total} pending ${filtered ? 'people that match your search' : 'people'}?`)) moveTo('completed', { from: tab, filters, asOf: data.asOf });
-              }}
-            >
-              Approve all {data.total}
-            </Button>
+            <>
+              <Button className="min-h-11" disabled={busy} onClick={() => setOpen({ what: 'review' })}><Zap className="size-4" /> Quick review</Button>
+              <Button
+                variant="outline"
+                className="min-h-11"
+                disabled={busy}
+                onClick={() => {
+                  if (confirm(`Approve all ${data.total} pending ${filtered ? 'people that match your search' : 'people'}?`)) moveTo('completed', { from: tab, filters, asOf: data.asOf });
+                }}
+              >
+                Approve all {data.total}{check === 'ok' ? ' that look right' : ''}
+              </Button>
+            </>
           ) : null}
         </div>
       )}
@@ -177,7 +197,7 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
         <ul className={`mt-3 flex flex-col gap-2 ${list.isPlaceholderData ? 'opacity-60' : ''}`}>
           {items.map((r) => (
             <li key={r.id} data-testid="registration" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 lg:flex-row lg:items-center lg:justify-between">
-              <label className="flex min-w-0 cursor-pointer gap-3">
+              <div className="flex min-w-0 gap-3">
                 <input
                   type="checkbox"
                   aria-label={`Choose ${r.fullName}`}
@@ -191,29 +211,29 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
                   }}
                 />
                 <span className="min-w-0 text-sm text-text-secondary">
-                  <span className="block font-medium break-words text-foreground">{r.memberNo ? `${formatMemberNo(r.memberNo)} · ` : ''}{r.fullName}</span>
+                  <span className="block font-medium break-words text-foreground">{r.memberNo ? `${formatMemberNo(r.memberNo)} · ` : ''}<button type="button" onClick={() => setOpen({ what: 'details', id: r.id })} className="text-left underline decoration-border underline-offset-4 hover:text-[#1f4fd8]">{r.fullName}</button></span>
                   <span className="block break-words">{r.profession ? `${r.profession} · ` : ''}{r.whatsappNumber}</span>
                   <span className="block text-xs break-words">UAE: {r.uaeLocation} · Kerala: {r.keralaLocation}</span>
                   <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                     Registered {when.format(new Date(r.at))}
-                    {r.sameName && <span className="rounded-full bg-[#fdecec] px-2 py-0.5 font-medium text-[#a11d1d]">Same name twice</span>}
-                    {r.samePhone && <span className="rounded-full bg-[#fdecec] px-2 py-0.5 font-medium text-[#a11d1d]">Same WhatsApp twice</span>}
-                    {kind === 'group' && r.other && <span className="rounded-full bg-[#e6eeff] px-2 py-0.5 font-medium text-[#1f4fd8]">LLH card: {LABEL[r.other as Status]}</span>}
-                    {kind === 'llh' && <span className="rounded-full bg-[#e6eeff] px-2 py-0.5 font-medium text-[#1f4fd8]">{r.other ? `Member: ${LABEL[r.other as Status]}` : 'No member number'}</span>}
+                    <CheckBadges r={r} />
+                    {tab !== 'rejected' && r.issues.some((i) => i === 'sameName' || i === 'samePhone') && <button type="button" onClick={() => setOpen({ what: 'compare', id: r.id })} className="min-h-8 rounded-full border border-[#8a4b00] px-3 font-semibold text-[#8a4b00]">Compare</button>}
+                    {r.reason && <span className="rounded-full bg-[#fdecec] px-2 py-0.5 font-medium text-[#a11d1d]">{r.reason}</span>}
+                    {tab === 'completed' && r.messaged && <span className="rounded-full bg-[#e3f5ea] px-2 py-0.5 font-medium text-[#0b6b3a]">Messaged</span>}
+                    {kind === 'group' && r.other && <span className="rounded-full bg-[#e6eeff] px-2 py-0.5 font-medium text-[#1f4fd8]">LLH card: {LABEL[r.other]}</span>}
+                    {kind === 'llh' && <span className="rounded-full bg-[#e6eeff] px-2 py-0.5 font-medium text-[#1f4fd8]">{r.other ? `Member: ${LABEL[r.other]}` : 'No member number'}</span>}
                   </span>
                 </span>
-              </label>
+              </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 {tab !== 'completed' && (
-                  <Button className="min-h-11" disabled={busy} onClick={() => moveTo('completed', { ids: [r.id] })}>
-                    <Check className="size-4" /> Approve
+                  <Button className="min-h-11" disabled={busy} onClick={() => start('completed', [r.id])}>
+                    <CheckIcon className="size-4" /> Approve
                   </Button>
                 )}
-                {tab !== 'rejected' && <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => moveTo('rejected', { ids: [r.id] })}>Reject</Button>}
-                {(tab === 'completed' || tab === 'rejected') && <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => moveTo('pending', { ids: [r.id] })}>Back to Pending</Button>}
-                <a href={whatsappLink(kind, r)} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${r.fullName}`} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium text-[#0b6b3a]">
-                  <MessageCircle className="size-4" aria-hidden="true" /> WhatsApp
-                </a>
+                {tab !== 'rejected' && <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => start('rejected', [r.id])}>Reject</Button>}
+                {(tab === 'completed' || tab === 'rejected') && <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => start('pending', [r.id])}>Back to Pending</Button>}
+                <WhatsAppLink kind={kind} r={r} />
                 {tab === 'rejected' && (
                   <Button variant="destructive" className="min-h-11" disabled={busy} onClick={() => { if (confirm(`Delete "${r.fullName}" for good? This cannot be undone.`)) remove.mutate({ id: r.id }); }}>
                     <Trash2 className="size-4" /> Delete
@@ -231,6 +251,19 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
           <span className="text-sm text-text-secondary">Page {page} of {data.totalPages}</span>
           <Button variant="outline" className="min-h-11" disabled={page >= data.totalPages || busy} onClick={() => { setPage(page + 1); setChosen(new Set()); }}>Next</Button>
         </div>
+      )}
+
+      {open?.what === 'review' && <QuickReview kind={kind} filters={filters} total={data?.total ?? 0} onClose={() => { setOpen(null); restart(); }} />}
+      {open?.what === 'message' && <MessageList kind={kind} total={toMessage.data?.total ?? 0} onClose={() => setOpen(null)} />}
+      {open?.what === 'compare' && <Compare kind={kind} id={open.id} onClose={() => { setOpen(null); setChosen(new Set()); }} />}
+      {open?.what === 'details' && <Details kind={kind} id={open.id} onClose={() => setOpen(null)} onMove={(to) => start(to, [open.id])} />}
+      {open?.what === 'reject' && (
+        <Dialog open onOpenChange={(o) => !o && setOpen(null)}>
+          <DialogContent className={`${PANEL} gap-3 sm:max-w-md`}>
+            <DialogTitle className="pr-10">Reject {open.ids.length === 1 ? 'this person' : `${open.ids.length} people`}</DialogTitle>
+            <RejectReasons busy={busy} onPick={(reason) => { moveTo('rejected', { ids: open.ids }, reason); setOpen(null); }} onCancel={() => setOpen(null)} />
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

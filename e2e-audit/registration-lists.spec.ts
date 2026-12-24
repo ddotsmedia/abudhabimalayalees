@@ -3,16 +3,19 @@ import { BASE, createUser, fakeIp, flushRateLimits, loginContext, sql, uniq } fr
 import { trpc } from './trpc';
 
 // Pending, Approved and Rejected are separate lists, for group members and for the LLH card.
-const TAG = uniq('Listtest').replace(/\s/g, '');
+// Letters only: the automatic check marks a name with digits.
+const letters = (x: string) => x.replace(/\d/g, (d) => 'abcdefghij'[Number(d)]).replace(/[^a-z]/gi, '');
+const TAG = letters(uniq('Listtest'));
 const STAMP = String(Date.now()).slice(-5);
 const phone = (i: number) => `+97158${STAMP}${String(i).padStart(2, '0')}`;
+const who = (i: number) => 'abcdefghij'[i].repeat(2);
 let boss: BrowserContext;
 
 test.beforeAll(async ({ browser }) => {
   await flushRateLimits();
   boss = await loginContext(browser, await createUser(await request.newContext({ baseURL: BASE }), 'lists', 'admin'));
   for (let i = 0; i < 6; i++) {
-    const name = i === 5 ? `${TAG}  person 0` : `${TAG} Person ${i}`; // the last one repeats the first name
+    const name = i === 5 ? `${TAG}  person aa` : `${TAG} Person ${who(i)}`; // the last one repeats the first name
     const [m] = await sql`insert into adm_group_registrations (full_name, whatsapp_number, uae_location, kerala_location, profession) values (${name}, ${phone(i)}, 'Musaffah', 'Kollam', 'Nurse') returning id`;
     await sql`insert into llh_registrations (group_registration_id, full_name, whatsapp_number, uae_location, kerala_location) values (${m.id}, ${name}, ${phone(i)}, 'Musaffah', 'Kollam')`;
   }
@@ -36,24 +39,28 @@ for (const [path, table] of [['/admin/adm-group-registrations', 'adm_group_regis
     await expect(rows).toHaveCount(6);
     await expect(tab('Pending')).toHaveText('Pending6');
 
-    await page.getByLabel('Possible duplicates only').check();
+    const chip = (name: string) => page.getByRole('button', { name: new RegExp(`^${name} \\d`) });
+    // On the LLH list one more person is marked: the test before this one rejected that membership.
+    await expect(chip('Looks right')).toHaveText(/^Looks right [34]$/);
+    await chip('Duplicates').click();
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toContainText('Same name twice');
-    await page.getByLabel('Possible duplicates only').uncheck();
+    await chip('Everyone').click();
     await expect(rows).toHaveCount(6);
 
     // one person
-    await rows.filter({ hasText: `${TAG} Person 1` }).getByRole('button', { name: 'Approve' }).click();
+    await rows.filter({ hasText: `${TAG} Person ${who(1)}` }).getByRole('button', { name: 'Approve' }).click();
     await expect(rows).toHaveCount(5);
     await expect(tab('Approved')).toHaveText('Approved1');
     // chosen people
-    for (const n of [2, 3]) await page.getByLabel(`Choose ${TAG} Person ${n}`).check();
+    for (const n of [2, 3]) await page.getByLabel(`Choose ${TAG} Person ${who(n)}`).check();
     await page.getByRole('button', { name: 'Reject' }).first().click();
+    await page.getByRole('button', { name: 'Wrong number' }).click();
     await expect(rows).toHaveCount(3);
     expect(await statuses()).toEqual(['pending', 'completed', 'rejected', 'rejected', 'pending', 'pending']);
 
     // everybody, but not someone who registered after the list was loaded
-    const [late] = await sql`insert into ${sql(table)} (full_name, whatsapp_number, uae_location, kerala_location ${table.startsWith('adm') ? sql`, profession, submitted_at` : sql`, created_at`}) values (${TAG + ' late'}, ${phone(9)}, 'x', 'y' ${table.startsWith('adm') ? sql`, 'z', now() + interval '1 minute'` : sql`, now() + interval '1 minute'`}) returning id`;
+    const [late] = await sql`insert into ${sql(table)} (full_name, whatsapp_number, uae_location, kerala_location ${table.startsWith('adm') ? sql`, profession, submitted_at` : sql`, created_at`}) values (${TAG + ' late one'}, ${phone(9)}, 'x', 'y' ${table.startsWith('adm') ? sql`, 'z', now() + interval '1 minute'` : sql`, now() + interval '1 minute'`}) returning id`;
     await page.getByRole('button', { name: 'Approve all 3' }).click();
     await expect(page.getByText('3 moved to Approved')).toBeVisible();
     expect((await statuses()).filter((s) => s === 'pending')).toHaveLength(1);
@@ -63,12 +70,13 @@ for (const [path, table] of [['/admin/adm-group-registrations', 'adm_group_regis
 
     await tab('Rejected').click();
     await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText('Wrong number');
     await expect(rows.first().getByRole('button', { name: 'Delete' })).toBeVisible();
     await rows.first().getByRole('button', { name: 'Back to Pending' }).click();
     await expect(rows).toHaveCount(1);
     await tab('Approved').click();
     await expect(rows).toHaveCount(1);
-    await expect(rows.first()).toContainText(`${TAG} Person 1`);
+    await expect(rows.first()).toContainText(`${TAG} Person ${who(1)}`);
     const wa = await rows.first().getByRole('link', { name: /WhatsApp/ }).getAttribute('href');
     expect(wa).toContain(`https://wa.me/${phone(1).slice(1)}?`);
     expect(decodeURIComponent(wa!)).toContain('അംഗീകരിച്ചു');

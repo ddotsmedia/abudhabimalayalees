@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, desc, eq } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { admGroupRegistrations, llhRegistrations } from '@/server/db/schema';
+import { admGroupRegistrations, llhRegistrations, registrationEvents } from '@/server/db/schema';
 import { llhStatusEnum } from '@/server/db/schema/enums';
 import { parseMemberNo } from '@/lib/member-number';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
@@ -141,6 +141,7 @@ export const llhRegistrationsRouter = createTRPCRouter({
         .returning({ id: llhRegistrations.id });
 
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Registration not found' });
+      await ctx.db.delete(registrationEvents).where(and(eq(registrationEvents.kind, 'llh'), eq(registrationEvents.registrationId, input.id)));
       return deleted;
     }),
 });

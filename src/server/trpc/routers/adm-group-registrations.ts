@@ -2,9 +2,9 @@ import { findMembership, linkMembership, registerGroupMember } from '@/server/gr
 import { getGroupInvite } from '@/server/group-invite';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { admGroupRegistrations, llhRegistrations, members } from '@/server/db/schema';
+import { admGroupRegistrations, llhRegistrations, registrationEvents, members } from '@/server/db/schema';
 import { llhStatusEnum } from '@/server/db/schema/enums';
 import { parseMemberNo } from '@/lib/member-number';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
@@ -61,8 +61,8 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
   mine: protectedProcedure.query(async ({ ctx }) => {
     const member = await findMembership(ctx.db, ctx.userId);
     if (!member) return null;
-    const [card] = await ctx.db.select({ id: llhRegistrations.id }).from(llhRegistrations).where(eq(llhRegistrations.whatsappNumber, member.whatsappNumber)).limit(1);
-    return { memberNo: member.memberNo, whatsappNumber: member.whatsappNumber, cardApplied: !!card, fullName: member.fullName, cardCode: member.cardCode, since: member.since };
+    const [card] = await ctx.db.select({ status: llhRegistrations.status }).from(llhRegistrations).where(eq(llhRegistrations.whatsappNumber, member.whatsappNumber)).limit(1);
+    return { memberNo: member.memberNo, whatsappNumber: member.whatsappNumber, cardApplied: !!card, status: member.status, cardStatus: card?.status ?? null, fullName: member.fullName, cardCode: member.cardCode, since: member.since };
   }),
 
   /**
@@ -125,6 +125,7 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
         .returning({ id: admGroupRegistrations.id });
 
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Registration not found' });
+      await ctx.db.delete(registrationEvents).where(and(eq(registrationEvents.kind, 'group'), eq(registrationEvents.registrationId, input.id)));
       return deleted;
     }),
 });
