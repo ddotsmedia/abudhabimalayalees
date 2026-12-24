@@ -1,3 +1,5 @@
+import { registerGroupMember } from '@/server/group-membership';
+import { getGroupInvite } from '@/server/group-invite';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
@@ -1016,7 +1018,17 @@ export const membersRouter = createTRPCRouter({
         .insert(userComplianceStatus)
         .values({ userId: ctx.userId, hasAgreedToPrivacyPolicy: true, hasAgreedToDataProcessing: true, agreedAt: now })
         .onConflictDoUpdate({ target: userComplianceStatus.userId, set: { hasAgreedToPrivacyPolicy: true, hasAgreedToDataProcessing: true, agreedAt: now } });
-      return { ok: true as const };
+      // Signing up is also joining the group: the same details give the membership number. Null only when the
+      // WhatsApp number already belongs to a member with another name; the account itself is still created.
+      const membership = await registerGroupMember(
+        ctx.db,
+        { fullName: input.name.slice(0, 200), whatsappNumber: phone, uaeLocation: input.uaeArea, keralaLocation: input.keralaDistrict, profession: occupation },
+        ctx.userId
+      ).catch((err) => {
+        if (err instanceof TRPCError && err.code === 'CONFLICT') return null;
+        throw err;
+      });
+      return { ok: true as const, memberNo: membership?.savedToProfile ? membership.memberNo : null, groupUrl: await getGroupInvite() };
     }),
 
   updateCompleteProfile: protectedProcedure

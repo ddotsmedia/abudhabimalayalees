@@ -11,19 +11,19 @@ export const metadata = pageMetadata({
 const OPTIONS = [
   {
     title: 'Website account',
-    body: 'Create an account to manage your profile and take part in the community.',
+    body: 'Create an account to manage your profile. You also get your permanent membership number, always shown in your profile.',
     href: '/register',
     cta: 'Create an account',
   },
   {
     title: 'Community group membership',
-    body: 'Join the Abudhabi Malayalees community group.',
+    body: 'Join the Abudhabi Malayalees community group and get your membership number, without an account.',
     href: '/adm-group-registration',
     cta: 'Join the group',
   },
   {
     title: 'Privilege card',
-    body: 'Apply for the LLH privilege card.',
+    body: 'Apply for the free LLH privilege card with your membership number.',
     href: '/adm-llh-privilege-card',
     cta: 'Apply for the card',
   },

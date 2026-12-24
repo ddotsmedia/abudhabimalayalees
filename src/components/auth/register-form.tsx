@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Briefcase, GraduationCap, Home, PartyPopper, Store } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc/client';
+import { MemberNumberCard } from '@/components/profile/membership-number';
 import { v2FontVars } from '@/components/v2/fonts';
 import { UAE_AREA_VALUES, KERALA_DISTRICT_VALUES } from '@/server/db/schema/enums';
 import { normalizeUaeMobile, MOBILE_ERROR } from '@/lib/uae-phone';
@@ -58,6 +59,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
     link: 'font-medium text-v2-brand underline',
   };
 
+  const joinUrl = register.data?.groupUrl ?? whatsappUrl;
   if (isPending) return null;
   if (done) {
     return (
@@ -65,9 +67,15 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
         <PartyPopper className="size-10" aria-hidden="true" />
         <Title>Welcome to Abudhabi Malayalees!</Title>
         <p className={cls.sub}>Your registration is complete.</p>
+        {register.data?.memberNo ? (
+          <MemberNumberCard memberNo={register.data.memberNo} />
+        ) : (
+          <p className={cls.sub}>This mobile number already belongs to a member with another name or account. <Link href="/profile" className={cls.link}>Add your membership number in your profile</Link>.</p>
+        )}
         <div className="flex w-full flex-col gap-2 sm:max-w-xs">
-          {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className={cls.btn}>Join our WhatsApp group</a>}
-          <Link href="/jobs" className={`${cls.btn} ${whatsappUrl ? '!bg-transparent border border-current !text-inherit' : ''}`}>Browse jobs</Link>
+          {joinUrl && <a href={joinUrl} target="_blank" rel="noopener noreferrer" className={cls.btn}>Join our WhatsApp group</a>}
+          <Link href="/jobs" className={`${cls.btn} ${joinUrl ? '!bg-transparent border border-current !text-inherit' : ''}`}>Browse jobs</Link>
+          {register.data?.memberNo && <Link href="/adm-llh-privilege-card#register" className={`${cls.btn} !bg-transparent border border-current !text-inherit`}>Apply for the LLH privilege card</Link>}
           <Link href="/dashboard" className={`${cls.btn} !bg-transparent border border-current !text-inherit`}>Go to your dashboard</Link>
         </div>
       </div>

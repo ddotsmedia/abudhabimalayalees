@@ -1,9 +1,10 @@
+import { findMembership, linkMembership, registerGroupMember } from '@/server/group-membership';
 import { getGroupInvite } from '@/server/group-invite';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, count, desc, eq, ilike, or, sql } from 'drizzle-orm';
-import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { admGroupRegistrations } from '@/server/db/schema';
+import { and, count, desc, eq, ilike, or } from 'drizzle-orm';
+import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
+import { admGroupRegistrations, llhRegistrations, members } from '@/server/db/schema';
 import { llhStatusEnum } from '@/server/db/schema/enums';
 import { parseMemberNo } from '@/lib/member-number';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
@@ -50,35 +51,51 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
         });
       }
 
-      // Duplicate check (REGISTRATION-AUDIT adm-group :: e): the same person
-      // with the same WhatsApp number is not registered twice. Name is compared
-      // case- and whitespace-insensitively.
-      // They get their existing membership number back, which is also how earlier members find theirs.
-      const [existing] = await ctx.db
-        .select({ id: admGroupRegistrations.id, memberNo: admGroupRegistrations.memberNo })
-        .from(admGroupRegistrations)
-        .where(
-          and(
-            eq(admGroupRegistrations.whatsappNumber, whatsappNumber),
-            sql`lower(regexp_replace(trim(${admGroupRegistrations.fullName}), '\\s+', ' ', 'g')) = ${input.fullName.replace(/\s+/g, ' ').toLowerCase()}`
-          )
-        )
-        .orderBy(admGroupRegistrations.memberNo)
-        .limit(1);
-      if (existing) return { ...existing, alreadyRegistered: true, groupUrl: await getGroupInvite() };
+      const member = await registerGroupMember(
+        ctx.db,
+        { fullName: input.fullName, whatsappNumber, uaeLocation: input.uaeLocation, keralaLocation: input.keralaLocation, profession: input.profession },
+        ctx.userId
+      );
+      return { ...member, groupUrl: await getGroupInvite() };
+    }),
 
-      const [created] = await ctx.db
-        .insert(admGroupRegistrations)
-        .values({
-          fullName: input.fullName,
-          whatsappNumber,
-          uaeLocation: input.uaeLocation,
-          keralaLocation: input.keralaLocation,
-          profession: input.profession,
-        })
-        .returning({ id: admGroupRegistrations.id, memberNo: admGroupRegistrations.memberNo });
+  /** The signed-in person's own membership, for the profile, the dashboard and the card form. */
+  mine: protectedProcedure.query(async ({ ctx }) => {
+    const member = await findMembership(ctx.db, ctx.userId);
+    if (!member) return null;
+    const [card] = await ctx.db.select({ id: llhRegistrations.id }).from(llhRegistrations).where(eq(llhRegistrations.whatsappNumber, member.whatsappNumber)).limit(1);
+    return { memberNo: member.memberNo, whatsappNumber: member.whatsappNumber, cardApplied: !!card };
+  }),
 
-      return { ...created, alreadyRegistered: false, groupUrl: await getGroupInvite() };
+  /**
+   * From the profile. With a number and its WhatsApp number: ties an existing membership to the account (same check as the card form).
+   * Without: finds the person's number, or gives them one, from the details they signed up with.
+   */
+  claim: protectedProcedure
+    .input(z.object({ membershipNumber: z.string().trim().max(20), whatsappNumber: z.string().trim().max(20) }).optional())
+    .mutation(async ({ ctx, input }) => {
+    const limit = await checkRateLimit(`adm-group:claim:user:${ctx.userId}`, GENERAL_LIMIT, WINDOW_SECONDS);
+    if (!limit.allowed) throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: `Too many attempts. Please try again in about ${formatRetryAfter(limit.retryAfterSeconds)}.` });
+    const mine = await findMembership(ctx.db, ctx.userId);
+    if (mine) return { memberNo: mine.memberNo };
+    if (input) {
+      const memberNo = parseMemberNo(input.membershipNumber);
+      const phone = normalizeUaeWhatsapp(input.whatsappNumber);
+      const linked = memberNo && phone ? await linkMembership(ctx.db, ctx.userId, memberNo, phone) : null;
+      if (!linked) throw new TRPCError({ code: 'NOT_FOUND', message: 'This membership number and WhatsApp number do not match our records.' });
+      return { memberNo: linked.memberNo };
+    }
+    const [me] = await ctx.db.select().from(members).where(eq(members.userId, ctx.userId)).limit(1);
+    const whatsappNumber = normalizeUaeWhatsapp(me?.whatsapp ?? '') ?? normalizeUaeWhatsapp(me?.phone ?? '');
+    // Not enough on the account (for example a Google sign-up): the page sends them to the registration form.
+    if (!me || !whatsappNumber || !me.uaeArea || !me.keralaDistrict) return { memberNo: null };
+    const { memberNo, savedToProfile } = await registerGroupMember(
+      ctx.db,
+      { fullName: me.name.slice(0, 200), whatsappNumber, uaeLocation: me.uaeArea, keralaLocation: me.keralaDistrict, profession: (me.occupation || 'Not given').slice(0, 150) },
+      ctx.userId
+    );
+    if (!savedToProfile) throw new TRPCError({ code: 'CONFLICT', message: 'This number is already saved in another account.' });
+    return { memberNo };
     }),
 
   // Admin-only from here — role==='admin' enforced by adminProcedure

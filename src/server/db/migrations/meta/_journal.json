@@ -757,6 +757,13 @@
       "when": 1797990993644,
       "tag": "0107_membership_number",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1798102646856,
+      "tag": "0108_membership_account",
+      "breakpoints": true
     }
   ]
 }

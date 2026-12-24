@@ -11,17 +11,19 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { ConsentCheckbox } from '@/components/consent-checkbox';
 import { CONSENT_ERROR, ConsentText, FIELD, FIELD_LABEL, FieldError, PANEL, PRIMARY, WHATSAPP_ERROR, WhatsappField, serverError } from '@/components/registration/fields';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
-import { MEMBER_STORAGE_KEY, formatMemberNo } from '@/lib/member-number';
+import { formatMemberNo, rememberMember } from '@/lib/member-number';
 import { LOCATION_MAX, formatKeralaLocation } from '@/lib/llh-options';
 
 type FieldKey = 'fullName' | 'whatsapp' | 'area' | 'town' | 'district' | 'profession' | 'consent';
 type Errors = Partial<Record<FieldKey, string>>;
 
 const NO_SIGNS = '< > എന്നീ ചിഹ്നങ്ങൾ ഒഴിവാക്കുക.';
+const NAME_MISMATCH = 'ഈ വാട്സ്ആപ്പ് നമ്പർ മറ്റൊരു പേരിൽ രജിസ്റ്റർ ചെയ്തിട്ടുണ്ട്. ആദ്യം നൽകിയ അതേ പേര് എഴുതുക, അല്ലെങ്കിൽ വാട്സ്ആപ്പിൽ ഞങ്ങൾക്ക് മെസ്സേജ് അയയ്ക്കുക.';
 const plain = (v: string) => v.replace(/[<>]/g, '').trim();
 
 export function AdmGroupRegistrationForm() {
   const submit = trpc.admGroupRegistrations.create.useMutation();
+  const utils = trpc.useUtils();
   const [errors, setErrors] = useState<Errors>({});
   const [fullName, setFullName] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
@@ -57,18 +59,15 @@ export function AdmGroupRegistrationForm() {
       { fullName: fullName.trim(), whatsappNumber, uaeLocation, keralaLocation, profession: profession.trim(), consent: true },
       {
         onSuccess: ({ memberNo }) => {
-          try {
-            sessionStorage.setItem(MEMBER_STORAGE_KEY, JSON.stringify({ memberNo, whatsappNumber }));
-          } catch {
-            // Storage can be blocked; the person then types the number on the card form.
-          }
+          rememberMember(memberNo, whatsappNumber);
+          void utils.admGroupRegistrations.mine.invalidate();
         },
       }
     );
   };
 
   if (submit.data) {
-    return <SuccessPanel memberNo={submit.data.memberNo} alreadyRegistered={submit.data.alreadyRegistered} name={fullName.trim()} groupUrl={submit.data.groupUrl} />;
+    return <SuccessPanel memberNo={submit.data.memberNo} alreadyRegistered={submit.data.alreadyRegistered} name={fullName.trim()} savedToProfile={submit.data.savedToProfile} groupUrl={submit.data.groupUrl} />;
   }
 
   return (
@@ -183,7 +182,7 @@ export function AdmGroupRegistrationForm() {
       >
         <ConsentText purpose="ഗ്രൂപ്പ് അംഗത്വത്തിനായി" />
       </ConsentCheckbox>
-      {submit.error && <p role="alert" className="text-sm text-error">{serverError(submit.error.data?.code)}</p>}
+      {submit.error && <p role="alert" className="text-sm text-error">{submit.error.data?.code === 'CONFLICT' ? NAME_MISMATCH : serverError(submit.error.data?.code)}</p>}
       <Button type="submit" disabled={submit.isPending} className={cn(PRIMARY, 'sm:self-start')}>
         {submit.isPending ? 'അയയ്ക്കുന്നു…' : 'രജിസ്റ്റർ ചെയ്ത് നമ്പർ നേടുക'}
       </Button>
@@ -191,7 +190,7 @@ export function AdmGroupRegistrationForm() {
   );
 }
 
-function SuccessPanel({ memberNo, alreadyRegistered, name, groupUrl }: { memberNo: number; alreadyRegistered: boolean; name: string; groupUrl: string }) {
+function SuccessPanel({ memberNo, alreadyRegistered, name, savedToProfile, groupUrl }: { memberNo: number; alreadyRegistered: boolean; name: string; savedToProfile: boolean; groupUrl: string }) {
   const number = formatMemberNo(memberNo);
   const [copyLabel, setCopyLabel] = useState('നമ്പർ കോപ്പി ചെയ്യുക');
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -212,7 +211,13 @@ function SuccessPanel({ memberNo, alreadyRegistered, name, groupUrl }: { memberN
       <h2 ref={headingRef} tabIndex={-1} className="scroll-mt-40 font-heading text-[1.625rem] leading-tight font-semibold text-foreground outline-none">
         {alreadyRegistered ? 'നിങ്ങൾ നേരത്തെ തന്നെ അംഗമാണ്' : 'രജിസ്ട്രേഷൻ പൂർത്തിയായി'}
       </h2>
-      <p className="mt-1.5 text-text-secondary">ഇതാണ് നിങ്ങളുടെ മെമ്പർഷിപ്പ് നമ്പർ. സ്ക്രീൻഷോട്ട് എടുക്കുകയോ കോപ്പി ചെയ്യുകയോ ചെയ്യുക.</p>
+      <p className="mt-1.5 text-text-secondary">ഇതാണ് നിങ്ങളുടെ സ്ഥിരം മെമ്പർഷിപ്പ് നമ്പർ.{' '}
+        {savedToProfile ? (
+          <>നിങ്ങളുടെ <Link href="/profile" className="font-semibold text-[#0b4da2] underline">പ്രൊഫൈലിൽ</Link> ഇത് എപ്പോഴും കാണാം.</>
+        ) : (
+          'സ്ക്രീൻഷോട്ട് എടുക്കുകയോ കോപ്പി ചെയ്യുകയോ ചെയ്യുക.'
+        )}
+      </p>
 
       <div className="mx-auto mt-6 flex max-w-[420px] items-center gap-4 rounded-2xl border-[1.5px] border-[#f2c14e] bg-[linear-gradient(120deg,#04042b_0_52%,#0a2f7c_100%)] p-5 text-white">
         <Image src="/brand-mark.webp" alt="" width={64} height={64} className="size-16 shrink-0 object-contain" />

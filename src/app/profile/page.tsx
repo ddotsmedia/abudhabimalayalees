@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ShieldCheck, Sparkles, History, Trophy, Compass, BadgeCheck } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
+import { MembershipNumberSection } from '@/components/profile/membership-number';
 import { ProfileForm } from '@/components/profile/profile-form';
 import { ProfileVisibilitySection } from '@/components/profile/profile-visibility-section';
 import { ComplianceSection } from '@/components/profile/compliance-section';
@@ -27,6 +28,7 @@ export default function ProfilePage() {
               This is what other community members see about you in the directory.
             </p>
           </div>
+          <MembershipNumberSection />
           <ProfileStrengthSection />
           <MemberCoverSection />
           <VideoIntroSection />

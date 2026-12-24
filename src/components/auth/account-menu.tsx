@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Bell, ChevronDown, LayoutDashboard, LogOut, Settings, ShieldCheck, User, type LucideIcon } from 'lucide-react';
+import { forgetMember } from '@/lib/member-number';
 import { authClient } from '@/lib/auth-client';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
@@ -28,6 +29,7 @@ export function useSignOut() {
       setFailed(true);
       return;
     }
+    forgetMember();
     if ('caches' in window) {
       const keys = await caches.keys().catch(() => []);
       await Promise.all(keys.filter((k) => k.endsWith('-runtime')).map((k) => caches.delete(k))).catch(() => {});
