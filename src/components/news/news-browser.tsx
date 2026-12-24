@@ -3,20 +3,22 @@
 import { useState } from 'react';
 import { Newspaper } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
+import type { RouterOutputs } from '@/lib/trpc/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { NewsCard, NEWS_CATEGORY_LABELS } from '@/components/news/news-card';
 import { postCategoryEnum } from '@/server/db/schema/enums';
 
-export function NewsBrowser() {
+/** `initial` is page 1 from the server, so the posts are in the page itself for search engines and AI tools. */
+export function NewsBrowser({ initial }: { initial: RouterOutputs['news']['list'] }) {
   const [category, setCategory] = useState<string | undefined>(undefined);
   const [page, setPage] = useState(1);
 
   const { data, isLoading, isFetching } = trpc.news.list.useQuery({
     page,
     category: category as (typeof postCategoryEnum.enumValues)[number] | undefined,
-  });
+  }, { initialData: page === 1 && !category ? initial : undefined });
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">

@@ -51,6 +51,22 @@ export const SETTINGS_MANIFEST: SettingDefinition[] = [
     default: '',
   },
   {
+    key: 'site_config:google_verification',
+    category: 'site_config',
+    label: 'Google Search Console code',
+    description: 'Paste the whole "HTML tag" that Google Search Console gives you, or only its code. Then press Verify in Google.',
+    type: 'text',
+    default: '',
+  },
+  {
+    key: 'site_config:bing_verification',
+    category: 'site_config',
+    label: 'Bing Webmaster code',
+    description: 'Paste the whole meta tag that Bing Webmaster Tools gives you, or only its code. Bing also feeds ChatGPT and Copilot search.',
+    type: 'text',
+    default: '',
+  },
+  {
     key: 'feature_flag:google_places',
     category: 'feature_flag',
     label: 'Google Places autocomplete',

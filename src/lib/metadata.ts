@@ -84,10 +84,6 @@ const SITE_NAME = 'Abu Dhabi Malayalees';
 const TITLE_SUFFIX = ` - ${SITE_NAME}`;
 const ELLIPSIS = '…';
 
-// SEO Phase 7.4 — real handle this brief supplies; Phase 1.3 deliberately
-// left `twitter:creator` unset for the opposite reason (no real handle
-// existed at the time). Twitter's own accepted format includes the `@`.
-const TWITTER_CREATOR = '@abudhabimalayalees';
 
 // SEO Phase 7.4 — Facebook/OpenGraph's own documented `og:locale` format
 // (language_TERRITORY, not a bare BCP-47 tag). English-only site
@@ -108,6 +104,8 @@ const OG_LOCALE_MAP: Record<Locale, string> = {
 // one, even for a page that's otherwise fully indexable.
 const DEFAULT_ROBOTS: NonNullable<Metadata['robots']> = { index: true, follow: true, 'max-image-preview': 'large' };
 const NOT_FOUND_ROBOTS: NonNullable<Metadata['robots']> = { index: false, follow: false };
+/** A list with nothing in it: visitors can open it, search engines skip it until it has content. */
+const EMPTY_ROBOTS: NonNullable<Metadata['robots']> = { index: false, follow: true };
 
 // Business Directory Phase 8.1's own VerificationTierBadge keeps its
 // TIER_LABELS module-private (not exported) — duplicating these 3 short
@@ -511,13 +509,12 @@ function buildTwitter(input: {
 }): NonNullable<Metadata['twitter']> {
   const resolvedImage = resolveSocialImage(input.image);
   return {
-    card: input.image ? 'summary_large_image' : 'summary',
+    card: 'summary_large_image', // the fallback image is 1200x630 too
     title: input.title,
     description: input.description,
     images: [resolvedImage],
     // SEO Phase 7.4 — see the module-level comment: Phase 1.3 left this
     // unset because no real handle existed; this brief supplies one.
-    creator: TWITTER_CREATOR,
   };
 }
 
@@ -650,6 +647,7 @@ export type PageMetadataInput =
   | {
       pageType: 'categoryDetail';
       name: string;
+      empty?: boolean;
       description: string | null;
       path: string;
       locale?: Locale;
@@ -868,8 +866,8 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
     }
 
     case 'jobsList': {
-      const title = truncateTitle(`Jobs Board${TITLE_SUFFIX}`);
-      const description = truncateDescription('Job openings posted by the Malayalee community in Abu Dhabi.');
+      const title = truncateTitle(`Jobs in Abu Dhabi${TITLE_SUFFIX}`);
+      const description = truncateDescription('Job openings in Abu Dhabi shared by the Malayalee community. Search by role, company and area, and post a vacancy for free.');
       return {
         title,
         description,
@@ -913,7 +911,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
     }
 
     case 'eventsList': {
-      const title = truncateTitle(`Events${TITLE_SUFFIX}`);
+      const title = truncateTitle(`Malayalee Events in Abu Dhabi${TITLE_SUFFIX}`);
       const description = truncateDescription('Cultural nights, festivals and community gatherings hosted by Abu Dhabi Malayalees.');
       return {
         title,
@@ -948,7 +946,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // otherwise from what that page's own generateMetadata already
         // hand-set before this migration.
         alternates: { canonical: toAbsoluteUrl(input.path), languages: buildHreflangAlternates(input.path) },
-        robots: DEFAULT_ROBOTS,
+        robots: input.empty ? EMPTY_ROBOTS : DEFAULT_ROBOTS,
       };
     }
 
@@ -985,9 +983,9 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
       // TITLE_SUFFIX already appends SITE_NAME — redundant on the one
       // page that IS the site. SITE_NAME alone, no suffix, matches this
       // task's literal target title exactly.
-      const title = truncateTitle(SITE_NAME);
+      const title = truncateTitle(`${SITE_NAME}: Jobs, Businesses & Community`);
       const description = truncateDescription(
-        'Directory, classifieds, jobs, news, and events for the Malayalee community in Abu Dhabi, UAE.'
+        'Free community website for Malayalees in Abu Dhabi: jobs, Kerala businesses, healthcare, events, classifieds and guides. Join and get your membership number.'
       );
       return {
         title,
@@ -1039,8 +1037,8 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
       // canonical work surfaced — see BLOCKERS.md), so this is new
       // content, not a reformat of a pre-existing object the way
       // memberList above is.
-      const title = truncateTitle(`Business Directory${TITLE_SUFFIX}`);
-      const description = truncateDescription('Discover Malayalee-owned businesses and services across Abu Dhabi.');
+      const title = truncateTitle(`Malayalee Businesses${TITLE_SUFFIX}`);
+      const description = truncateDescription('Find Malayalee businesses in Abu Dhabi: restaurants, groceries, typing centres, clinics, salons and more. Call, WhatsApp or get directions.');
       return {
         title,
         description,
@@ -1085,7 +1083,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         openGraph: buildOpenGraph({ title, description, path: input.path, image: null, type: 'website', locale: input.locale }),
         twitter: buildTwitter({ title, description, image: null }),
         alternates: { canonical: toAbsoluteUrl(input.path), languages: buildHreflangAlternates(input.path) },
-        robots: DEFAULT_ROBOTS,
+        robots: input.totalCount === 0 ? EMPTY_ROBOTS : DEFAULT_ROBOTS,
       };
     }
 

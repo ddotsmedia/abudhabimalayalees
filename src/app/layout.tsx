@@ -10,6 +10,8 @@ import { ThemeProvider } from '@/components/theme-provider';
 import { WebVitalsReporter } from '@/components/web-vitals-reporter';
 import { PwaInstallTracker } from '@/components/pwa/pwa-install-tracker';
 import { getPageMetadata } from '@/lib/metadata';
+import { getSetting } from '@/lib/settings';
+import { verificationCode } from '@/lib/site-verification';
 import { v2FontVars } from '@/components/v2/fonts';
 import './globals.css';
 
@@ -42,7 +44,7 @@ const inter = Inter({
 // are copies of the homepage.
 const siteMetadata = getPageMetadata({ pageType: 'homepage' });
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   ...siteMetadata,
   alternates: undefined,
   openGraph: { ...siteMetadata.openGraph, url: undefined },
@@ -55,6 +57,12 @@ export const metadata: Metadata = {
     apple: '/icons/apple-touch-icon.png',
   },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const read = (key: string) => getSetting(key).then(verificationCode, () => null);
+  const [google, bing] = await Promise.all([read('site_config:google_verification'), read('site_config:bing_verification')]);
+  return { ...baseMetadata, verification: { ...(google ? { google } : {}), ...(bing ? { other: { 'msvalidate.01': bing } } : {}) } };
+}
 
 // This app's real `--gold` brand token (#0066CC, see globals.css), not
 // the brief's own literal `#0EA5A5` teal placeholder — same "use the

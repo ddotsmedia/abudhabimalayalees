@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 import { Search } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
@@ -7,10 +7,11 @@ import { getServerCaller } from '@/lib/trpc/server';
 import { InfoCard } from '@/components/info/info-card';
 import { InfoDisclaimer } from '@/components/info/info-disclaimer';
 
-export const metadata: Metadata = {
-  title: 'Abu Dhabi Info Hub | Abu Dhabi Malayalees',
-  description: 'Practical guides for Malayalee newcomers and residents in Abu Dhabi: visas, housing, transport, health and more.',
-};
+export const metadata = pageMetadata({
+  title: 'Abu Dhabi Guides for Malayalees',
+  description: 'Practical guides for Malayalee newcomers and residents in Abu Dhabi: visas, housing, transport, health and more, with official sources.',
+  path: '/info',
+});
 
 export default async function InfoHubPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q } = await searchParams;

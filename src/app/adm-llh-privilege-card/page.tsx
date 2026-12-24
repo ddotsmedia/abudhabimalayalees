@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 import Image from 'next/image';
 import { Check } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
@@ -6,11 +6,15 @@ import { v2FontVars } from '@/components/v2/fonts';
 import { SiteFooter } from '@/components/site-footer';
 import { LlhRegistrationForm } from '@/components/llh/llh-registration-form';
 import { LlhFaq } from '@/components/llh/llh-faq';
+import { LLH_FAQ } from '@/content/llh-faq';
+import { JsonLd } from '@/components/seo/json-ld';
+import { buildFaqSchema } from '@/lib/schema';
 
-export const metadata: Metadata = {
-  title: 'Abudhabi Malayalees - LLH Privilege Card Registration',
-  description: 'Exclusive healthcare benefits for Abu Dhabi Malayalees.',
-};
+export const metadata = pageMetadata({
+  title: 'LLH Privilege Card 2027',
+  description: 'LLH പ്രിവിലേജ് കാർഡിന് അപേക്ഷിക്കാം. Free healthcare discount card for Abu Dhabi Malayalees members. One card covers the whole family.',
+  path: '/adm-llh-privilege-card',
+});
 
 const FACTS = ['ഗ്രൂപ്പ് അംഗങ്ങൾക്ക് സൗജന്യം', 'ഒരു കുടുംബത്തിന് ഒരു കാർഡ്', 'ആശുപത്രിയുടെ നയപ്രകാരം ഇളവുകൾ'] as const;
 
@@ -79,6 +83,7 @@ export default function LlhRegistrationPage() {
             <div className="text-center">
               <h2 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">പതിവ് ചോദ്യങ്ങൾ</h2>
             </div>
+            <JsonLd build={() => buildFaqSchema(LLH_FAQ.map((f) => ({ question: f.question, answerText: f.answer })))} />
             <LlhFaq />
           </div>
         </section>

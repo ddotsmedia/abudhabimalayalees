@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { Images, Tag } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
+import type { RouterOutputs } from '@/lib/trpc/types';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { GalleryLightbox, GalleryImagePlaceholder } from '@/components/gallery/gallery-lightbox';
 
-export function GalleryBrowser() {
+export function GalleryBrowser({ initial }: { initial: RouterOutputs['gallery']['list'] }) {
   const [tagInput, setTagInput] = useState('');
   const [tag, setTag] = useState('');
   const [page, setPage] = useState(1);
@@ -27,7 +28,7 @@ export function GalleryBrowser() {
   const { data, isLoading, isFetching } = trpc.gallery.list.useQuery({
     page,
     tag: tag || undefined,
-  });
+  }, { initialData: page === 1 && !tag ? initial : undefined });
 
   const items = data?.items ?? [];
 

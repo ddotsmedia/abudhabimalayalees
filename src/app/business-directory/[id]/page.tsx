@@ -11,9 +11,10 @@ import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { getServerCaller } from '@/lib/trpc/server';
 import { getUiVersion } from '@/lib/ui-version';
 import { V2Profile } from '@/components/v2/v2-profile';
-import { getPageMetadata, getOgTypeOverride, resolveContentImage } from '@/lib/metadata';
+import { getPageMetadata, getSiteUrl, getOgTypeOverride, resolveContentImage } from '@/lib/metadata';
 import { OgTypeMeta } from '@/components/seo/og-type-meta';
-import { buildLocalBusinessSchema, buildServiceSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
+import { JsonLd } from '@/components/seo/json-ld';
+import { buildBreadcrumbSchema, buildLocalBusinessSchema, buildServiceSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 import { VerificationBadges } from '@/components/directory/verification-badges';
 import { CoverBanner } from '@/components/directory/cover-banner';
 import { BusinessVideoPlayer } from '@/components/business-directory/business-video-player';
@@ -120,6 +121,15 @@ async function BusinessSchema({ id }: { id: string }) {
     <>
       {BUSINESS_OG_TYPE && <OgTypeMeta content={BUSINESS_OG_TYPE} />}
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
+      <JsonLd
+        build={() =>
+          buildBreadcrumbSchema([
+            { name: 'Home', url: getSiteUrl() },
+            { name: 'Businesses', url: `${getSiteUrl()}/business-directory` },
+            { name: business.name, url: `${getSiteUrl()}/business-directory/${id}` },
+          ])
+        }
+      />
     </>
   );
 }

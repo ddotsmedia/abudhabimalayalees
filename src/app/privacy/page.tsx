@@ -1,12 +1,12 @@
-import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 import { StaticPage } from '@/components/static-page';
 import { SITE_INFO, infoOr } from '@/lib/site-info';
 
-export const metadata: Metadata = {
-  title: 'Privacy Policy | Abu Dhabi Malayalees',
+export const metadata = pageMetadata({
+  title: 'Privacy Policy',
   description: 'How Abu Dhabi Malayalees collects and uses personal information.',
-  alternates: { canonical: '/privacy' },
-};
+  path: '/privacy',
+});
 
 export default function PrivacyPage() {
   return (

@@ -1,14 +1,17 @@
-import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
+import { getServerCaller } from '@/lib/trpc/server';
 import { GalleryBrowser } from '@/components/gallery/gallery-browser';
 
-export const metadata: Metadata = {
-  title: 'Community Gallery | Abu Dhabi Malayalees',
+export const metadata = pageMetadata({
+  title: 'Community Gallery',
   description: 'Photos from Abu Dhabi Malayalees community events and celebrations.',
-};
+  path: '/gallery',
+});
 
-export default function GalleryPage() {
+export default async function GalleryPage() {
+  const initial = await (await getServerCaller()).gallery.list({ page: 1 });
   return (
     <>
       <SiteHeader />
@@ -21,7 +24,7 @@ export default function GalleryPage() {
             Photos from Abu Dhabi Malayalees community events and celebrations.
           </p>
         </div>
-        <GalleryBrowser />
+        <GalleryBrowser initial={initial} />
       </main>
       <SiteFooter />
     </>

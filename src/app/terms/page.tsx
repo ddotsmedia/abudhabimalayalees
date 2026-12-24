@@ -1,12 +1,12 @@
-import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 import { StaticPage } from '@/components/static-page';
 import { SITE_INFO, infoOr } from '@/lib/site-info';
 
-export const metadata: Metadata = {
-  title: 'Terms of Service | Abu Dhabi Malayalees',
+export const metadata = pageMetadata({
+  title: 'Terms of Service',
   description: 'Terms for using the Abu Dhabi Malayalees website.',
-  alternates: { canonical: '/terms' },
-};
+  path: '/terms',
+});
 
 export default function TermsPage() {
   return (

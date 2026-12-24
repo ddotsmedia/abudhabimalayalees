@@ -1,14 +1,14 @@
-import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 import { SiteHeader } from '@/components/site-header';
 import { v2FontVars } from '@/components/v2/fonts';
 import { SiteFooter } from '@/components/site-footer';
 import { AdmGroupRegistrationForm } from '@/components/adm-group-registration/adm-group-registration-form';
 
-export const metadata: Metadata = {
-  title: 'Group Membership Registration | Abu Dhabi Malayalees',
-  description: 'Register free as an Abu Dhabi Malayalees group member and get your membership number.',
-  alternates: { canonical: '/adm-group-registration' },
-};
+export const metadata = pageMetadata({
+  title: 'Join Free: Group Registration',
+  description: 'അബുദാബി മലയാളീസിൽ സൗജന്യമായി രജിസ്റ്റർ ചെയ്യൂ. Register free as an Abu Dhabi Malayalees member and get your membership number.',
+  path: '/adm-group-registration',
+});
 
 export default function AdmGroupRegistrationPage() {
   return (
