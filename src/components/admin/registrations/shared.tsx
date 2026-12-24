@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { inferRouterOutputs } from '@trpc/server';
 import { CircleAlert, CircleCheck, MessageCircle } from 'lucide-react';
 import type { AppRouter } from '@/server/trpc/root';
@@ -42,6 +42,11 @@ export function CheckBadges({ r }: { r: Person }) {
   return r.issues.map((i) => (
     <span key={i} className="inline-flex items-center gap-1 rounded-full bg-[#fff0dc] px-2 py-0.5 text-xs font-medium text-[#8a4b00]"><CircleAlert className="size-3.5" aria-hidden="true" /> {ISSUES[i]}</span>
   ));
+}
+
+/** +971525696306 -> "+971 52 569 6306", in strong green so it stands out. Copying it still gives a number that works. */
+export function PhoneNumber({ value }: { value: string }) {
+  return <span data-testid="phone" className="text-base font-bold tracking-wide whitespace-nowrap text-[#0b6b3a] tabular-nums">{value.replace(/^(\+971)(5\d)(\d{3})(\d{4})$/, '$1 $2 $3 $4')}</span>;
 }
 
 export function whatsappText(kind: Kind, r: Person) {
@@ -89,8 +94,8 @@ export function RejectReasons({ busy, onPick, onCancel, numbered }: { busy?: boo
 }
 
 export function Facts({ kind, r }: { kind: Kind; r: Person }) {
-  const rows: [string, string][] = [
-    ['WhatsApp', r.whatsappNumber],
+  const rows: [string, ReactNode][] = [
+    ['WhatsApp', <PhoneNumber key="p" value={r.whatsappNumber} />],
     ['Lives in', r.uaeLocation],
     ['Kerala', r.keralaLocation],
     ['Job', r.profession ?? '–'],

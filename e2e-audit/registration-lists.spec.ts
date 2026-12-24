@@ -35,6 +35,7 @@ for (const [path, table] of [['/admin/adm-group-registrations', 'adm_group_regis
     await page.goto(BASE + path, { waitUntil: 'networkidle' });
     const rows = page.getByTestId('registration');
     const tab = (name: string) => page.getByRole('tab', { name: new RegExp(`^${name}`) });
+    await expect(page.getByTestId('registration').first()).toBeVisible(); // the page is ready for typing
     await page.getByLabel('Search').fill(TAG);
     await expect(rows).toHaveCount(6);
     await expect(tab('Pending')).toHaveText('Pending6');
