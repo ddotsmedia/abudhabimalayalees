@@ -23,8 +23,9 @@ for (const c of CASES) {
     await expect(out).toBeVisible();
     expect(await page.getByText('Admin panel', { exact: true }).last().isVisible().catch(() => false)).toBe(c.admin);
     await page.screenshot({ path: `audit-results/shots/sign-out-${c.name.replace(/\W+/g, '-')}.png` });
-    await out.click();
-    await page.waitForURL(`${BASE}/`);
+    // wait for the full reload: a test that starts on the home page is already at that address
+    await Promise.all([page.waitForEvent('load'), out.click()]);
+    await expect(page).toHaveURL(`${BASE}/`);
     expect(await (await ctx.request.get(`${BASE}/api/auth/get-session`)).json()).toBeNull();
     await page.goto(`${BASE}/dashboard`);
     await expect(page).toHaveURL(/\/login/);
