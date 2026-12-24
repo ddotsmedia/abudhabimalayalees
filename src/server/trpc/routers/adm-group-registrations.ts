@@ -64,7 +64,7 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
     const member = await findMembership(ctx.db, ctx.userId);
     if (!member) return null;
     const [card] = await ctx.db.select({ id: llhRegistrations.id }).from(llhRegistrations).where(eq(llhRegistrations.whatsappNumber, member.whatsappNumber)).limit(1);
-    return { memberNo: member.memberNo, whatsappNumber: member.whatsappNumber, cardApplied: !!card };
+    return { memberNo: member.memberNo, whatsappNumber: member.whatsappNumber, cardApplied: !!card, fullName: member.fullName, cardCode: member.cardCode, since: member.since };
   }),
 
   /**

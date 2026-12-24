@@ -126,7 +126,7 @@ function ClassifiedCardImpl({ item, index }: { item: ClassifiedCardData; index?:
               <Tag className="size-3" />
               {CLASSIFIED_CATEGORY_LABELS[item.category] ?? item.category}
             </span>
-            {item.condition && (
+            {item.condition && item.category !== 'rooms' && (
               <span className="w-fit rounded-full bg-muted px-2 py-0.5 text-xs text-text-secondary">
                 {CLASSIFIED_CONDITION_LABELS[item.condition] ?? item.condition}
               </span>

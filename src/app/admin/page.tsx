@@ -19,6 +19,7 @@ const WAITING = [
   { key: 'business', one: 'business', many: 'businesses', href: '/admin/businesses', icon: Building2 },
   { key: 'verifications', one: 'ID verification', many: 'ID verifications', href: '/admin/verifications', icon: BadgeCheck },
   { key: 'reviews', one: 'business review', many: 'business reviews', href: '/admin/reviews', icon: MessageSquareWarning },
+  { key: 'rooms', one: 'room listing', many: 'room listings', href: '/admin/classifieds', icon: FileText },
   { key: 'caseStudies', one: 'case study', many: 'case studies', href: '/admin/case-studies', icon: FileText },
 ] as const;
 

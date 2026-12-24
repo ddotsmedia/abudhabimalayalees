@@ -14,6 +14,8 @@ export const admGroupRegistrations = pgTable('adm_group_registrations', {
   memberNo: serial('member_no').notNull().unique(),
   // The website account this membership belongs to, so the number is always in the profile. Empty for people without an account.
   userId: text('user_id').unique().references(() => user.id, { onDelete: 'set null' }),
+  // The secret address behind the QR on the digital card. Says nothing about the person, and is not the member number.
+  cardCode: uuid('card_code').notNull().unique().defaultRandom(),
   fullName: varchar('full_name', { length: 200 }).notNull(),
   whatsappNumber: varchar('whatsapp_number', { length: 20 }).notNull(),
   uaeLocation: varchar('uae_location', { length: 120 }).notNull(),

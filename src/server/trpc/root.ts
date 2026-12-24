@@ -1,5 +1,6 @@
 import { createTRPCRouter, createCallerFactory } from '@/server/trpc/trpc';
 import { authRouter } from '@/server/trpc/routers/auth';
+import { offersRouter } from '@/server/trpc/routers/offers';
 import { healthRouter } from '@/server/trpc/routers/health';
 import { membersRouter } from '@/server/trpc/routers/members';
 import { businessesRouter } from '@/server/trpc/routers/businesses';
@@ -61,6 +62,7 @@ export const appRouter = createTRPCRouter({
   events: eventsRouter,
   llhRegistrations: llhRegistrationsRouter,
   classifieds: classifiedsRouter,
+  offers: offersRouter,
   news: newsRouter,
   admGroupRegistrations: admGroupRegistrationsRouter,
   profile: profileRouter,

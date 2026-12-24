@@ -1,4 +1,4 @@
-import { count, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { createTRPCRouter, adminProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
@@ -25,7 +25,7 @@ const total = async (q: Promise<{ n: number }[]>) => (await q)[0]?.n ?? 0;
 
 /** Everything waiting for an admin decision. Also feeds the numbers in the side menu. */
 async function getPending(db: typeof Db) {
-  const [group, llh, business, verifications, reviews, caseStudiesWaiting] = await Promise.all([
+  const [group, llh, business, verifications, reviews, caseStudiesWaiting, rooms] = await Promise.all([
     total(db.select({ n: count() }).from(admGroupRegistrations).where(eq(admGroupRegistrations.status, 'pending'))),
     total(db.select({ n: count() }).from(llhRegistrations).where(eq(llhRegistrations.status, 'pending'))),
     // same rule as the "Awaiting review" filter on /admin/businesses
@@ -33,8 +33,9 @@ async function getPending(db: typeof Db) {
     total(db.select({ n: count() }).from(verificationRequests).where(eq(verificationRequests.status, 'pending'))),
     total(db.select({ n: count() }).from(businessReviews).where(or(eq(businessReviews.moderationStatus, 'pending'), eq(businessReviews.moderationStatus, 'flagged')))),
     total(db.select({ n: count() }).from(caseStudies).where(eq(caseStudies.isPublished, false))),
+    total(db.select({ n: count() }).from(classifieds).where(and(eq(classifieds.category, 'rooms'), eq(classifieds.needsReview, true), eq(classifieds.status, 'active')))),
   ]);
-  return { group, llh, business, verifications, reviews, caseStudies: caseStudiesWaiting };
+  return { group, llh, business, verifications, reviews, caseStudies: caseStudiesWaiting, rooms };
 }
 
 export const adminDashboardRouter = createTRPCRouter({
