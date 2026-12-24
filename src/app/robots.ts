@@ -27,6 +27,15 @@ import { getSiteUrl } from '@/lib/sitemap';
 // - `disallow` list, `sitemap`, and `host` are unchanged — this phase
 //   doesn't touch them (the brief's own sitemap-reference ask is
 //   already satisfied by the existing dual-sitemap list above).
+const PRIVATE = ['/admin', '/dashboard', '/account', '/api'];
+
+// Named so the site can appear in AI answers (ChatGPT, Claude, Perplexity, Gemini, Copilot, Apple). A named bot
+// ignores the `*` rule, so the private paths are repeated for them. Members' details are never on public pages.
+const AI_CRAWLERS = [
+  'OAI-SearchBot', 'ChatGPT-User', 'GPTBot', 'Claude-SearchBot', 'Claude-User', 'ClaudeBot',
+  'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended',
+];
+
 export default function robots(): MetadataRoute.Robots {
   const siteUrl = getSiteUrl();
   return {
@@ -34,9 +43,10 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/admin', '/dashboard', '/account', '/api'],
+        disallow: PRIVATE,
         crawlDelay: 1,
       },
+      { userAgent: AI_CRAWLERS, allow: '/', disallow: PRIVATE },
       { userAgent: 'MJ12bot', disallow: '/' },
       { userAgent: 'AhrefsBot', disallow: '/' },
       { userAgent: 'SemrushBot', disallow: '/' },

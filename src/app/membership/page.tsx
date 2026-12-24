@@ -1,12 +1,12 @@
 import Link from 'next/link';
-import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 import { StaticPage } from '@/components/static-page';
 
-export const metadata: Metadata = {
-  title: 'Membership | Abu Dhabi Malayalees',
-  description: 'Choose between a website account, community group membership and the privilege card.',
-  alternates: { canonical: '/membership' },
-};
+export const metadata = pageMetadata({
+  title: 'Membership',
+  description: 'Three free ways to take part in Abu Dhabi Malayalees: a website account, group membership and the LLH Privilege Card.',
+  path: '/membership',
+});
 
 const OPTIONS = [
   {

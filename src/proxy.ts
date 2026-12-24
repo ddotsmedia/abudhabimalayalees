@@ -25,6 +25,12 @@ export function proxy(request: NextRequest) {
     clean.searchParams.delete('ui');
     return NextResponse.redirect(clean);
   }
+  // Copies of the site on test addresses must never compete with the real one in Google
+  if (/^preview\.|\.sslip\.io(?::\d+)?$/.test(request.headers.get('host') ?? '')) {
+    const res = NextResponse.next();
+    res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    if (!matchesPrefix(pathname, PROTECTED_PREFIXES)) return res;
+  }
   if (!matchesPrefix(pathname, PROTECTED_PREFIXES)) return NextResponse.next();
 
   const sessionCookie = getSessionCookie(request);

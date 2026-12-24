@@ -9,6 +9,7 @@ import { getServerCaller } from '@/lib/trpc/server';
 import { BusinessCard } from '@/components/business-directory/business-card';
 import { CardCarousel } from '@/components/directory/card-carousel';
 import { ProductCard } from '@/components/business-directory/products-grid';
+import { pageMetadata } from '@/lib/page-metadata';
 import { slugify } from '@/lib/emirate-slug';
 import { buildIndustryCollectionSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 
@@ -30,12 +31,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   // this app sets Open Graph fields yet (checked before writing this),
   // so this is a genuinely new addition, not a reuse of an existing
   // pattern.
-  return {
-    title,
-    description,
-    openGraph: { title, description, type: 'website' },
-    alternates: { canonical: `/industries/${slug}` },
-  };
+  return pageMetadata({ title, description, path: `/industries/${slug}`, noindex: page.stats.businessCount === 0 });
 }
 
 export default async function IndustryPage({ params }: { params: Promise<{ slug: string }> }) {

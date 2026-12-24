@@ -8,7 +8,9 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { NEWS_CATEGORY_LABELS, formatNewsDate } from '@/components/news/news-card';
 import { getServerCaller } from '@/lib/trpc/server';
-import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
+import { getPageMetadata, getSiteUrl, resolveContentImage } from '@/lib/metadata';
+import { JsonLd } from '@/components/seo/json-ld';
+import { buildArticleSchema, buildBreadcrumbSchema } from '@/lib/schema';
 
 // SEO Phase 1.1 — thin wrapper over the centralized getPageMetadata.
 // `posts.metaTitle`/`metaDescription` (author-set SEO overrides that
@@ -59,9 +61,25 @@ export default async function NewsDetailPage({
   });
 
   if (!post) notFound();
+  const image = await resolveContentImage(post.featuredImage);
+  const siteUrl = getSiteUrl();
 
   return (
     <>
+      <JsonLd
+        build={() =>
+          buildArticleSchema({
+            type: 'NewsArticle',
+            headline: post.title,
+            description: post.excerpt,
+            path: `/news/${slug}`,
+            image,
+            publishedAt: post.publishedAt,
+            modifiedAt: post.updatedAt,
+          })
+        }
+      />
+      <JsonLd build={() => buildBreadcrumbSchema([{ name: 'News', url: `${siteUrl}/news` }, { name: post.title, url: `${siteUrl}/news/${slug}` }])} />
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">

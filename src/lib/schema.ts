@@ -526,7 +526,7 @@ export function buildPersonSchema(input: PersonSchemaInput): Record<string, unkn
   };
 }
 
-export function buildFaqSchema(items: QaItem[]): Record<string, unknown> {
+export function buildFaqSchema(items: Pick<QaItem, 'question' | 'answerText'>[]): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -673,8 +673,12 @@ export function buildOrganizationSchema(input: OrganizationSchemaInput): Record<
   const schema: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Organization',
+    '@id': `${siteUrl}/#organization`,
     name: 'Abu Dhabi Malayalees',
+    alternateName: SITE_ALTERNATE_NAMES,
     url: siteUrl,
+    areaServed: { '@type': 'City', name: 'Abu Dhabi' },
+    knowsLanguage: ['ml', 'en'],
     description: input.tagline ?? DEFAULT_ORGANIZATION_TAGLINE,
     ...(input.logo ? { logo: input.logo.url } : {}),
     address: {
@@ -688,6 +692,7 @@ export function buildOrganizationSchema(input: OrganizationSchemaInput): Record<
     schema.contactPoint = {
       '@type': 'ContactPoint',
       contactType: 'customer service',
+      availableLanguage: ['Malayalam', 'English'],
       ...(input.contactEmail ? { email: input.contactEmail } : {}),
       ...(input.contactPhone ? { telephone: input.contactPhone } : {}),
     };
@@ -1069,4 +1074,52 @@ export function validateJsonLdSchema(schema: unknown): { valid: boolean; errors:
   }
 
   return { valid: errors.length === 0, errors };
+}
+
+/** Spellings people search for. Google uses these to pick the site name. */
+const SITE_ALTERNATE_NAMES = ['Abudhabi Malayalees', 'അബുദാബി മലയാളികൾ'];
+
+export function buildWebSiteSchema(): Record<string, unknown> {
+  const siteUrl = getSiteUrl();
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    '@id': `${siteUrl}/#website`,
+    name: 'Abu Dhabi Malayalees',
+    alternateName: SITE_ALTERNATE_NAMES,
+    url: `${siteUrl}/`,
+    inLanguage: ['en', 'ml'],
+    publisher: { '@id': `${siteUrl}/#organization` },
+  };
+}
+
+export interface ArticleSchemaInput {
+  type: 'NewsArticle' | 'Article';
+  headline: string;
+  description: string | null;
+  path: string;
+  image: OgImage | null;
+  publishedAt: Date | null;
+  modifiedAt?: Date | null;
+  language?: string;
+  source?: { name: string; url: string } | null;
+}
+
+export function buildArticleSchema(input: ArticleSchemaInput): Record<string, unknown> {
+  const siteUrl = getSiteUrl();
+  const organization = { '@type': 'Organization', '@id': `${siteUrl}/#organization`, name: 'Abu Dhabi Malayalees', url: siteUrl };
+  return {
+    '@context': 'https://schema.org',
+    '@type': input.type,
+    headline: input.headline,
+    ...(input.description ? { description: input.description } : {}),
+    mainEntityOfPage: `${siteUrl}${input.path}`,
+    ...(input.image ? { image: [input.image.url] } : {}),
+    ...(input.publishedAt ? { datePublished: input.publishedAt.toISOString() } : {}),
+    ...(input.modifiedAt ? { dateModified: input.modifiedAt.toISOString() } : {}),
+    inLanguage: input.language ?? 'en',
+    ...(input.source ? { citation: { '@type': 'CreativeWork', name: input.source.name, url: input.source.url } } : {}),
+    author: organization,
+    publisher: organization,
+  };
 }

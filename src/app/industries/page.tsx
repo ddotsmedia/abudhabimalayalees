@@ -1,16 +1,16 @@
 import Link from 'next/link';
-import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 import { Building2, ArrowRight } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { Card, CardContent } from '@/components/ui/card';
 import { getServerCaller } from '@/lib/trpc/server';
 
-export const metadata: Metadata = {
-  title: 'Browse by Industry | Abu Dhabi Malayalees',
-  description: 'Explore curated industry landing pages for Malayalee-owned businesses across the UAE.',
-  alternates: { canonical: '/industries' },
-};
+export const metadata = pageMetadata({
+  title: 'Businesses by Industry',
+  description: 'Browse Malayalee-owned businesses in the UAE by industry.',
+  path: '/industries',
+});
 
 // Business Directory Phase 10.4 task 4 -- "/industries (list all)."
 // Server-rendered (no client interactivity needed -- 5 curated rows,

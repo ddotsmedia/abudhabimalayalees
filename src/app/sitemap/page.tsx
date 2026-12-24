@@ -1,15 +1,16 @@
 import Link from 'next/link';
-import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 import { Map as MapIcon, Building2, FolderTree, Layers } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { getServerCaller } from '@/lib/trpc/server';
 import type { CategoryNode } from '@/server/trpc/routers/categories';
 
-export const metadata: Metadata = {
-  title: 'Sitemap | Abu Dhabi Malayalees',
-  description: 'A human-readable map of every business, product category, and industry page on Abu Dhabi Malayalees.',
-};
+export const metadata = pageMetadata({
+  title: 'Sitemap',
+  description: 'All public pages on Abu Dhabi Malayalees: businesses, categories and industries.',
+  path: '/sitemap',
+});
 
 // Business Directory Phase 13.2 task 4 — the human-readable
 // `/sitemap` page, a real Server Component (no client interactivity —

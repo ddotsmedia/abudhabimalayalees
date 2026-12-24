@@ -5,13 +5,21 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { getServerCaller } from '@/lib/trpc/server';
 import { getInfoCategory, isInfoCategory } from '@/lib/info-categories';
+import { pageMetadata } from '@/lib/page-metadata';
 import { InfoCard } from '@/components/info/info-card';
 import { InfoDisclaimer } from '@/components/info/info-disclaimer';
 
 export async function generateMetadata({ params }: { params: Promise<{ category: string }> }): Promise<Metadata> {
   const { category } = await params;
   const info = isInfoCategory(category) ? getInfoCategory(category) : null;
-  return { title: info ? `${info.label} | Abu Dhabi Info Hub` : 'Info Hub | Abu Dhabi Malayalees' };
+  if (!info) return { title: 'Info Hub | Abu Dhabi Malayalees' };
+  const { items } = await (await getServerCaller()).info.list({ category: info.slug, limit: 1 });
+  return pageMetadata({
+    title: `${info.label} in Abu Dhabi: Guides`,
+    description: `${info.label}: practical guides for Malayalees in Abu Dhabi, each with its source and the date it was last checked.`,
+    path: `/info/${info.slug}`,
+    noindex: items.length === 0,
+  });
 }
 
 export default async function InfoCategoryPage({

@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { HandHeart, Flame, Users, Heart, LifeBuoy, Briefcase, Stethoscope, CalendarDays, Store, Plane, Check } from 'lucide-react';
 import { getAbout } from '@/components/v2/about-data';
 import { ABOUT } from '@/content/about';
+import { JsonLd } from '@/components/seo/json-ld';
+import { buildFaqSchema } from '@/lib/schema';
 import { v2FontVars } from '@/components/v2/fonts';
 
 const VALUES = [
@@ -38,6 +40,7 @@ export async function V2About() {
 
   return (
     <main id="main-content" className={`${v2FontVars} flex-1 bg-v2-ground text-v2-ink`}>
+      <JsonLd build={() => buildFaqSchema(ABOUT.faqs.map((f) => ({ question: f.q, answerText: f.a })))} />
       <section className="relative overflow-hidden bg-v2-navy text-white">
         <div aria-hidden="true" className="absolute -right-40 -top-44 size-[560px] rounded-full border-[60px] border-[#16285a]" />
         <div aria-hidden="true" className="absolute -bottom-24 right-56 hidden size-56 rounded-full bg-v2-gold opacity-90 md:block" />

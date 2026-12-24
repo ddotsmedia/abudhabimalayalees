@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Tag, Search, SlidersHorizontal, List, Map as MapIcon, LineChart } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
+import type { RouterOutputs } from '@/lib/trpc/types';
 import { authClient } from '@/lib/auth-client';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -49,7 +50,7 @@ const ClassifiedsMap = dynamic(() => import('@/components/classifieds/classified
 // "shareable... across browser tabs" reads as "share a URL, open it
 // elsewhere," not "two open tabs mirror each other live"). See
 // BLOCKERS.md.
-export function ClassifiedsBrowser() {
+export function ClassifiedsBrowser({ initial }: { initial?: RouterOutputs['classifieds']['list'] }) {
   const { data: session } = authClient.useSession();
   const router = useRouter();
   const pathname = usePathname();
@@ -137,7 +138,7 @@ export function ClassifiedsBrowser() {
 
   const { data, isLoading, isFetching } = trpc.classifieds.list.useQuery(
     { page, ...sharedFilters },
-    { enabled: view === 'list' }
+    { enabled: view === 'list', initialData: page === 1 && !Object.values(sharedFilters).some(Boolean) ? initial : undefined }
   );
 
   const activeFilterCount = [condition, priceMin, priceMax, minRating4Plus, verifiedOnly].filter(Boolean).length;

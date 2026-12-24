@@ -14,7 +14,9 @@ import { getUiVersion } from '@/lib/ui-version';
 import { V2Home } from '@/components/v2/v2-home';
 import { getSetting } from '@/lib/settings';
 import { getPageMetadata, resolveContentImage } from '@/lib/metadata';
-import { buildOrganizationSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
+import { buildOrganizationSchema, buildWebSiteSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
+import { JsonLd } from '@/components/seo/json-ld';
+import { SITE_INFO } from '@/lib/site-info';
 
 export const metadata = getPageMetadata({ pageType: 'homepage' });
 
@@ -38,7 +40,7 @@ export default async function Home() {
       logo,
       tagline,
       contactEmail: contactEmail || null,
-      contactPhone: contactPhone || null,
+      contactPhone: contactPhone || SITE_INFO.adminContactPhone,
     })
   );
 
@@ -47,6 +49,7 @@ export default async function Home() {
       <>
         <SiteHeader />
         {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
+        <JsonLd build={buildWebSiteSchema} />
         <Suspense fallback={null}>
           <ForbiddenBanner />
         </Suspense>
