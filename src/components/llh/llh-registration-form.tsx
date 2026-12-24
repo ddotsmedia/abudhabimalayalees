@@ -1,5 +1,6 @@
 'use client';
 
+import { RETRY_ON_RESTART } from '@/lib/retry-on-restart';
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -27,7 +28,7 @@ type Errors = Partial<Record<FieldKey, string>>;
 const FOCUS_ID: Record<FieldKey, string> = { memberNo: 'memberNo', whatsapp: 'whatsapp', eligibility: 'eligibility-0', consent: 'llh-consent' };
 
 export function LlhRegistrationForm() {
-  const submit = trpc.llhRegistrations.create.useMutation();
+  const submit = trpc.llhRegistrations.create.useMutation(RETRY_ON_RESTART);
   const [errors, setErrors] = useState<Errors>({});
   const [memberNo, setMemberNo] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');

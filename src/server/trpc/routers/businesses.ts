@@ -1,3 +1,4 @@
+import { assertMyUpload } from '@/lib/upload-owner';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
@@ -1751,6 +1752,9 @@ export const businessesRouter = createTRPCRouter({
         .where(eq(businesses.id, input.businessId))
         .limit(1);
 
+      await assertMyUpload(ctx.userId, input.videoUrl, existing?.videoUrl);
+      await assertMyUpload(ctx.userId, input.videoThumbnailUrl, existing?.videoThumbnailUrl);
+
       const [updated] = await ctx.db
         .update(businesses)
         .set({
@@ -1767,8 +1771,8 @@ export const businessesRouter = createTRPCRouter({
       // Only reachable once `updated` is truthy, which proves `existing`
       // (read a moment earlier, same businessId) really was this caller's
       // own row — safe to delete.
-      if (existing?.videoUrl) await deleteStoredFile(existing.videoUrl);
-      if (existing?.videoThumbnailUrl) await deleteStoredFile(existing.videoThumbnailUrl);
+      if (existing?.videoUrl && existing.videoUrl !== input.videoUrl) await deleteStoredFile(existing.videoUrl, 'businesses/videos/');
+      if (existing?.videoThumbnailUrl && existing.videoThumbnailUrl !== input.videoThumbnailUrl) await deleteStoredFile(existing.videoThumbnailUrl, 'businesses/videos/');
       return updated;
     }),
 
@@ -1788,8 +1792,8 @@ export const businessesRouter = createTRPCRouter({
         .returning();
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
-      if (existing?.videoUrl) await deleteStoredFile(existing.videoUrl);
-      if (existing?.videoThumbnailUrl) await deleteStoredFile(existing.videoThumbnailUrl);
+      if (existing?.videoUrl) await deleteStoredFile(existing.videoUrl, 'businesses/videos/');
+      if (existing?.videoThumbnailUrl) await deleteStoredFile(existing.videoThumbnailUrl, 'businesses/videos/');
       return updated;
     }),
 

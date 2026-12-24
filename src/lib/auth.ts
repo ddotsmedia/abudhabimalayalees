@@ -9,6 +9,7 @@ import { user, session, account, verification, members, twoFactor as twoFactorTa
 import { sendMessage, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { sendSms, isSmsConfigured } from '@/lib/sms';
 import { checkConfigurableRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+import { isTrustedPhotoUrl } from '@/lib/upload-url';
 import { getClientIp } from '@/lib/get-client-ip';
 import { enqueueSignupCampaigns } from '@/server/jobs/email-campaigns';
 
@@ -97,7 +98,10 @@ export const auth = betterAuth({
   // no `user.image`, so they fall through this untouched. See BLOCKERS.md #104.
   databaseHooks: {
     user: {
+      // A photo address sent with a sign-up or account update is dropped unless it is a sign-in provider's photo.
+      update: { before: async (data) => ({ data: { ...data, ...(data.image && !isTrustedPhotoUrl(data.image) ? { image: null } : {}) } }) },
       create: {
+        before: async (newUser) => ({ data: { ...newUser, image: newUser.image && isTrustedPhotoUrl(newUser.image) ? newUser.image : null } }),
         after: async (createdUser) => {
           // Registration Phase 8.5 task 2 — unconditional, unlike the
           // avatar-sync block below: both email/password and OAuth

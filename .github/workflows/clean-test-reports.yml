@@ -1,0 +1,28 @@
+name: Clean old test reports
+
+# Old browser-test reports (about 100 MB each) filled the GitHub storage, which stopped the nightly backups.
+# Deletes only artifacts named exactly "audit-e2e", keeping the newest 2. Backups are never touched.
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/clean-test-reports.yml"]
+  schedule:
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Delete old test reports
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=audit-e2e&per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | select(.name == "audit-e2e") | "\(.created_at) \(.id)"' | sort -r | tail -n +3 | cut -d' ' -f2 > ids
+          echo "deleting $(wc -l < ids) old test reports"
+          while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"; done < ids

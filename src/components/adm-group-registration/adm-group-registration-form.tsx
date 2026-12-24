@@ -1,5 +1,6 @@
 'use client';
 
+import { RETRY_ON_RESTART } from '@/lib/retry-on-restart';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -22,7 +23,7 @@ const NAME_MISMATCH = 'ഈ വാട്സ്ആപ്പ് നമ്പർ മ
 const plain = (v: string) => v.replace(/[<>]/g, '').trim();
 
 export function AdmGroupRegistrationForm() {
-  const submit = trpc.admGroupRegistrations.create.useMutation();
+  const submit = trpc.admGroupRegistrations.create.useMutation(RETRY_ON_RESTART);
   const utils = trpc.useUtils();
   const [errors, setErrors] = useState<Errors>({});
   const [fullName, setFullName] = useState('');

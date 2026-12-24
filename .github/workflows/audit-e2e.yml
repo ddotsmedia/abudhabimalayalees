@@ -95,10 +95,10 @@ jobs:
         with:
           name: audit-e2e
           path: |
-            audit-results/
-            playwright-report/
+            audit-results/results.json
+            audit-results/MATRIX.md
             app.log
-          retention-days: 30
+          retention-days: 5
 
   prod-links:
     if: inputs.suite == 'reaudit' && inputs.prod == 'true'
