@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import Link from 'next/link';
 import type { Metadata } from 'next';
 import { Toaster } from 'sonner';
 import { auth } from '@/lib/auth';
@@ -45,6 +46,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <AdminSidebar />
       <div className="flex min-w-0 flex-1 flex-col bg-background">
         <AdminTopbar name={session.user.name} email={session.user.email} />
+        {!session.user.twoFactorEnabled && (
+          <p className="border-b border-[#f2c14e] bg-[#fff8e1] px-4 py-2.5 text-sm text-[#4a3500]">
+            Protect the members&apos; details: turn on two-step sign-in for this admin account.{' '}
+            <Link href="/account/security" className="font-semibold underline">Turn it on</Link>
+          </p>
+        )}
         <main className="min-w-0 flex-1">{children}</main>
       </div>
       {/* Admin Panel Upgrade V2 — layered on top of the real auth gate

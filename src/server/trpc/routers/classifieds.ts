@@ -1615,7 +1615,7 @@ export const classifiedsRouter = createTRPCRouter({
   getSellerListings: publicProcedure
     .input(z.object({ sellerId: z.string().min(1) }))
     .query(async ({ ctx, input }) => {
-      return ctx.db
+      const rows = await ctx.db
         .select({
           id: classifieds.id,
           title: classifieds.title,
@@ -1632,6 +1632,7 @@ export const classifiedsRouter = createTRPCRouter({
         .where(and(eq(classifieds.posterId, input.sellerId), eq(classifieds.status, 'active'), notExpired, eq(classifieds.needsReview, false)))
         .orderBy(desc(classifieds.createdAt))
         .limit(50);
+      return ctx.userId ? rows : rows.map((r) => ({ ...r, contactPhone: null }));
     }),
 
   // /classifieds/seller/[id]'s reviews section — every review left

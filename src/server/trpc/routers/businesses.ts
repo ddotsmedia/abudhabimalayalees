@@ -1704,7 +1704,8 @@ export const businessesRouter = createTRPCRouter({
           longitude: businesses.longitude,
         })
         .from(businesses)
-        .where(eq(businesses.id, input.businessId))
+        // An unpublished listing shows its contact details to its owner only.
+        .where(and(eq(businesses.id, input.businessId), ctx.userId ? or(eq(businesses.status, 'published'), eq(businesses.ownerId, ctx.userId)) : eq(businesses.status, 'published')))
         .limit(1);
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
 

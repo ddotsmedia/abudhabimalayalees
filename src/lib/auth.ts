@@ -2,13 +2,15 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { emailOTP, phoneNumber, twoFactor, captcha } from 'better-auth/plugins';
 import { createAuthMiddleware, APIError } from 'better-auth/api';
+import { createHash } from 'node:crypto';
+import { redis } from '@/lib/redis';
 import { Resend } from 'resend';
 import { eq } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { user, session, account, verification, members, twoFactor as twoFactorTable } from '@/server/db/schema';
 import { sendMessage, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { sendSms, isSmsConfigured } from '@/lib/sms';
-import { checkConfigurableRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+import { checkConfigurableRateLimit, checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { isTrustedPhotoUrl } from '@/lib/upload-url';
 import { getClientIp } from '@/lib/get-client-ip';
 import { enqueueSignupCampaigns } from '@/server/jobs/email-campaigns';
@@ -27,6 +29,18 @@ const extraTrustedOrigins = (process.env.EXTRA_TRUSTED_ORIGINS ?? '')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
+
+/** When email or SMS is not set up. The link or code itself is shown only on a developer's machine, never in the live log. */
+function logUnsent(what: string, to: string, secret: string) {
+  if (process.env.NODE_ENV === 'production') console.error(`[auth] ${what} not sent: no sending service is set up`);
+  else console.log(`[auth] ${what} for ${to}: ${secret}`);
+}
+
+const LOGIN_WINDOW_SECONDS = 15 * 60;
+const loginKeys = (email: string, ip: string) => {
+  const who = createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 32);
+  return { fromHere: `login:${who}:${ip}`, everywhere: `login:${who}` };
+};
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -57,6 +71,8 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
+    // A new password signs out every other device.
+    revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
       if (resend) {
         await resend.emails.send({
@@ -68,7 +84,7 @@ export const auth = betterAuth({
       } else {
         // Resend stub — no API key yet (see BLOCKERS.md). Log the reset
         // link so the forgot-password flow is still testable locally.
-        console.log(`[auth] Password reset requested for ${user.email}: ${url}`);
+        logUnsent('Password reset', user.email, url);
       }
     },
   },
@@ -162,7 +178,7 @@ export const auth = betterAuth({
         } else {
           // Resend stub — no API key yet (see BLOCKERS.md). Log the code so
           // the verify-email flow is still testable locally.
-          console.log(`[auth] Email verification OTP for ${email}: ${otp}`);
+          logUnsent('Email verification code', email, otp);
         }
       },
     }),
@@ -182,7 +198,7 @@ export const auth = betterAuth({
         const message = `Your Abudhabi Malayalees verification code is ${code}. It expires in 15 minutes.`;
         if (isWhatsAppConfigured() && (await sendMessage(to, message))) return;
         if (isSmsConfigured() && (await sendSms(to, message))) return;
-        console.log(`[auth] Phone verification OTP for ${to}: ${code}`);
+        logUnsent('Phone verification code', to, code);
       },
     }),
     // Registration Phase 1.4 — MFA (TOTP + backup codes). Official
@@ -240,16 +256,30 @@ export const auth = betterAuth({
   // this app.
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
-      if (ctx.path !== '/sign-up/email') return;
+      if (ctx.path !== '/sign-up/email' && ctx.path !== '/sign-in/email') return;
       const rawHeaders = ctx.request?.headers ?? ctx.headers;
       const headers = rawHeaders instanceof Headers ? rawHeaders : new Headers(rawHeaders as HeadersInit | undefined);
       const ip = getClientIp(headers);
+      if (ctx.path === '/sign-in/email') {
+        // Password guessing: 10 tries for one account from one place, 50 from everywhere. A correct password resets both.
+        const keys = loginKeys(String(ctx.body?.email ?? ''), ip);
+        const here = await checkRateLimit(keys.fromHere, 10, LOGIN_WINDOW_SECONDS);
+        const all = here.allowed ? await checkRateLimit(keys.everywhere, 50, LOGIN_WINDOW_SECONDS) : here;
+        if (!all.allowed) throw new APIError('TOO_MANY_REQUESTS', { message: `Too many wrong passwords. Try again in ${formatRetryAfter(all.retryAfterSeconds)}, or reset your password.` });
+        return;
+      }
       const { allowed, retryAfterSeconds } = await checkConfigurableRateLimit('register', `register:${ip}`, 3, 60 * 60);
       if (!allowed) {
         throw new APIError('TOO_MANY_REQUESTS', {
           message: `Too many registration attempts from this network. Try again in ${formatRetryAfter(retryAfterSeconds)}.`,
         });
       }
+    }),
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== '/sign-in/email' || !ctx.context.returned || ctx.context.returned instanceof APIError) return;
+      const rawHeaders = ctx.request?.headers ?? ctx.headers;
+      const keys = loginKeys(String(ctx.body?.email ?? ''), getClientIp(new Headers(rawHeaders as HeadersInit | undefined)));
+      await redis.del(keys.fromHere, keys.everywhere);
     }),
   },
   // Better Auth ships its own built-in rate limiter (enabled by default
