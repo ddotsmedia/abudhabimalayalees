@@ -1,15 +1,14 @@
+import { notRejected } from '@/server/group-membership';
 import { getGroupInvite } from '@/server/group-invite';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, count, desc, eq, getTableColumns, ilike, or } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { admGroupRegistrations, llhRegistrations } from '@/server/db/schema';
 import { llhStatusEnum } from '@/server/db/schema/enums';
 import { parseMemberNo } from '@/lib/member-number';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
-
-const ADMIN_PAGE_SIZE = 30;
 
 // Rate limits for the public create mutation — see SECURITY_AUDIT.md §4
 // and BLOCKERS.md for the reasoning behind these specific numbers.
@@ -67,7 +66,7 @@ export const llhRegistrationsRouter = createTRPCRouter({
         ? await ctx.db
             .select()
             .from(admGroupRegistrations)
-            .where(and(eq(admGroupRegistrations.memberNo, memberNo), eq(admGroupRegistrations.whatsappNumber, whatsappNumber)))
+            .where(and(eq(admGroupRegistrations.memberNo, memberNo), eq(admGroupRegistrations.whatsappNumber, whatsappNumber), notRejected))
             .limit(1)
         : [];
       if (!member) {
@@ -113,47 +112,6 @@ export const llhRegistrationsRouter = createTRPCRouter({
 
   // Admin-only from here — role==='admin' enforced by adminProcedure
   // itself (Phase 7 pattern), not just hidden behind the /admin UI.
-  adminList: adminProcedure
-    .input(
-      z.object({
-        page: z.number().int().min(1).default(1),
-        search: z.string().trim().max(100).optional(),
-        status: z.enum(llhStatusEnum.enumValues).optional(),
-      })
-    )
-    .query(async ({ ctx, input }) => {
-      const conditions = [];
-      if (input.search) {
-        const term = `%${input.search}%`;
-        conditions.push(
-          or(ilike(llhRegistrations.fullName, term), ilike(llhRegistrations.whatsappNumber, term))!
-        );
-      }
-      if (input.status) conditions.push(eq(llhRegistrations.status, input.status));
-      const where = conditions.length > 0 ? and(...conditions) : undefined;
-
-      const [rows, totalRows] = await Promise.all([
-        ctx.db
-          .select({ ...getTableColumns(llhRegistrations), memberNo: admGroupRegistrations.memberNo })
-          .from(llhRegistrations)
-          .leftJoin(admGroupRegistrations, eq(admGroupRegistrations.id, llhRegistrations.groupRegistrationId))
-          .where(where)
-          .orderBy(desc(llhRegistrations.createdAt))
-          .limit(ADMIN_PAGE_SIZE)
-          .offset((input.page - 1) * ADMIN_PAGE_SIZE),
-        ctx.db.select({ total: count() }).from(llhRegistrations).where(where),
-      ]);
-
-      const total = totalRows[0]?.total ?? 0;
-      return {
-        items: rows,
-        page: input.page,
-        pageSize: ADMIN_PAGE_SIZE,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)),
-      };
-    }),
-
   // Unpaginated, all fields — backs the CSV export. Always the full list
   // (not whatever's currently filtered/searched in the table), matching
   // "share the complete list with the hospital partner".
