@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/input';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { ConsentCheckbox } from '@/components/consent-checkbox';
 import { CONSENT_ERROR, ConsentText, FIELD, FIELD_LABEL, FieldError, PANEL, PRIMARY, WHATSAPP_ERROR, WhatsappField, serverError } from '@/components/registration/fields';
-import { groupJoinLink } from '@/lib/community-contact';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { MEMBER_STORAGE_KEY, formatMemberNo } from '@/lib/member-number';
 import { LOCATION_MAX, formatKeralaLocation } from '@/lib/llh-options';
@@ -69,7 +68,7 @@ export function AdmGroupRegistrationForm() {
   };
 
   if (submit.data) {
-    return <SuccessPanel memberNo={submit.data.memberNo} alreadyRegistered={submit.data.alreadyRegistered} name={fullName.trim()} />;
+    return <SuccessPanel memberNo={submit.data.memberNo} alreadyRegistered={submit.data.alreadyRegistered} name={fullName.trim()} groupUrl={submit.data.groupUrl} />;
   }
 
   return (
@@ -192,7 +191,7 @@ export function AdmGroupRegistrationForm() {
   );
 }
 
-function SuccessPanel({ memberNo, alreadyRegistered, name }: { memberNo: number; alreadyRegistered: boolean; name: string }) {
+function SuccessPanel({ memberNo, alreadyRegistered, name, groupUrl }: { memberNo: number; alreadyRegistered: boolean; name: string; groupUrl: string }) {
   const number = formatMemberNo(memberNo);
   const [copyLabel, setCopyLabel] = useState('നമ്പർ കോപ്പി ചെയ്യുക');
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -232,7 +231,7 @@ function SuccessPanel({ memberNo, alreadyRegistered, name }: { memberNo: number;
           LLH പ്രിവിലേജ് കാർഡിന് അപേക്ഷിക്കുക
         </Link>
         <a
-          href={groupJoinLink(`Hi, I registered as a group member (${number}). Please add me to the WhatsApp group.`)}
+          href={groupUrl}
           target="_blank"
           rel="noopener noreferrer"
           className={cn(buttonVariants(), wide, 'bg-[#137a3d] text-white hover:bg-[#0f6231]')}

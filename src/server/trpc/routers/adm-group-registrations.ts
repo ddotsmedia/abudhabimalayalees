@@ -1,3 +1,4 @@
+import { getGroupInvite } from '@/server/group-invite';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, count, desc, eq, ilike, or, sql } from 'drizzle-orm';
@@ -64,7 +65,7 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
         )
         .orderBy(admGroupRegistrations.memberNo)
         .limit(1);
-      if (existing) return { ...existing, alreadyRegistered: true };
+      if (existing) return { ...existing, alreadyRegistered: true, groupUrl: await getGroupInvite() };
 
       const [created] = await ctx.db
         .insert(admGroupRegistrations)
@@ -77,7 +78,7 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
         })
         .returning({ id: admGroupRegistrations.id, memberNo: admGroupRegistrations.memberNo });
 
-      return { ...created, alreadyRegistered: false };
+      return { ...created, alreadyRegistered: false, groupUrl: await getGroupInvite() };
     }),
 
   // Admin-only from here — role==='admin' enforced by adminProcedure

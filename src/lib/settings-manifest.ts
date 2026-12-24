@@ -19,6 +19,14 @@ export type SettingDefinition = {
 
 export const SETTINGS_MANIFEST: SettingDefinition[] = [
   {
+    key: 'site_config:group_invite_url',
+    category: 'site_config',
+    label: 'WhatsApp group invite link (after registration)',
+    description: 'Where the "Join WhatsApp group" button goes after someone registers. Paste a new invite link here when the group is full or the link was reset.',
+    type: 'text',
+    default: 'https://chat.whatsapp.com/EhQWKqNGhXuGFOepBwhuge',
+  },
+  {
     key: 'site_config:community_whatsapp_url',
     category: 'site_config',
     label: 'Community WhatsApp link (job alerts)',
