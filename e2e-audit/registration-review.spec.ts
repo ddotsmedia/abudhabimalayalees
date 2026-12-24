@@ -59,6 +59,8 @@ for (const kind of ['group', 'llh'] as const) {
     await expect(name).toHaveText(`${TAG} Binu`);
     await page.keyboard.press('r');
     await page.keyboard.press('2');
+    await expect(box.getByRole('button', { name: 'Reject and tell the member' })).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(name).toHaveText(TAG);
     expect(await Promise.all([a, b, c].map((r) => statusOf(r.id)))).toEqual(['completed', 'rejected', 'pending']);
     await page.keyboard.press('ArrowLeft');
@@ -148,7 +150,7 @@ test('the LLH badge belongs to the right person, and members see their own statu
 
   const id = { kind: 'group', id: plain.id };
   for (const caller of [api, member]) {
-    for (const [proc, input, query] of [['queue', { kind: 'group' }, true], ['toMessage', { kind: 'group' }, true], ['duplicates', id, true], ['details', id, true], ['progress', { kind: 'group' }, true], ['log', { ...id, action: 'message' }, false]] as const) {
+    for (const [proc, input, query] of [['queue', { kind: 'group' }, true], ['toMessage', { kind: 'group', status: 'completed' }, true], ['edit', { ...id, changes: { fullName: 'Hacked Name' } }, false], ['duplicates', id, true], ['details', id, true], ['progress', { kind: 'group' }, true], ['log', { ...id, action: 'message' }, false]] as const) {
       const r = await trpc(caller, `registrationsAdmin.${proc}`, input, { query });
       expect(['UNAUTHORIZED', 'FORBIDDEN'], proc).toContain(r.code);
     }

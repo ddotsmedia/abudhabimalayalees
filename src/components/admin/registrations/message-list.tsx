@@ -6,17 +6,17 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { PANEL, PhoneNumber, WhatsAppLink, useReload, whatsappText, type Kind } from './shared';
 import { useQueue } from './use-queue';
 
-/** Approved people who have not been told yet, one after another. The admin presses send in WhatsApp each time. */
-export function MessageList({ kind, total, onClose }: { kind: Kind; total: number; onClose: () => void }) {
+/** Approved people, or rejected people with a note, who have not been told yet, one after another. The admin presses send in WhatsApp each time. */
+export function MessageList({ kind, status, total, onClose }: { kind: Kind; status: 'completed' | 'rejected'; total: number; onClose: () => void }) {
   const utils = trpc.useUtils();
   const reload = useReload();
-  const { person, at, state, next, back, retry } = useQueue(async (afterId) => (await utils.registrationsAdmin.toMessage.fetch({ kind, afterId }, { staleTime: 0 })).items);
+  const { person, at, state, next, back, retry } = useQueue(async (afterId) => (await utils.registrationsAdmin.toMessage.fetch({ kind, status, afterId }, { staleTime: 0 })).items);
   const log = trpc.registrationsAdmin.log.useMutation();
   const close = () => { reload(); onClose(); };
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent className={`${PANEL} sm:max-w-lg`} data-testid="message-list">
-        <DialogTitle>Message approved people</DialogTitle>
+        <DialogTitle>{status === 'completed' ? 'Message approved people' : 'Tell rejected people'}</DialogTitle>
         <p className="mt-1 text-sm text-text-secondary">You press send in WhatsApp each time. Go slowly: WhatsApp can block a number that sends many messages quickly.</p>
         {person ? (
           <>

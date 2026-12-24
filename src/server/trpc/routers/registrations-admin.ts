@@ -5,6 +5,9 @@ import { adminProcedure, createTRPCRouter } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
 import { admGroupRegistrations, llhRegistrations, registrationEvents, user } from '@/server/db/schema';
 import { LLH_STATUS_VALUES } from '@/server/db/schema/enums';
+import { editCardOnly, editMember } from '@/server/member-edit';
+import { notifyRejected, rejectionMessage } from '@/server/rejection';
+import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { parseMemberNo } from '@/lib/member-number';
 import { tallyAreas, tallyDistricts, tallyJobs } from '@/lib/registration-tally';
 
@@ -30,7 +33,7 @@ const filters = z.object({
 const target = z.object({ kind, id: z.string().uuid() });
 
 /** A column with its table name. Drizzle leaves the table name out in a select list, and inside a subquery that would mean another table's column. */
-const col = (k: Kind, name: 'id' | 'whatsapp_number' | 'group_registration_id') => sql.raw(`"${k === 'group' ? 'adm_group_registrations' : 'llh_registrations'}"."${name}"`);
+const col = (k: Kind, name: 'id' | 'status' | 'whatsapp_number' | 'group_registration_id') => sql.raw(`"${k === 'group' ? 'adm_group_registrations' : 'llh_registrations'}"."${name}"`);
 
 const cleanName = (k: Kind) => sql`lower(regexp_replace(trim(${TABLES[k].table.fullName}), '\\s+', ' ', 'g'))`;
 
@@ -66,18 +69,15 @@ function conditions(k: Kind, f: z.infer<typeof filters>): SQL[] {
   return out;
 }
 
-/** Messaged on WhatsApp since the last approval. */
-const messaged = (k: Kind) => {
-  const id = col(k, 'id');
-  return sql<boolean>`exists (select 1 from registration_events e where e.kind = ${k} and e.registration_id = ${id} and e.action = 'message' and e.created_at >= coalesce((select max(a.created_at) from registration_events a where a.kind = ${k} and a.registration_id = ${id} and a.action = 'completed'), '-infinity'))`;
-};
+/** Messaged on WhatsApp since this person was last put in the list they are in now. */
+const messaged = (k: Kind) => sql<boolean>`exists (select 1 from registration_events e where e.kind = ${k} and e.registration_id = ${col(k, 'id')} and e.action = 'message' and e.created_at >= coalesce((select max(a.created_at) from registration_events a where a.kind = ${k} and a.registration_id = ${col(k, 'id')} and a.action = ${col(k, 'status')}::text), '-infinity'))`;
 
 type Page = { where: SQL | undefined; oldestFirst?: boolean; limit: number; offset?: number };
 
 /** One shape for both registrations. */
 type Person = {
   id: string; fullName: string; whatsappNumber: string; uaeLocation: string; keralaLocation: string; status: Status; at: Date;
-  issues: Issue[]; messaged: boolean; reason: string | null; memberNo: number | null; profession: string | null;
+  issues: Issue[]; messaged: boolean; /** The member changed something since an admin last moved this person. */ edited: boolean; reason: string | null; /** What a rejected member was told. */ rejection: string | null; memberNo: number | null; profession: string | null;
   /** The other registration: the LLH card of a group member, or the membership of a card applicant. */
   other: Status | null; hasAccount: boolean;
 };
@@ -85,7 +85,8 @@ async function people(db: typeof Db, k: Kind, { where, oldestFirst, limit, offse
   const { table, at } = TABLES[k];
   const order = oldestFirst ? [asc(at), asc(table.id)] : [desc(at), desc(table.id)];
   const reason = sql<string | null>`case when ${table.status}::text = 'rejected' then (select e.text from registration_events e where e.kind = ${k} and e.registration_id = ${col(k, 'id')} and e.action = 'rejected' order by e.created_at desc limit 1) end`;
-  const base = { id: table.id, fullName: table.fullName, whatsappNumber: table.whatsappNumber, uaeLocation: table.uaeLocation, keralaLocation: table.keralaLocation, status: table.status, at, issues: checks(k).issues, messaged: messaged(k), reason };
+  const edited = sql<boolean>`exists (select 1 from registration_events e where e.kind = ${k} and e.registration_id = ${col(k, 'id')} and e.action = 'edited' and e.admin_id is null and e.created_at > coalesce((select max(a.created_at) from registration_events a where a.kind = ${k} and a.registration_id = ${col(k, 'id')} and a.action in ('pending', 'contacted', 'completed', 'rejected')), '-infinity'))`;
+  const base = { id: table.id, fullName: table.fullName, whatsappNumber: table.whatsappNumber, uaeLocation: table.uaeLocation, keralaLocation: table.keralaLocation, status: table.status, at, issues: checks(k).issues, messaged: messaged(k), edited, reason, rejection: rejectionMessage(k) };
   if (k === 'group') {
     const rows = await db
       .select({ ...base, memberNo: sql<number | null>`${admGroupRegistrations.memberNo}`, profession: sql<string | null>`${admGroupRegistrations.profession}`, other: sql<Status | null>`(select l.status::text from llh_registrations l where l.whatsapp_number = ${col('group', 'whatsapp_number')} limit 1)`, hasAccount: sql<boolean>`${admGroupRegistrations.userId} is not null` })
@@ -135,10 +136,10 @@ export const registrationsAdminRouter = createTRPCRouter({
     return people(ctx.db, input.kind, { where, oldestFirst: true, limit: PAGE_SIZE });
   }),
 
-  /** Approved people who have not had a WhatsApp message yet. */
-  toMessage: adminProcedure.input(z.object({ kind, afterId: z.string().uuid().optional() })).query(async ({ ctx, input }) => {
+  /** Approved people, or rejected people with a note, who have not had a WhatsApp message yet. */
+  toMessage: adminProcedure.input(z.object({ kind, status: z.enum(['completed', 'rejected']), afterId: z.string().uuid().optional() })).query(async ({ ctx, input }) => {
     const { table } = TABLES[input.kind];
-    const waiting = and(eq(table.status, 'completed'), sql`not ${messaged(input.kind)}`);
+    const waiting = and(eq(table.status, input.status), sql`not ${messaged(input.kind)}`, input.status === 'rejected' ? sql`${rejectionMessage(input.kind)} is not null` : undefined);
     const [items, total] = await Promise.all([
       people(ctx.db, input.kind, { where: and(waiting, after(input.kind, input.afterId)), oldestFirst: true, limit: PAGE_SIZE }),
       ctx.db.$count(table, waiting),
@@ -197,7 +198,10 @@ export const registrationsAdminRouter = createTRPCRouter({
       z.object({
         kind,
         to: status,
+        /** For admins only. */
         reason: z.string().trim().max(200).optional(),
+        /** Shown to the rejected member. */
+        message: z.string().trim().max(400).optional(),
         target: z.union([
           z.object({ ids: z.array(z.string().uuid()).min(1).max(MAX_IDS) }),
           // `asOf` is when the list was loaded: anyone who registered after that is left waiting, because the admin has not seen them.
@@ -210,16 +214,32 @@ export const registrationsAdminRouter = createTRPCRouter({
       const { table, at } = TABLES[k];
       const chosen = 'ids' in t ? inArray(table.id, t.ids) : and(...conditions(k, t.filters), eq(table.status, t.from), sql`${at} <= ${t.asOf}::timestamp`);
       const where = and(chosen, ne(table.status, to));
-      return ctx.db.transaction(async (tx) => {
+      const message = to === 'rejected' ? input.message : undefined;
+      const result = await ctx.db.transaction(async (tx) => {
         const moved =
           k === 'group'
             ? await tx.update(admGroupRegistrations).set({ status: to }).where(where).returning({ id: admGroupRegistrations.id })
             : await tx.update(llhRegistrations).set({ status: to, updatedAt: new Date() }).where(where).returning({ id: llhRegistrations.id });
         const ids = moved.map((m) => m.id);
         if (ids.length) await tx.execute(sql`insert into registration_events (kind, registration_id, action, text, admin_id) select ${k}, v::uuid, ${to}, ${(to === 'rejected' && input.reason) || null}, ${ctx.userId} from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb) v`);
+        if (ids.length && message) await tx.execute(sql`insert into registration_events (kind, registration_id, action, text, admin_id) select ${k}, v::uuid, 'told', ${message}, ${ctx.userId} from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb) v`);
         // The list comes back so the move can be undone. Too many to send back: no undo button.
         return { count: ids.length, ids: ids.length <= MAX_IDS ? ids : null };
       });
+      if (message && result.ids?.length) await notifyRejected(ctx.db, k, result.ids, message);
+      return result;
+    }),
+
+  /** An admin corrects somebody's details. The list the person is in does not change. */
+  edit: adminProcedure
+    .input(target.extend({ changes: z.object({ fullName: z.string().trim().min(2).max(200), whatsappNumber: z.string().trim().max(20), uaeLocation: z.string().trim().min(2).max(120), keralaLocation: z.string().trim().min(2).max(120), profession: z.string().trim().min(2).max(150) }).partial() }))
+    .mutation(async ({ ctx, input: { kind: k, id, changes } }) => {
+      const whatsappNumber = changes.whatsappNumber ? normalizeUaeWhatsapp(changes.whatsappNumber) : undefined;
+      if (whatsappNumber === null) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Enter the WhatsApp number as +9715xxxxxxxx.' });
+      const all = { ...changes, whatsappNumber };
+      if (k === 'group') return editMember(ctx.db, id, all, ctx.userId);
+      const [card] = await ctx.db.select({ member: llhRegistrations.groupRegistrationId }).from(llhRegistrations).where(eq(llhRegistrations.id, id)).limit(1);
+      return card?.member ? editMember(ctx.db, card.member, all, ctx.userId) : editCardOnly(ctx.db, id, all, ctx.userId);
     }),
 
   /** A private note, or "a WhatsApp message was opened for this person". */

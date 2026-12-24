@@ -57,6 +57,7 @@ for (const [path, table] of [['/admin/adm-group-registrations', 'adm_group_regis
     for (const n of [2, 3]) await page.getByLabel(`Choose ${TAG} Person ${who(n)}`).check();
     await page.getByRole('button', { name: 'Reject' }).first().click();
     await page.getByRole('button', { name: 'Wrong number' }).click();
+    await page.getByRole('button', { name: 'Reject without telling' }).click();
     await expect(rows).toHaveCount(3);
     expect(await statuses()).toEqual(['pending', 'completed', 'rejected', 'rejected', 'pending', 'pending']);
 

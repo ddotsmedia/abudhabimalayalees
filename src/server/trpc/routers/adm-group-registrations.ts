@@ -1,4 +1,6 @@
 import { findMembership, linkMembership, registerGroupMember } from '@/server/group-membership';
+import { editMember, editToken, readEditToken } from '@/server/member-edit';
+import { rejectionMessage } from '@/server/rejection';
 import { getGroupInvite } from '@/server/group-invite';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
@@ -54,15 +56,63 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
         { fullName: input.fullName, whatsappNumber, uaeLocation: input.uaeLocation, keralaLocation: input.keralaLocation, profession: input.profession },
         ctx.userId
       );
-      return { ...member, groupUrl: await getGroupInvite() };
+      // Only a brand new registration gives the key to edit it: knowing somebody's name and number is not enough.
+      return { ...member, editToken: member.alreadyRegistered ? null : editToken(member.id), groupUrl: await getGroupInvite() };
+    }),
+
+  /** The saved details, only for the browser that registered (edit key) or the signed-in owner. Null for everybody else. */
+  openForEdit: publicProcedure.input(z.object({ token: z.string().max(200).optional() })).mutation(async ({ ctx, input }) => {
+    const id = (input.token && readEditToken(input.token)) || (ctx.userId ? (await findMembership(ctx.db, ctx.userId))?.id : null);
+    if (!id) return null;
+    const [row] = await ctx.db
+      .select({ rejection: rejectionMessage('group'), memberNo: admGroupRegistrations.memberNo, fullName: admGroupRegistrations.fullName, whatsappNumber: admGroupRegistrations.whatsappNumber, uaeLocation: admGroupRegistrations.uaeLocation, keralaLocation: admGroupRegistrations.keralaLocation, profession: admGroupRegistrations.profession })
+      .from(admGroupRegistrations)
+      .where(eq(admGroupRegistrations.id, id))
+      .limit(1);
+    return row ?? null;
+  }),
+
+  /** Members correct their own details. With only the two numbers as proof, the WhatsApp number itself cannot be changed. */
+  edit: publicProcedure
+    .input(
+      z.object({
+        token: z.string().max(200).optional(),
+        proof: z.object({ membershipNumber: z.string().trim().max(20), whatsappNumber: z.string().trim().max(20) }).optional(),
+        changes: z.object({ fullName: plainText(200), uaeLocation: plainText(120), keralaLocation: plainText(120), profession: plainText(150), whatsappNumber: z.string().trim().max(20) }).partial(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const tooMany = (seconds: number) => new TRPCError({ code: 'TOO_MANY_REQUESTS', message: `Too many attempts. Please try again in about ${formatRetryAfter(seconds)}.` });
+      const general = await checkRateLimit(`adm-group:edit:ip:${ctx.clientIp}`, 15, WINDOW_SECONDS);
+      if (!general.allowed) throw tooMany(general.retryAfterSeconds);
+
+      if (input.proof) {
+        const phone = normalizeUaeWhatsapp(input.proof.whatsappNumber);
+        const memberNo = parseMemberNo(input.proof.membershipNumber);
+        const noMatch = new TRPCError({ code: 'NOT_FOUND', message: 'This membership number and WhatsApp number do not match our records.' });
+        if (!phone || !memberNo) throw noMatch;
+        // Membership numbers run in order, so guessing one for a known phone number must stay hopeless.
+        const guesses = await checkRateLimit(`adm-group:edit:phone:${phone}`, 6, 24 * WINDOW_SECONDS);
+        if (!guesses.allowed) throw tooMany(guesses.retryAfterSeconds);
+        const [row] = await ctx.db.select({ id: admGroupRegistrations.id }).from(admGroupRegistrations).where(and(eq(admGroupRegistrations.memberNo, memberNo), eq(admGroupRegistrations.whatsappNumber, phone))).limit(1);
+        if (!row) throw noMatch;
+        return editMember(ctx.db, row.id, { ...input.changes, whatsappNumber: undefined }, null);
+      }
+
+      const id = (input.token && readEditToken(input.token)) || (ctx.userId ? (await findMembership(ctx.db, ctx.userId))?.id : null);
+      if (!id) throw new TRPCError({ code: 'NOT_FOUND', message: 'Registration not found' });
+      const whatsappNumber = input.changes.whatsappNumber ? normalizeUaeWhatsapp(input.changes.whatsappNumber) : undefined;
+      if (whatsappNumber === null) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Enter the WhatsApp number as +9715xxxxxxxx.' });
+      return editMember(ctx.db, id, { ...input.changes, whatsappNumber }, null);
     }),
 
   /** The signed-in person's own membership, for the profile, the dashboard and the card form. */
   mine: protectedProcedure.query(async ({ ctx }) => {
     const member = await findMembership(ctx.db, ctx.userId);
     if (!member) return null;
-    const [card] = await ctx.db.select({ status: llhRegistrations.status }).from(llhRegistrations).where(eq(llhRegistrations.whatsappNumber, member.whatsappNumber)).limit(1);
-    return { memberNo: member.memberNo, whatsappNumber: member.whatsappNumber, cardApplied: !!card, status: member.status, cardStatus: card?.status ?? null, fullName: member.fullName, cardCode: member.cardCode, since: member.since };
+    const [card] = await ctx.db.select({ status: llhRegistrations.status, note: rejectionMessage('llh') }).from(llhRegistrations).where(eq(llhRegistrations.whatsappNumber, member.whatsappNumber)).limit(1);
+    const [own] = member.status === 'rejected' ? await ctx.db.select({ note: rejectionMessage('group') }).from(admGroupRegistrations).where(eq(admGroupRegistrations.id, member.id)).limit(1) : [];
+    return { rejection: own?.note ?? null, cardRejection: card?.note ?? null, memberNo: member.memberNo, whatsappNumber: member.whatsappNumber, cardApplied: !!card, status: member.status, cardStatus: card?.status ?? null, fullName: member.fullName, cardCode: member.cardCode, since: member.since };
   }),
 
   /**

@@ -134,6 +134,7 @@ export function LlhRegistrationForm() {
               error={errors.whatsapp}
               hint="ഗ്രൂപ്പ് രജിസ്ട്രേഷനിൽ നൽകിയ അതേ നമ്പർ."
             />
+            <p className="-mt-2 text-[15px] text-text-secondary">പേരോ സ്ഥലമോ തെറ്റാണോ? <Link href="/edit-registration" className="font-semibold text-[#0b4da2] underline">വിവരങ്ങൾ തിരുത്തുക</Link></p>
 
             <fieldset aria-describedby={errors.eligibility ? 'eligibility-err' : undefined}>
               <legend className="mb-1.5 text-[15px] font-semibold text-foreground">അപേക്ഷിക്കാൻ യോഗ്യതയുണ്ടോ?</legend>
