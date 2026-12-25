@@ -18,7 +18,7 @@ const DISTRICTS: Rule[] = [
   ['Thiruvananthapuram', /thiruvan|trivandrum|\btvm\b|തിരുവനന്ത/i],
   ['Kollam', /kollam|quilon|കൊല്ലം/i],
   ['Pathanamthitta', /pathanam|പത്തനം/i],
-  ['Alappuzha', /alap+u|allep+ey|ആലപ്പുഴ/i],
+  ['Alappuzha', /\balap+u|allep+ey|ആലപ്പുഴ/i],
   ['Kottayam', /kot+ayam|കോട്ടയം/i],
   ['Idukki', /iduk+i|ഇടുക്കി/i],
   ['Ernakulam', /ernakul|kochi|cochin|എറണാകുളം|കൊച്ചി/i],
@@ -64,3 +64,17 @@ export const tallyJobs = (v: (string | null)[]) => tally(v, JOBS, 8);
 /** The district comes last ("Town, District"), so it is read from there first: a town can carry another district's name. */
 export const tallyDistricts = (v: (string | null)[]) =>
   tally(v.map((x) => { const last = x?.split(',').pop() ?? null; return DISTRICTS.some(([, re]) => re.test(last ?? '')) ? last : x; }), DISTRICTS, 14);
+
+export const AREA_NAMES = AREAS.map(([name]) => name);
+export const DISTRICT_NAMES = DISTRICTS.map(([name]) => name);
+// PostgreSQL writes a word border as \y, not \b.
+const forSql = (rules: Rule[]) => rules.map(([, re]) => `(?:${re.source.replace(/\\b/g, '\\y')})`).join('|');
+/** The same grouping as the charts, as patterns for the database. `not`: the groups that win over this one. */
+export function areaPattern(name: string) {
+  const i = AREAS.findIndex(([n]) => n === name);
+  return i < 0 ? null : { is: forSql([AREAS[i]]), not: i ? forSql(AREAS.slice(0, i)) : null };
+}
+export function districtPattern(name: string) {
+  const rule = DISTRICTS.find(([n]) => n === name);
+  return rule ? { is: forSql([rule]), any: forSql(DISTRICTS) } : null;
+}

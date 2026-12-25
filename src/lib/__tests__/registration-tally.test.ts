@@ -1,3 +1,4 @@
+import { tallyDistricts as districtsOf } from '@/lib/registration-tally';
 import { describe, expect, it } from 'vitest';
 import { tallyAreas, tallyDistricts, tallyJobs } from '../registration-tally';
 
@@ -14,5 +15,12 @@ describe('registration tally', () => {
   });
   it('adds the small groups up as others', () => {
     expect(tallyJobs(['വീട്ടമ്മ', 'House wife', ...'abcdefghi'.split('')]).at(-1)).toEqual({ name: 'Others', count: 2 });
+  });
+});
+
+describe('districts with similar spellings', () => {
+  it('keeps Malappuram and Alappuzha apart', () => {
+    const got = districtsOf(['Tirur, Malappuram', 'malapuram', 'മലപ്പുറം', 'Alappuzha', 'Cherthala, Alappuzha', 'Alleppey']);
+    expect(got).toEqual([{ name: 'Alappuzha', count: 3 }, { name: 'Malappuram', count: 3 }]);
   });
 });
