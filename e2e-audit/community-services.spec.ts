@@ -102,7 +102,8 @@ test('only an admin adds offers, and ended or hidden offers are not shown', asyn
   await page.locator('#offer-offer').fill(offer.offer);
   await page.locator('#offer-area').fill(offer.area);
   await page.getByRole('button', { name: 'Save offer' }).click();
-  await expect(page.getByText('On the website').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#offer-businessName')).toHaveCount(0, { timeout: 30_000 }); // the form closes when it is saved
+  await expect(page.getByText(offer.businessName).first()).toBeVisible();
   const shown = async (name: string) => (await (await who.get('/offers')).text()).includes(name);
   expect(await shown(offer.businessName)).toBe(true);
   for (const extra of [{ isPublished: false }, { validUntil: '2020-01-01' }]) {
