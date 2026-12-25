@@ -146,7 +146,7 @@ function RecommendationCard({ item, onDismiss }: { item: RecommendationItem; onD
             )}
           </div>
           <div className="min-w-0">
-            <p className="truncate font-heading text-sm font-semibold text-gold-foreground">{title}</p>
+            <p className="truncate font-heading text-sm font-semibold text-foreground">{title}</p>
             {subtitle && <p className="truncate text-xs text-text-secondary">{subtitle}</p>}
           </div>
         </div>

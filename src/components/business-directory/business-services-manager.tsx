@@ -165,7 +165,7 @@ function BusinessServicesSection({ business }: { business: MyBusiness }) {
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-heading text-lg font-semibold text-gold-foreground">{business.name}</h2>
+        <h2 className="font-heading text-lg font-semibold text-foreground">{business.name}</h2>
         <Button size="sm" onClick={() => setDialogState('add')} className="bg-gold text-gold-foreground hover:bg-gold/85">
           <Plus className="size-4" />
           Add Service
@@ -181,7 +181,7 @@ function BusinessServicesSection({ business }: { business: MyBusiness }) {
           {(myServices as MyService[]).map((svc) => (
             <div key={svc.id} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background p-3">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-gold-foreground">{svc.name}</p>
+                <p className="truncate text-sm font-medium text-foreground">{svc.name}</p>
                 <p className="truncate text-xs text-text-secondary">
                   {formatPrice(svc.price, svc.currency)}
                   {svc.durationMinutes ? ` · ${svc.durationMinutes} min` : ''}

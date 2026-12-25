@@ -241,7 +241,7 @@ export function AdminInfoManager() {
 
       {showEditor && (
         <form onSubmit={onSave} className="mt-6 flex flex-col gap-4 rounded-lg border border-border bg-card p-6 shadow-sm">
-          <p className="font-heading text-sm font-semibold text-gold-foreground">
+          <p className="font-heading text-sm font-semibold text-foreground">
             {editingId ? 'Edit guide' : 'New guide'}
           </p>
 
@@ -383,7 +383,7 @@ export function AdminInfoManager() {
         {rows.map((row) => (
           <div key={row.id} className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="font-medium text-gold-foreground">{row.title}</p>
+              <p className="font-medium text-foreground">{row.title}</p>
               <p className="text-xs text-text-secondary">
                 {KIND_LABELS[row.kind]} · {row.status.replace('_', ' ')} · {row.category}
                 {row.sourceName ? ` · ${row.sourceName}` : ''}

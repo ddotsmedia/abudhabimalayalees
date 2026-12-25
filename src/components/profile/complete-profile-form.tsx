@@ -224,7 +224,7 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
               onPhotoFileSelected(e.target.files?.[0] ?? null);
               if (fileInputRef.current) fileInputRef.current.value = '';
             }}
-            className="text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gold-text"
+            className="w-full min-w-0 text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gold-text"
             aria-describedby={photoError ? 'photo-error' : undefined}
           />
           <p className="text-xs text-text-secondary">{t('completeProfile.photoHint')}</p>

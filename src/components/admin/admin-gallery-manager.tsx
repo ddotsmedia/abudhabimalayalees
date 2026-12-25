@@ -121,7 +121,7 @@ export function AdminGalleryManager() {
         onSubmit={onUpload}
         className="mt-6 flex flex-col gap-4 rounded-lg border border-border bg-card p-6 shadow-sm"
       >
-        <p className="font-heading text-sm font-semibold text-gold-foreground">Upload a new photo</p>
+        <p className="font-heading text-sm font-semibold text-foreground">Upload a new photo</p>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="upload-file">Image (JPEG/PNG/GIF/WebP, max 5MB)</Label>
           <input
@@ -129,7 +129,7 @@ export function AdminGalleryManager() {
             ref={fileInputRef}
             type="file"
             accept={ACCEPTED_TYPES.join(',')}
-            className="text-sm text-gold-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gold"
+            className="text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gold"
           />
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -193,7 +193,7 @@ export function AdminGalleryManager() {
                   onError={() => setBrokenIds((prev) => new Set(prev).add(img.id))}
                 />
               )}
-              <p className="truncate text-xs font-medium text-gold-foreground">{img.title}</p>
+              <p className="truncate text-xs font-medium text-foreground">{img.title}</p>
               <p className="text-[11px] text-text-secondary">{img.isPublished ? 'Published' : 'Draft'}</p>
               <div className="flex gap-1.5">
                 <Button variant="outline" size="xs" className="flex-1" onClick={() => setEditing(img)}>

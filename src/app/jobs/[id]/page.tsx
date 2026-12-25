@@ -80,6 +80,9 @@ export default async function JobDetailPage({
       <SiteHeader />
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
       <main className="flex flex-1 flex-col bg-background">
+        {job.status !== 'published' && (
+          <p role="status" className="mx-auto mt-6 w-[calc(100%-2rem)] max-w-3xl rounded-xl border border-[#f2c14e] bg-[#fff8e1] p-4 text-[#4a3500]">{job.status === 'draft' ? 'Thank you. An admin will check this job before others can see it.' : 'This job is not public. You can change it in your dashboard and send it again.'}</p>
+        )}
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
           <div className="flex items-center justify-between gap-3">
             <Link href="/jobs" className="text-sm text-gold hover:underline">

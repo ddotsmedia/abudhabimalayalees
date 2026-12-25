@@ -1,11 +1,15 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { auth } from '@/lib/auth';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { PostEventForm } from '@/components/events/post-event-form';
 
 export const metadata: Metadata = { title: 'Submit an Event | Abudhabi Malayalees' };
 
-export default function SubmitEventPage() {
+export default async function SubmitEventPage() {
+  if (!(await auth.api.getSession({ headers: await headers() }))) redirect('/login?redirect=/events/new');
   return (
     <>
       <SiteHeader />

@@ -100,7 +100,7 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
           </div>
 
           <section className="mt-10">
-            <h2 className="font-heading text-lg font-semibold text-gold-foreground">Active Listings ({listings.length})</h2>
+            <h2 className="font-heading text-lg font-semibold text-foreground">Active Listings ({listings.length})</h2>
             {listings.length === 0 ? (
               <p className="mt-3 text-sm text-text-secondary">No active listings right now.</p>
             ) : (
@@ -113,7 +113,7 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
           </section>
 
           <section className="mt-10">
-            <h2 className="font-heading text-lg font-semibold text-gold-foreground">Reviews ({reviews.total})</h2>
+            <h2 className="font-heading text-lg font-semibold text-foreground">Reviews ({reviews.total})</h2>
             {reviews.items.length === 0 ? (
               <p className="mt-3 text-sm text-text-secondary">No reviews yet.</p>
             ) : (

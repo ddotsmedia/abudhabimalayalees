@@ -110,7 +110,7 @@ function FeedCard({ item, onDismiss }: { item: FeedItem; onDismiss: () => void }
             {photo ? <Image src={photo} alt={title} fill sizes="44px" className="object-cover" /> : <Icon className="size-5" strokeWidth={1.75} />}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate font-heading text-sm font-semibold text-gold-foreground">{title}</p>
+            <p className="truncate font-heading text-sm font-semibold text-foreground">{title}</p>
             {subtitle && <p className="truncate text-xs text-text-secondary">{subtitle}</p>}
           </div>
           <span className="shrink-0 text-xs text-text-secondary">{formatRelativeTime(item.createdAt)}</span>

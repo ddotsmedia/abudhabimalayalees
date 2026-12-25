@@ -1,0 +1,1 @@
+ALTER TABLE "business_qa" ADD COLUMN "status" varchar(10) DEFAULT 'pending' NOT NULL;

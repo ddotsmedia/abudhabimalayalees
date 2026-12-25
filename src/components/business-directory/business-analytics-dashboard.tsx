@@ -91,7 +91,7 @@ export function BusinessAnalyticsDashboard({ businessId }: { businessId: string 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="rounded-lg shadow-sm ring-border">
           <CardContent className="py-5">
-            <h3 className="font-heading text-base font-medium text-gold-foreground">Profile views</h3>
+            <h3 className="font-heading text-base font-medium text-foreground">Profile views</h3>
             {loadingViews ? (
               <Skeleton className="mt-4 h-56 rounded-lg" />
             ) : viewsData.every((d) => d.count === 0) ? (
@@ -114,7 +114,7 @@ export function BusinessAnalyticsDashboard({ businessId }: { businessId: string 
 
         <Card className="rounded-lg shadow-sm ring-border">
           <CardContent className="py-5">
-            <h3 className="font-heading text-base font-medium text-gold-foreground">Inquiries</h3>
+            <h3 className="font-heading text-base font-medium text-foreground">Inquiries</h3>
             {loadingInquiries ? (
               <Skeleton className="mt-4 h-56 rounded-lg" />
             ) : inquiriesData.every((d) => d.count === 0) ? (
@@ -139,7 +139,7 @@ export function BusinessAnalyticsDashboard({ businessId }: { businessId: string 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="rounded-lg shadow-sm ring-border">
           <CardContent className="py-5">
-            <h3 className="font-heading text-base font-medium text-gold-foreground">Inquiries by source</h3>
+            <h3 className="font-heading text-base font-medium text-foreground">Inquiries by source</h3>
             {!sourceBreakdown || sourceBreakdown.length === 0 ? (
               <p className="mt-4 text-sm text-text-secondary">No inquiries yet.</p>
             ) : (

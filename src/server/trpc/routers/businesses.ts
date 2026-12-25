@@ -28,7 +28,6 @@ import { recomputeVerificationLevel } from '@/lib/verification-level';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { verifyCaptcha, isCaptchaConfigured } from '@/lib/hcaptcha';
 import { computeReviewRiskScore, pickFlaggedReason, formatModerationNotes, LOW_RISK_THRESHOLD, HIGH_RISK_THRESHOLD } from '@/lib/review-spam-detection';
-import { enqueueAutoApprove } from '@/server/jobs/review-moderation';
 import { sendNotification } from '@/lib/notifications';
 import { sendEmail } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
@@ -2747,7 +2746,6 @@ export const businessesRouter = createTRPCRouter({
         throw err;
       }
 
-      if (score < LOW_RISK_THRESHOLD) await enqueueAutoApprove(result.id);
       // Profile Enhancement Phase 2.6 — "Helpful" keys off reviews
       // written (business_reviews + classified_ratings combined).
       await awardBadgesForUser(ctx.db, ctx.userId);
@@ -3143,13 +3141,13 @@ export const businessesRouter = createTRPCRouter({
 
       const [updated] = await ctx.db
         .update(businessQa)
-        .set({ answerText: input.answerText, answeredByUserId: ctx.userId, answeredAt: new Date() })
+        .set({ answerText: input.answerText, answeredByUserId: ctx.userId, answeredAt: new Date(), status: 'pending' })
         .where(eq(businessQa.id, input.id))
         .returning();
       return updated;
     }),
 
-  // Public, answered-only — task 3's own "exclude unanswered questions"
+  // Public, approved by an admin, answered-only — task 3's own "exclude unanswered questions"
   // (this is also the exact set the FAQPage schema on the /qa page
   // reads, see BLOCKERS.md). Unanswered questions are only ever visible
   // to the business owner, via `getMyBusinessQuestions` below.
@@ -3159,7 +3157,7 @@ export const businessesRouter = createTRPCRouter({
       return ctx.db
         .select({ id: businessQa.id, question: businessQa.question, answerText: businessQa.answerText, answeredAt: businessQa.answeredAt })
         .from(businessQa)
-        .where(and(eq(businessQa.businessId, input.businessId), isNotNull(businessQa.answerText)))
+        .where(and(eq(businessQa.businessId, input.businessId), isNotNull(businessQa.answerText), eq(businessQa.status, 'approved')))
         .orderBy(desc(businessQa.answeredAt));
     }),
 

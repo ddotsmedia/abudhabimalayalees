@@ -137,7 +137,7 @@ export function AdminNewsManager() {
       </p>
 
       <form onSubmit={onCreate} className="mt-6 flex flex-col gap-4 rounded-lg border border-border bg-card p-6 shadow-sm">
-        <p className="font-heading text-sm font-semibold text-gold-foreground">Write a new post</p>
+        <p className="font-heading text-sm font-semibold text-foreground">Write a new post</p>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="c-title">Title</Label>
           <Input id="c-title" value={title} onChange={(e) => onTitleChange(e.target.value)} required />
@@ -202,7 +202,7 @@ export function AdminNewsManager() {
             ref={fileInputRef}
             type="file"
             accept={ACCEPTED_TYPES.join(',')}
-            className="text-sm text-gold-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gold"
+            className="text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gold"
           />
         </div>
 
@@ -237,7 +237,7 @@ export function AdminNewsManager() {
               className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
-                <p className="truncate font-medium text-gold-foreground">{p.title}</p>
+                <p className="truncate font-medium text-foreground">{p.title}</p>
                 <p className="truncate text-sm text-text-secondary">
                   /news/{p.slug} · {NEWS_CATEGORY_LABELS[p.category] ?? p.category} ·{' '}
                   <span className={p.status === 'published' ? 'text-gold' : ''}>{p.status}</span>

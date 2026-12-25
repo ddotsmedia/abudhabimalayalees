@@ -100,7 +100,7 @@ export function VerifyPhoneForm() {
               rather than a dangling `<Label>` with nothing to associate
               to. */}
           <div className="flex flex-col gap-1.5">
-            <p className="text-sm font-medium text-gold-foreground">Delivery method</p>
+            <p className="text-sm font-medium text-foreground">Delivery method</p>
             <p className="text-xs text-text-secondary">We&apos;ll send your code via WhatsApp if available, otherwise SMS.</p>
           </div>
           {error && (

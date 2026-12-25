@@ -49,7 +49,7 @@ export function ReferencesSection() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-heading text-xl font-semibold text-gold-foreground sm:text-2xl">Professional References</h1>
+          <h1 className="font-heading text-xl font-semibold text-foreground sm:text-2xl">Professional References</h1>
           <p className="mt-1 text-sm text-text-secondary">Ask colleagues, managers, or clients to vouch for your work.</p>
         </div>
         <Button className="bg-gold text-gold-foreground hover:bg-gold/85" onClick={() => setModalOpen(true)}>
@@ -68,7 +68,7 @@ export function ReferencesSection() {
       </div>
 
       <div className="flex flex-col gap-3">
-        <h2 className="flex items-center gap-2 font-heading text-lg font-semibold text-gold-foreground">
+        <h2 className="flex items-center gap-2 font-heading text-lg font-semibold text-foreground">
           Submitted References
           <span className="rounded-full bg-gold/10 px-2 py-0.5 text-xs font-medium text-gold-text">{submitted.length}</span>
         </h2>

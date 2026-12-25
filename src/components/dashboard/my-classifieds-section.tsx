@@ -23,19 +23,21 @@ type MyClassified = {
   contactPhone: string;
   status: 'active' | 'sold' | 'expired';
   expiresAt: string | Date;
+  needsReview: boolean;
 };
 
 // The DB status column doesn't flip to 'expired' on its own (no cron —
 // see BLOCKERS.md's Classifieds entry); derive the display state from
 // expiresAt so the dashboard shows the truth rather than a stale
 // 'active' for a listing that's actually timed out.
-function displayStatus(item: MyClassified): 'active' | 'sold' | 'expired' {
+function displayStatus(item: MyClassified): 'active' | 'sold' | 'expired' | 'waiting' | 'refused' {
   if (item.status === 'sold') return 'sold';
+  if (item.needsReview) return item.status === 'expired' ? 'refused' : 'waiting';
   if (new Date(item.expiresAt) < new Date()) return 'expired';
   return 'active';
 }
 
-const STATUS_LABELS: Record<string, string> = { active: 'Active', sold: 'Sold', expired: 'Expired' };
+const STATUS_LABELS: Record<string, string> = { waiting: 'Waiting for approval', refused: 'Not approved', active: 'Active', sold: 'Sold', expired: 'Expired' };
 
 export function MyClassifiedsSection() {
   const utils = trpc.useUtils();
