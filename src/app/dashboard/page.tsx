@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { and, desc, eq, gte, isNull, or } from 'drizzle-orm';
-import { ArrowRight, BedDouble, BriefcaseBusiness, Building2, CalendarDays, CalendarPlus, IdCard, MessageCircle, MessageCircleQuestion, ShoppingBag, SlidersHorizontal, Store, Tag, UserPen, type LucideIcon } from 'lucide-react';
+import { and, desc, eq, gte } from 'drizzle-orm';
+import { ArrowRight, BedDouble, BriefcaseBusiness, Building2, CalendarDays, CalendarPlus, IdCard, MessageCircle, MessageCircleQuestion, ShoppingBag, SlidersHorizontal, Store, UserPen, type LucideIcon } from 'lucide-react';
 import { auth } from '@/lib/auth';
 import { db } from '@/server/db';
-import { businesses, classifieds, events, jobs, memberOffers, organisations } from '@/server/db/schema';
+import { businesses, classifieds, events, jobs, organisations } from '@/server/db/schema';
 import { EVENT_STATE } from '@/lib/organisation-kinds';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
@@ -59,10 +59,8 @@ export default async function MyPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect('/login?redirect=/dashboard');
   const now = new Date();
-  const today = new Intl.DateTimeFormat('en-CA', TZ).format(now);
-  const [posts, offers, next] = await Promise.all([
+  const [posts, next] = await Promise.all([
     myPosts(session.user.id, now),
-    db.select({ id: memberOffers.id, name: memberOffers.businessName, offer: memberOffers.offer, area: memberOffers.area }).from(memberOffers).where(and(eq(memberOffers.isPublished, true), or(isNull(memberOffers.validUntil), gte(memberOffers.validUntil, today)))).orderBy(desc(memberOffers.createdAt)).limit(3),
     db.select({ id: events.id, title: events.title, start: events.startDate, venue: events.venue }).from(events).where(and(eq(events.status, 'published'), gte(events.endDate, now))).orderBy(events.startDate).limit(3),
   ]);
   const first = session.user.name?.trim().split(/\s+/)[0];
@@ -114,13 +112,6 @@ export default async function MyPage() {
                 <div className="flex items-center justify-between gap-3"><h2 id="events-title" className="font-heading text-xl font-semibold">Coming events</h2><Link href="/events" className={MORE}>All events <ArrowRight className="size-4" aria-hidden="true" /></Link></div>
                 {next.length === 0 ? <p className="mt-1 text-text-secondary">No events are listed now.</p> : next.map((e) => (
                   <Link key={e.id} href={`/events/${e.id}`} className="mt-3 flex items-start gap-3 rounded-xl bg-[#ece9fb] p-4 text-[#2f2566] hover:brightness-[0.98]"><CalendarDays className="mt-0.5 size-5 shrink-0" aria-hidden="true" /><span className="min-w-0"><b className="block break-words">{e.title}</b><span className="text-sm">{WHEN.format(e.start)}{e.venue ? `, ${e.venue}` : ''}</span></span></Link>
-                ))}
-              </section>
-
-              <section aria-labelledby="offers-title" className={BOX}>
-                <div className="flex items-center justify-between gap-3"><h2 id="offers-title" className="font-heading text-xl font-semibold">Offers for you</h2><Link href="/offers" className={MORE}>All offers <ArrowRight className="size-4" aria-hidden="true" /></Link></div>
-                {offers.length === 0 ? <p className="mt-1 text-text-secondary">No offers yet. Companies can join on the <Link href="/partners" className="font-semibold text-[#1f4fd8] underline">Discount partners</Link> page.</p> : offers.map((o) => (
-                  <Link key={o.id} href="/offers" className="mt-3 flex items-start gap-3 rounded-xl bg-[#fff3d1] p-4 text-[#4a3500] hover:brightness-[0.98]"><Tag className="mt-0.5 size-5 shrink-0" aria-hidden="true" /><span className="min-w-0"><b className="block break-words">{o.offer}</b><span className="text-sm">{o.name}, {o.area}</span></span></Link>
                 ))}
               </section>
             </div>

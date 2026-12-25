@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
+import { asc, desc, eq, sql } from 'drizzle-orm';
 import { adminProcedure, createTRPCRouter, publicProcedure } from '@/server/trpc/trpc';
-import { memberOffers } from '@/server/db/schema';
+import { memberOffers, partnerRequests } from '@/server/db/schema';
 
 const blank = (v: string | undefined) => v || null;
 const fields = z.object({
@@ -17,23 +17,18 @@ const fields = z.object({
 });
 
 export const offersRouter = createTRPCRouter({
-  list: publicProcedure.query(({ ctx }) =>
-    ctx.db
-      .select({
-        id: memberOffers.id,
-        businessName: memberOffers.businessName,
-        offer: memberOffers.offer,
-        details: memberOffers.details,
-        area: memberOffers.area,
-        phone: memberOffers.phone,
-        website: memberOffers.website,
-        validUntil: memberOffers.validUntil,
-      })
+  /** Our support partners. The offer, the conditions and the phone number are for admins only, so they are never selected here. */
+  companies: publicProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db
+      .select({ name: memberOffers.businessName, area: memberOffers.area, website: memberOffers.website, type: partnerRequests.businessType })
       .from(memberOffers)
-      .where(and(eq(memberOffers.isPublished, true), or(isNull(memberOffers.validUntil), gte(memberOffers.validUntil, sql`(now() at time zone 'Asia/Dubai')::date`))))
-      .orderBy(desc(memberOffers.createdAt))
-      .limit(200)
-  ),
+      .leftJoin(partnerRequests, eq(partnerRequests.offerId, memberOffers.id))
+      .where(eq(memberOffers.isPublished, true))
+      .orderBy(asc(sql`lower(${memberOffers.businessName})`), desc(memberOffers.createdAt))
+      .limit(300);
+    // One card for a company with two offers.
+    return rows.filter((r, n) => rows.findIndex((x) => x.name.toLowerCase() === r.name.toLowerCase()) === n);
+  }),
   adminList: adminProcedure.query(({ ctx }) => ctx.db.select().from(memberOffers).orderBy(desc(memberOffers.createdAt)).limit(500)),
   adminSave: adminProcedure.input(fields.extend({ id: z.string().uuid().optional() })).mutation(async ({ ctx, input }) => {
     const { id, ...values } = input;

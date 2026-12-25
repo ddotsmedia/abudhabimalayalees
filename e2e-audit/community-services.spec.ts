@@ -87,11 +87,11 @@ test('a room is hidden until an admin approves it, and bed space is refused', as
   await boss.close();
 });
 
-test('only an admin adds offers, and ended or hidden offers are not shown', async ({ browser }) => {
+test('only an admin adds and reads offers; the website shows the company, never the offer', async ({ browser }) => {
   test.setTimeout(150_000);
   const api = await request.newContext({ baseURL: BASE });
   const who = await visitor();
-  const offer = { businessName: uniq('Offer Shop'), offer: '10% off all meals', area: 'Musaffah', isPublished: true };
+  const offer = { businessName: uniq('Offer Shop'), offer: '11% off every lunch', area: 'Musaffah', isPublished: true };
   const member = await loginContext(browser, await createUser(api, 'offermem'));
   for (const c of [who, member.request]) expect((await trpc(c, 'offers.adminSave', offer)).ok).toBe(false);
   const boss = await admin(api, browser);
@@ -104,12 +104,14 @@ test('only an admin adds offers, and ended or hidden offers are not shown', asyn
   await page.getByRole('button', { name: 'Save offer' }).click();
   await expect(page.locator('#offer-businessName')).toHaveCount(0, { timeout: 30_000 }); // the form closes when it is saved
   await expect(page.getByText(offer.businessName).first()).toBeVisible();
-  const shown = async (name: string) => (await (await who.get('/offers')).text()).includes(name);
+  const shown = async (name: string) => (await (await who.get('/partners')).text()).includes(name);
   expect(await shown(offer.businessName)).toBe(true);
-  for (const extra of [{ isPublished: false }, { validUntil: '2020-01-01' }]) {
-    const name = uniq('Not Shown');
+  expect(await shown(offer.offer)).toBe(false);
+  // A hidden company is not shown. A company stays a partner when one of its offers ends, until an admin stops it.
+  for (const [extra, visible] of [[{ isPublished: false }, false], [{ validUntil: '2020-01-01' }, true]] as const) {
+    const name = uniq('Second Shop');
     expect((await trpc(boss.request, 'offers.adminSave', { ...offer, ...extra, businessName: name })).ok).toBe(true);
-    expect(await shown(name)).toBe(false);
+    expect(await shown(name)).toBe(visible);
   }
   expect((await trpc(boss.request, 'offers.adminSave', { ...offer, website: 'javascript:alert(1)' })).ok).toBe(false);
   await sql`delete from member_offers where offer = ${offer.offer}`;

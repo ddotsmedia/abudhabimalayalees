@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { inferRouterOutputs } from '@trpc/server';
-import { Check, MessageCircle, Phone, Trash2 } from 'lucide-react';
+import { Check, Lock, MessageCircle, Phone, Trash2 } from 'lucide-react';
 import type { AppRouter } from '@/server/trpc/root';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
@@ -21,20 +21,18 @@ function Approve({ r, onClose, onDone }: { r: Request; onClose: () => void; onDo
   const [offer, setOffer] = useState(r.offer);
   const [details, setDetails] = useState([PROGRAM[r.program] && `${PROGRAM[r.program]}.`, r.details].filter(Boolean).join('\n'));
   const [validUntil, setValidUntil] = useState('');
-  const [showPhone, setShowPhone] = useState(true);
-  const approve = trpc.partners.adminApprove.useMutation({ onSuccess: () => { toast.success('Approved. The offer is on the website now.'); onDone(); } });
+  const approve = trpc.partners.adminApprove.useMutation({ onSuccess: () => { toast.success('Approved. The company is on the website now.'); onDone(); } });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={`${PANEL} sm:max-w-lg`}>
         <DialogTitle className="pr-10">Approve {r.companyName}</DialogTitle>
-        <p className="mt-1 text-sm text-text-secondary">Call the company first. Members will see this text and the area{r.website?.startsWith('https://') ? ', and the website' : ''}.</p>
-        <form className="mt-4 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); approve.mutate({ id: r.id, offer, details, validUntil, showPhone }); }}>
+        <p className="mt-1 text-sm text-text-secondary">Call the company first. The website shows only its name, type, area{r.website?.startsWith('https://') ? ' and website' : ''}. The offer below is kept for admins.</p>
+        <form className="mt-4 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); approve.mutate({ id: r.id, offer, details, validUntil }); }}>
           <label className="flex flex-col gap-1.5 text-sm font-medium">Offer<Input required minLength={3} maxLength={200} value={offer} onChange={(e) => setOffer(e.target.value)} className="h-11 rounded-lg" /></label>
           <label className="flex flex-col gap-1.5 text-sm font-medium">Details and conditions<textarea rows={4} maxLength={1000} value={details} onChange={(e) => setDetails(e.target.value)} className="rounded-lg border border-border bg-card p-3 text-sm font-normal" /></label>
           <label className="flex flex-col gap-1.5 text-sm font-medium">Last valid day (optional)<Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} className="h-11 rounded-lg" /></label>
-          <label className="flex min-h-11 items-center gap-2.5 text-sm font-medium"><input type="checkbox" checked={showPhone} onChange={(e) => setShowPhone(e.target.checked)} className="size-5 accent-[#1f4fd8]" /> Show the phone number {r.phone} to members</label>
           {approve.error && <p role="alert" className="text-sm text-error">{approve.error.data?.code === 'CONFLICT' ? approve.error.message : 'Could not save. Please check the text and try again.'}</p>}
-          <Button type="submit" className="min-h-12 bg-[#0b6b3a] text-white hover:bg-[#095730]" disabled={approve.isPending}>Approve and show the offer</Button>
+          <Button type="submit" className="min-h-12 bg-[#0b6b3a] text-white hover:bg-[#095730]" disabled={approve.isPending}>Approve as partner</Button>
         </form>
       </DialogContent>
     </Dialog>
@@ -53,8 +51,8 @@ export function PartnersManager() {
   const remove = trpc.partners.adminDelete.useMutation({ onSuccess: () => { toast.success('Deleted'); reload(); }, ...fail });
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
-      <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Discount partners</h1>
-      <p className="mt-1 text-sm text-text-secondary">Companies that sent the form on the page /partners. Call them, agree the discount, then approve.</p>
+      <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Support partners</h1>
+      <p className="mt-1 text-sm text-text-secondary">Companies that sent the form on the page /partners. Call them, agree the discount, then approve. The website then shows the company name, type, area and website. Offers and contact details are for admins only.</p>
       <div role="tablist" aria-label="Lists" className="mt-5 flex gap-1 overflow-x-auto border-b border-border">
         {TABS.map((t) => {
           const key = tabKey(t.key);
@@ -67,18 +65,21 @@ export function PartnersManager() {
             <li key={r.id} data-testid="partner" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
               <h2 className="text-lg font-bold break-words text-foreground">{r.companyName}</h2>
               <p className="text-sm text-text-secondary">{r.businessType}, {r.area}</p>
-              <p className="mt-2 text-base font-semibold break-words text-foreground">{r.offer}</p>
-              <p className="text-sm text-text-secondary">{PROGRAM[r.program]}</p>
-              {r.details && <p className="mt-1 text-sm break-words whitespace-pre-line text-text-secondary">{r.details}</p>}
+              <div className="mt-3 rounded-xl bg-[#fff3d1] p-3 text-[#4a3500]">
+                <p className="flex items-center gap-1.5 text-xs font-semibold"><Lock className="size-3.5" aria-hidden="true" /> Offer, admin only</p>
+                <p className="mt-1 text-base font-semibold break-words">{r.offer}</p>
+                <p className="text-sm">{PROGRAM[r.program]}</p>
+                {r.details && <p className="mt-1 text-sm break-words whitespace-pre-line">{r.details}</p>}
+              </div>
               <p className="mt-3 text-sm text-foreground">{r.contactPerson} <PhoneNumber value={r.phone} /></p>
               {(r.email || r.website) && <p className="text-sm break-all text-text-secondary">{[r.email, r.website].filter(Boolean).join(' · ')}</p>}
               <p className="mt-1 text-xs text-text-secondary">Sent {when.format(new Date(r.createdAt))}</p>
               <div className="mt-4 flex flex-wrap gap-2">
-                {tab !== 'approved' && <Button className="min-h-11 bg-[#0b6b3a] text-white hover:bg-[#095730]" onClick={() => setApproving(r)}><Check className="size-4" /> Approve</Button>}
+                {tab !== 'approved' && <Button className="min-h-11 bg-[#0b6b3a] text-white hover:bg-[#095730]" onClick={() => setApproving(r)}><Check className="size-4" /> Approve as partner</Button>}
                 <a href={`tel:${r.phone}`} className={LINK}><Phone className="size-4" aria-hidden="true" /> Call</a>
                 <a href={`https://wa.me/${r.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hello ${r.contactPerson}, this is Abudhabi Malayalees. Thank you for offering our members a discount at ${r.companyName}.`)}`} target="_blank" rel="noopener noreferrer" className={LINK}><MessageCircle className="size-4" aria-hidden="true" /> WhatsApp</a>
                 {tab === 'pending' && <Button variant="outline" className="min-h-11" disabled={move.isPending} onClick={() => move.mutate({ id: r.id, to: 'contacted' })}>Contacted</Button>}
-                {tab !== 'rejected' && <Button variant="outline" className="min-h-11" disabled={move.isPending} onClick={() => { if (tab !== 'approved' || confirm(`Stop the offer of ${r.companyName}? It leaves the website.`)) move.mutate({ id: r.id, to: 'rejected' }); }}>{tab === 'approved' ? 'Stop offer' : 'Reject'}</Button>}
+                {tab !== 'rejected' && <Button variant="outline" className="min-h-11" disabled={move.isPending} onClick={() => { if (tab !== 'approved' || confirm(`Stop ${r.companyName} as a partner? The company leaves the website.`)) move.mutate({ id: r.id, to: 'rejected' }); }}>{tab === 'approved' ? 'Stop partner' : 'Reject'}</Button>}
                 {tab === 'rejected' && <Button variant="outline" className="min-h-11" disabled={move.isPending} onClick={() => move.mutate({ id: r.id, to: 'pending' })}>Back to pending</Button>}
                 {tab === 'rejected' && <Button variant="destructive" className="min-h-11" disabled={remove.isPending} onClick={() => { if (confirm(`Delete the request of ${r.companyName}? This cannot be undone.`)) remove.mutate({ id: r.id }); }}><Trash2 className="size-4" /> Delete</Button>}
               </div>

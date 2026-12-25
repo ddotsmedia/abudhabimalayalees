@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import {
-  ArrowRight, BedDouble, BookOpen, BriefcaseBusiness, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Flag, Globe, HeartPulse, IdCard, 
-  Lock, MessageCircle, MessagesSquare, Newspaper, Plane, Search, ShieldCheck, ShoppingBag, Store, Tag, UserPlus, type LucideIcon,
+  ArrowRight, BedDouble, BookOpen, BriefcaseBusiness, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Flag, Globe, Handshake, HeartPulse, IdCard, 
+  Lock, MessageCircle, MessagesSquare, Newspaper, Plane, Search, ShieldCheck, ShoppingBag, Store, UserPlus, type LucideIcon,
 } from 'lucide-react';
 import { FEED_KINDS, getCommunityData, parseMonth, specialDays, type FeedKind } from '@/components/v2/community-data';
 import { CAT_LABEL, initial } from '@/components/v2/v2-business-card';
@@ -30,7 +30,7 @@ const HELP: [string, string, string, LucideIcon, string][] = [
   ['Healthcare', 'Hospitals, clinics and doctors', '/healthcare', HeartPulse, RED],
   ['Associations', 'Kerala and Indian associations', '/associations', Flag, VIOLET],
   ['LLH Privilege Card', 'Free for members', '/adm-llh-privilege-card', IdCard, GOLD],
-  ['Member offers', 'Discounts from companies', '/offers', Tag, GOLD],
+  ['Support partners', 'Companies that support us', '/partners', Handshake, GOLD],
 ];
 const KIND: Record<FeedKind, { Icon: LucideIcon; tint: string; cta: string; many: string }> = {
   News: { Icon: Newspaper, tint: BLUE, cta: 'Read more', many: 'News' },
@@ -38,7 +38,6 @@ const KIND: Record<FeedKind, { Icon: LucideIcon; tint: string; cta: string; many
   Job: { Icon: BriefcaseBusiness, tint: GREEN, cta: 'See the job', many: 'Jobs' },
   Room: { Icon: BedDouble, tint: RED, cta: 'See the room', many: 'Rooms' },
   Classified: { Icon: ShoppingBag, tint: BLUE, cta: 'See the item', many: 'Classifieds' },
-  Offer: { Icon: Tag, tint: GOLD, cta: 'See the offers', many: 'Offers' },
   Business: { Icon: Store, tint: GOLD, cta: 'See the business', many: 'Businesses' },
   Guide: { Icon: BookOpen, tint: TEAL, cta: 'Open the guide', many: 'Guides' },
 };
