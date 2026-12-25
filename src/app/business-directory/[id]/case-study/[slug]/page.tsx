@@ -37,7 +37,7 @@ export default async function CaseStudyDetailPage({ params }: { params: Promise<
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
-          <Link href={`/business-directory/${id}/case-studies`} className="text-sm text-gold hover:underline">
+          <Link href={`/business-directory/${id}/case-studies`} className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
             &larr; Back to {business.name}&apos;s case studies
           </Link>
 

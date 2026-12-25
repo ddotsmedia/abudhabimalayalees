@@ -32,7 +32,7 @@ export function AchievementsSection({ memberId, limit, showViewAll }: { memberId
         ))}
       </ol>
       {showViewAll && achievements.length > (limit ?? 0) && (
-        <Link href={`/directory/${memberId}/achievements`} className="text-xs font-medium text-gold hover:underline">
+        <Link href={`/directory/${memberId}/achievements`} className="inline-flex min-h-11 items-center text-xs font-medium text-gold hover:underline">
           View all achievements
         </Link>
       )}

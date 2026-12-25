@@ -236,7 +236,7 @@ export function BulkUploadForm() {
                     </td>
                     <td className="px-3 py-2 text-text-secondary">
                       {r.status === 'success' ? (
-                        <a href={`/classifieds/${r.id}`} className="text-gold underline underline-offset-2">
+                        <a href={`/classifieds/${r.id}`} className="inline-flex min-h-11 items-center text-gold underline underline-offset-2">
                           View listing
                         </a>
                       ) : (

@@ -21,7 +21,7 @@ export default async function UnsubscribePage({ searchParams }: { searchParams: 
           : 'This unsubscribe link is invalid or has expired.'
       }
     >
-      <Link href="/" className="text-center text-sm text-gold-text hover:underline">
+      <Link href="/" className="inline-flex min-h-11 items-center text-center text-sm text-gold-text hover:underline">
         Back to home
       </Link>
     </AuthCard>

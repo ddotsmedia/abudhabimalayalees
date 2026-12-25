@@ -71,7 +71,7 @@ export function SellerPerformanceCard({ sellerId, hideProfileLink }: { sellerId:
         <p className="text-sm text-text-secondary">New seller — no performance history yet.</p>
       )}
       {!hideProfileLink && (
-        <Link href={`/classifieds/seller/${sellerId}`} className="w-fit text-xs font-medium text-gold hover:underline">
+        <Link href={`/classifieds/seller/${sellerId}`} className="inline-flex min-h-11 items-center w-fit text-xs font-medium text-gold hover:underline">
           View seller profile
         </Link>
       )}

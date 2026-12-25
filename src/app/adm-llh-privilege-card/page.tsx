@@ -36,7 +36,7 @@ export default function LlhRegistrationPage() {
               href={`https://wa.me/971509379212?text=${encodeURIComponent('Hi, I have a question about the LLH Privilege Card.')}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-sm font-medium text-[#0b4da2] hover:underline dark:text-[#7fb0f5]"
+              className="flex min-h-11 items-center gap-1.5 text-sm font-medium text-[#0b4da2] hover:underline dark:text-[#7fb0f5]"
             >
               അന്വേഷണങ്ങൾക്ക്: 📞 +971 50 937 9212
             </a>

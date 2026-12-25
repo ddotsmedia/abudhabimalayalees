@@ -27,7 +27,7 @@ export default function WishlistPage() {
               <h2 className="text-xl font-semibold mb-2">{item.name}</h2>
               <p className="text-text-secondary text-sm mb-4">{item.description || "No description"}</p>
               <div className="flex items-center gap-4">
-                <Link href={"/business-directory/" + item.businessId} className="font-semibold text-v2-brand hover:underline">
+                <Link href={"/business-directory/" + item.businessId} className="inline-flex min-h-11 items-center font-semibold text-v2-brand hover:underline">
                   View Details
                 </Link>
                 <button

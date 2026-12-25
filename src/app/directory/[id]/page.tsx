@@ -163,7 +163,7 @@ export default async function MemberDetailPage({
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
           <div className="flex items-center justify-between">
-            <Link href="/directory" className="text-sm text-gold hover:underline">
+            <Link href="/directory" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
               &larr; Back to directory
             </Link>
             <ProfileQrButton target={{ memberId: member.id }} label={member.name} />
@@ -275,7 +275,7 @@ export default async function MemberDetailPage({
             {!member.restricted && member.uaeArea && (
               <Link
                 href={`/directory?area=${encodeURIComponent(member.uaeArea)}`}
-                className="text-sm font-medium text-gold hover:underline"
+                className="inline-flex min-h-11 items-center text-sm font-medium text-gold hover:underline"
               >
                 See all members in {member.uaeArea}
               </Link>

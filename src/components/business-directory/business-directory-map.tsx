@@ -127,7 +127,7 @@ function BusinessPreviewCard({ item, onClose }: { item: MapBusiness; onClose: ()
             {item.area}, {item.emirate}
           </span>
         )}
-        <Link href={`/business-directory/${item.id}`} className="mt-1 text-sm font-medium underline underline-offset-2" style={{ color: TEAL }}>
+        <Link href={`/business-directory/${item.id}`} className="inline-flex min-h-11 items-center mt-1 text-sm font-medium underline underline-offset-2" style={{ color: TEAL }}>
           View business
         </Link>
       </div>

@@ -27,7 +27,7 @@ export default async function BusinessServicesSettingsPage() {
           <div>
             <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Services & Products</h1>
             <p className="mt-1 text-text-secondary">Add, edit, or remove the services and products listed on your business profile.</p>
-            <Link href="/business-settings" className="mt-1 inline-block text-sm text-gold hover:underline">
+            <Link href="/business-settings" className="inline-flex min-h-11 items-center mt-1 text-sm text-gold hover:underline">
               Back to business settings &rarr;
             </Link>
           </div>

@@ -76,7 +76,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
           <div className="flex items-center justify-between gap-3">
-            <Link href="/events" className="text-sm text-gold hover:underline">
+            <Link href="/events" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
               &larr; Back to events
             </Link>
             <ShareButton url={shareUrl} title={event.title} text={event.venue ?? event.city ?? undefined} />

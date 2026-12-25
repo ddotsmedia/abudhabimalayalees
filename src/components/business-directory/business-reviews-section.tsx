@@ -221,7 +221,7 @@ export function BusinessReviewsSection({ businessId, businessOwnerId }: { busine
       <div className="mt-6 border-t border-border pt-4">
         {isOwner ? null : !viewerId ? (
           <p className="text-sm text-text-secondary">
-            <Link href={`/login?redirect=/business-directory/${businessId}`} className="text-gold hover:underline">
+            <Link href={`/login?redirect=/business-directory/${businessId}`} className="inline-flex min-h-11 items-center text-gold hover:underline">
               Sign in
             </Link>{' '}
             to leave a review.

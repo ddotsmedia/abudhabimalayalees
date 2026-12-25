@@ -23,7 +23,7 @@ export default async function BusinessBookingsSettingsPage() {
           <div>
             <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Bookings</h1>
             <p className="mt-1 text-text-secondary">Confirm, cancel, or complete bookings made on your services.</p>
-            <Link href="/business-settings/availability" className="mt-1 inline-block text-sm text-gold hover:underline">
+            <Link href="/business-settings/availability" className="inline-flex min-h-11 items-center mt-1 text-sm text-gold hover:underline">
               Manage availability &rarr;
             </Link>
           </div>

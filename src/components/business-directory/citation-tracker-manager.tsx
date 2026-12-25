@@ -66,11 +66,11 @@ export function CitationDirectoryChecklist({ business }: { business: MyBusiness 
                   <p className="mt-0.5 max-w-md text-xs text-text-secondary">{dir.description}</p>
                   <div className="mt-1 flex flex-wrap gap-3 text-xs">
                     {dir.searchUrl && (
-                      <a href={dir.searchUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-gold hover:underline">
+                      <a href={dir.searchUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-gold hover:underline">
                         Find your listing <ExternalLink className="size-3" />
                       </a>
                     )}
-                    <a href={dir.submitUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-gold hover:underline">
+                    <a href={dir.submitUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-gold hover:underline">
                       Add / manage your listing <ExternalLink className="size-3" />
                     </a>
                   </div>

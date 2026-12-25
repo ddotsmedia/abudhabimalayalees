@@ -29,7 +29,7 @@ export default async function BusinessVerificationSettingsPage() {
             <p className="mt-1 text-text-secondary">
               Submit your trade license, VAT certificate, or other documents to earn a Verified Supplier badge.
             </p>
-            <Link href="/business-settings" className="mt-1 inline-block text-sm text-gold hover:underline">
+            <Link href="/business-settings" className="inline-flex min-h-11 items-center mt-1 text-sm text-gold hover:underline">
               Back to business settings &rarr;
             </Link>
           </div>

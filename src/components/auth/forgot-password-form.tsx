@@ -50,7 +50,7 @@ export function ForgotPasswordForm() {
   if (sent) {
     return (
       <AuthCard title="Check your email" description="If an account exists for that address, a reset link is on its way.">
-        <Link href="/login" className="text-center text-sm font-medium text-gold hover:underline">
+        <Link href="/login" className="inline-flex min-h-11 items-center text-center text-sm font-medium text-gold hover:underline">
           Back to sign in
         </Link>
       </AuthCard>

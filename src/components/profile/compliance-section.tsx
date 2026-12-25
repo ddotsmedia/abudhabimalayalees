@@ -55,7 +55,7 @@ export function ComplianceSection({ onStatusChange }: { onStatusChange?: (bothAc
           checked={privacyAccepted}
           onCheckedChange={(c) => update.mutate({ hasAgreedToPrivacyPolicy: c === true, hasAgreedToDataProcessing: dataProcessingAccepted })}
         />
-        <Label htmlFor="agree-privacy" className="font-normal">
+        <Label htmlFor="agree-privacy" className="block leading-relaxed font-normal">
           I agree to the{' '}
           <Link href="/privacy" target="_blank" className="text-gold-text underline">
             Privacy Policy
@@ -70,7 +70,7 @@ export function ComplianceSection({ onStatusChange }: { onStatusChange?: (bothAc
           checked={dataProcessingAccepted}
           onCheckedChange={(c) => update.mutate({ hasAgreedToPrivacyPolicy: privacyAccepted, hasAgreedToDataProcessing: c === true })}
         />
-        <Label htmlFor="agree-data-processing" className="font-normal">
+        <Label htmlFor="agree-data-processing" className="block leading-relaxed font-normal">
           I consent to data processing as described in the{' '}
           <Link href="/terms" target="_blank" className="text-gold-text underline">
             Terms of Service

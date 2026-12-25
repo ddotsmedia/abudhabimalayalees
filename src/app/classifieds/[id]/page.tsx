@@ -147,7 +147,7 @@ export default async function ClassifiedDetailPage({
           {item.waitingForApproval && (
             <p role="status" className="mb-4 rounded-xl border border-[#f2c14e] bg-[#fff8e1] p-4 text-[#4a3500]">Thank you. An admin will check this before others can see it.</p>
           )}
-          <Link href="/classifieds" className="text-sm text-gold hover:underline">
+          <Link href="/classifieds" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
             &larr; Back to classifieds
           </Link>
 
