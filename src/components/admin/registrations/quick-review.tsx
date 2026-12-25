@@ -7,7 +7,7 @@ import { trpc } from '@/lib/trpc/client';
 import { formatMemberNo } from '@/lib/member-number';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { CheckBadges, Facts, PANEL, REASONS, RejectReasons, useReload, type Kind } from './shared';
+import { CheckBadges, Facts, PANEL, RejectReasons, useReload, type Kind } from './shared';
 import { useQueue } from './use-queue';
 
 type Filters = { search?: string; days?: 1 | 7 | 30; check?: 'ok' | 'look' | 'repeated' };
@@ -22,9 +22,9 @@ export function QuickReview({ kind, filters, total, onClose }: { kind: Kind; fil
   const move = trpc.registrationsAdmin.move.useMutation({ onError: () => toast.error('Could not save. Please try again.') });
   const close = () => { reload(); onClose(); };
 
-  const decide = (to: 'completed' | 'rejected', reason?: string) => {
+  const decide = (to: 'completed' | 'rejected', reason?: string, message?: string) => {
     if (!person || move.isPending) return;
-    move.mutate({ kind, to, reason, target: { ids: [person.id] } }, {
+    move.mutate({ kind, to, reason, message, target: { ids: [person.id] } }, {
       onSuccess: () => {
         setDone((d) => ({ ...d, [person.id]: to }));
         setRejecting(false);
@@ -36,11 +36,10 @@ export function QuickReview({ kind, filters, total, onClose }: { kind: Kind; fil
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (e.target as HTMLElement).tagName === 'INPUT') return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || rejecting) return; // the reasons have their own keys
       const key = e.key.toLowerCase();
       if (key === 'arrowleft') return go(back);
       if (!person) return;
-      if (rejecting && /^[1-5]$/.test(key)) return decide('rejected', REASONS[Number(key) - 1]);
       if (key === 'a') decide('completed');
       if (key === 'r') setRejecting(true);
       if (key === 's') go(next);
@@ -70,7 +69,7 @@ export function QuickReview({ kind, filters, total, onClose }: { kind: Kind; fil
             </div>
             <div className="mt-4">
               {rejecting ? (
-                <RejectReasons numbered busy={move.isPending} onPick={(reason) => decide('rejected', reason)} onCancel={() => setRejecting(false)} />
+                <RejectReasons numbered busy={move.isPending} onPick={(reason, message) => decide('rejected', reason, message)} onCancel={() => setRejecting(false)} />
               ) : (
                 <div className="grid grid-cols-2 gap-2">
                   <Button className="min-h-14 bg-[#0b6b3a] text-base text-white hover:bg-[#095730]" disabled={move.isPending} onClick={() => decide('completed')}><Check className="size-5" /> Approve</Button>

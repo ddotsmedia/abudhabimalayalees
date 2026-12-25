@@ -69,10 +69,10 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
   const busy = move.isPending || remove.isPending || list.isPlaceholderData;
 
   type Target = Parameters<typeof move.mutate>[0]['target'];
-  const moveTo = (to: Status, target: Target, reason?: string) => {
+  const moveTo = (to: Status, target: Target, reason?: string, message?: string) => {
     const from = tab;
     move.mutate(
-      { kind, to, target, reason },
+      { kind, to, target, reason, message },
       {
         onSuccess: ({ count, ids }) =>
           toast.success(`${count} moved to ${LABEL[to]}`, {
@@ -89,7 +89,7 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
     setOpen(null);
     moveTo(to, { ids });
   };
-  const toMessage = trpc.registrationsAdmin.toMessage.useQuery({ kind }, { enabled: tab === 'completed' });
+  const toMessage = trpc.registrationsAdmin.toMessage.useQuery({ kind, status: tab === 'rejected' ? 'rejected' : 'completed' }, { enabled: tab === 'completed' || tab === 'rejected' });
 
   const items = data?.items ?? [];
   const allOnPage = items.length > 0 && items.every((r) => chosen.has(r.id));
@@ -150,8 +150,8 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
           ))}
         </div>
       )}
-      {tab === 'completed' && !!toMessage.data?.total && (
-        <Button className="mt-3 min-h-11" onClick={() => setOpen({ what: 'message' })}><Send className="size-4" /> Message approved people ({toMessage.data.total})</Button>
+      {(tab === 'completed' || tab === 'rejected') && !!toMessage.data?.total && (
+        <Button className="mt-3 min-h-11" onClick={() => setOpen({ what: 'message' })}><Send className="size-4" /> {tab === 'completed' ? 'Message approved people' : 'Tell rejected people on WhatsApp'} ({toMessage.data.total})</Button>
       )}
 
       {items.length > 0 && data && (
@@ -219,7 +219,8 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
                     <CheckBadges r={r} />
                     {tab !== 'rejected' && r.issues.some((i) => i === 'sameName' || i === 'samePhone') && <button type="button" onClick={() => setOpen({ what: 'compare', id: r.id })} className="min-h-8 rounded-full border border-[#8a4b00] px-3 font-semibold text-[#8a4b00]">Compare</button>}
                     {r.reason && <span className="rounded-full bg-[#fdecec] px-2 py-0.5 font-medium text-[#a11d1d]">{r.reason}</span>}
-                    {tab === 'completed' && r.messaged && <span className="rounded-full bg-[#e3f5ea] px-2 py-0.5 font-medium text-[#0b6b3a]">Messaged</span>}
+                    {r.rejection && <span className="basis-full break-words">Note to the member: {r.rejection}</span>}
+                    {(tab === 'completed' || tab === 'rejected') && r.messaged && <span className="rounded-full bg-[#e3f5ea] px-2 py-0.5 font-medium text-[#0b6b3a]">Messaged</span>}
                     {kind === 'group' && r.other && <span className="rounded-full bg-[#e6eeff] px-2 py-0.5 font-medium text-[#1f4fd8]">LLH card: {LABEL[r.other]}</span>}
                     {kind === 'llh' && <span className="rounded-full bg-[#e6eeff] px-2 py-0.5 font-medium text-[#1f4fd8]">{r.other ? `Member: ${LABEL[r.other]}` : 'No member number'}</span>}
                   </span>
@@ -254,14 +255,14 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
       )}
 
       {open?.what === 'review' && <QuickReview kind={kind} filters={filters} total={data?.total ?? 0} onClose={() => { setOpen(null); restart(); }} />}
-      {open?.what === 'message' && <MessageList kind={kind} total={toMessage.data?.total ?? 0} onClose={() => setOpen(null)} />}
+      {open?.what === 'message' && <MessageList kind={kind} status={tab === 'rejected' ? 'rejected' : 'completed'} total={toMessage.data?.total ?? 0} onClose={() => setOpen(null)} />}
       {open?.what === 'compare' && <Compare kind={kind} id={open.id} onClose={() => { setOpen(null); setChosen(new Set()); }} />}
       {open?.what === 'details' && <Details kind={kind} id={open.id} onClose={() => setOpen(null)} onMove={(to) => start(to, [open.id])} />}
       {open?.what === 'reject' && (
         <Dialog open onOpenChange={(o) => !o && setOpen(null)}>
           <DialogContent className={`${PANEL} gap-3 sm:max-w-md`}>
             <DialogTitle className="pr-10">Reject {open.ids.length === 1 ? 'this person' : `${open.ids.length} people`}</DialogTitle>
-            <RejectReasons busy={busy} onPick={(reason) => { moveTo('rejected', { ids: open.ids }, reason); setOpen(null); }} onCancel={() => setOpen(null)} />
+            <RejectReasons busy={busy} onPick={(reason, message) => { moveTo('rejected', { ids: open.ids }, reason, message); setOpen(null); }} onCancel={() => setOpen(null)} />
           </DialogContent>
         </Dialog>
       )}

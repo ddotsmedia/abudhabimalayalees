@@ -59,8 +59,8 @@ export function AdmGroupRegistrationForm() {
     submit.mutate(
       { fullName: fullName.trim(), whatsappNumber, uaeLocation, keralaLocation, profession: profession.trim(), consent: true },
       {
-        onSuccess: ({ memberNo }) => {
-          rememberMember(memberNo, whatsappNumber);
+        onSuccess: ({ memberNo, editToken }) => {
+          rememberMember(memberNo, whatsappNumber, editToken ?? undefined);
           void utils.admGroupRegistrations.mine.invalidate();
         },
       }
@@ -73,6 +73,7 @@ export function AdmGroupRegistrationForm() {
 
   return (
     <form onSubmit={onSubmit} noValidate className={cn(PANEL, 'flex flex-col gap-5 px-[18px] py-[22px] md:p-8')}>
+      <p className="text-[15px] text-text-secondary">നേരത്തെ രജിസ്റ്റർ ചെയ്തവരാണോ? <Link href="/edit-registration" className="font-semibold text-[#0b4da2] underline">വിവരങ്ങൾ തിരുത്തുക</Link></p>
       <div>
         <Label htmlFor="fullName" className={FIELD_LABEL}>മുഴുവൻ പേര്</Label>
         <Input
@@ -244,6 +245,7 @@ function SuccessPanel({ memberNo, alreadyRegistered, name, savedToProfile, group
         >
           വാട്സ്ആപ്പ് ഗ്രൂപ്പിൽ ചേരുക
         </a>
+        <Link href="/edit-registration" className={cn(buttonVariants({ variant: 'outline' }), wide)}>വിവരങ്ങൾ തിരുത്തുക</Link>
         <a href="/api/contact-card" download className={cn(buttonVariants({ variant: 'outline' }), wide)}>
           ഞങ്ങളുടെ നമ്പർ സേവ് ചെയ്യുക
         </a>

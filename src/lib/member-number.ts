@@ -10,18 +10,21 @@ export function parseMemberNo(raw: string): number | null {
 const MEMBER_STORAGE_KEY = 'adm-new-member';
 
 /** Kept on the person's own device so the card form is filled in on a later visit too. Cleared on sign out. */
-export function rememberMember(memberNo: number, whatsappNumber: string) {
+export function rememberMember(memberNo: number, whatsappNumber: string, editToken?: string) {
   try {
-    localStorage.setItem(MEMBER_STORAGE_KEY, JSON.stringify({ memberNo, whatsappNumber }));
+    // Registering again gives no new edit key: keep the one this device already has for the same member.
+    const before = recallMember();
+    const key = editToken ?? (before?.memberNo === memberNo ? before.editToken : undefined);
+    localStorage.setItem(MEMBER_STORAGE_KEY, JSON.stringify({ memberNo, whatsappNumber, editToken: key }));
   } catch {
     // Storage can be blocked; the person then types the number.
   }
 }
 
-export function recallMember(): { memberNo: number; whatsappNumber: string } | null {
+export function recallMember(): { memberNo: number; whatsappNumber: string; editToken?: string } | null {
   try {
     const v = JSON.parse(localStorage.getItem(MEMBER_STORAGE_KEY) ?? 'null') as Record<string, unknown> | null;
-    return typeof v?.memberNo === 'number' && typeof v.whatsappNumber === 'string' ? { memberNo: v.memberNo, whatsappNumber: v.whatsappNumber } : null;
+    return typeof v?.memberNo === 'number' && typeof v.whatsappNumber === 'string' ? { memberNo: v.memberNo, whatsappNumber: v.whatsappNumber, editToken: typeof v.editToken === 'string' ? v.editToken : undefined } : null;
   } catch {
     return null;
   }
