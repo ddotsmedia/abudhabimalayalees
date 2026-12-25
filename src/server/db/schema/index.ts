@@ -91,3 +91,4 @@ export * from './registration-events';
 export * from './partner-requests';
 export * from './organisations';
 export * from './ask';
+export * from './notices';

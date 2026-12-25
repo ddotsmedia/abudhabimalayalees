@@ -1,4 +1,4 @@
-import { Handshake, ClipboardCheck, TicketPercent, BarChart3, Users, Building2, Briefcase, Images, CalendarDays, CreditCard, Tag, Newspaper, BookOpen, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, ScrollText, Mail, FileBarChart, Settings, IdCard, Download, WifiOff, LayoutDashboard, MessageSquareWarning, FileText, type LucideIcon } from 'lucide-react';
+import { Handshake, ClipboardCheck, TicketPercent, BarChart3, Users, Building2, Briefcase, Images, CalendarDays, CreditCard, Tag, Newspaper, BookOpen, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, ScrollText, Mail, FileBarChart, Settings, IdCard, Download, WifiOff, LayoutDashboard, MessageSquareWarning, FileText, Megaphone, type LucideIcon } from 'lucide-react';
 
 export type AdminNavGroup = 'Overview' | 'Registrations' | 'Community' | 'Content' | 'Tools' | 'Insights' | 'System';
 /** Which waiting count (adminDashboard.pending) the menu shows beside the item. */
@@ -41,6 +41,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: 'App Installs', href: '/admin/pwa/install-stats', icon: Download, group: 'Insights' },
   { label: 'Offline Use', href: '/admin/pwa/offline-usage', icon: WifiOff, group: 'Insights' },
 
+  { label: 'Notice bar', href: '/admin/notice-bar', icon: Megaphone, group: 'System' },
   { label: 'Settings', href: '/admin/settings', icon: Settings, group: 'System' },
   { label: 'Audit Log', href: '/admin/audit-log', icon: ScrollText, group: 'System' },
   { label: 'Document Vault Log', href: '/admin/vault-audit', icon: ShieldCheck, group: 'System' },

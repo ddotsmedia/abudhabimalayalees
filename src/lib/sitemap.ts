@@ -123,7 +123,7 @@ export async function getSitemapQuestions() {
 
 /** Fixed public pages, for both sitemaps. */
 export const SITEMAP_PAGES = [
-  '/adm-group-registration', '/adm-llh-privilege-card', '/jobs', '/business-directory', '/healthcare', '/events', '/community', '/classifieds', '/news', '/info', '/norka', '/travel', '/ask', '/associations', '/register-organisation', '/partners', '/rooms',
+  '/adm-group-registration', '/adm-llh-privilege-card', '/jobs', '/business-directory', '/healthcare', '/events', '/community', '/classifieds', '/news', '/info', '/norka', '/travel', '/ask', '/notices', '/associations', '/register-organisation', '/partners', '/rooms',
   '/industries', '/gallery', '/membership', '/about', '/contact', '/advertise', '/privacy', '/terms',
 ] as const;
 

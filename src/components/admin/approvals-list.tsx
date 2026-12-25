@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { inferRouterOutputs } from '@trpc/server';
-import { Briefcase, Building2, CalendarDays, Check, CircleAlert, CircleCheck, MessageCircleQuestion, MessagesSquare, Star, Tag, X } from 'lucide-react';
+import { Briefcase, Building2, CalendarDays, Check, CircleAlert, CircleCheck, MessageCircleQuestion, MessagesSquare, Megaphone, Star, Tag, X } from 'lucide-react';
 import type { AppRouter } from '@/server/trpc/root';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ const KINDS = {
   organisation: { label: 'Organisation', many: 'Organisations', Icon: Building2, tint: 'bg-[#ece9fb] text-[#4a3d8f]' },
   ask: { label: 'Community question', many: 'Community questions', Icon: MessagesSquare, tint: 'bg-[#e3f4f6] text-[#0b6e7a]' },
   answer: { label: 'Community answer', many: 'Community answers', Icon: MessagesSquare, tint: 'bg-[#e3f4f6] text-[#0b6e7a]' },
+  notice: { label: 'Community notice', many: 'Community notices', Icon: Megaphone, tint: 'bg-[#e6eeff] text-[#1f4fd8]' },
   question: { label: 'Question to a business', many: 'Business questions', Icon: MessageCircleQuestion, tint: 'bg-[#f1ebff] text-[#6d3fd6]' },
   review: { label: 'Review', many: 'Reviews', Icon: Star, tint: 'bg-[#fdf3cf] text-[#7a5600]' },
 } as const;
