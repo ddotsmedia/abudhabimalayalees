@@ -97,6 +97,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
                 {EVENT_CATEGORY_LABELS[event.category] ?? event.category}
               </span>
               <h1 className="font-heading text-2xl font-semibold text-foreground">{event.title}</h1>
+              {event.organisationSlug && <p className="text-sm text-text-secondary">By <Link href={`/associations/${event.organisationSlug}`} className="font-semibold text-[#1f4fd8] underline">{event.organizerName}</Link></p>}
 
               <div className="flex flex-wrap items-center gap-4 text-sm text-text-secondary">
                 <span className="flex items-center gap-1.5">

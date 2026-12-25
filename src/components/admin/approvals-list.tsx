@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { inferRouterOutputs } from '@trpc/server';
-import { Briefcase, CalendarDays, Check, CircleAlert, CircleCheck, MessageCircleQuestion, Star, Tag, X } from 'lucide-react';
+import { Briefcase, Building2, CalendarDays, Check, CircleAlert, CircleCheck, MessageCircleQuestion, Star, Tag, X } from 'lucide-react';
 import type { AppRouter } from '@/server/trpc/root';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ const KINDS = {
   job: { label: 'Job', many: 'Jobs', Icon: Briefcase, tint: 'bg-[#e3f5ea] text-[#0b6b3a]' },
   listing: { label: 'Classified', many: 'Classifieds', Icon: Tag, tint: 'bg-[#e6eeff] text-[#1f4fd8]' },
   event: { label: 'Event', many: 'Events', Icon: CalendarDays, tint: 'bg-[#fff0dc] text-[#8a4b00]' },
+  organisation: { label: 'Organisation', many: 'Organisations', Icon: Building2, tint: 'bg-[#ece9fb] text-[#4a3d8f]' },
   question: { label: 'Question and answer', many: 'Questions', Icon: MessageCircleQuestion, tint: 'bg-[#f1ebff] text-[#6d3fd6]' },
   review: { label: 'Review', many: 'Reviews', Icon: Star, tint: 'bg-[#fdf3cf] text-[#7a5600]' },
 } as const;
@@ -35,7 +36,7 @@ function PostCard({ post }: { post: Post }) {
   });
   const { label, Icon, tint } = KINDS[post.kind];
   const long = post.text.length > 280;
-  const act = (approve: boolean) => decide.mutate({ kind: post.kind, id: post.id, approve, note: note?.trim() || undefined });
+  const act = (approve: boolean) => decide.mutate({ kind: post.kind, id: post.id, approve, note: note?.trim() || undefined, seen: new Date(post.at) });
   return (
     <li data-testid="approval" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">

@@ -89,3 +89,4 @@ export * from './healthcare';
 export * from './info';
 export * from './registration-events';
 export * from './partner-requests';
+export * from './organisations';

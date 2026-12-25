@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import { and, eq, gte } from 'drizzle-orm';
-import { ArrowRight, BadgeCheck, CalendarDays, CalendarPlus, MessageCircleQuestion } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Building2, CalendarDays, MessageCircleQuestion } from 'lucide-react';
 import { pageMetadata } from '@/lib/page-metadata';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { AssociationFinder } from '@/components/community/association-finder';
 import { ASSOCIATIONS, CHECKED_ON, EMBASSY_LIST, INTERESTS } from '@/lib/associations';
+import { OrganisationCard } from '@/components/community/organisation-card';
+import { publicOrganisations } from '@/lib/organisations';
 import { db } from '@/server/db';
 import { events } from '@/server/db/schema';
 
@@ -22,6 +24,7 @@ const MONTH = part({ month: 'short' });
 const TIME = part({ weekday: 'long', hour: 'numeric', minute: '2-digit' });
 
 export default async function AssociationsPage() {
+  const registered = await publicOrganisations().catch(() => []);
   const next = await db
     .select({ id: events.id, title: events.title, startDate: events.startDate, venue: events.venue })
     .from(events)
@@ -50,7 +53,8 @@ export default async function AssociationsPage() {
           <div className="relative mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
             <p lang="ml" className="font-semibold text-[#f2c14e]">അബുദാബിയിലെ മലയാളി, ഇന്ത്യൻ സംഘടനകൾ</p>
             <h1 className="mt-3 max-w-2xl font-heading text-3xl leading-tight font-bold sm:text-5xl">Kerala and Indian associations</h1>
-            <p className="mt-4 max-w-xl text-lg text-[#d5daf0]">Find a place for arts, sports, books, festivals and friends. All six are on the Embassy of India&apos;s list of registered associations.</p>
+            <p className="mt-4 max-w-xl text-lg text-[#d5daf0]">Find a place for arts, sports, books, festivals and friends. The six below are on the Embassy of India&apos;s list of registered associations.</p>
+            <Link href="/register-organisation" className="mt-7 inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#f2b33d] px-6 font-semibold text-[#1b1b3a] hover:bg-[#e5a52c]"><Building2 className="size-5" aria-hidden="true" /> Register your organisation</Link>
             <dl className="mt-8 grid max-w-xl grid-cols-3 gap-2 sm:gap-3">
               {facts.map(([n, label]) => (
                 <div key={label} className="flex flex-col-reverse justify-end rounded-2xl border border-white/15 bg-[#10103d] p-3 sm:p-4">
@@ -64,6 +68,14 @@ export default async function AssociationsPage() {
 
         <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
           <AssociationFinder />
+
+          {registered.length > 0 && (
+            <section className="mt-14" aria-labelledby="registered-organisations">
+              <h2 id="registered-organisations" className="font-heading text-2xl font-semibold">Organisations on our website</h2>
+              <p className="mt-1 text-text-secondary">They registered here themselves, and our team checked the details. They are not part of the Embassy&apos;s list.</p>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{registered.map((o) => <OrganisationCard key={o.id} o={o} />)}</div>
+            </section>
+          )}
 
           <section className="mt-14" aria-labelledby="association-events">
             <div className="flex flex-wrap items-end justify-between gap-3">
@@ -88,10 +100,13 @@ export default async function AssociationsPage() {
 
           <section className="mt-10 grid gap-4 md:grid-cols-2" aria-label="For associations">
             <div className="flex flex-col items-start gap-3 rounded-3xl bg-[#0b6b3a] p-6 text-white sm:p-8">
-              <CalendarPlus className="size-8" aria-hidden="true" />
-              <h2 className="font-heading text-xl font-bold">Is your association planning an event?</h2>
-              <p>Put it on our calendar for free. We check it before it appears.</p>
-              <Link href="/events/new" className="mt-1 inline-flex min-h-11 items-center rounded-xl bg-white px-5 font-semibold text-[#0b6b3a]">Submit an event</Link>
+              <Building2 className="size-8" aria-hidden="true" />
+              <h2 className="font-heading text-xl font-bold">Do you run an organisation?</h2>
+              <p>Register it for free, get your own page and post your events. We check everything before it appears.</p>
+              <div className="mt-1 flex flex-wrap gap-2">
+                <Link href="/register-organisation" className="inline-flex min-h-11 items-center rounded-xl bg-white px-5 font-semibold text-[#0b6b3a]">Register your organisation</Link>
+                <Link href="/events/new" className="inline-flex min-h-11 items-center rounded-xl border border-white/60 px-5 font-semibold text-white">Submit an event</Link>
+              </div>
             </div>
             <div className="flex flex-col items-start gap-3 rounded-3xl border border-[#f2c14e] bg-[#fff8e1] p-6 text-[#4a3500] sm:p-8">
               <MessageCircleQuestion className="size-8" aria-hidden="true" />
