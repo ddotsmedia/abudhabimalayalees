@@ -107,7 +107,7 @@ export default async function SitemapPage() {
                 ))}
               </ul>
             )}
-            <Link href="/business-directory" className="mt-3 inline-block text-sm text-gold hover:underline">
+            <Link href="/business-directory" className="inline-flex min-h-11 items-center mt-3 text-sm text-gold hover:underline">
               View full directory &rarr;
             </Link>
           </section>
@@ -148,7 +148,7 @@ export default async function SitemapPage() {
                 ))}
               </ul>
             )}
-            <Link href="/industries" className="mt-3 inline-block text-sm text-gold hover:underline">
+            <Link href="/industries" className="inline-flex min-h-11 items-center mt-3 text-sm text-gold hover:underline">
               View all industries &rarr;
             </Link>
           </section>

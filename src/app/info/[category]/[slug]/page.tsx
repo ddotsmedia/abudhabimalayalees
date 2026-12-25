@@ -90,7 +90,7 @@ export default async function InfoArticlePage({ params }: { params: Promise<{ ca
       </div>
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-10 sm:px-6 sm:py-14">
-          <Link href={`/info/${guide.category}`} className="text-sm text-gold hover:underline print:hidden">
+          <Link href={`/info/${guide.category}`} className="inline-flex min-h-11 items-center text-sm text-gold hover:underline print:hidden">
             &larr; {categoryInfo?.label ?? 'Info Hub'}
           </Link>
 

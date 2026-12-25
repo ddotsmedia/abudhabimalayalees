@@ -57,7 +57,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
-          <Link href={`/business-directory/${id}`} className="text-sm text-gold hover:underline">
+          <Link href={`/business-directory/${id}`} className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
             &larr; Back to {business.name}
           </Link>
 

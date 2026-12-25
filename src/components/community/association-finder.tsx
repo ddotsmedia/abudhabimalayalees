@@ -74,7 +74,7 @@ function Card({ a }: { a: Association }) {
             {a.social?.map((s) => <a key={s.href} href={s.href} target="_blank" rel="noopener noreferrer" className={LIGHT}>{s.label}</a>)}
           </div>
         </div>
-        <p className="text-xs text-text-secondary">About this association: {a.sources.map((s, i) => <span key={s.href}>{i > 0 && ', '}<a href={s.href} target="_blank" rel="noopener noreferrer" className="underline">{s.label}</a></span>)}</p>
+        <p className="text-xs text-text-secondary">About this association: {a.sources.map((s, i) => <span key={s.href}>{i > 0 && ', '}<a href={s.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center px-1 underline">{s.label}</a></span>)}</p>
       </div>
     </article>
   );

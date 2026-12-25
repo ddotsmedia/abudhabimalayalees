@@ -22,7 +22,7 @@ export function ProfileAnalyticsWidget() {
             <BarChart3 className="size-4 text-gold" strokeWidth={1.75} />
             Your Profile Analytics
           </h3>
-          <Link href="/profile/analytics" className="text-sm font-medium text-gold hover:underline">
+          <Link href="/profile/analytics" className="inline-flex min-h-11 items-center text-sm font-medium text-gold hover:underline">
             View Details
           </Link>
         </div>

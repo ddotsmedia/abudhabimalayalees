@@ -57,7 +57,7 @@ export function MembershipNumberSection() {
         ))}
         {mine.data.status === 'rejected' && !mine.data.rejection && <p className="text-sm text-text-secondary">Please <Link href="/contact" className="font-semibold text-gold underline">contact us</Link> about your membership.</p>}
         <Link href="/my-card" className={buttonVariants({ className: 'min-h-11 self-start' })}>Open my digital card</Link>
-        <Link href="/edit-registration" className="self-start text-sm font-semibold text-gold underline">Edit my registration details</Link>
+        <Link href="/edit-registration" className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-gold underline">Edit my registration details</Link>
         <p className="text-sm text-text-secondary">
           This is your permanent Abudhabi Malayalees number. Only you and the admin team can see it.{' '}
           {mine.data.cardApplied ? 'You have applied for the LLH privilege card.' : <Link href="/adm-llh-privilege-card#register" className="font-semibold text-gold underline">Apply for the LLH privilege card</Link>}

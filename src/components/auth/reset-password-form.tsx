@@ -38,7 +38,7 @@ export function ResetPasswordForm() {
   if (!token) {
     return (
       <AuthCard title="Invalid reset link" description="This password reset link is missing or has expired.">
-        <Link href="/forgot-password" className="text-center text-sm font-medium text-gold hover:underline">
+        <Link href="/forgot-password" className="inline-flex min-h-11 items-center text-center text-sm font-medium text-gold hover:underline">
           Request a new link
         </Link>
       </AuthCard>

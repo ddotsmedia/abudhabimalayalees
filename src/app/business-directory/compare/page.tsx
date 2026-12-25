@@ -47,7 +47,7 @@ export default async function CompareBusinessesPage({
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
-          <Link href="/business-directory" className="text-sm text-gold hover:underline">
+          <Link href="/business-directory" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
             &larr; Back to business directory
           </Link>
           <div className="mt-4 flex flex-wrap items-start justify-between gap-3">

@@ -93,7 +93,7 @@ function Calendar({ month, days, show }: { month: Date; days: Day[]; show?: Feed
           {days.slice(0, 8).map((d) => (
             <li key={`${d.day}${d.name}`} className="flex min-h-9 items-center gap-3 text-sm">
               <span className={`grid size-8 shrink-0 place-items-center rounded-lg font-bold ${d.href ? VIOLET : GOLD}`}>{d.day}</span>
-              {d.href ? <Link href={d.href} className="min-w-0 truncate font-semibold text-v2-brand hover:underline">{d.name}</Link> : <span className="min-w-0">{d.name}</span>}
+              {d.href ? <Link href={d.href} className="min-w-0 flex-1 truncate py-2.5 font-semibold text-v2-brand hover:underline">{d.name}</Link> : <span className="min-w-0">{d.name}</span>}
             </li>
           ))}
         </ul>

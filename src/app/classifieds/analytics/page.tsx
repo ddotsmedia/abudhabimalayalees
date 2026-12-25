@@ -16,7 +16,7 @@ export default function ClassifiedsAnalyticsPage() {
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-4xl px-4 py-12 sm:px-6">
-          <Link href="/classifieds" className="text-sm text-gold hover:underline">
+          <Link href="/classifieds" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
             &larr; Back to classifieds
           </Link>
           <h1 className="mt-4 font-heading text-2xl font-semibold text-foreground sm:text-3xl">Market Trends</h1>

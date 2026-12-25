@@ -72,7 +72,7 @@ function DoctorCard({ d }: { d: DoctorRow }) {
       )}
       <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="v2-head text-[19px] font-bold"><Link href={profile} className="text-v2-ink hover:text-v2-teal">{drName(d.name)}</Link></h3>
+          <h3 className="v2-head text-[19px] font-bold"><Link href={profile} className="inline-flex min-h-11 items-center text-v2-ink hover:text-v2-teal">{drName(d.name)}</Link></h3>
           {d.verified && <span className={`${tag} bg-v2-green-tint text-v2-green`}>✓ DOH licensed</span>}
         </div>
         <span className="text-[15px] font-semibold text-v2-teal">{[d.specialty?.name, LEVEL[d.title]].filter(Boolean).join(' · ')}</span>
@@ -119,7 +119,7 @@ function FacilityCard({ f, i }: { f: FacilityRow; i: number }) {
         {f.er && <span className={`${tag} absolute right-3 top-3 bg-v2-red text-white`}>24h Emergency</span>}
       </div>
       <div className="flex flex-1 flex-col gap-2 p-[18px]">
-        <h3 className="v2-head text-lg font-bold"><Link href={profile} className="text-v2-ink hover:text-v2-teal">{f.name}</Link></h3>
+        <h3 className="v2-head text-lg font-bold"><Link href={profile} className="inline-flex min-h-11 items-center text-v2-ink hover:text-v2-teal">{f.name}</Link></h3>
         <span className="text-sm text-v2-muted">{[f.area && `${f.area}, Abu Dhabi`, kmLabel(f.dist)].filter(Boolean).join(' · ') || 'Abu Dhabi'}</span>
         <div className="flex flex-wrap gap-1.5">
           {f.verified && <span className={`${tag} bg-v2-green-tint text-v2-green`}>✓ DOH licensed</span>}

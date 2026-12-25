@@ -129,7 +129,7 @@ export function AdminDataTable<TData>({
                   return (
                     <th key={header.id} className="px-4 py-3 text-left font-medium whitespace-nowrap text-text-secondary">
                       {header.isPlaceholder ? null : sortable ? (
-                        <button type="button" onClick={header.column.getToggleSortingHandler()} className="flex items-center gap-1 hover:text-foreground">
+                        <button type="button" onClick={header.column.getToggleSortingHandler()} className="flex min-h-11 items-center gap-1 hover:text-foreground">
                           {flexRender(header.column.columnDef.header, header.getContext())}
                           {sorted === 'asc' ? <ArrowUp className="size-3.5" /> : sorted === 'desc' ? <ArrowDown className="size-3.5" /> : <ArrowUpDown className="size-3.5 opacity-40" />}
                         </button>

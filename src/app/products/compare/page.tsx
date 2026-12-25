@@ -45,7 +45,7 @@ export default async function CompareProductsPage({
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
-          <Link href="/business-directory" className="text-sm text-gold hover:underline">
+          <Link href="/business-directory" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
             &larr; Back to business directory
           </Link>
           <h1 className="mt-4 font-heading text-2xl font-semibold text-foreground sm:text-3xl">Compare Products</h1>

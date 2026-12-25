@@ -85,7 +85,7 @@ export default async function JobDetailPage({
         )}
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
           <div className="flex items-center justify-between gap-3">
-            <Link href="/jobs" className="text-sm text-gold hover:underline">
+            <Link href="/jobs" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
               &larr; Back to jobs board
             </Link>
             <ShareButton url={shareUrl} title={job.title} text={`${job.title} at ${job.company}`} />

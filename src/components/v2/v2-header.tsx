@@ -179,7 +179,7 @@ export function V2Header() {
       <div className="v2-wrap flex min-h-[64px] items-center justify-between gap-2 max-sm:px-4 lg:hidden">
         {logo}
         <div className="flex items-center gap-1">
-          <Link href="/search" aria-label="Search" className={`grid size-11 place-items-center rounded-[10px] text-v2-ink ${user ? '' : 'max-[379px]:hidden'}`}>
+          <Link href="/search" aria-label="Search" className={`grid size-11 place-items-center rounded-[10px] text-v2-ink ${user ? '' : 'max-[339px]:hidden'}`}>
             <Search className="size-[22px]" aria-hidden="true" />
           </Link>
           {user ? <NotificationBell /> : joinGroup}

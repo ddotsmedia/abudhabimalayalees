@@ -41,7 +41,7 @@ export function VerifyEmailForm() {
   if (!email) {
     return (
       <AuthCard title="Missing email" description="We couldn't tell which account to verify.">
-        <Link href="/register" className="text-center text-sm font-medium text-gold-text hover:underline">
+        <Link href="/register" className="inline-flex min-h-11 items-center text-center text-sm font-medium text-gold-text hover:underline">
           Back to registration
         </Link>
       </AuthCard>

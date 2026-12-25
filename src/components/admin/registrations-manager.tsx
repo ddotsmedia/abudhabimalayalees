@@ -233,7 +233,7 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
                   }}
                 />
                 <span className="min-w-0 text-sm text-text-secondary">
-                  <span className="block font-medium break-words text-foreground">{r.memberNo ? `${formatMemberNo(r.memberNo)} · ` : ''}<button type="button" onClick={() => setOpen({ what: 'details', id: r.id })} className="text-left underline decoration-border underline-offset-4 hover:text-[#1f4fd8]">{r.fullName}</button></span>
+                  <span className="block font-medium break-words text-foreground">{r.memberNo ? `${formatMemberNo(r.memberNo)} · ` : ''}<button type="button" onClick={() => setOpen({ what: 'details', id: r.id })} className="text-left underline decoration-border max-lg:min-h-11 underline-offset-4 hover:text-[#1f4fd8]">{r.fullName}</button></span>
                   <span className="block"><PhoneNumber value={r.whatsappNumber} /></span>
                   <span className="block text-xs break-words">{r.profession ? `${r.profession} · ` : ''}UAE: {r.uaeLocation} · Kerala: {r.keralaLocation}</span>
                   <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">

@@ -267,7 +267,7 @@ export function ContactCard({ business }: { business: ContactBusiness }) {
               href={business.gmbUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:border-gold hover:text-gold"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:border-gold hover:text-gold"
             >
               <MapPin className="size-4 text-gold" />
               View on Google Maps

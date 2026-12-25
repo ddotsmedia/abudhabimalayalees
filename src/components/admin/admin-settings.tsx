@@ -30,7 +30,7 @@ function RateLimitEditor({ value, onChange }: { value: string; onChange: (v: str
     // fall through with zeros — an admin overwriting a malformed value
   }
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Input
         type="number"
         min={1}
@@ -104,7 +104,7 @@ function SettingField({ setting }: { setting: SettingRow }) {
           ))}
         </select>
       ) : setting.type === 'boolean' ? (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Checkbox
             id={setting.key}
             checked={value === 'true'}
@@ -149,7 +149,7 @@ function SettingField({ setting }: { setting: SettingRow }) {
           </Button>
         </div>
       ) : (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Input
             value={value}
             onChange={(e) => {

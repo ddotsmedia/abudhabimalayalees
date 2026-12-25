@@ -77,7 +77,7 @@ export function LoginForm({ providers, redirectTo, initialError }: { providers: 
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
             <Label htmlFor="password">Password</Label>
-            <Link href="/forgot-password" className="text-xs text-gold-text hover:underline">
+            <Link href="/forgot-password" className="inline-flex min-h-11 items-center text-xs text-gold-text hover:underline">
               Forgot password?
             </Link>
           </div>

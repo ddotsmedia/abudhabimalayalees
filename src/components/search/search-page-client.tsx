@@ -51,7 +51,7 @@ function NativeSearchResults({ query }: { query: string }) {
           {businessQuery.data && businessQuery.data.total > 0 && (
             <Link
               href={`/business-directory/search?q=${encodeURIComponent(query)}`}
-              className="text-sm text-primary hover:underline"
+              className="inline-flex min-h-11 items-center text-sm text-primary hover:underline"
             >
               View all {businessQuery.data.total} →
             </Link>
@@ -80,7 +80,7 @@ function NativeSearchResults({ query }: { query: string }) {
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-heading text-lg font-semibold text-foreground">Jobs</h2>
           {jobQuery.data && jobQuery.data.total > 0 && (
-            <Link href={`/jobs?search=${encodeURIComponent(query)}`} className="text-sm text-primary hover:underline">
+            <Link href={`/jobs?search=${encodeURIComponent(query)}`} className="inline-flex min-h-11 items-center text-sm text-primary hover:underline">
               View all {jobQuery.data.total} →
             </Link>
           )}
