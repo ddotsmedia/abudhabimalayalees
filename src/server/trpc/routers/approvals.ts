@@ -1,0 +1,94 @@
+import { z } from 'zod';
+import { TRPCError } from '@trpc/server';
+import { and, asc, eq, gt, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { adminProcedure, createTRPCRouter } from '@/server/trpc/trpc';
+import type { db as Db } from '@/server/db';
+import { businesses, businessQa, businessReviews, classifieds, events, jobs, members, user } from '@/server/db/schema';
+import { indexJob } from '@/lib/algolia';
+import { invalidateCachePattern } from '@/lib/cache';
+import { sendNotification } from '@/lib/notifications';
+
+// Nothing a member posts is public before an admin approves it. This is the one list of what is waiting.
+const LIMIT = 100;
+
+/** What counts as waiting, for each kind of post. The menu number and the list both use these. */
+const waiting = {
+  job: () => eq(jobs.status, 'draft'),
+  listing: () => and(eq(classifieds.needsReview, true), eq(classifieds.status, 'active'), gt(classifieds.expiresAt, new Date())),
+  // An admin's own draft is unfinished work, not a request.
+  event: () => and(eq(events.status, 'draft'), gt(events.endDate, new Date()), ne(user.role, 'admin')),
+  question: () => and(eq(businessQa.status, 'pending'), isNotNull(businessQa.answerText)),
+  review: () => inArray(businessReviews.moderationStatus, ['pending', 'flagged']),
+};
+const KINDS = ['job', 'listing', 'event', 'question', 'review'] as const;
+type Kind = (typeof KINDS)[number];
+
+export type WaitingPost = { kind: Kind; id: string; title: string; facts: string[]; text: string; photos: string[]; warning: string | null; by: string; at: Date };
+
+export async function countWaitingPosts(db: typeof Db): Promise<number> {
+  const counts = await Promise.all([
+    db.$count(jobs, waiting.job()),
+    db.$count(classifieds, waiting.listing()),
+    db.select({ id: events.id }).from(events).innerJoin(user, eq(user.id, events.organizerId)).where(waiting.event()).then((r) => r.length),
+    db.$count(businessQa, waiting.question()),
+    db.$count(businessReviews, waiting.review()),
+  ]);
+  return counts.reduce((a, b) => a + b, 0);
+}
+
+const words = (s: string) => s.replace(/[_-]/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const day = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Dubai' });
+const facts = (...f: (string | null | undefined | false)[]) => f.filter((x): x is string => !!x);
+
+export const approvalsRouter = createTRPCRouter({
+  list: adminProcedure.query(async ({ ctx: { db } }): Promise<WaitingPost[]> => {
+    const by = { by: user.name };
+    const [j, l, e, q, r] = await Promise.all([
+      db.select({ p: jobs, ...by }).from(jobs).leftJoin(user, eq(user.id, jobs.posterId)).where(waiting.job()).orderBy(asc(jobs.createdAt)).limit(LIMIT),
+      db.select({ p: classifieds, risk: sql<number>`coalesce((select sum(f.risk_score) from fraud_flags f where f.listing_id = ${classifieds.id}), 0)::int`, ...by }).from(classifieds).leftJoin(user, eq(user.id, classifieds.posterId)).where(waiting.listing()).orderBy(asc(classifieds.createdAt)).limit(LIMIT),
+      db.select({ p: events, ...by }).from(events).innerJoin(user, eq(user.id, events.organizerId)).where(waiting.event()).orderBy(asc(events.createdAt)).limit(LIMIT),
+      db.select({ p: businessQa, business: businesses.name, ...by }).from(businessQa).innerJoin(businesses, eq(businesses.id, businessQa.businessId)).leftJoin(user, eq(user.id, businessQa.answeredByUserId)).where(waiting.question()).orderBy(asc(businessQa.createdAt)).limit(LIMIT),
+      db.select({ p: businessReviews, business: businesses.name, ...by }).from(businessReviews).innerJoin(businesses, eq(businesses.id, businessReviews.businessId)).leftJoin(user, eq(user.id, businessReviews.reviewerId)).where(waiting.review()).orderBy(asc(businessReviews.createdAt)).limit(LIMIT),
+    ]);
+    const base = { photos: [] as string[], warning: null };
+    const all: WaitingPost[] = [
+      ...j.map(({ p, by }) => ({ ...base, kind: 'job' as const, id: p.id, title: p.title, facts: facts(p.company, p.area, words(p.employmentType), p.salaryMin != null && `From ${p.salaryMin} ${p.salaryCurrency} a ${p.salaryPeriod}${p.salaryVisible ? '' : ' (hidden from visitors)'}`, p.applyEmail, p.applyUrl), text: p.description, by: by ?? 'Unknown', at: p.createdAt })),
+      ...l.map(({ p, risk, by }) => ({ ...base, kind: 'listing' as const, id: p.id, title: p.title, facts: facts(words(p.category), p.uaeArea, p.price != null && `AED ${p.price}`, p.contactPhone), text: p.description, photos: p.photoUrls ?? [], warning: risk > 40 ? 'This may be a scam. Check it carefully.' : null, by: by ?? 'Unknown', at: p.createdAt })),
+      ...e.map(({ p, by }) => ({ ...base, kind: 'event' as const, id: p.id, title: p.title, facts: facts(`${day.format(p.startDate)} to ${day.format(p.endDate)}`, p.venue, p.city, p.isFree ? 'Free' : `Price: ${p.priceAmount ?? '?'} ${p.priceCurrency}`), text: p.description, by, at: p.createdAt })),
+      ...q.map(({ p, business, by }) => ({ ...base, kind: 'question' as const, id: p.id, title: p.question, facts: facts(`Asked to ${business}`), text: `Answer: ${p.answerText}`, by: by ?? 'Unknown', at: p.answeredAt ?? p.createdAt })),
+      ...r.map(({ p, business, by }) => ({ ...base, kind: 'review' as const, id: p.id, title: `${p.rating} of 5 stars for ${business}`, facts: [], text: p.reviewText ?? '(no text)', warning: p.moderationStatus === 'flagged' ? 'The automatic check marked this review. Check it carefully.' : null, by: by ?? 'Unknown', at: p.createdAt })),
+    ];
+    return all.sort((a, b) => a.at.getTime() - b.at.getTime());
+  }),
+
+  /** Acts only on a post that is still waiting, so two admins cannot undo each other. The person who posted is told. */
+  decide: adminProcedure
+    .input(z.object({ kind: z.enum(KINDS), id: z.string().uuid(), approve: z.boolean(), note: z.string().trim().max(400).optional() }))
+    .mutation(async ({ ctx, input: { kind, id, approve, note } }) => {
+      const { db } = ctx;
+      const now = new Date();
+      let done: { owner: string | null; title: string } | undefined;
+      if (kind === 'job') {
+        [done] = await db.update(jobs).set({ status: approve ? 'published' : 'closed', updatedAt: now }).where(and(eq(jobs.id, id), waiting.job())).returning({ owner: jobs.posterId, title: jobs.title });
+        if (done && approve) void indexJob(id);
+      } else if (kind === 'listing') {
+        [done] = await db.update(classifieds).set({ ...(approve ? { needsReview: false } : { status: 'expired' as const }), updatedAt: now }).where(and(eq(classifieds.id, id), waiting.listing())).returning({ owner: classifieds.posterId, title: classifieds.title });
+        if (done) await Promise.all([invalidateCachePattern('classifieds:search:*'), invalidateCachePattern('classifieds:trending:*')]);
+      } else if (kind === 'event') {
+        [done] = await db.update(events).set({ status: approve ? 'published' : 'cancelled', updatedAt: now }).where(and(eq(events.id, id), eq(events.status, 'draft'))).returning({ owner: events.organizerId, title: events.title });
+      } else if (kind === 'question') {
+        [done] = await db.update(businessQa).set({ status: approve ? 'approved' : 'rejected' }).where(and(eq(businessQa.id, id), waiting.question())).returning({ owner: businessQa.answeredByUserId, title: businessQa.question });
+      } else {
+        const [r] = await db.update(businessReviews).set({ moderationStatus: approve ? 'approved' : 'rejected', ...(note ? { moderationNotes: note } : {}), reviewedByAdminId: ctx.userId, reviewedAt: now }).where(and(eq(businessReviews.id, id), waiting.review())).returning({ owner: businessReviews.reviewerId });
+        done = r && { owner: r.owner, title: 'your review' };
+      }
+      if (!done) throw new TRPCError({ code: 'CONFLICT', message: 'This post is not waiting any more. Another admin may have checked it.' });
+
+      const [member] = done.owner ? await db.select({ id: members.id }).from(members).where(eq(members.userId, done.owner)).limit(1) : [];
+      if (member) {
+        // The decision is saved already; a failed notice must not make it look unsaved.
+        await sendNotification(db, { memberId: member.id, type: 'message', title: approve ? `Approved, now on the website: ${done.title}` : `Not approved: ${done.title}`, content: approve ? null : note || 'Please contact us if you have a question.', link: '/dashboard' }).catch((err) => console.error('Approval notice failed:', err instanceof Error ? err.message : 'unknown error'));
+      }
+      return { ok: true };
+    }),
+});

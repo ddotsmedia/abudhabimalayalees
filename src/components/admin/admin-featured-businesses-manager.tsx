@@ -191,7 +191,7 @@ export function AdminFeaturedBusinessesManager() {
             {list.data.map((f) => (
               <div key={f.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-3">
                 <div className="flex flex-col gap-0.5">
-                  <p className="flex items-center gap-1.5 font-medium text-gold-foreground">
+                  <p className="flex items-center gap-1.5 font-medium text-foreground">
                     <Sparkles className="size-3.5 text-gold" />
                     {f.businessName}
                   </p>

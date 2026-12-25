@@ -25,7 +25,7 @@ type MyJob = {
   expiresAt: string | Date | null;
 };
 
-const STATUS_LABELS: Record<string, string> = { draft: 'Draft', published: 'Published', closed: 'Closed', expired: 'Expired' };
+const STATUS_LABELS: Record<string, string> = { draft: 'Waiting for approval', published: 'Published', closed: 'Not public', expired: 'Expired' };
 
 // Same reasoning as MyClassifiedsSection's displayStatus — jobs.status
 // doesn't flip to 'expired' on its own either, so a published post past

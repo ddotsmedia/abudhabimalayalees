@@ -62,9 +62,9 @@ export default async function IndustryPage({ params }: { params: Promise<{ slug:
             <Link href="/industries" className="hover:text-gold hover:underline">
               Industries
             </Link>{' '}
-            / <span className="text-gold-foreground">{industry.name}</span>
+            / <span className="text-foreground">{industry.name}</span>
           </p>
-          <h1 className="mt-2 font-heading text-3xl font-semibold text-gold-foreground sm:text-4xl">
+          <h1 className="mt-2 font-heading text-3xl font-semibold text-foreground sm:text-4xl">
             {industry.name} Suppliers in UAE
           </h1>
           {industry.description && <p className="mx-auto mt-2 max-w-2xl text-text-secondary">{industry.description}</p>}
@@ -91,7 +91,7 @@ export default async function IndustryPage({ params }: { params: Promise<{ slug:
 
           {/* Task 3's own "featured verified businesses (carousel)." */}
           <section className="mb-12">
-            <h2 className="mb-3 font-heading text-lg font-semibold text-gold-foreground">Featured Businesses</h2>
+            <h2 className="mb-3 font-heading text-lg font-semibold text-foreground">Featured Businesses</h2>
             {featuredBusinesses.length === 0 ? (
               <p className="text-sm text-text-secondary">No published businesses in this industry yet.</p>
             ) : (
@@ -110,7 +110,7 @@ export default async function IndustryPage({ params }: { params: Promise<{ slug:
               real subcategory links; the rest fall back to a real
               emirate breakdown (see pages.ts's own comment). */}
           <section className="mb-12">
-            <h2 className="mb-3 font-heading text-lg font-semibold text-gold-foreground">
+            <h2 className="mb-3 font-heading text-lg font-semibold text-foreground">
               {categoryBreakdown.type === 'product_category' ? 'Popular Categories' : 'Businesses by Emirate'}
             </h2>
             {categoryBreakdown.items.length === 0 ? (

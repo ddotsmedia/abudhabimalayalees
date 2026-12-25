@@ -155,7 +155,7 @@ function BusinessCardImpl({ business, featuredRibbon, index }: { business: Busin
             {/* SEO Phase 5.1 -- business name is real content, not decoration;
                 same "card grid = sibling h2 entries" treatment as member/
                 classified cards. */}
-            <h2 className="font-heading text-base font-semibold text-gold-foreground">{business.name}</h2>
+            <h2 className="font-heading text-base font-semibold text-foreground">{business.name}</h2>
             <p className="text-sm text-text-secondary">
               {CATEGORY_LABELS[business.category] ?? business.category}
             </p>

@@ -67,7 +67,7 @@ test('a room is hidden until an admin approves it, and bed space is refused', as
   await expect(page.getByText('Please confirm the room rules.')).toBeVisible();
   await page.locator('#room-confirm').check();
   await page.getByRole('button', { name: 'Post listing' }).click();
-  await expect(page.getByText('An admin will check this room before others can see it.')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('An admin will check this before others can see it.')).toBeVisible({ timeout: 60_000 });
   const id = page.url().split('/').pop()!;
 
   const who = await visitor();
@@ -75,7 +75,7 @@ test('a room is hidden until an admin approves it, and bed space is refused', as
   const open = async () => (await trpc(who, 'classifieds.getById', { id }, { query: true })).ok;
   expect([await listed(), await open()]).toEqual([false, false]);
   const boss = await admin(api, browser);
-  expect((await trpc(boss.request, 'adminDashboard.pending', undefined, { query: true })).data).toMatchObject({ rooms: expect.any(Number) });
+  expect((await trpc(boss.request, 'adminDashboard.pending', undefined, { query: true })).data).toMatchObject({ posts: expect.any(Number) });
   expect((await trpc(boss.request, 'classifieds.adminUpdate', { id, needsReview: false })).ok).toBe(true);
   expect([await listed(), await open()]).toEqual([true, true]);
   // Changing it sends it back, also when the category is changed to get around the check.

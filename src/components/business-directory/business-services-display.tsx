@@ -82,7 +82,7 @@ export function BusinessServicesDisplay({ businessId, businessName }: { business
   return (
     <div className="mt-4 rounded-lg border border-border bg-card p-6">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 font-heading text-lg font-semibold text-gold-foreground">
+        <h2 className="flex items-center gap-2 font-heading text-lg font-semibold text-foreground">
           <Package className="size-5 text-gold" strokeWidth={1.75} />
           Services
         </h2>

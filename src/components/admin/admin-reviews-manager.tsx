@@ -65,12 +65,12 @@ export function AdminReviewsManager() {
     <div className="px-4 py-8 sm:px-6 sm:py-10">
       <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Review Moderation</h1>
       <p className="mt-1 text-sm text-text-secondary">
-        {data ? `${data.total} pending or flagged` : 'Loading...'} — sorted by risk score. Low-risk reviews auto-approve after 2 hours if left untouched.
+        {data ? `${data.total} pending or flagged` : 'Loading...'} — sorted by risk score. A review is public only after an admin approves it.
       </p>
 
       {selected.size > 0 && (
         <div className="mt-4 flex items-center gap-2 rounded-lg border border-gold/40 bg-gold/10 p-3">
-          <span className="text-sm font-medium text-gold-foreground">{selected.size} selected</span>
+          <span className="text-sm font-medium text-foreground">{selected.size} selected</span>
           <Button size="sm" disabled={approve.isPending} onClick={batchApprove} className="bg-gold text-gold-foreground hover:bg-gold/85">
             Approve selected
           </Button>
@@ -104,7 +104,7 @@ export function AdminReviewsManager() {
                 <Checkbox checked={selected.has(r.id)} onCheckedChange={() => toggle(r.id)} className="mt-1" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-gold-foreground">{r.businessName}</span>
+                    <span className="font-medium text-foreground">{r.businessName}</span>
                     <span className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${riskColor(r.riskScore)}`}>
                       <ShieldAlert className="size-3" />
                       Risk {r.riskScore}

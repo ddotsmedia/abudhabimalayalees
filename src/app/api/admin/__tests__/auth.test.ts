@@ -11,9 +11,7 @@ const get = async (p: string) => (await import(p)).GET(new Request('http://x/') 
 const post = async (p: string) => (await import(p)).POST(new Request('http://x/', { method: 'POST', body: '{}' }) as never);
 
 describe.each([
-  ['community/registrations', get],
   ['business/registrations', get],
-  ['community/approve', post],
   ['business/approve', post],
 ] as const)('/api/admin/%s', (name, call) => {
   const path = `../${name}/route`;

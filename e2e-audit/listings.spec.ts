@@ -37,23 +37,25 @@ test.describe('job-posting', () => {
     const x = await trpc(oCtx, 'jobs.create', { ...jobInput(uniq('xss')), description: `Real text here. ${BAD_INPUTS.script} more text to be long enough` });
     if (x.ok) expect((await sql`select 1 from jobs where description_html ilike '%<script%' or description ilike '%<script%'`).length, 'script stored verbatim').toBe(0);
   });
-  test('job-posting :: d :: valid submit creates a row and shows on the public page', async ({ page }) => {
+  test('job-posting :: d :: valid submit is public only after an admin approves it', async ({ page }) => {
     const title = uniq('Audit Job');
     const r = await trpc(oCtx, 'jobs.create', jobInput(title));
     expect(r.ok, r.message).toBe(true);
     const id = (r.data as { id: string }).id;
     const [row] = await sql`select status, poster_id from jobs where id = ${id}`;
     expect(row.poster_id).toBe(owner.id);
+    expect(row.status).toBe('draft');
+    expect((await page.goto(`${BASE}/jobs/${id}`))?.status(), 'job public before approval').toBe(404);
+    expect((await trpc(aCtx, 'approvals.decide', { kind: 'job', id, approve: true })).ok).toBe(true);
     const res = await page.goto(`${BASE}/jobs/${id}`);
     expect(res?.status()).toBe(200);
     await expect(page.getByText(title).first()).toBeVisible();
   });
-  test('job-posting :: g :: new jobs publish immediately — admin can still unpublish and the public page disappears', async ({ page }) => {
+  test('job-posting :: g :: an admin can take a public job down again', async ({ page }) => {
     await flushRateLimits(); // listing create limit is 5/hour per user
     const r = await trpc(oCtx, 'jobs.create', jobInput());
     const id = (r.data as { id: string }).id;
-    const [row] = await sql`select status from jobs where id = ${id}`;
-    test.info().annotations.push({ type: 'initial-status', description: String(row.status) });
+    expect((await trpc(aCtx, 'approvals.decide', { kind: 'job', id, approve: true })).ok).toBe(true);
     const upd = await trpc(aCtx, 'jobs.adminUpdate', { id, status: 'closed' });
     expect(upd.ok, upd.message).toBe(true);
     const res = await page.goto(`${BASE}/jobs/${id}`);
@@ -93,13 +95,15 @@ test.describe('classifieds', () => {
     const x = await trpc(oCtx, 'classifieds.create', { ...ad(uniq('xss')), description: `Text ${BAD_INPUTS.script} more text` });
     if (x.ok) expect((await sql`select 1 from classifieds where description ilike '%<script%'`).length, 'script stored verbatim').toBe(0);
   });
-  test('classifieds :: d :: valid submit is stored and publicly visible', async ({ page }) => {
+  test('classifieds :: d :: valid submit is public only after an admin approves it', async ({ page }) => {
     const title = uniq('Audit Ad');
     const r = await trpc(oCtx, 'classifieds.create', ad(title));
     expect(r.ok, r.message).toBe(true);
     const id = (r.data as { id: string }).id;
     const [row] = await sql`select status, poster_id from classifieds where id = ${id}`;
     expect(row.poster_id).toBe(owner.id);
+    expect((await page.goto(`${BASE}/classifieds/${id}`))?.status(), 'listing public before approval').toBe(404);
+    expect((await trpc(aCtx, 'approvals.decide', { kind: 'listing', id, approve: true })).ok).toBe(true);
     const res = await page.goto(`${BASE}/classifieds/${id}`);
     expect(res?.status()).toBe(200);
     await expect(page.getByText(title).first()).toBeVisible();

@@ -202,7 +202,7 @@ export default async function MemberDetailPage({
 
             <div>
               <div className="flex flex-wrap items-center justify-center gap-2">
-                <h1 className="font-heading text-2xl font-semibold text-gold-foreground">{member.name}</h1>
+                <h1 className="font-heading text-2xl font-semibold text-foreground">{member.name}</h1>
                 {member.careerLevel && (
                   <span className="rounded-full bg-gold px-2 py-0.5 text-xs font-medium text-gold-foreground">
                     {CAREER_LEVEL_LABELS[member.careerLevel as CareerLevel]}
@@ -333,7 +333,7 @@ export default async function MemberDetailPage({
                 member.phone || member.email ? (
                   <div className="flex flex-col items-center gap-1 text-sm">
                     {member.phone && (
-                      <span className="flex items-center gap-1.5 text-gold-foreground">
+                      <span className="flex items-center gap-1.5 text-foreground">
                         <Phone className="size-4 text-gold" />
                         {member.phone}
                       </span>

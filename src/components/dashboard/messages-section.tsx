@@ -70,7 +70,7 @@ export function MessagesSection() {
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-gold-foreground">{c.otherPartyName}</p>
+              <p className="truncate text-sm font-medium text-foreground">{c.otherPartyName}</p>
               <p className="truncate text-xs text-text-secondary">{c.listingTitle}</p>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">

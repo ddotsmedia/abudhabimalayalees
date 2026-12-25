@@ -9,7 +9,6 @@ import { Placeholder } from '@tiptap/extension-placeholder';
 import { trpc } from '@/lib/trpc/client';
 import { cn } from '@/lib/utils';
 import { EditorToolbar } from '@/components/editor/editor-toolbar';
-import { EditorAiMenu } from '@/components/editor/editor-ai-menu';
 
 // PWA & Rich Text Phase 3 — one shared editor for all 4 integration
 // points (business description, review text, job description, bio).
@@ -119,7 +118,6 @@ export function RichTextEditor({ value, onChange, placeholder, maxLength, classN
         <EditorToolbar
           editor={editor}
           onInsertImage={() => fileInputRef.current?.click()}
-          trailing={<EditorAiMenu editor={editor} />}
         />
       )}
       <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/gif,image/webp" className="hidden" onChange={handleFileSelected} />

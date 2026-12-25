@@ -80,7 +80,7 @@ function FraudFlagsDialog({ listing, onClose }: { listing: Classified; onClose: 
             {flags.map((f) => (
               <div key={f.id} className="rounded-lg border border-border bg-background p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-gold-foreground">{FLAG_TYPE_LABELS[f.flagType] ?? f.flagType}</span>
+                  <span className="text-sm font-medium text-foreground">{FLAG_TYPE_LABELS[f.flagType] ?? f.flagType}</span>
                   <span className="text-xs text-text-secondary">+{f.riskScore}</span>
                 </div>
                 <p className="mt-1 text-xs text-text-secondary">Flagged {new Date(f.flaggedAt).toLocaleString('en-GB')}</p>

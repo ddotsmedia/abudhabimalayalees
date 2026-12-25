@@ -379,7 +379,7 @@ export function PostClassifiedForm({ initialCategory = 'for-sale' }: { initialCa
               <button
                 type="button"
                 onClick={removeVideo}
-                className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-background/80 text-gold-foreground"
+                className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-background/80 text-foreground"
                 aria-label="Remove video"
               >
                 <X className="size-3" />

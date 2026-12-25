@@ -145,7 +145,7 @@ export default async function ClassifiedDetailPage({
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
           {item.waitingForApproval && (
-            <p role="status" className="mb-4 rounded-xl border border-[#f2c14e] bg-[#fff8e1] p-4 text-[#4a3500]">Thank you. An admin will check this room before others can see it.</p>
+            <p role="status" className="mb-4 rounded-xl border border-[#f2c14e] bg-[#fff8e1] p-4 text-[#4a3500]">Thank you. An admin will check this before others can see it.</p>
           )}
           <Link href="/classifieds" className="text-sm text-gold hover:underline">
             &larr; Back to classifieds
@@ -190,9 +190,9 @@ export default async function ClassifiedDetailPage({
               </span>
             )}
 
-            {item.needsReview && (
+            {item.needsReview && !item.waitingForApproval && (
               <span className="w-fit rounded-full bg-error/15 px-2.5 py-1 text-xs font-medium text-error">
-                Under Review — hidden from public search
+                Not approved. You can change it and send it again.
               </span>
             )}
 

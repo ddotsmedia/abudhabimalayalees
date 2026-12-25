@@ -140,7 +140,7 @@ function SubmitReviewForm({ businessId }: { businessId: string }) {
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-2">
-      <p className="text-sm font-medium text-gold-foreground">Write a review</p>
+      <p className="text-sm font-medium text-foreground">Write a review</p>
       <StarRow value={rating} size="size-6" interactive onChange={setRating} />
       <RichTextEditor value={reviewTextHtml} onChange={setReviewTextHtml} maxLength={2000} placeholder="Share your experience with this business (optional)" ariaLabel="Review text" />
       {submitReview.error && !isLikelyOfflineError(submitReview.error) && <p className="text-sm text-error">{submitReview.error.message}</p>}

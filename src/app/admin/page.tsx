@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import Link from 'next/link';
-import { ArrowRight, BadgeCheck, BookOpen, Briefcase, Building2, CalendarDays, CheckCircle2, CreditCard, FileText, Images, MessageSquareWarning, Newspaper, Plus, Tag, UserPlus, Users } from 'lucide-react';
+import { ArrowRight, BadgeCheck, BookOpen, Briefcase, Building2, CalendarDays, CheckCircle2, CreditCard, FileText, Images, ClipboardCheck, Newspaper, Plus, Tag, UserPlus, Users } from 'lucide-react';
 import { auth } from '@/lib/auth';
 import { getServerCaller } from '@/lib/trpc/server';
 import { formatMemberNo } from '@/lib/member-number';
@@ -18,8 +18,7 @@ const WAITING = [
   { key: 'llh', one: 'LLH card application', many: 'LLH card applications', href: '/admin/llh-registrations', icon: CreditCard },
   { key: 'business', one: 'business', many: 'businesses', href: '/admin/businesses', icon: Building2 },
   { key: 'verifications', one: 'ID verification', many: 'ID verifications', href: '/admin/verifications', icon: BadgeCheck },
-  { key: 'reviews', one: 'business review', many: 'business reviews', href: '/admin/reviews', icon: MessageSquareWarning },
-  { key: 'rooms', one: 'room listing', many: 'room listings', href: '/admin/classifieds', icon: FileText },
+  { key: 'posts', one: 'post by a member', many: 'posts by members', href: '/admin/approvals', icon: ClipboardCheck },
   { key: 'caseStudies', one: 'case study', many: 'case studies', href: '/admin/case-studies', icon: FileText },
 ] as const;
 

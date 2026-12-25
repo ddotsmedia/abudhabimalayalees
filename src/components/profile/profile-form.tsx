@@ -195,7 +195,7 @@ function ProfileFormFields({
             <UserRound className="size-10" strokeWidth={1.5} />
           )}
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <Label htmlFor="photo">Photo</Label>
           <input
             id="photo"
@@ -203,7 +203,7 @@ function ProfileFormFields({
             type="file"
             accept={ACCEPTED_TYPES.join(',')}
             onChange={(e) => onPhotoChange(e.target.files?.[0] ?? null)}
-            className="text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gold"
+            className="w-full min-w-0 text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gold"
           />
         </div>
       </div>

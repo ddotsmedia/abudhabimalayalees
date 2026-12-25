@@ -14,7 +14,7 @@ import {
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
 import { checkFirstJobApplicationAchievement, checkJobPostedAchievement } from '@/lib/achievements';
 import { resolveRichTextFields } from '@/lib/sanitize-html';
-import { indexJob, deleteJobFromIndex } from '@/lib/algolia';
+import { deleteJobFromIndex } from '@/lib/algolia';
 import { logSearchAnalytics } from '@/lib/search-analytics';
 import { httpUrlSchema } from '@/lib/http-url';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
@@ -109,10 +109,13 @@ export const jobsRouter = createTRPCRouter({
       const [row] = await ctx.db
         .select()
         .from(jobs)
-        .where(and(eq(jobs.id, input.id), eq(jobs.status, 'published'), notExpired))
+        .where(eq(jobs.id, input.id))
         .limit(1);
 
-      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
+      // The person who posted it, and admins, can also open a job that is waiting or closed.
+      const isPublic = row?.status === 'published' && (!row.expiresAt || row.expiresAt > new Date());
+      const isOwnerOrAdmin = !!row && !!ctx.userId && (row.posterId === ctx.userId || ctx.session?.user?.role === 'admin');
+      if (!row || (!isPublic && !isOwnerOrAdmin)) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
 
       // views is display-only, no dedup/rate-limit — matches legacy's plain counter.
       await ctx.db
@@ -190,6 +193,7 @@ export const jobsRouter = createTRPCRouter({
         .insert(jobs)
         .values({
           posterId: ctx.userId,
+          status: 'draft', // waiting for an admin
           title: input.title,
           company: input.company,
           area: input.area,
@@ -219,7 +223,6 @@ export const jobsRouter = createTRPCRouter({
       // checkBusinessListedAchievement call site.
       const [posterMember] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
       if (posterMember) await checkJobPostedAchievement(ctx.db, posterMember.id);
-      void indexJob(created.id);
       return created;
     }),
 
@@ -282,12 +285,13 @@ export const jobsRouter = createTRPCRouter({
 
       const [updated] = await ctx.db
         .update(jobs)
-        .set({ ...patch, ...richTextPatch, updatedAt: new Date() })
+        // A changed job is checked again before it is public.
+        .set({ ...patch, ...richTextPatch, status: 'draft', updatedAt: new Date() })
         .where(and(eq(jobs.id, id), eq(jobs.posterId, ctx.userId)))
         .returning();
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
-      void indexJob(updated.id);
+      void deleteJobFromIndex(updated.id);
       return updated;
     }),
 
@@ -308,6 +312,7 @@ export const jobsRouter = createTRPCRouter({
   // Admin-only — role==='admin' enforced by adminProcedure itself (Phase 7
   // task 7). Sees every status, not just published + not-expired.
   //
+  // Members' new and changed jobs are 'draft' until an admin approves them (approvals.ts). Old note:
   // No separate approve/reject moderation queue: checked the legacy Job.js
   // model directly — its `status` enum is exactly ['draft', 'published',
   // 'closed', 'expired'], matching what was already ported here, no

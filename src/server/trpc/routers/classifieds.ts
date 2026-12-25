@@ -397,7 +397,7 @@ export const classifiedsRouter = createTRPCRouter({
       // (e.g. right after clicking "Mark as sold") — everyone else only
       // sees active, not-yet-expired listings, same as `list`.
       const isOwnerOrAdmin = ctx.userId === row.classified.posterId || ctx.session?.user?.role === 'admin';
-      if (!isOwnerOrAdmin && (row.classified.status !== 'active' || row.classified.expiresAt < new Date() || (row.classified.category === 'rooms' && row.classified.needsReview))) {
+      if (!isOwnerOrAdmin && (row.classified.status !== 'active' || row.classified.expiresAt < new Date() || row.classified.needsReview)) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
       }
 
@@ -413,7 +413,7 @@ export const classifiedsRouter = createTRPCRouter({
 
       return {
         ...toDetail(row.classified, !!ctx.session?.user),
-        waitingForApproval: row.classified.category === 'rooms' && row.classified.needsReview,
+        waitingForApproval: row.classified.needsReview && row.classified.status === 'active',
         posterIsVerified: !!row.posterIsVerified,
         posterName: row.posterName ?? null,
         sellerScore: row.sellerScore,
@@ -667,7 +667,7 @@ export const classifiedsRouter = createTRPCRouter({
     .input(z.object({ listingId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const [current] = await ctx.db
-        .select({ category: classifieds.category, uaeArea: classifieds.uaeArea })
+        .select({ status: classifieds.status, needsReview: classifieds.needsReview, category: classifieds.category, uaeArea: classifieds.uaeArea })
         .from(classifieds)
         .where(eq(classifieds.id, input.listingId))
         .limit(1);
@@ -955,8 +955,8 @@ export const classifiedsRouter = createTRPCRouter({
           videoUrl: input.videoUrl ?? null,
           contactPhone: input.contactPhone,
           status: 'active',
-          // A room is shown only after an admin approves it.
-          needsReview: input.category === 'rooms',
+          // Every listing is shown only after an admin approves it.
+          needsReview: true,
           expiresAt: new Date(now.getTime() + LISTING_LIFETIME_MS),
         })
         .returning({ id: classifieds.id });
@@ -1057,6 +1057,7 @@ export const classifiedsRouter = createTRPCRouter({
               uaeArea: parsed.data.area,
               contactPhone,
               status: 'active',
+              needsReview: true,
               expiresAt: new Date(now.getTime() + LISTING_LIFETIME_MS),
             })
             .returning({ id: classifieds.id });
@@ -1389,14 +1390,14 @@ export const classifiedsRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const { id, ...patch } = input;
-      const [before] = await ctx.db.select({ category: classifieds.category, title: classifieds.title, description: classifieds.description }).from(classifieds).where(and(eq(classifieds.id, id), eq(classifieds.posterId, ctx.userId))).limit(1);
+      const [before] = await ctx.db.select({ status: classifieds.status, needsReview: classifieds.needsReview, category: classifieds.category, title: classifieds.title, description: classifieds.description }).from(classifieds).where(and(eq(classifieds.id, id), eq(classifieds.posterId, ctx.userId))).limit(1);
       const category = patch.category ?? before?.category;
       if (before && category !== before.category && category === 'rooms') throw new TRPCError({ code: 'BAD_REQUEST', message: 'Please post a room as a new listing.' });
       if ((category === 'rooms' || category === 'rent') && isRefusedRoom(patch.title ?? before?.title, patch.description ?? before?.description)) throw new TRPCError({ code: 'BAD_REQUEST', message: ROOM_REFUSED });
       const [updated] = await ctx.db
         .update(classifieds)
-        // A changed room goes back to the admin, also when its category is changed.
-        .set({ ...patch, ...(before?.category === 'rooms' ? { needsReview: true } : {}), updatedAt: new Date() })
+        // A changed listing goes back to the admin. One that was refused (closed while waiting) gets a new chance.
+        .set({ ...patch, needsReview: true, ...(before?.status === 'expired' && before.needsReview ? { status: 'active' as const } : {}), updatedAt: new Date() })
         .where(and(eq(classifieds.id, id), eq(classifieds.posterId, ctx.userId)))
         .returning();
 

@@ -110,7 +110,7 @@ export function AdminBulkImport() {
       </div>
 
       <div className="flex flex-col gap-2">
-        <label htmlFor="bulk-import-file" className="text-sm font-medium text-gold-foreground">
+        <label htmlFor="bulk-import-file" className="text-sm font-medium text-foreground">
           CSV file
         </label>
         <p className="flex flex-wrap items-center gap-1 text-sm text-text-secondary">

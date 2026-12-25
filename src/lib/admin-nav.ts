@@ -1,13 +1,14 @@
-import { TicketPercent, BarChart3, Users, Building2, Briefcase, Images, CalendarDays, CreditCard, Tag, Newspaper, BookOpen, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, ScrollText, Mail, FileBarChart, Settings, IdCard, Download, WifiOff, LayoutDashboard, MessageSquareWarning, FileText, type LucideIcon } from 'lucide-react';
+import { ClipboardCheck, TicketPercent, BarChart3, Users, Building2, Briefcase, Images, CalendarDays, CreditCard, Tag, Newspaper, BookOpen, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, ScrollText, Mail, FileBarChart, Settings, IdCard, Download, WifiOff, LayoutDashboard, MessageSquareWarning, FileText, type LucideIcon } from 'lucide-react';
 
 export type AdminNavGroup = 'Overview' | 'Registrations' | 'Community' | 'Content' | 'Tools' | 'Insights' | 'System';
 /** Which waiting count (adminDashboard.pending) the menu shows beside the item. */
-export type AdminPendingKey = 'group' | 'llh' | 'business' | 'verifications' | 'reviews' | 'caseStudies' | 'rooms';
+export type AdminPendingKey = 'group' | 'llh' | 'business' | 'verifications' | 'posts' | 'caseStudies';
 export type AdminNavItem = { label: string; href: string; icon: LucideIcon; group: AdminNavGroup; pending?: AdminPendingKey };
 
 // One list for the side menu and the search box, so the two cannot drift. Daily work comes first.
 export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: 'Dashboard', href: '/admin', icon: LayoutDashboard, group: 'Overview' },
+  { label: 'Approvals', href: '/admin/approvals', icon: ClipboardCheck, group: 'Overview', pending: 'posts' },
   { label: 'Analytics', href: '/admin/analytics', icon: BarChart3, group: 'Overview' },
 
   { label: 'Group Members', href: '/admin/adm-group-registrations', icon: UserPlus, group: 'Registrations', pending: 'group' },
@@ -17,10 +18,10 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: 'Website Accounts', href: '/admin/members', icon: Users, group: 'Community' },
   { label: 'Businesses', href: '/admin/businesses', icon: Building2, group: 'Community', pending: 'business' },
   { label: 'Featured Businesses', href: '/admin/featured-businesses', icon: Sparkles, group: 'Community' },
-  { label: 'Business Reviews', href: '/admin/reviews', icon: MessageSquareWarning, group: 'Community', pending: 'reviews' },
+  { label: 'Business Reviews', href: '/admin/reviews', icon: MessageSquareWarning, group: 'Community' },
   { label: 'Case Studies', href: '/admin/case-studies', icon: FileText, group: 'Community', pending: 'caseStudies' },
   { label: 'Jobs', href: '/admin/jobs', icon: Briefcase, group: 'Community' },
-  { label: 'Classifieds', href: '/admin/classifieds', icon: Tag, group: 'Community', pending: 'rooms' },
+  { label: 'Classifieds', href: '/admin/classifieds', icon: Tag, group: 'Community' },
   { label: 'Member Offers', href: '/admin/offers', icon: TicketPercent, group: 'Community' },
 
   { label: 'Events', href: '/admin/events', icon: CalendarDays, group: 'Content' },

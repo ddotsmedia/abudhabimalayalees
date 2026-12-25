@@ -638,14 +638,14 @@ function AttributeBadgeManager({ businessId }: { businessId: string }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm font-medium text-gold-foreground">Attribute badges</p>
+      <p className="text-sm font-medium text-foreground">Attribute badges</p>
       {isLoading ? (
         <Skeleton className="h-8 rounded-lg" />
       ) : (
         <div className="flex flex-wrap gap-2">
           {current && current.length > 0 ? (
             current.map((b) => (
-              <span key={b.badgeType} className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-gold-foreground">
+              <span key={b.badgeType} className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
                 {ATTRIBUTE_BADGE_LABELS[b.badgeType]}
                 <button type="button" onClick={() => remove.mutate({ businessId, badgeType: b.badgeType })} disabled={remove.isPending} className="text-text-secondary hover:text-error">
                   &times;
@@ -730,7 +730,7 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
       </div>
 
       <div>
-        <h3 className="text-sm font-semibold text-gold-foreground">Uploaded documents</h3>
+        <h3 className="text-sm font-semibold text-foreground">Uploaded documents</h3>
         {documents.isLoading ? (
           <Skeleton className="mt-2 h-24 rounded-lg" />
         ) : !documents.data || documents.data.length === 0 ? (

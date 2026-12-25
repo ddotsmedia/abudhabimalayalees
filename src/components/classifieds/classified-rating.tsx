@@ -72,7 +72,7 @@ function ReviewForm({
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-2">
-      <p className="text-sm font-medium text-gold-foreground">{myRating ? 'Update your review' : 'Add a review'}</p>
+      <p className="text-sm font-medium text-foreground">{myRating ? 'Update your review' : 'Add a review'}</p>
       <StarRow value={rating} size="size-6" interactive onChange={setRating} />
       <Textarea
         value={reviewText}
