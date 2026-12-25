@@ -45,7 +45,7 @@ export function CompareBar() {
   const sel = useSelection();
   if (sel.length === 0) return null;
   return (
-    <div role="region" aria-label="Compare doctors" className="sticky bottom-4 z-10 flex items-center gap-3 self-center rounded-full bg-v2-ink py-2.5 pl-5 pr-3 text-sm text-white shadow-[0_8px_24px_rgba(15,23,42,.25)]">
+    <div role="region" aria-label="Compare doctors" className="sticky bottom-[calc(1rem+var(--bottom-bar))] z-10 flex items-center gap-3 self-center rounded-full bg-v2-ink py-2.5 pl-5 pr-3 text-sm text-white shadow-[0_8px_24px_rgba(15,23,42,.25)]">
       <span>{sel.length} of {MAX} selected{sel.length < 2 ? ' · pick one more' : ''}</span>
       {sel.length >= 2 && <Link href={`/healthcare/compare?d=${sel.join(',')}`} className="inline-flex min-h-9 items-center rounded-full bg-white px-4 font-bold text-v2-ink">Compare</Link>}
       <button type="button" onClick={() => write([])} className="min-h-9 rounded-full px-3 text-[#c7d0e6] underline">Clear</button>

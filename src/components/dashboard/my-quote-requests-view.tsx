@@ -225,7 +225,7 @@ export function MyQuoteRequestsView() {
       </div>
 
       {selected.length >= 2 && (
-        <div className="fixed inset-x-0 bottom-0 z-40 flex justify-center border-t border-border bg-card p-3 shadow-lg">
+        <div className="fixed inset-x-0 bottom-(--bottom-bar) z-40 flex justify-center border-t border-border bg-card p-3 shadow-lg">
           <Button
             onClick={() => setCompareIds(selected)}
             className="bg-gold text-gold-foreground hover:bg-gold/85"
