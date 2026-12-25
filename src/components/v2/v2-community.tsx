@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import {
-  ArrowRight, BedDouble, BookOpen, BriefcaseBusiness, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Flag, Globe, HeartPulse, IdCard, Images,
-  Lock, MessageCircle, Newspaper, Search, ShieldCheck, ShoppingBag, Store, Tag, UserPlus, type LucideIcon,
+  ArrowRight, BedDouble, BookOpen, BriefcaseBusiness, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Flag, Globe, HeartPulse, IdCard, 
+  Lock, MessageCircle, Newspaper, Plane, Search, ShieldCheck, ShoppingBag, Store, Tag, UserPlus, type LucideIcon,
 } from 'lucide-react';
 import { FEED_KINDS, getCommunityData, parseMonth, specialDays, type FeedKind } from '@/components/v2/community-data';
 import { CAT_LABEL, initial } from '@/components/v2/v2-business-card';
@@ -25,12 +25,12 @@ const SHARE: [string, string, string, LucideIcon, string][] = [
 const HELP: [string, string, string, LucideIcon, string][] = [
   ['Info Hub', 'Guides for life in Abu Dhabi', '/info', BookOpen, TEAL],
   ['NORKA help', 'ID card, insurance and pension', '/norka', Globe, RED],
+  ['Travel to Kerala', 'Baggage, gold and airports', '/travel', Plane, BLUE],
   ['Healthcare', 'Hospitals, clinics and doctors', '/healthcare', HeartPulse, RED],
   ['Associations', 'Kerala and Indian associations', '/associations', Flag, VIOLET],
   ['Rooms for rent', 'Rooms and bed spaces', '/rooms', BedDouble, GREEN],
   ['LLH Privilege Card', 'Free for members', '/adm-llh-privilege-card', IdCard, GOLD],
   ['Member offers', 'Discounts from companies', '/offers', Tag, GOLD],
-  ['Gallery', 'Photos of our community', '/gallery', Images, BLUE],
 ];
 const KIND: Record<FeedKind, { Icon: LucideIcon; tint: string; cta: string; many: string }> = {
   News: { Icon: Newspaper, tint: BLUE, cta: 'Read more', many: 'News' },
