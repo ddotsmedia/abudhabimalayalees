@@ -40,6 +40,7 @@ export async function GET() {
       link('Info Hub', '/info', 'Guides for newcomers and residents, with sources and the date last checked.'),
       link('NORKA help', '/norka', 'NORKA, welfare fund and legal aid with official links. In Malayalam.'),
       link('Associations', '/associations', 'Registered Indian associations in Abu Dhabi and Al Ain.'),
+      link('Become a discount partner', '/partners', 'How companies can give members and privilege card holders a discount, free.'),
       link('Member offers', '/offers', 'Discounts from local businesses for members.'),
       link('Rooms for rent', '/rooms', 'Checked by an admin before publishing.'),
       link('About', '/about'),

@@ -1,8 +1,8 @@
-import { ClipboardCheck, TicketPercent, BarChart3, Users, Building2, Briefcase, Images, CalendarDays, CreditCard, Tag, Newspaper, BookOpen, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, ScrollText, Mail, FileBarChart, Settings, IdCard, Download, WifiOff, LayoutDashboard, MessageSquareWarning, FileText, type LucideIcon } from 'lucide-react';
+import { Handshake, ClipboardCheck, TicketPercent, BarChart3, Users, Building2, Briefcase, Images, CalendarDays, CreditCard, Tag, Newspaper, BookOpen, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, ScrollText, Mail, FileBarChart, Settings, IdCard, Download, WifiOff, LayoutDashboard, MessageSquareWarning, FileText, type LucideIcon } from 'lucide-react';
 
 export type AdminNavGroup = 'Overview' | 'Registrations' | 'Community' | 'Content' | 'Tools' | 'Insights' | 'System';
 /** Which waiting count (adminDashboard.pending) the menu shows beside the item. */
-export type AdminPendingKey = 'group' | 'llh' | 'business' | 'verifications' | 'posts' | 'caseStudies';
+export type AdminPendingKey = 'group' | 'llh' | 'business' | 'verifications' | 'posts' | 'partners' | 'caseStudies';
 export type AdminNavItem = { label: string; href: string; icon: LucideIcon; group: AdminNavGroup; pending?: AdminPendingKey };
 
 // One list for the side menu and the search box, so the two cannot drift. Daily work comes first.
@@ -22,6 +22,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: 'Case Studies', href: '/admin/case-studies', icon: FileText, group: 'Community', pending: 'caseStudies' },
   { label: 'Jobs', href: '/admin/jobs', icon: Briefcase, group: 'Community' },
   { label: 'Classifieds', href: '/admin/classifieds', icon: Tag, group: 'Community' },
+  { label: 'Discount Partners', href: '/admin/partners', icon: Handshake, group: 'Community', pending: 'partners' },
   { label: 'Member Offers', href: '/admin/offers', icon: TicketPercent, group: 'Community' },
 
   { label: 'Events', href: '/admin/events', icon: CalendarDays, group: 'Content' },

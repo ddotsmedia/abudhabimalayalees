@@ -23,6 +23,7 @@ const NAV = [
 const MORE = [
   { label: 'LLH Privilege Card', href: '/adm-llh-privilege-card' },
   { label: 'Member offers', href: '/offers' },
+  { label: 'Discount partners', href: '/partners' },
   { label: 'NORKA help', href: '/norka' },
   { label: 'Rooms for rent', href: '/rooms' },
   { label: 'Associations', href: '/associations' },

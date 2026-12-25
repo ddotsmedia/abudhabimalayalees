@@ -15,6 +15,7 @@ import {
   jobs,
   llhRegistrations,
   members,
+  partnerRequests,
   posts,
   verificationRequests,
 } from '@/server/db/schema';
@@ -26,7 +27,7 @@ const total = async (q: Promise<{ n: number }[]>) => (await q)[0]?.n ?? 0;
 
 /** Everything waiting for an admin decision. Also feeds the numbers in the side menu. */
 async function getPending(db: typeof Db) {
-  const [group, llh, business, verifications, reviews, caseStudiesWaiting, postsWaiting] = await Promise.all([
+  const [group, llh, business, verifications, reviews, caseStudiesWaiting, postsWaiting, partners] = await Promise.all([
     total(db.select({ n: count() }).from(admGroupRegistrations).where(eq(admGroupRegistrations.status, 'pending'))),
     total(db.select({ n: count() }).from(llhRegistrations).where(eq(llhRegistrations.status, 'pending'))),
     // same rule as the "Awaiting review" filter on /admin/businesses
@@ -35,8 +36,9 @@ async function getPending(db: typeof Db) {
     total(db.select({ n: count() }).from(businessReviews).where(or(eq(businessReviews.moderationStatus, 'pending'), eq(businessReviews.moderationStatus, 'flagged')))),
     total(db.select({ n: count() }).from(caseStudies).where(eq(caseStudies.isPublished, false))),
     countWaitingPosts(db),
+    db.$count(partnerRequests, eq(partnerRequests.status, 'pending')),
   ]);
-  return { group, llh, business, verifications, reviews, caseStudies: caseStudiesWaiting, posts: postsWaiting };
+  return { group, llh, business, verifications, reviews, caseStudies: caseStudiesWaiting, posts: postsWaiting, partners };
 }
 
 export const adminDashboardRouter = createTRPCRouter({
