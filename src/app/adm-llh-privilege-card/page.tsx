@@ -27,15 +27,12 @@ export default function LlhRegistrationPage() {
         {/* Modern UI Redesign v2 (contact-number prompt) — a slim,
             page-local bar rather than a SiteHeader change, since that
             component is shared site-wide and this contact number is
-            specific to LLH registration. `wa.me/<digits>` matches every
-            other WhatsApp deep-link in this app (business-directory
-            contact-card.tsx, classifieds listing-qr-code.tsx, etc.). */}
+            specific to LLH registration. Calls only: the owner cannot
+            answer WhatsApp messages from everybody. */}
         <div className="border-b border-border bg-card px-4 py-2.5 sm:px-6">
           <div className="mx-auto flex w-full max-w-5xl justify-center sm:justify-end">
             <a
-              href={`https://wa.me/971509379212?text=${encodeURIComponent('Hi, I have a question about the LLH Privilege Card.')}`}
-              target="_blank"
-              rel="noopener noreferrer"
+              href="tel:+971509379212"
               className="flex min-h-11 items-center gap-1.5 text-sm font-medium text-[#0b4da2] hover:underline dark:text-[#7fb0f5]"
             >
               അന്വേഷണങ്ങൾക്ക്: 📞 +971 50 937 9212

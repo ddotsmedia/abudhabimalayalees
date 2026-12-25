@@ -154,7 +154,7 @@ export async function V2About() {
         <div className="flex flex-1 basis-[340px] flex-col gap-3.5 rounded-[20px] bg-v2-green p-8 text-white">
           <h2 className="v2-head text-[26px] font-bold">Talk to us</h2>
           <p className="leading-relaxed text-white">Need help settling in, a contact, or want to volunteer? Reach out and we’ll reply.</p>
-          {d.wa ? <a href={d.wa} target="_blank" rel="noopener noreferrer" className={`${btn} bg-white text-center text-v2-green`}>Message us on WhatsApp</a> : <Link href="/contact" className={`${btn} bg-white text-center text-v2-green`}>Contact us</Link>}
+          {d.wa ? <a href={d.wa} target="_blank" rel="noopener noreferrer" className={`${btn} bg-white text-center text-v2-green`}>Join our WhatsApp group</a> : <Link href="/contact" className={`${btn} bg-white text-center text-v2-green`}>Contact us</Link>}
           {(d.email || ABOUT.officeAddress) && (
             <div className="flex flex-col gap-1.5 border-t border-[#2e9a70] pt-2.5 text-sm text-white">
               {d.email && <a href={`mailto:${d.email}`} className="text-white underline">{d.email}</a>}

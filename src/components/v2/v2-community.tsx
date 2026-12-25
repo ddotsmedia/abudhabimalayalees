@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import {
   ArrowRight, BedDouble, BookOpen, BriefcaseBusiness, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Flag, Globe, Handshake, HeartPulse, IdCard, 
-  Lock, MessageCircle, MessagesSquare, Newspaper, Plane, Search, ShieldCheck, ShoppingBag, Store, UserPlus, type LucideIcon,
+  Lock, MessageCircle, MessagesSquare, Newspaper, Phone, Plane, Search, ShieldCheck, ShoppingBag, Store, UserPlus, type LucideIcon,
 } from 'lucide-react';
 import { FEED_KINDS, getCommunityData, parseMonth, specialDays, type FeedKind } from '@/components/v2/community-data';
 import { CAT_LABEL, initial } from '@/components/v2/v2-business-card';
@@ -20,7 +20,7 @@ const SHARE: [string, string, string, LucideIcon, string][] = [
   ['A room', 'A room or bed space for rent', '/classifieds/new?category=rooms', BedDouble, RED],
   ['An item', 'Something to sell or give', '/classifieds/new', ShoppingBag, BLUE],
   ['A business', 'Get found by the community', '/business-register', Store, GOLD],
-  ['News or an idea', 'Tell our team on WhatsApp', `https://wa.me/971558984588?text=${encodeURIComponent('Hello, I have news or an idea for the community page.')}`, MessageCircle, TEAL],
+  ['News or an idea', 'Call our team', 'tel:+971558984588', Phone, TEAL],
 ];
 const HELP: [string, string, string, LucideIcon, string][] = [
   ['Ask a question', 'Answers from our community', '/ask', MessagesSquare, BLUE],
@@ -110,6 +110,7 @@ function Tile({ item: [title, text, href, Icon, tint] }: { item: [string, string
     </>
   );
   const look = 'v2-card flex h-full flex-col gap-3 p-4 hover:border-v2-brand sm:flex-row sm:items-center';
+  if (href.startsWith('tel:')) return <a href={href} className={look}>{inside}</a>;
   return href.startsWith('http') ? <a href={href} target="_blank" rel="noopener noreferrer" className={look}>{inside}</a> : <Link href={href} className={look}>{inside}</Link>;
 }
 
