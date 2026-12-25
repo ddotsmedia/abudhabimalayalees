@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Pager } from '@/components/ui/pager';
 import { Search, MapPin } from 'lucide-react';
 import { getJobs, JOBS_PAGE, JOB_TYPES } from '@/components/v2/jobs-events-data';
 import { v2FontVars } from '@/components/v2/fonts';
@@ -94,11 +95,7 @@ export async function V2Jobs({ searchParams }: { searchParams: Record<string, st
           )}
 
           {pages > 1 && (
-            <nav aria-label="Pagination" className="mt-2 flex flex-wrap items-center justify-center gap-2">
-              {p.page > 1 && <Link href={qs({ ...p, page: p.page - 1 })} className={`${btn} border border-v2-line bg-white`}>← Previous</Link>}
-              <span className="px-3 text-sm text-v2-muted">Page {p.page} of {pages}</span>
-              {p.page < pages && <Link href={qs({ ...p, page: p.page + 1 })} className={`${btn} border border-v2-line bg-white`}>Next →</Link>}
-            </nav>
+            <Pager page={p.page} totalPages={pages} href={qs({ ...p, page: 1 })} className="mt-2" />
           )}
         </div>
 

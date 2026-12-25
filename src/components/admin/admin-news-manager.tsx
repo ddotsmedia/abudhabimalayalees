@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, type FormEvent } from 'react';
+import { Pager } from '@/components/ui/pager';
 import { Pencil, Trash2, Newspaper, Upload } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
@@ -266,19 +267,7 @@ export function AdminNewsManager() {
         </div>
       )}
 
-      {data && data.totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-3">
-          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-            Previous
-          </Button>
-          <span className="text-sm text-text-secondary">
-            Page {data.page} of {data.totalPages}
-          </span>
-          <Button variant="outline" disabled={page >= data.totalPages} onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}>
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} />}
 
       <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
         {editing && (

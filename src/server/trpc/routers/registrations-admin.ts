@@ -109,7 +109,7 @@ function after(k: Kind, id: string | undefined): SQL | undefined {
 
 export const registrationsAdminRouter = createTRPCRouter({
   list: adminProcedure
-    .input(filters.extend({ kind, status: status.optional(), page: z.number().int().min(1).default(1), oldestFirst: z.boolean().optional() }))
+    .input(filters.extend({ kind, status: status.optional(), page: z.number().int().min(1).default(1), pageSize: z.union([z.literal(25), z.literal(50), z.literal(100)]).default(PAGE_SIZE), oldestFirst: z.boolean().optional() }))
     .query(async ({ ctx, input }) => {
       const { table } = TABLES[input.kind];
       const { repeated, look } = checks(input.kind);
@@ -118,7 +118,7 @@ export const registrationsAdminRouter = createTRPCRouter({
       // The database's own clock, the same one that stamps each registration. Read before the list, so nobody unseen is included.
       const [{ asOf }] = await ctx.db.execute<{ asOf: string }>(sql`select localtimestamp::text as "asOf"`);
       const [items, groups] = await Promise.all([
-        people(ctx.db, input.kind, { where, oldestFirst: input.oldestFirst, limit: PAGE_SIZE, offset: (input.page - 1) * PAGE_SIZE }),
+        people(ctx.db, input.kind, { where, oldestFirst: input.oldestFirst, limit: input.pageSize, offset: (input.page - 1) * input.pageSize }),
         ctx.db.select({ status: table.status, look, repeated, n: sql<number>`count(*)::int` }).from(table).where(and(...conditions(input.kind, { ...input, check: undefined }))).groupBy(sql`1, 2, 3`),
       ]);
       const add = (keep: (g: (typeof groups)[number]) => boolean) => groups.filter(keep).reduce((n, g) => n + g.n, 0);
@@ -127,7 +127,7 @@ export const registrationsAdminRouter = createTRPCRouter({
       const counts = Object.fromEntries(LLH_STATUS_VALUES.map((s) => [s, add((g) => g.status === s && shown(g))])) as Record<Status, number>;
       const byCheck = { all: add(inList), ok: add((g) => inList(g) && !g.look), look: add((g) => inList(g) && g.look), repeated: add((g) => inList(g) && g.repeated) };
       const total = add((g) => inList(g) && shown(g));
-      return { items, counts, byCheck, total, asOf, totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+      return { items, counts, byCheck, total, asOf, totalPages: Math.max(1, Math.ceil(total / input.pageSize)) };
     }),
 
   /** The next waiting people, oldest first, for looking at one person at a time. */

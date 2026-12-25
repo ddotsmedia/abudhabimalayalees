@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import { ShieldCheck, FileText } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
@@ -80,19 +81,7 @@ export function AdminVaultAudit() {
         </div>
       )}
 
-      {data && data.totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-3">
-          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-            Previous
-          </Button>
-          <span className="text-sm text-text-secondary">
-            Page {data.page} of {data.totalPages}
-          </span>
-          <Button variant="outline" disabled={page >= data.totalPages} onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}>
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} />}
 
       <Dialog open={!!viewingLog} onOpenChange={(open) => !open && setViewingLog(null)}>
         {viewingLog && (

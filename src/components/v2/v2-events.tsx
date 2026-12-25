@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Pager } from '@/components/ui/pager';
 import { CalendarDays, MapPin } from 'lucide-react';
 import { getEvents, EVENT_CATS } from '@/components/v2/jobs-events-data';
 import { v2FontVars } from '@/components/v2/fonts';
@@ -94,11 +95,7 @@ export async function V2Events({ searchParams }: { searchParams: Record<string, 
           </div>
         )}
         {pages > 1 && (
-          <nav aria-label="Pagination" className="mt-6 flex flex-wrap items-center justify-center gap-2">
-            {d.page > 1 && <Link href={href(d.category, d.page - 1)} className={`${btn} border border-v2-line bg-white`}>← Previous</Link>}
-            <span className="px-3 text-sm text-v2-muted">Page {d.page} of {pages}</span>
-            {d.page < pages && <Link href={href(d.category, d.page + 1)} className={`${btn} border border-v2-line bg-white`}>Next →</Link>}
-          </nav>
+          <Pager page={d.page} totalPages={pages} href={href(d.category)} className="mt-6" />
         )}
       </section>
 

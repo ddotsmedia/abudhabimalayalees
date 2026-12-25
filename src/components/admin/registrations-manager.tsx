@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import { keepPreviousData } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Check as CheckIcon, ClipboardList, Search, Send, Trash2, Zap } from 'lucide-react';
@@ -38,6 +39,7 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
   const [open, setOpen] = useState<Open>(null);
   const [oldestFirst, setOldestFirst] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<25 | 50 | 100>(50);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   // A different list or filter starts at page 1 with nothing chosen, so nobody off screen is moved by accident.
   const restart = () => {
@@ -56,7 +58,7 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
   }, [searchInput, search]);
 
   const filters = { search: search || undefined, days: days || undefined, check: check || undefined };
-  const list = trpc.registrationsAdmin.list.useQuery({ kind, status: tab, page, oldestFirst, ...filters }, { placeholderData: keepPreviousData });
+  const list = trpc.registrationsAdmin.list.useQuery({ kind, status: tab, page, pageSize, oldestFirst, ...filters }, { placeholderData: keepPreviousData });
   const data = list.data;
   const refresh = () => {
     setChosen(new Set());
@@ -246,11 +248,15 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
         </ul>
       )}
 
-      {data && data.totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-3">
-          <Button variant="outline" className="min-h-11" disabled={page <= 1 || busy} onClick={() => { setPage(page - 1); setChosen(new Set()); }}>Previous</Button>
-          <span className="text-sm text-text-secondary">Page {page} of {data.totalPages}</span>
-          <Button variant="outline" className="min-h-11" disabled={page >= data.totalPages || busy} onClick={() => { setPage(page + 1); setChosen(new Set()); }}>Next</Button>
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={(n) => { setPage(n); setChosen(new Set()); }} disabled={busy} />}
+      {data && data.total > 25 && (
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-text-secondary">
+          <span>{((page - 1) * pageSize + 1).toLocaleString('en-US')} to {Math.min(page * pageSize, data.total).toLocaleString('en-US')} of {data.total.toLocaleString('en-US')}</span>
+          <label className="flex items-center gap-2">People on a page
+            <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value) as typeof pageSize); restart(); }} className="h-11 rounded-[10px] border border-border bg-card px-3 text-base text-foreground">
+              {[25, 50, 100].map((n) => <option key={n}>{n}</option>)}
+            </select>
+          </label>
         </div>
       )}
 
