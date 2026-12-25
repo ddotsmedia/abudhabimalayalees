@@ -2755,30 +2755,7 @@ export const businessesRouter = createTRPCRouter({
       // moderation approval — same posture as the notification below.
       if (reviewerMember) await checkFirstReviewAchievement(ctx.db, reviewerMember.id);
 
-      // Animations & Real-time Phase 1 — the one notification type the
-      // brief named that this app genuinely had no coverage for ("new
-      // review on business"). Fires on submission, not on approval —
-      // consistent with `profile_view`'s own "notify immediately on the
-      // real action" posture, and it avoids duplicating this same call
-      // across three separate places a review can become approved
-      // (this mutation's own auto-approve enqueue, the auto-approve
-      // worker, and admin.approveReview). Silently skipped if the owner
-      // never completed a member profile (business.ownerId with no
-      // matching members row) — there's nowhere to deliver it. See
-      // BLOCKERS.md #244.
-      if (business.ownerId) {
-        const [ownerMember] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, business.ownerId)).limit(1);
-        if (ownerMember) {
-          await sendNotification(ctx.db, {
-            memberId: ownerMember.id,
-            type: 'review',
-            actorName: reviewerUser.name,
-            title: `${reviewerUser.name} left a ${input.rating}-star review on ${business.name}`,
-            content: input.reviewText || null,
-            link: `/business-directory/${input.businessId}`,
-          });
-        }
-      }
+      // The owner is told only after an admin approves the review (see lib/review-notify.ts).
 
       return result;
     }),

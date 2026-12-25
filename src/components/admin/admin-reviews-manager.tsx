@@ -23,12 +23,18 @@ function riskColor(score: number) {
   return 'bg-success/15 text-success';
 }
 
+type Show = 'waiting' | 'approved' | 'rejected';
+const TABS: [Show, string][] = [['waiting', 'Waiting'], ['approved', 'On website'], ['rejected', 'Rejected']];
+
 export function AdminReviewsManager() {
   const utils = trpc.useUtils();
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const { data, isLoading } = trpc.admin.getModeratedReviews.useQuery({ page });
+  const [show, setShow] = useState<Show>('waiting');
+  const [sure, setSure] = useState<string | null>(null);
+
+  const { data, isLoading } = trpc.admin.getModeratedReviews.useQuery({ page, show });
 
   const invalidate = () => {
     utils.admin.getModeratedReviews.invalidate();
@@ -36,6 +42,7 @@ export function AdminReviewsManager() {
   };
   const approve = trpc.admin.approveReview.useMutation({ onSuccess: invalidate });
   const reject = trpc.admin.rejectReview.useMutation({ onSuccess: invalidate });
+  const remove = trpc.admin.deleteReview.useMutation({ onSuccess: invalidate });
 
   const toggle = (id: string) => {
     setSelected((prev) => {
@@ -66,8 +73,15 @@ export function AdminReviewsManager() {
     <div className="px-4 py-8 sm:px-6 sm:py-10">
       <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Review Moderation</h1>
       <p className="mt-1 text-sm text-text-secondary">
-        {data ? `${data.total} pending or flagged` : 'Loading...'} — sorted by risk score. A review is public only after an admin approves it.
+        {data ? `${data.total} ${show === 'waiting' ? 'waiting for you' : show === 'approved' ? 'on the website' : 'rejected'}` : 'Loading...'}. A review is public only after you approve it.
       </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {TABS.map(([key, label]) => (
+          <Button key={key} variant={show === key ? 'default' : 'outline'} aria-pressed={show === key} onClick={() => { setShow(key); setPage(1); setSelected(new Set()); setSure(null); }}>
+            {label}
+          </Button>
+        ))}
+      </div>
 
       {selected.size > 0 && (
         <div className="mt-4 flex items-center gap-2 rounded-lg border border-gold/40 bg-gold/10 p-3">
@@ -90,7 +104,7 @@ export function AdminReviewsManager() {
       ) : !data || data.items.length === 0 ? (
         <div className="mt-16 flex flex-col items-center gap-3 text-center">
           <MessageSquareWarning className="size-10 text-text-secondary" strokeWidth={1.5} />
-          <p className="text-text-secondary">Nothing needs moderation right now.</p>
+          <p className="text-text-secondary">{show === 'waiting' ? 'Nothing is waiting for you.' : 'No reviews here.'}</p>
         </div>
       ) : (
         <div className="mt-6 flex flex-col gap-2">
@@ -100,7 +114,7 @@ export function AdminReviewsManager() {
           </label>
 
           {data.items.map((r) => (
-            <div key={r.id} className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4">
+            <div key={r.id} data-testid="review-card" className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4">
               <div className="flex items-start gap-3">
                 <Checkbox checked={selected.has(r.id)} onCheckedChange={() => toggle(r.id)} className="mt-1" />
                 <div className="min-w-0 flex-1">
@@ -137,7 +151,17 @@ export function AdminReviewsManager() {
                   )}
                 </div>
               </div>
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-wrap justify-end gap-2">
+                {sure === r.id ? (
+                  <>
+                    <span className="self-center text-sm">Delete for good? This cannot be undone.</span>
+                    <Button size="sm" variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate({ id: r.id })}>Yes, delete</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setSure(null)}>Cancel</Button>
+                  </>
+                ) : (
+                  <Button size="sm" variant="ghost" className="text-error" onClick={() => setSure(r.id)}>Delete</Button>
+                )}
+                {r.moderationStatus !== 'approved' && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -147,6 +171,8 @@ export function AdminReviewsManager() {
                 >
                   Approve
                 </Button>
+                )}
+                {r.moderationStatus !== 'rejected' && (
                 <Button
                   size="sm"
                   variant="destructive"
@@ -156,8 +182,9 @@ export function AdminReviewsManager() {
                     reject.mutate({ id: r.id, notes: notes || undefined });
                   }}
                 >
-                  Reject
+                  {r.moderationStatus === 'approved' ? 'Take off website' : 'Reject'}
                 </Button>
+                )}
               </div>
             </div>
           ))}

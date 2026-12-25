@@ -1,3 +1,4 @@
+import { notifyOwnerOfReview } from '@/lib/review-notify';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, count, eq, desc, asc, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
@@ -1632,9 +1633,9 @@ export const adminRouter = createTRPCRouter({
   // action surface at the top of the page, same intent as Classifieds
   // Phase 9.3's admin risk-score sort.
   getModeratedReviews: adminProcedure
-    .input(z.object({ page: z.number().int().min(1).default(1) }))
+    .input(z.object({ page: z.number().int().min(1).default(1), show: z.enum(['waiting', 'approved', 'rejected']).default('waiting') }))
     .query(async ({ ctx, input }) => {
-      const where = or(eq(businessReviews.moderationStatus, 'pending'), eq(businessReviews.moderationStatus, 'flagged'));
+      const where = input.show === 'waiting' ? or(eq(businessReviews.moderationStatus, 'pending'), eq(businessReviews.moderationStatus, 'flagged')) : eq(businessReviews.moderationStatus, input.show);
 
       const [rows, totalRows] = await Promise.all([
         ctx.db
@@ -1670,14 +1671,23 @@ export const adminRouter = createTRPCRouter({
   approveReview: adminProcedure
     .input(z.object({ id: z.string().uuid(), notes: z.string().trim().max(1000).optional() }))
     .mutation(async ({ ctx, input }) => {
+      const [before] = await ctx.db.select({ status: businessReviews.moderationStatus }).from(businessReviews).where(eq(businessReviews.id, input.id)).limit(1);
       const [updated] = await ctx.db
         .update(businessReviews)
         .set({ moderationStatus: 'approved', moderationNotes: input.notes, reviewedByAdminId: ctx.userId, reviewedAt: new Date() })
         .where(eq(businessReviews.id, input.id))
         .returning();
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Review not found' });
+      if (before?.status !== 'approved') await notifyOwnerOfReview(ctx.db, input.id);
       return updated;
     }),
+
+  /** Removes a review for good, with its helpful votes. */
+  deleteReview: adminProcedure.input(z.object({ id: z.string().uuid() })).mutation(async ({ ctx, input }) => {
+    const [gone] = await ctx.db.delete(businessReviews).where(eq(businessReviews.id, input.id)).returning({ id: businessReviews.id });
+    if (!gone) throw new TRPCError({ code: 'NOT_FOUND', message: 'Review not found' });
+    return { ok: true as const };
+  }),
 
   rejectReview: adminProcedure
     .input(

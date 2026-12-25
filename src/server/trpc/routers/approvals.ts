@@ -8,6 +8,7 @@ import { contactDetails, topicOf } from '@/lib/ask-topics';
 import { noticeKind } from '@/lib/notice-kinds';
 import { indexJob } from '@/lib/algolia';
 import { invalidateCachePattern } from '@/lib/cache';
+import { notifyOwnerOfReview } from '@/lib/review-notify';
 import { sendNotification } from '@/lib/notifications';
 
 // Nothing a member posts is public before an admin approves it. This is the one list of what is waiting.
@@ -138,6 +139,7 @@ export const approvalsRouter = createTRPCRouter({
       } else {
         const [r] = await db.update(businessReviews).set({ moderationStatus: approve ? 'approved' : 'rejected', ...(note ? { moderationNotes: note } : {}), reviewedByAdminId: ctx.userId, reviewedAt: now }).where(and(eq(businessReviews.id, id), waiting.review())).returning({ owner: businessReviews.reviewerId });
         done = r && { owner: r.owner, title: 'your review' };
+        if (r && approve) await notifyOwnerOfReview(db, id);
       }
       if (!done) throw new TRPCError({ code: 'CONFLICT', message: 'This post is not waiting any more. Another admin may have checked it.' });
 
