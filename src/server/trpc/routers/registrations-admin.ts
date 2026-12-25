@@ -9,7 +9,7 @@ import { editCardOnly, editMember } from '@/server/member-edit';
 import { notifyRejected, rejectionMessage } from '@/server/rejection';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { parseMemberNo } from '@/lib/member-number';
-import { tallyAreas, tallyDistricts, tallyJobs } from '@/lib/registration-tally';
+import { AREA_NAMES, DISTRICT_NAMES, areaPattern, districtPattern, tallyAreas, tallyDistricts, tallyJobs } from '@/lib/registration-tally';
 
 // The waiting list and the other lists for both registrations: group members and the LLH card.
 const PAGE_SIZE = 50;
@@ -24,11 +24,28 @@ const kind = z.enum(['group', 'llh']);
 type Kind = z.infer<typeof kind>;
 const status = z.enum(LLH_STATUS_VALUES);
 type Status = z.infer<typeof status>;
+const text = z.string().trim().min(1).max(100);
+const memberNo = z.number().int().min(1).max(2 ** 31 - 1);
+const day = z.string().regex(/^\d{4}-\d\d-\d\d$/).refine((v) => !Number.isNaN(Date.parse(v)));
 const filters = z.object({
   search: z.string().trim().max(100).optional(),
   days: z.union([z.literal(1), z.literal(7), z.literal(30)]).optional(),
   /** ok: the automatic check found nothing. look: it found something. repeated: possible duplicates. */
   check: z.enum(['ok', 'look', 'repeated']).optional(),
+  // Advanced search. Everything that is filled in must fit.
+  name: text.optional(),
+  phone: z.string().trim().max(30).optional(),
+  memberFrom: memberNo.optional(),
+  memberTo: memberNo.optional(),
+  area: z.string().refine((v) => AREA_NAMES.includes(v)).optional(),
+  district: z.string().refine((v) => DISTRICT_NAMES.includes(v)).optional(),
+  place: text.optional(),
+  profession: text.optional(),
+  /** Group members: the LLH card with the same WhatsApp number. Card applicants: the membership. */
+  other: z.enum(['none', ...LLH_STATUS_VALUES]).optional(),
+  account: z.boolean().optional(),
+  from: day.optional(),
+  to: day.optional(),
 });
 const target = z.object({ kind, id: z.string().uuid() });
 
@@ -53,16 +70,55 @@ function checks(k: Kind) {
 }
 export type Issue = 'sameName' | 'samePhone' | 'name' | 'phone' | 'member';
 
+const like = (word: string) => `%${word.replace(/[\\%_]/g, '\\$&')}%`;
+/** The day in Abu Dhabi. */
+const dayOf = (at: SQL | (typeof TABLES)[Kind]['at']) => sql`((${at} at time zone current_setting('TimeZone')) at time zone 'Asia/Dubai')::date`;
+/** Something true for the group membership `m` of this person. */
+const ofMember = (k: Kind, test: SQL) => sql`exists (select 1 from adm_group_registrations m where m.id = ${col(k, k === 'group' ? 'id' : 'group_registration_id')} and ${test})`;
+/** "050 123 4567", "+971 50 123 4567", "00971501234567" and "4567" all find +971501234567. */
+function byPhone(k: Kind, typed: string): SQL | undefined {
+  const all = typed.replace(/\D/g, '');
+  const digits = all.replace(/^(00971|971|0)/, '') || all;
+  return digits ? ilike(TABLES[k].table.whatsappNumber, `%${digits}%`) : undefined;
+}
+
 function conditions(k: Kind, f: z.infer<typeof filters>): SQL[] {
   const { table, at } = TABLES[k];
   const out: SQL[] = [];
   if (f.search) {
-    const term = `%${f.search.replace(/[\\%_]/g, '\\$&')}%`;
-    const no = parseMemberNo(f.search);
-    const byNumber = no && no < 2 ** 31 ? sql`${k === 'group' ? admGroupRegistrations.id : llhRegistrations.groupRegistrationId} in (select id from adm_group_registrations where member_no = ${no})` : undefined;
-    out.push(or(ilike(table.fullName, term), ilike(table.whatsappNumber, term), ilike(table.uaeLocation, term), ilike(table.keralaLocation, term), byNumber)!);
+    // "050 123 4567" and "ADM 12" belong together; other words may each be found in a different place ("Sherin Musaffah").
+    const whole = parseMemberNo(f.search) || !/[^\d\s+()-]/.test(f.search);
+    for (const word of whole ? [f.search] : f.search.split(/[\s,]+/).filter(Boolean)) {
+      const no = parseMemberNo(word);
+      out.push(or(
+        ilike(table.fullName, like(word)), ilike(table.uaeLocation, like(word)), ilike(table.keralaLocation, like(word)), ofMember(k, sql`m.profession ilike ${like(word)}`),
+        /[^\d\s+()-]/.test(word) ? undefined : byPhone(k, word),
+        no && no < 2 ** 31 ? ofMember(k, sql`m.member_no = ${no}`) : undefined
+      )!);
+    }
   }
   if (f.days) out.push(sql`${at} >= localtimestamp - make_interval(days => ${f.days}::int)`);
+  if (f.name) for (const word of f.name.split(/\s+/)) out.push(ilike(table.fullName, like(word)));
+  if (f.phone) out.push(byPhone(k, f.phone) ?? sql`false`);
+  if (f.memberFrom) out.push(ofMember(k, sql`m.member_no >= ${f.memberFrom}`));
+  if (f.memberTo) out.push(ofMember(k, sql`m.member_no <= ${f.memberTo}`));
+  if (f.place) out.push(or(ilike(table.uaeLocation, like(f.place)), ilike(table.keralaLocation, like(f.place)))!);
+  if (f.profession) out.push(ofMember(k, sql`m.profession ilike ${like(f.profession)}`));
+  const area = f.area && areaPattern(f.area);
+  if (area) out.push(sql`(${table.uaeLocation} ~* ${area.is}${area.not ? sql` and ${table.uaeLocation} !~* ${area.not}` : sql``})`);
+  const district = f.district && districtPattern(f.district);
+  if (district) {
+    const last = sql`regexp_replace(${table.keralaLocation}, '^.*,', '')`;
+    out.push(sql`(${last} ~* ${district.is} or (${last} !~* ${district.any} and ${table.keralaLocation} ~* ${district.is}))`);
+  }
+  if (f.other) {
+    const wanted = f.other === 'none' ? sql`` : sql` and x.status::text = ${f.other}`;
+    const found = k === 'group' ? sql`exists (select 1 from llh_registrations x where x.whatsapp_number = ${col(k, 'whatsapp_number')}${wanted})` : sql`exists (select 1 from adm_group_registrations x where x.id = ${col(k, 'group_registration_id')}${wanted})`;
+    out.push(f.other === 'none' ? sql`not ${found}` : found);
+  }
+  if (f.account !== undefined) out.push(f.account ? ofMember(k, sql`m.user_id is not null`) : sql`not ${ofMember(k, sql`m.user_id is not null`)}`);
+  if (f.from) out.push(sql`${dayOf(at)} >= ${f.from}::date`);
+  if (f.to) out.push(sql`${dayOf(at)} <= ${f.to}::date`);
   if (f.check === 'repeated') out.push(checks(k).repeated);
   if (f.check === 'look') out.push(checks(k).look);
   if (f.check === 'ok') out.push(sql`not ${checks(k).look}`);
@@ -180,7 +236,7 @@ export const registrationsAdminRouter = createTRPCRouter({
   progress: adminProcedure.input(z.object({ kind })).query(async ({ ctx, input: { kind: k } }) => {
     const { table, at } = TABLES[k];
     const today = sql`(now() at time zone 'Asia/Dubai')::date`;
-    const day = sql`((${at} at time zone current_setting('TimeZone')) at time zone 'Asia/Dubai')::date`;
+    const day = dayOf(at);
     const [[n], [approved], perDay, places] = await Promise.all([
       ctx.db.select({ total: sql<number>`count(*)::int`, waiting: sql<number>`(count(*) filter (where ${table.status} = 'pending'))::int`, newToday: sql<number>`(count(*) filter (where ${day} = ${today}))::int` }).from(table),
       ctx.db.select({ n: sql<number>`count(distinct ${registrationEvents.registrationId})::int` }).from(registrationEvents).innerJoin(table, eq(table.id, registrationEvents.registrationId)).where(and(eq(registrationEvents.kind, k), eq(registrationEvents.action, 'completed'), eq(table.status, 'completed'), sql`(${registrationEvents.createdAt} at time zone 'Asia/Dubai')::date = ${today}`)),

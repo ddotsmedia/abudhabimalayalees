@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pager } from '@/components/ui/pager';
 import { keepPreviousData } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Check as CheckIcon, ClipboardList, Search, Send, Trash2, Zap } from 'lucide-react';
+import { Check as CheckIcon, ClipboardList, Search, Send, SlidersHorizontal, Trash2, X, Zap } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { formatMemberNo } from '@/lib/member-number';
 import { Input } from '@/components/ui/input';
@@ -17,6 +17,7 @@ import { QuickReview } from './registrations/quick-review';
 import { MessageList } from './registrations/message-list';
 import { Compare } from './registrations/compare';
 import { Details } from './registrations/details';
+import { AdvancedSearch, CHIP_LABEL, chipText, type Advanced } from './registrations/advanced-search';
 import { Progress } from './registrations/progress';
 
 type Check = '' | 'ok' | 'look' | 'repeated';
@@ -35,6 +36,8 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [days, setDays] = useState<0 | 1 | 7 | 30>(0);
+  const [advanced, setAdvanced] = useState<Advanced>({});
+  const [panel, setPanel] = useState(false);
   const [check, setCheck] = useState<Check>('');
   const [open, setOpen] = useState<Open>(null);
   const [oldestFirst, setOldestFirst] = useState(false);
@@ -57,7 +60,8 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
     return () => clearTimeout(id);
   }, [searchInput, search]);
 
-  const filters = { search: search || undefined, days: days || undefined, check: check || undefined };
+  const filters = { search: search || undefined, days: days || undefined, check: check || undefined, ...advanced };
+  const used = Object.keys(advanced) as (keyof Advanced)[];
   const list = trpc.registrationsAdmin.list.useQuery({ kind, status: tab, page, pageSize, oldestFirst, ...filters }, { placeholderData: keepPreviousData });
   const data = list.data;
   const refresh = () => {
@@ -96,7 +100,7 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
   const items = data?.items ?? [];
   const allOnPage = items.length > 0 && items.every((r) => chosen.has(r.id));
   const others = TABS.filter((t) => t.key !== tab);
-  const filtered = !!(search || days || check);
+  const filtered = !!(search || days || check || used.length);
 
   return (
     <div className="px-4 py-8 sm:px-6 sm:py-10">
@@ -127,9 +131,9 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
       </div>
 
       <div className="mt-4 flex flex-wrap gap-3">
-        <div className="relative w-full sm:w-80">
+        <div className="relative w-full sm:w-96">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-secondary" />
-          <Input type="search" aria-label="Search" placeholder="Name, WhatsApp, place or ADM number..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} className="h-11 rounded-lg bg-card pl-9 text-sm" />
+          <Input type="search" aria-label="Search" placeholder="Name, number, place, job or ADM number" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} className="h-11 rounded-lg bg-card pl-9 text-base" />
         </div>
         <select aria-label="Registered" value={days} onChange={(e) => { setDays(Number(e.target.value) as typeof days); restart(); }} className={SELECT}>
           <option value={0}>Any date</option>
@@ -141,7 +145,17 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
           <option value="new">Newest first</option>
           <option value="old">Oldest first</option>
         </select>
+        <Button type="button" variant="outline" className="min-h-11" aria-expanded={panel} aria-controls="advanced-search" onClick={() => setPanel(!panel)}><SlidersHorizontal className="size-4" /> Advanced search{used.length ? ` (${used.length})` : ''}</Button>
       </div>
+      {panel && <AdvancedSearch key={JSON.stringify(advanced)} kind={kind} value={advanced} onSearch={(v) => { setAdvanced(v); restart(); }} />}
+      {used.length > 0 && (
+        <ul aria-label="Search in use" className="mt-3 flex flex-wrap items-center gap-2">
+          {used.map((k) => (
+            <li key={k}><button type="button" onClick={() => { setAdvanced(Object.fromEntries(Object.entries(advanced).filter(([x]) => x !== k))); restart(); }} aria-label={`Remove ${CHIP_LABEL[k]}`} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#e6eeff] px-4 text-sm font-medium text-[#1f4fd8]"><span>{CHIP_LABEL[k]}: <b>{chipText(k, advanced)}</b></span><X className="size-4" aria-hidden="true" /></button></li>
+          ))}
+          <li><button type="button" onClick={() => { setAdvanced({}); restart(); }} className="min-h-11 px-2 text-sm font-semibold text-[#1f4fd8] underline">Clear all</button></li>
+        </ul>
+      )}
 
       {(tab === 'pending' || tab === 'contacted') && (
         <div role="group" aria-label="Automatic check" className="mt-3 flex flex-wrap gap-2">
@@ -194,6 +208,12 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
         <div className="mt-16 flex flex-col items-center gap-3 text-center">
           <ClipboardList className="size-10 text-text-secondary" strokeWidth={1.5} />
           <p className="text-text-secondary">{filtered ? 'Nobody matches.' : tab === 'pending' ? 'Nobody is waiting.' : `Nobody in ${LABEL[tab]}.`}</p>
+          {/* The person is often in another list. */}
+          {filtered && others.some((t) => data.counts[t.key] > 0) && (
+            <div className="flex flex-wrap justify-center gap-2">
+              {others.filter((t) => data.counts[t.key] > 0).map((t) => <Button key={t.key} variant="outline" className="min-h-11" onClick={() => { setTab(t.key); restart(); }}>Found in {t.label}: {data.counts[t.key]}</Button>)}
+            </div>
+          )}
         </div>
       ) : (
         <ul className={`mt-3 flex flex-col gap-2 ${list.isPlaceholderData ? 'opacity-60' : ''}`}>
