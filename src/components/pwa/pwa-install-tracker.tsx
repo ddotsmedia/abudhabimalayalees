@@ -86,7 +86,7 @@ export function PwaInstallTracker() {
   if (!deferredPrompt || dismissed || pathname?.startsWith('/admin')) return null;
 
   return (
-    <div className="fixed inset-x-4 bottom-4 z-50 flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 shadow-lg sm:inset-x-auto sm:right-4 sm:max-w-sm">
+    <div className="fixed inset-x-4 bottom-[calc(1rem+var(--bottom-bar))] z-50 flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 shadow-lg sm:inset-x-auto sm:right-4 sm:max-w-sm">
       <div className="flex items-center gap-2.5">
         <Download className="size-5 shrink-0 text-gold" />
         <p className="text-sm text-foreground">Install Abudhabi Malayalees for quicker access and offline support.</p>

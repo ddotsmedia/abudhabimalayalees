@@ -16,6 +16,8 @@
 // continues that same flex chain instead of introducing a plain block
 // box between them, which would have silently broken the sticky footer
 // on every page. See BLOCKERS.md #244.
+// The fade must not use `transform`: a transformed wrapper moves every
+// `position: fixed` element inside it (the phone bottom bar) while it runs.
 export default function RootTemplate({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-1 flex-col animate-in fade-in slide-in-from-bottom-1 duration-300 ease-out">{children}</div>;
+  return <div className="flex flex-1 flex-col page-fade">{children}</div>;
 }

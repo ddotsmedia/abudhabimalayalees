@@ -700,7 +700,7 @@ export function AdvancedSearchBrowser() {
           that same feature -- select while browsing, instead of
           picking from a single business's own "Compare" dialog. */}
       {compareMode && compareIds.length > 0 && (
-        <div className="fixed inset-x-4 bottom-4 z-20 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border bg-card p-3 shadow-lg sm:inset-x-auto sm:right-6" style={{ borderColor: TEAL }}>
+        <div className="fixed inset-x-4 bottom-[calc(1rem+var(--bottom-bar))] z-20 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border bg-card p-3 shadow-lg sm:inset-x-auto sm:right-6" style={{ borderColor: TEAL }}>
           <div className="flex items-center gap-1.5 text-sm text-foreground">
             <Layers className="size-4" style={{ color: TEAL }} />
             {compareIds.length} selected

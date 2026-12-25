@@ -17,7 +17,7 @@ for (const c of CASES) {
     const page = await ctx.newPage();
     await page.setViewportSize({ width: c.width, height: 844 });
     await page.goto(BASE + c.path, { waitUntil: 'networkidle' });
-    if (c.width < 1024 && !c.path.startsWith('/admin')) await page.getByRole('button', { name: 'Open menu' }).click();
+    if (c.width < 1024 && !c.path.startsWith('/admin')) await page.getByRole('button', { name: 'All pages' }).click();
     else await page.getByRole('button', { name: /account/i }).click();
     const out = page.getByRole('button', { name: 'Sign out' }).or(page.getByRole('menuitem', { name: 'Sign out' }));
     await expect(out).toBeVisible();
