@@ -107,6 +107,8 @@ export function AdminInfoManager() {
   });
 
   const refresh = () => utils.info.adminList.invalidate();
+  const starter = trpc.info.adminStarterLeft.useQuery();
+  const addStarter = trpc.info.adminAddStarter.useMutation({ onSuccess: () => { setStatus('pending_review'); setPage(1); void utils.info.invalidate(); }, onError: (err) => setError(err.message) });
   const onError = (err: { message: string }) => setError(err.message);
   const onDone = () => {
     setError(null);
@@ -196,9 +198,12 @@ export function AdminInfoManager() {
             {data ? `${data.total} guides` : 'Loading...'} — only published guides appear on /info.
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        {!!starter.data && <Button variant="outline" disabled={addStarter.isPending} onClick={() => addStarter.mutate()}>Add {starter.data} ready guides for checking</Button>}
         <Button onClick={openNew} className="bg-gold text-gold-foreground hover:bg-gold/85">
           New guide
         </Button>
+        </div>
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">

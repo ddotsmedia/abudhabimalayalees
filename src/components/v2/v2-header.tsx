@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BedDouble, BriefcaseBusiness, CalendarDays, Flag, Globe, Handshake, Heart, HeartPulse, House, IdCard, Images, Info, LayoutGrid,
-  LogOut, Mail, MessageCircle, Newspaper, Search, ShoppingBag, Store, Tag, Users, X, type LucideIcon,
+  LogOut, Mail, MessageCircle, Newspaper, Plane, Search, ShoppingBag, Store, Tag, Users, X, type LucideIcon,
 } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { AccountMenu, accountLinks, useSignOut } from '@/components/auth/account-menu';
@@ -41,6 +41,7 @@ const GROUPS: { label: string; tone: string; items: { label: string; href: strin
     { label: 'Healthcare', href: '/healthcare', icon: HeartPulse },
     { label: 'NORKA help', href: '/norka', icon: Globe },
     { label: 'Info Hub', href: '/info', icon: Info },
+    { label: 'Travel to Kerala', href: '/travel', icon: Plane },
   ] },
   { label: 'Member benefits', tone: 'bg-[#fff3d1] text-[#7a5200]', items: [
     { label: 'LLH Privilege Card', href: '/adm-llh-privilege-card', icon: IdCard },
