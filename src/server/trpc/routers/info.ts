@@ -1,3 +1,4 @@
+import { submitToIndexNow } from '@/lib/indexnow';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, count, desc, eq, ilike, inArray, lt, ne, or, sql } from 'drizzle-orm';
@@ -347,6 +348,7 @@ export const infoRouter = createTRPCRouter({
       })
       .where(eq(infoArticles.id, input.id))
       .returning();
+    if (published) void submitToIndexNow([`/info/${published.category}/${published.slug}`, '/info']);
     return published;
   }),
 

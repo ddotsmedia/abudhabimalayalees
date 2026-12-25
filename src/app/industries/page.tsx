@@ -10,6 +10,8 @@ export const metadata = pageMetadata({
   title: 'Businesses by Industry',
   description: 'Browse Malayalee-owned businesses in the UAE by industry.',
   path: '/industries',
+  // Kept out of search until the industry pages have businesses to show.
+  noindex: true,
 });
 
 // Business Directory Phase 10.4 task 4 -- "/industries (list all)."

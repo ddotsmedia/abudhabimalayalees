@@ -6,7 +6,7 @@ import { GalleryBrowser } from '@/components/gallery/gallery-browser';
 
 export const metadata = pageMetadata({
   title: 'Community Gallery',
-  description: 'Photos from Abudhabi Malayalees community events and celebrations.',
+  description: 'Photos from Malayalee community events and celebrations in Abu Dhabi: Onam, cultural programmes and get-togethers of Abudhabi Malayalees.',
   path: '/gallery',
 });
 

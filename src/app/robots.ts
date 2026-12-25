@@ -44,7 +44,6 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: '*',
         allow: '/',
         disallow: PRIVATE,
-        crawlDelay: 1,
       },
       { userAgent: AI_CRAWLERS, allow: '/', disallow: PRIVATE },
       { userAgent: 'MJ12bot', disallow: '/' },
