@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { IdCard, Bell, ChevronDown, LayoutDashboard, LogOut, Settings, ShieldCheck, User, type LucideIcon } from 'lucide-react';
+import { IdCard, Bell, Building2, ChevronDown, LayoutDashboard, LogOut, Settings, ShieldCheck, User, type LucideIcon } from 'lucide-react';
 import { forgetMember } from '@/lib/member-number';
 import { authClient } from '@/lib/auth-client';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -11,6 +11,7 @@ const LINKS: { label: string; href: string; icon: LucideIcon; adminOnly?: boolea
   { label: 'Admin panel', href: '/admin', icon: Settings, adminOnly: true },
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { label: 'My membership card', href: '/my-card', icon: IdCard },
+  { label: 'My organisation', href: '/register-organisation', icon: Building2 },
   { label: 'Profile', href: '/profile', icon: User },
   { label: 'Notifications', href: '/notifications', icon: Bell },
   { label: 'Document Vault', href: '/profile/vault', icon: ShieldCheck },

@@ -37,6 +37,7 @@ import {
   // Algolia Search Engine (BLOCKERS.md #248) -- the new cross-entity
   // search analytics log, for getSearchAnalyticsSummary below.
   searchAnalyticsLog,
+  organisations,
 } from '@/server/db/schema';
 import { CITATION_STATUS_VALUES } from '@/server/db/schema/business-citations';
 import {
@@ -1322,9 +1323,7 @@ export const adminRouter = createTRPCRouter({
       liveChecks.push({ type: 'JobPosting', page: '/jobs/[id]', sampleAvailable: false, valid: false, errors: [] });
     }
 
-    // SEO Phase 7.5 — Event. Same real `organizerName` left-join
-    // `events.getById` itself now performs (see events.ts), not a
-    // fabricated/omitted stand-in.
+    // SEO Phase 7.5 — Event. `organizerName` is the approved organisation, as in `events.getById`.
     const [sampleEvent] = await ctx.db
       .select({
         id: events.id,
@@ -1338,10 +1337,10 @@ export const adminRouter = createTRPCRouter({
         city: events.city,
         country: events.country,
         virtualLink: events.virtualLink,
-        organizerName: user.name,
+        organizerName: organisations.name,
       })
       .from(events)
-      .leftJoin(user, eq(user.id, events.organizerId))
+      .leftJoin(organisations, and(eq(organisations.id, events.organisationId), eq(organisations.status, 'approved')))
       .limit(1);
     if (sampleEvent) {
       const result = safeBuildSchema(() => buildEventSchema(sampleEvent as unknown as EventDetail, null));

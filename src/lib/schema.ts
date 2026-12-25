@@ -847,17 +847,8 @@ export function buildJobPostingSchema(job: JobDetail): Record<string, unknown> {
 //   classifieds' `UAE_AREA_COORDINATES` does) isn't attempted since
 //   `city` here is free text, not a closed enum with a known centroid
 //   table. See BLOCKERS.md #239.
-// - organizer: `event.organizerName` — a real join onto the real
-//   `user.name` behind this event's own `organizerId` (this phase's own
-//   additive field, see events.ts's `getById` comment) — the actual
-//   person who created the event, not a fabricated stand-in for "Abu
-//   Dhabi Malayalees" (the site itself did not organize any given
-//   member-submitted community event; attributing it to the site would
-//   misrepresent a real fact this app already tracks correctly via
-//   `organizerId`). Omitted only in the should-never-happen case the
-//   join comes back null (a live event's `organizerId` FK is
-//   `notNull`+cascade-on-delete, so its referenced user row always
-//   exists for any row this builder ever sees).
+// - organizer: the approved organisation that posted the event. Left out
+//   for an event from a single member: members' names are never public.
 // - aggregateRating: deliberately NOT attempted. Checked directly: no
 //   event-review/rating table or feature exists anywhere in this
 //   codebase (unlike businesses' `business_reviews` or classifieds'
@@ -912,7 +903,7 @@ export function buildEventSchema(event: EventDetail, image: OgImage | null): Rec
   }
 
   if (event.organizerName) {
-    schema.organizer = { '@type': 'Person', name: event.organizerName };
+    schema.organizer = { '@type': 'Organization', name: event.organizerName };
   }
 
   return schema;

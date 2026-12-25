@@ -1,10 +1,13 @@
 import { pgTable, uuid, varchar, text, timestamp, integer, boolean, numeric } from 'drizzle-orm/pg-core';
 import { user } from './auth';
+import { organisations } from './organisations';
 import { eventCategoryEnum, eventTypeEnum, eventStatusEnum } from './enums';
 
 export const events = pgTable('events', {
   id: uuid('id').primaryKey().defaultRandom(),
   organizerId: text('organizer_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  /** Set when an approved organisation posted it. */
+  organisationId: uuid('organisation_id').references(() => organisations.id, { onDelete: 'set null' }),
   title: varchar('title', { length: 255 }).notNull(),
   slug: varchar('slug', { length: 255 }).notNull().unique(),
   description: text('description').notNull(),

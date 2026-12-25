@@ -1,6 +1,6 @@
 import { and, count, desc, eq, gt, gte, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/server/db';
-import { jobs, events } from '@/server/db/schema';
+import { jobs, events, organisations } from '@/server/db/schema';
 import { getSetting } from '@/lib/settings';
 
 const one = (sp: Record<string, string | string[] | undefined>, k: string) => (Array.isArray(sp[k]) ? (sp[k] as string[])[0] : (sp[k] as string | undefined))?.trim() || undefined;
@@ -52,11 +52,12 @@ export async function getEvents(sp: Record<string, string | string[] | undefined
   const now = new Date();
   const base = and(eq(events.status, 'published'), gte(events.endDate, now));
   const where = category ? and(base, eq(events.category, category)) : base;
-  const cols = { id: events.id, title: events.title, category: events.category, startDate: events.startDate, endDate: events.endDate, venue: events.venue, city: events.city, isFree: events.isFree, priceAmount: events.priceAmount, priceCurrency: events.priceCurrency, tags: events.tags, eventType: events.eventType };
+  const cols = { id: events.id, title: events.title, category: events.category, startDate: events.startDate, endDate: events.endDate, venue: events.venue, city: events.city, isFree: events.isFree, priceAmount: events.priceAmount, priceCurrency: events.priceCurrency, tags: events.tags, eventType: events.eventType, organisation: organisations.name };
+  const by = and(eq(organisations.id, events.organisationId), eq(organisations.status, 'approved'));
   const [[{ total }], rows, [featured], catCounts] = await Promise.all([
     db.select({ total: count() }).from(events).where(where),
-    db.select(cols).from(events).where(where).orderBy(events.startDate).limit(9).offset((page - 1) * 9),
-    db.select(cols).from(events).where(base).orderBy(events.startDate).limit(1),
+    db.select(cols).from(events).leftJoin(organisations, by).where(where).orderBy(events.startDate).limit(9).offset((page - 1) * 9),
+    db.select(cols).from(events).leftJoin(organisations, by).where(base).orderBy(events.startDate).limit(1),
     db.select({ category: events.category, n: count() }).from(events).where(base).groupBy(events.category),
   ]);
   return { category, page, total, rows, featured: featured ?? null, catCounts };

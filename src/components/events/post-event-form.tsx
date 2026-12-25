@@ -25,11 +25,12 @@ export function validateEventDates(startDate: string, endDate: string): string |
   return null;
 }
 
-export function PostEventForm() {
+export function PostEventForm({ organisation }: { organisation?: string }) {
   const router = useRouter();
   const createEvent = trpc.events.create.useMutation();
   const [formError, setFormError] = useState<string | null>(null);
 
+  const [asOrganisation, setAsOrganisation] = useState(!!organisation);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<(typeof CATEGORY_VALUES)[number]>('other');
@@ -66,6 +67,7 @@ export function PostEventForm() {
         venue: venue.trim() || undefined,
         city: city.trim() || undefined,
         isFree,
+        asOrganisation,
         priceAmount: !isFree && priceAmount ? Number(priceAmount) : undefined,
       });
       router.push(`/events?submitted=${encodeURIComponent(result.id)}`);
@@ -80,6 +82,12 @@ export function PostEventForm() {
         <p role="alert" className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
           {formError}
         </p>
+      )}
+
+      {organisation && (
+        <label className="flex items-start gap-3 rounded-xl bg-[#e6eeff] p-4 font-medium">
+          <input type="checkbox" checked={asOrganisation} onChange={(e) => setAsOrganisation(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[#1f4fd8]" /> Post this event in the name of {organisation}
+        </label>
       )}
 
       <div className="flex flex-col gap-1.5">

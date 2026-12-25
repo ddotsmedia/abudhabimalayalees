@@ -58,6 +58,7 @@ export async function V2Events({ searchParams }: { searchParams: Record<string, 
           </article>
         )}
 
+        {searchParams.submitted && <p role="status" className="mt-6 rounded-xl bg-v2-green-tint p-4 font-semibold text-v2-green">Thank you. We have your event. It appears here after our team has checked it.</p>}
         <div role="group" aria-label="Filter events" className="mt-6 flex flex-wrap gap-2">
           <Link href={href()} aria-current={!d.category ? "true" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ${!d.category ? 'bg-v2-ink text-white' : 'border border-v2-line bg-white'}`}>All{allN > 0 ? ` (${allN})` : ''}</Link>
           {EVENT_CATS.filter((c) => n.get(c)).map((c) => (
@@ -83,6 +84,7 @@ export async function V2Events({ searchParams }: { searchParams: Record<string, 
                 </div>
                 <div className="flex flex-1 flex-col gap-1.5 p-5">
                   <h3 className="v2-head text-lg font-bold">{e.title}</h3>
+                  {e.organisation && <span className="text-sm font-semibold text-[#4a3d8f]">By {e.organisation}</span>}
                   <span className="text-sm text-v2-muted">{[e.venue ?? e.city, f.time.format(e.startDate)].filter(Boolean).join(' · ')}</span>
                   {price(e) && <span className="text-sm font-semibold text-v2-green">{price(e)}</span>}
                   <Link href={`/events/${e.id}`} className="mt-auto inline-flex min-h-11 items-center font-semibold text-v2-brand">View details →</Link>
@@ -104,7 +106,8 @@ export async function V2Events({ searchParams }: { searchParams: Record<string, 
         <div className="v2-card flex flex-wrap items-center gap-5 p-7">
           <span aria-hidden="true" className="grid size-14 place-items-center rounded-2xl bg-[#E6F0FF] text-v2-brand"><CalendarDays className="size-7" /></span>
           <div className="flex-1 basis-[260px]"><h2 className="v2-head text-xl font-bold">Organising something for the community?</h2><p className="mt-1 text-v2-muted">List your association meeting, cultural programme or workshop. Free, and reviewed within a day.</p></div>
-          <Link href="/contact" className={`${btn} bg-v2-brand text-white hover:bg-v2-brand-hover`}>Submit an event</Link>
+          <Link href="/register-organisation" className={`${btn} border border-v2-line bg-white`}>Register your organisation</Link>
+          <Link href="/events/new" className={`${btn} bg-v2-brand text-white hover:bg-v2-brand-hover`}>Submit an event</Link>
         </div>
       </section>
     </main>
