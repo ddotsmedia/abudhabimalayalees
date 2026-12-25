@@ -4,11 +4,9 @@ import { useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { Tag, Briefcase, User, ExternalLink, Heart, BarChart3, MessageCircle, Receipt, CalendarCheck, FileText, Sparkles, Building2 } from 'lucide-react';
-import { authClient } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { MembershipNumberSection } from '@/components/profile/membership-number';
 import { MyClassifiedsSection } from '@/components/dashboard/my-classifieds-section';
 import { MyJobsSection } from '@/components/dashboard/my-jobs-section';
 import { MyFavoritesSection } from '@/components/dashboard/my-favorites-section';
@@ -47,7 +45,6 @@ const SECTIONS = [
 ];
 
 export function DashboardView() {
-  const { data: session } = authClient.useSession();
   const [active, setActive] = useState<(typeof SECTIONS)[number]['key']>('classifieds');
   // Expose Business Registration — every signed-in dashboard visitor has
   // already completed the professional registration wizard (that's the
@@ -65,9 +62,9 @@ export function DashboardView() {
       <AchievementConfetti />
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">My Dashboard</h1>
+          <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">More tools</h1>
           <p className="mt-1 text-text-secondary">
-            {session?.user?.name || session?.user?.email} — everything you&apos;ve posted, in one place.
+            Sales, bookings, statistics and saved things. <Link href="/dashboard" className="font-semibold text-[#1f4fd8] underline">Back to my page</Link>
           </p>
         </div>
         {/* Business Directory Phase 2.3 task 5's own literal
@@ -104,7 +101,6 @@ export function DashboardView() {
       </div>
 
       <div className="mt-6 space-y-4">
-        <MembershipNumberSection />
         <CompletionProgressSection />
       </div>
 
