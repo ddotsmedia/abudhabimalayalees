@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BedDouble, BriefcaseBusiness, CalendarDays, Flag, Globe, Handshake, Heart, HeartPulse, House, IdCard, Images, Info, LayoutGrid,
-  LogOut, Mail, MessageCircle, Newspaper, Plane, Search, ShoppingBag, Store, Users, X, MessagesSquare, type LucideIcon,
+  LogOut, Mail, Phone, Newspaper, Plane, Search, ShoppingBag, Store, Users, X, MessagesSquare, type LucideIcon,
 } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { AccountMenu, accountLinks, useSignOut } from '@/components/auth/account-menu';
@@ -167,12 +167,10 @@ export function V2Header() {
     <header className={`${v2FontVars} relative border-b border-v2-line bg-white text-v2-ink`}>
       <div className="bg-[#0b6b3a] text-white">
         <a
-          href="https://wa.me/971558984588"
-          target="_blank"
-          rel="noopener noreferrer"
+          href="tel:+971558984588"
           className="mx-auto flex min-h-11 w-fit items-center justify-center gap-2 px-4 text-[15px] font-semibold hover:underline"
         >
-          <MessageCircle className="size-[18px]" aria-hidden="true" /> WhatsApp: +971 55 898 4588
+          <Phone className="size-[18px]" aria-hidden="true" /> Call: +971 55 898 4588
         </a>
       </div>
       {/* phone and tablet (<1024px): logo, search, join; the pages are in the bottom bar */}

@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { and, desc, eq, gte } from 'drizzle-orm';
-import { ArrowRight, BedDouble, BriefcaseBusiness, Building2, CalendarDays, CalendarPlus, IdCard, MessageCircle, MessageCircleQuestion, ShoppingBag, SlidersHorizontal, Store, UserPen, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BedDouble, BriefcaseBusiness, Building2, CalendarDays, CalendarPlus, IdCard, Phone, MessageCircleQuestion, ShoppingBag, SlidersHorizontal, Store, UserPen, type LucideIcon } from 'lucide-react';
 import { auth } from '@/lib/auth';
 import { db } from '@/server/db';
 import { businesses, classifieds, events, jobs, organisations } from '@/server/db/schema';
@@ -118,7 +118,7 @@ export default async function MyPage() {
           </div>
 
           <div className="mt-6 flex flex-wrap gap-2">
-            <a href="https://wa.me/971558984588" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#0b6b3a] px-5 font-semibold text-white hover:bg-[#095730]"><MessageCircle className="size-5" aria-hidden="true" /> Ask us on WhatsApp</a>
+            <a href="tel:+971558984588" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#0b6b3a] px-5 font-semibold text-white hover:bg-[#095730]"><Phone className="size-5" aria-hidden="true" /> Call us</a>
             <Link href="/dashboard/more" className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-5 font-semibold"><SlidersHorizontal className="size-5" aria-hidden="true" /> More tools</Link>
           </div>
         </div>

@@ -112,7 +112,7 @@ export default async function AssociationsPage() {
               <MessageCircleQuestion className="size-8" aria-hidden="true" />
               <h2 className="font-heading text-xl font-bold">Is something wrong or old here?</h2>
               <p>Tell us and we will check it.</p>
-              <a href={`https://wa.me/971558984588?text=${encodeURIComponent('Hello, I have a correction for the Associations page.')}`} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center rounded-xl bg-[#04042b] px-5 font-semibold text-white">Message us on WhatsApp</a>
+              <a href="tel:+971558984588" className="mt-1 inline-flex min-h-11 items-center rounded-xl bg-[#04042b] px-5 font-semibold text-white">Call us</a>
             </div>
           </section>
 
