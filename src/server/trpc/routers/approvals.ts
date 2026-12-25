@@ -3,7 +3,8 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { adminProcedure, createTRPCRouter } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { businesses, businessQa, businessReviews, classifieds, events, jobs, members, organisations, user, type OrganisationDetails } from '@/server/db/schema';
+import { businesses, businessQa, businessReviews, classifieds, communityAnswers, communityQuestions, events, jobs, members, organisations, user, type OrganisationDetails } from '@/server/db/schema';
+import { contactDetails, topicOf } from '@/lib/ask-topics';
 import { indexJob } from '@/lib/algolia';
 import { invalidateCachePattern } from '@/lib/cache';
 import { sendNotification } from '@/lib/notifications';
@@ -19,10 +20,12 @@ const waiting = {
   event: () => and(eq(events.status, 'draft'), gt(events.endDate, new Date()), ne(user.role, 'admin')),
   /** A new organisation, or new details for an approved one. */
   organisation: () => or(eq(organisations.status, 'pending'), and(eq(organisations.status, 'approved'), isNotNull(organisations.changes))),
+  ask: () => eq(communityQuestions.status, 'pending'),
+  answer: () => eq(communityAnswers.status, 'pending'),
   question: () => and(eq(businessQa.status, 'pending'), isNotNull(businessQa.answerText)),
   review: () => inArray(businessReviews.moderationStatus, ['pending', 'flagged']),
 };
-const KINDS = ['job', 'listing', 'event', 'organisation', 'question', 'review'] as const;
+const KINDS = ['job', 'listing', 'event', 'organisation', 'ask', 'answer', 'question', 'review'] as const;
 type Kind = (typeof KINDS)[number];
 
 export type WaitingPost = { kind: Kind; id: string; title: string; facts: string[]; text: string; photos: string[]; warning: string | null; by: string; at: Date };
@@ -36,6 +39,8 @@ export async function countWaitingPosts(db: typeof Db): Promise<number> {
     db.$count(classifieds, waiting.listing()),
     db.select({ id: events.id }).from(events).innerJoin(user, eq(user.id, events.organizerId)).where(waiting.event()).then((r) => r.length),
     db.$count(organisations, waiting.organisation()),
+    db.$count(communityQuestions, waiting.ask()),
+    db.$count(communityAnswers, waiting.answer()),
     db.$count(businessQa, waiting.question()),
     db.$count(businessReviews, waiting.review()),
   ]);
@@ -49,13 +54,15 @@ const facts = (...f: (string | null | undefined | false)[]) => f.filter((x): x i
 export const approvalsRouter = createTRPCRouter({
   list: adminProcedure.query(async ({ ctx: { db } }): Promise<WaitingPost[]> => {
     const by = { by: user.name };
-    const [j, l, e, o, q, r] = await Promise.all([
+    const [j, l, e, o, q, r, asked, answered] = await Promise.all([
       db.select({ p: jobs, ...by }).from(jobs).leftJoin(user, eq(user.id, jobs.posterId)).where(waiting.job()).orderBy(asc(jobs.createdAt)).limit(LIMIT),
       db.select({ p: classifieds, risk: sql<number>`coalesce((select sum(f.risk_score) from fraud_flags f where f.listing_id = ${classifieds.id}), 0)::int`, ...by }).from(classifieds).leftJoin(user, eq(user.id, classifieds.posterId)).where(waiting.listing()).orderBy(asc(classifieds.createdAt)).limit(LIMIT),
       db.select({ p: events, org: organisations.name, ...by }).from(events).innerJoin(user, eq(user.id, events.organizerId)).leftJoin(organisations, eq(organisations.id, events.organisationId)).where(waiting.event()).orderBy(asc(events.createdAt)).limit(LIMIT),
       db.select({ p: organisations, ...by }).from(organisations).innerJoin(user, eq(user.id, organisations.ownerId)).where(waiting.organisation()).orderBy(asc(organisations.updatedAt)).limit(LIMIT),
       db.select({ p: businessQa, business: businesses.name, ...by }).from(businessQa).innerJoin(businesses, eq(businesses.id, businessQa.businessId)).leftJoin(user, eq(user.id, businessQa.answeredByUserId)).where(waiting.question()).orderBy(asc(businessQa.createdAt)).limit(LIMIT),
       db.select({ p: businessReviews, business: businesses.name, ...by }).from(businessReviews).innerJoin(businesses, eq(businesses.id, businessReviews.businessId)).leftJoin(user, eq(user.id, businessReviews.reviewerId)).where(waiting.review()).orderBy(asc(businessReviews.createdAt)).limit(LIMIT),
+      db.select({ p: communityQuestions, ...by }).from(communityQuestions).leftJoin(user, eq(user.id, communityQuestions.ownerId)).where(waiting.ask()).orderBy(asc(communityQuestions.createdAt)).limit(LIMIT),
+      db.select({ p: communityAnswers, question: communityQuestions.title, ...by }).from(communityAnswers).innerJoin(communityQuestions, eq(communityQuestions.id, communityAnswers.questionId)).leftJoin(user, eq(user.id, communityAnswers.ownerId)).where(waiting.answer()).orderBy(asc(communityAnswers.createdAt)).limit(LIMIT),
     ]);
     const base = { photos: [] as string[], warning: null };
     const all: WaitingPost[] = [
@@ -75,6 +82,8 @@ export const approvalsRouter = createTRPCRouter({
           at: p.updatedAt,
         };
       }),
+      ...asked.map(({ p, by }) => ({ ...base, kind: 'ask' as const, id: p.id, title: p.title, facts: [topicOf(p.topic).label], text: p.details, warning: contactDetails(`${p.title}\n${p.details}`), by: by ?? 'Unknown', at: p.createdAt })),
+      ...answered.map(({ p, question, by }) => ({ ...base, kind: 'answer' as const, id: p.id, title: `Answer to: ${question}`, facts: [], text: p.text, warning: contactDetails(p.text), by: by ?? 'Unknown', at: p.createdAt })),
       ...q.map(({ p, business, by }) => ({ ...base, kind: 'question' as const, id: p.id, title: p.question, facts: facts(`Asked to ${business}`), text: `Answer: ${p.answerText}`, by: by ?? 'Unknown', at: p.answeredAt ?? p.createdAt })),
       ...r.map(({ p, business, by }) => ({ ...base, kind: 'review' as const, id: p.id, title: `${p.rating} of 5 stars for ${business}`, facts: [], text: p.reviewText ?? '(no text)', warning: p.moderationStatus === 'flagged' ? 'The automatic check marked this review. Check it carefully.' : null, by: by ?? 'Unknown', at: p.createdAt })),
     ];
@@ -105,6 +114,18 @@ export const approvalsRouter = createTRPCRouter({
           await tx.update(organisations).set({ ...(approve ? org.changes : null), status, changes: null, note: approve ? null : note || null, updatedAt: now }).where(eq(organisations.id, id));
           return { owner: org.ownerId, title: org.changes ? `new details for ${org.name}` : org.name };
         });
+      } else if (kind === 'ask') {
+        [done] = await db.update(communityQuestions).set({ status: approve ? 'approved' : 'rejected', note: approve ? null : note || null }).where(and(eq(communityQuestions.id, id), waiting.ask())).returning({ owner: communityQuestions.ownerId, title: communityQuestions.title });
+      } else if (kind === 'answer') {
+        const [a] = await db.update(communityAnswers).set({ status: approve ? 'approved' : 'rejected', note: approve ? null : note || null }).where(and(eq(communityAnswers.id, id), waiting.answer())).returning({ owner: communityAnswers.ownerId, questionId: communityAnswers.questionId });
+        if (a) {
+          const [q] = await db.select({ title: communityQuestions.title, slug: communityQuestions.slug, status: communityQuestions.status, asker: members.id, askerId: communityQuestions.ownerId }).from(communityQuestions).leftJoin(members, eq(members.userId, communityQuestions.ownerId)).where(eq(communityQuestions.id, a.questionId)).limit(1);
+          done = { owner: a.owner, title: `your answer to "${q?.title ?? 'a question'}"` };
+          // The person who asked wants to know too.
+          if (approve && q?.asker && q.status === 'approved' && q.askerId !== a.owner) {
+            await sendNotification(db, { memberId: q.asker, type: 'message', title: `New answer: ${q.title}`.slice(0, 200), content: null, link: `/ask/${q.slug}` }).catch((err) => console.error('Answer notice failed:', err instanceof Error ? err.message : 'unknown error'));
+          }
+        }
       } else if (kind === 'question') {
         [done] = await db.update(businessQa).set({ status: approve ? 'approved' : 'rejected' }).where(and(eq(businessQa.id, id), waiting.question())).returning({ owner: businessQa.answeredByUserId, title: businessQa.question });
       } else {
@@ -116,7 +137,7 @@ export const approvalsRouter = createTRPCRouter({
       const [member] = done.owner ? await db.select({ id: members.id }).from(members).where(eq(members.userId, done.owner)).limit(1) : [];
       if (member) {
         // The decision is saved already; a failed notice must not make it look unsaved.
-        await sendNotification(db, { memberId: member.id, type: 'message', title: approve ? `Approved, now on the website: ${done.title}` : `Not approved: ${done.title}`, content: approve ? null : note || 'Please contact us if you have a question.', link: kind === 'organisation' ? '/register-organisation' : '/dashboard' }).catch((err) => console.error('Approval notice failed:', err instanceof Error ? err.message : 'unknown error'));
+        await sendNotification(db, { memberId: member.id, type: 'message', title: (approve ? `Approved, now on the website: ${done.title}` : `Not approved: ${done.title}`).slice(0, 200), content: approve ? null : note || 'Please contact us if you have a question.', link: kind === 'organisation' ? '/register-organisation' : kind === 'ask' || kind === 'answer' ? '/ask' : '/dashboard' }).catch((err) => console.error('Approval notice failed:', err instanceof Error ? err.message : 'unknown error'));
       }
       return { ok: true };
     }),

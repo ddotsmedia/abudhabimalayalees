@@ -192,7 +192,7 @@ export function AdminJobsManager() {
                     value={editing.employmentType}
                     onValueChange={(v) => v && setEditing({ ...editing, employmentType: v as Job['employmentType'] })}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Type" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -210,7 +210,7 @@ export function AdminJobsManager() {
                     value={editing.status}
                     onValueChange={(v) => v && setEditing({ ...editing, status: v as Job['status'] })}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Status" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

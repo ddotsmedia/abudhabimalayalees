@@ -61,7 +61,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
                   ))}
                   <tr>
                     <th scope="row" className="p-4"><span className="sr-only">Request</span></th>
-                    {docs.map((d) => <td key={d.id} className="p-4"><Link href={`/healthcare/doctors/${d.slug}#book`} className="inline-flex min-h-11 items-center rounded-[10px] bg-v2-teal px-4 font-semibold text-white">Request appointment</Link></td>)}
+                    {docs.map((d) => <td key={d.id} className="p-4"><Link href={`/healthcare/doctors/${d.slug}#book`} className="inline-flex min-h-11 items-center rounded-[10px] bg-v2-teal px-4 font-semibold text-white">Book appointment</Link></td>)}
                   </tr>
                 </tbody>
               </table>

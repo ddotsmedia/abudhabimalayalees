@@ -1,5 +1,6 @@
 'use client';
 
+import { showDate } from '@/lib/show-date';
 import { useState } from 'react';
 import { Star, Mail, Clock, X, Users } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
@@ -94,7 +95,7 @@ export function ReferencesSection() {
                       </button>
                     )}
                   </p>
-                  {ref.submittedAt && <p className="mt-2 text-xs text-text-secondary">Submitted {new Date(ref.submittedAt).toLocaleDateString()}</p>}
+                  {ref.submittedAt && <p className="mt-2 text-xs text-text-secondary">Submitted {showDate(new Date(ref.submittedAt))}</p>}
                 </div>
               );
             })}
@@ -115,7 +116,7 @@ export function ReferencesSection() {
                   <div className="min-w-0">
                     <p className="truncate font-medium text-foreground">{req.refereeEmail}</p>
                     <p className="flex items-center gap-1 text-xs text-text-secondary">
-                      <Clock className="size-3" /> Requested {new Date(req.requestedAt).toLocaleDateString()} · <ExpiresBadge days={req.expiresInDays} />
+                      <Clock className="size-3" /> Requested {showDate(new Date(req.requestedAt))} · <ExpiresBadge days={req.expiresInDays} />
                     </p>
                   </div>
                 </div>

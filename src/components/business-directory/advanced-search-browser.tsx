@@ -423,7 +423,7 @@ export function AdvancedSearchBrowser() {
               setSortBy(v as SortBy);
             }}
           >
-            <SelectTrigger className="h-10 w-full rounded-lg bg-card sm:w-56">
+            <SelectTrigger aria-label="Sort by" className="h-10 w-full rounded-lg bg-card sm:w-56">
               <SelectValue placeholder="Sort by" />
             </SelectTrigger>
             <SelectContent>

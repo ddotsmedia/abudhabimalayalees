@@ -119,6 +119,10 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
         setErrors({ mobile: mobileTaken });
         return;
       }
+      if (!signedIn && HCAPTCHA_SITE_KEY && !captchaToken) {
+        setErrors({ form: 'Please tick the "I am human" box above.' });
+        return;
+      }
       if (!signedIn) {
         const { error } = await authClient.signUp.email({ name: name.trim(), email: email.trim(), password }, captchaToken ? { headers: { 'x-captcha-response': captchaToken } } : undefined);
         if (error) {
@@ -192,7 +196,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
         </div>
 
         {errors.form && <p role="alert" className={cls.err}>{errors.form}</p>}
-        <button type="submit" disabled={submitting || (!signedIn && !!HCAPTCHA_SITE_KEY && !captchaToken)} className={cls.btn}>{submitting ? 'Creating your account…' : 'Join the community'}</button>
+        <button type="submit" disabled={submitting} className={cls.btn}>{submitting ? 'Creating your account…' : 'Join the community'}</button>
       </form>
       {!signedIn && <p className={`mt-4 text-center text-sm ${cls.sub}`}>Already have an account? <Link href="/login" className={cls.link}>Log in</Link></p>}
     </div>

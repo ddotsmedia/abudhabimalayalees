@@ -1,5 +1,6 @@
 "use client";
 
+import { showDate } from '@/lib/show-date';
 import { ExportButtons } from "@/components/admin/export-buttons";
 import { useState, useEffect } from "react";
 import { Loader, ChevronDown, Check, X, Eye, EyeOff } from "lucide-react";
@@ -291,7 +292,7 @@ export default function BusinessApprovalsPanel() {
                   </span>
                 </td>
                 <td className="px-4 py-3 text-sm">{business.status === "published" ? "Published" : "Draft"}</td>
-                <td className="px-4 py-3 text-sm">{business.createdAt ? new Date(business.createdAt).toLocaleDateString() : "N/A"}</td>
+                <td className="px-4 py-3 text-sm">{business.createdAt ? showDate(new Date(business.createdAt)) : "N/A"}</td>
                 <td className="flex gap-2 px-4 py-3">
                   {(business.verificationStatus === "unverified" || business.verificationStatus === "pending") && (
                     <>

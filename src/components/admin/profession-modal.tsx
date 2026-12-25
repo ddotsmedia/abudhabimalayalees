@@ -118,7 +118,7 @@ export function ProfessionModal({
           <div className="flex flex-col gap-1.5">
             <Label>Category</Label>
             <Select value={value.category} onValueChange={(v) => v && setValue((val) => ({ ...val, category: v as ProfessionCategory }))}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger aria-label="Category" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

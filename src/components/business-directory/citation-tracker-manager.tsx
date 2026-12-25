@@ -79,7 +79,7 @@ export function CitationDirectoryChecklist({ business }: { business: MyBusiness 
                   value={dir.status}
                   onValueChange={(v) => v && update.mutate({ businessId: business.id, directoryKey: dir.key, status: v as (typeof STATUS_VALUES)[number] })}
                 >
-                  <SelectTrigger className="h-9 w-full max-w-[160px] rounded-lg bg-background text-sm">
+                  <SelectTrigger aria-label="Listing status" className="h-9 w-full max-w-[160px] rounded-lg bg-background text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

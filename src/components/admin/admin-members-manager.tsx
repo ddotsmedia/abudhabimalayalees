@@ -269,7 +269,7 @@ export function AdminMembersManager() {
                     value={editing.uaeArea ?? undefined}
                     onValueChange={(v) => setEditing({ ...editing, uaeArea: (v as Member['uaeArea']) ?? null })}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="UAE Area" className="w-full">
                       <SelectValue placeholder="None" />
                     </SelectTrigger>
                     <SelectContent>
@@ -287,7 +287,7 @@ export function AdminMembersManager() {
                     value={editing.membershipStatus}
                     onValueChange={(v) => v && setEditing({ ...editing, membershipStatus: v as Member['membershipStatus'] })}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Membership status" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -306,7 +306,7 @@ export function AdminMembersManager() {
                   value={editing.membershipType}
                   onValueChange={(v) => v && setEditing({ ...editing, membershipType: v as Member['membershipType'] })}
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger aria-label="Membership type" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

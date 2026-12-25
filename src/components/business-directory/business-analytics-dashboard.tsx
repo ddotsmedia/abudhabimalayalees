@@ -62,7 +62,7 @@ export function BusinessAnalyticsDashboard({ businessId }: { businessId: string 
       <div className="flex items-center justify-between">
         <p className="text-sm text-text-secondary">Last {days} days</p>
         <Select value={String(days)} onValueChange={(v) => v && setDays(Number(v))}>
-          <SelectTrigger className="w-32">
+          <SelectTrigger aria-label="Number of days" className="w-32">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -172,7 +172,7 @@ export function BusinessAnalyticsDashboard({ businessId }: { businessId: string 
                       <p className="text-xs text-text-secondary">{new Date(inq.createdAt).toLocaleDateString('en-GB')}</p>
                     </div>
                     <Select value={inq.outcome} onValueChange={(v) => v && setOutcome.mutate({ inquiryId: inq.id, outcome: v as (typeof OUTCOME_VALUES)[number] })}>
-                      <SelectTrigger className="h-8 w-28 text-xs">
+                      <SelectTrigger aria-label="Result" className="h-8 w-28 text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

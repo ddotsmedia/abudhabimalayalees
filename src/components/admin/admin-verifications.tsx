@@ -1,5 +1,6 @@
 'use client';
 
+import { showDate } from '@/lib/show-date';
 import { useState } from 'react';
 import { Pager } from '@/components/ui/pager';
 import { BadgeCheck, FileText } from 'lucide-react';
@@ -156,7 +157,7 @@ export function AdminVerifications() {
                 <div className="min-w-0">
                   <p className="truncate font-medium text-foreground">{item.memberName}</p>
                   <p className="truncate text-sm text-text-secondary">
-                    {TYPE_LABELS[item.verificationType] ?? item.verificationType} · Submitted {new Date(item.createdAt).toLocaleDateString()}
+                    {TYPE_LABELS[item.verificationType] ?? item.verificationType} · Submitted {showDate(new Date(item.createdAt))}
                     {tab === 'archive' && ` · ${item.status[0].toUpperCase() + item.status.slice(1)}`}
                   </p>
                 </div>
@@ -299,7 +300,7 @@ function BusinessDocumentsQueue() {
                 <div className="min-w-0">
                   <p className="truncate font-medium text-foreground">{item.businessName}</p>
                   <p className="truncate text-sm text-text-secondary">
-                    {DOCUMENT_TYPE_LABELS[item.documentType] ?? item.documentType} · {item.verificationId ?? 'No ID'} · Submitted {new Date(item.uploadDate).toLocaleDateString()}
+                    {DOCUMENT_TYPE_LABELS[item.documentType] ?? item.documentType} · {item.verificationId ?? 'No ID'} · Submitted {showDate(new Date(item.uploadDate))}
                     {item.aiDetectedType && item.aiDetectedType !== item.documentType && ' · Type mismatch flagged'}
                   </p>
                 </div>

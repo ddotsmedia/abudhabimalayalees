@@ -65,7 +65,7 @@ export function MarkSoldButton({ id }: { id: string }) {
         <div className="flex flex-col gap-1.5">
           <Label>Who bought it?</Label>
           <Select value={buyerId} onValueChange={(v) => setBuyerId(v ?? '')}>
-            <SelectTrigger className="h-10 w-full">
+            <SelectTrigger aria-label="Who bought it?" className="h-10 w-full">
               <SelectValue placeholder="Choose a buyer" />
             </SelectTrigger>
             <SelectContent>

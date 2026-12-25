@@ -159,7 +159,7 @@ export function AdminProfessionsManager() {
           />
         </div>
         <Select value={categoryFilter} onValueChange={(v) => v && setCategoryFilter(v as CategoryFilter)}>
-          <SelectTrigger className="h-10 w-48 rounded-lg bg-card text-sm">
+          <SelectTrigger aria-label="Category" className="h-10 w-48 rounded-lg bg-card text-sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

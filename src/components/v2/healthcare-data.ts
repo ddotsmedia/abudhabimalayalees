@@ -202,3 +202,14 @@ export async function getDoctorsBySlug(slugs: string[]) {
   for (const d of docs) d.slots = d.facilities.flatMap((f) => upcomingSlots(f.schedule, now, 3)).sort((x, y) => x.at.getTime() - y.at.getTime()).slice(0, 3);
   return wanted.map((s) => docs.find((d) => d.slug === s)).filter((d): d is DoctorRow => !!d);
 }
+
+export const FACILITY_KINDS = ['hospital', 'clinic', 'pharmacy', 'lab'] as const;
+
+/** One published hospital, clinic, pharmacy or lab, with its published doctors. */
+export async function getFacility(type: string, slug: string) {
+  const { docs, facs, links } = await load();
+  const f = facs.find((x) => x.type === type && x.slug === slug);
+  if (!f) return null;
+  const ids = new Set(links.filter((l) => l.facilityId === f.id).map((l) => l.doctorId));
+  return { ...f, doctors: docs.filter((d) => ids.has(d.id)) };
+}

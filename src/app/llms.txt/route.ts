@@ -38,6 +38,7 @@ export async function GET() {
       link('Classifieds', '/classifieds'),
       link('News', '/news'),
       link('Info Hub', '/info', 'Guides for newcomers and residents, with sources and the date last checked.'),
+      link('Ask the community', '/ask', 'Questions about life in Abu Dhabi with answers from members, checked by an admin. No names are shown.'),
       link('Travel between Abu Dhabi and Kerala', '/travel', 'Baggage, gold, cash and medicine rules with official links, and the four Kerala airports.'),
       link('NORKA help', '/norka', 'NORKA, welfare fund and legal aid with official links. In Malayalam.'),
       link('Associations', '/associations', 'Registered Indian associations in Abu Dhabi and Al Ain.'),

@@ -99,7 +99,7 @@ export function PostEventForm({ organisation }: { organisation?: string }) {
         <div className="flex flex-col gap-1.5">
           <Label>Category</Label>
           <Select value={category} onValueChange={(v) => v && setCategory(v as typeof category)}>
-            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Category" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               {CATEGORY_VALUES.map((c) => (
                 <SelectItem key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</SelectItem>
@@ -110,7 +110,7 @@ export function PostEventForm({ organisation }: { organisation?: string }) {
         <div className="flex flex-col gap-1.5">
           <Label>Format</Label>
           <Select value={eventType} onValueChange={(v) => v && setEventType(v as typeof eventType)}>
-            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Format" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               {TYPE_VALUES.map((t) => (
                 <SelectItem key={t} value={t}>{TYPE_LABELS[t]}</SelectItem>

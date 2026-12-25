@@ -1,5 +1,6 @@
 'use client';
 
+import { showDate } from '@/lib/show-date';
 import { trpc } from '@/lib/trpc/client';
 import { Skeleton } from '@/components/ui/skeleton';
 import { BadgeIcon } from '@/components/profile/badge-icon';
@@ -62,7 +63,7 @@ export function BadgesGrid() {
               <p className="text-xs text-text-secondary">{badge.description}</p>
 
               {earned ? (
-                <p className="text-xs font-medium text-success">Earned {earnedAt ? new Date(earnedAt).toLocaleDateString() : ''}</p>
+                <p className="text-xs font-medium text-success">Earned {earnedAt ? showDate(new Date(earnedAt)) : ''}</p>
               ) : (
                 <div className="flex flex-col gap-1">
                   <div role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="h-1.5 w-full overflow-hidden rounded-full bg-border">

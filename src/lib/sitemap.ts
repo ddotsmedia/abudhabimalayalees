@@ -1,7 +1,7 @@
 import { publicMemberWhere } from '@/lib/member-privacy';
 import { eq, and, desc, gte, inArray, or, isNull } from 'drizzle-orm';
 import { db } from '@/server/db';
-import { businesses, products, productCategories, classifieds, posts, jobs, members, events, infoArticles } from '@/server/db/schema';
+import { businesses, products, productCategories, classifieds, posts, jobs, members, events, infoArticles, communityQuestions } from '@/server/db/schema';
 import { getServerCaller } from '@/lib/trpc/server';
 
 // Business Directory Phase 13.2 — shared data-fetching for every
@@ -116,9 +116,14 @@ export async function getSitemapInfo() {
     .orderBy(desc(infoArticles.publishedAt));
 }
 
+/** Questions the community asked and an admin approved. */
+export async function getSitemapQuestions() {
+  return db.select({ slug: communityQuestions.slug, title: communityQuestions.title, at: communityQuestions.createdAt }).from(communityQuestions).where(eq(communityQuestions.status, 'approved')).orderBy(desc(communityQuestions.createdAt)).limit(5000);
+}
+
 /** Fixed public pages, for both sitemaps. */
 export const SITEMAP_PAGES = [
-  '/adm-group-registration', '/adm-llh-privilege-card', '/jobs', '/business-directory', '/healthcare', '/events', '/community', '/classifieds', '/news', '/info', '/norka', '/travel', '/associations', '/register-organisation', '/offers', '/partners', '/rooms',
+  '/adm-group-registration', '/adm-llh-privilege-card', '/jobs', '/business-directory', '/healthcare', '/events', '/community', '/classifieds', '/news', '/info', '/norka', '/travel', '/ask', '/associations', '/register-organisation', '/offers', '/partners', '/rooms',
   '/industries', '/gallery', '/membership', '/about', '/contact', '/advertise', '/privacy', '/terms',
 ] as const;
 

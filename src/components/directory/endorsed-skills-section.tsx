@@ -115,7 +115,7 @@ export function EndorsedSkillsSection({ memberId, isOwnProfile, memberSkillNames
                   setAlreadyEndorsed(false);
                 }}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Choose a skill">
                   <SelectValue placeholder="Choose a skill" />
                 </SelectTrigger>
                 <SelectContent>

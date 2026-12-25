@@ -90,15 +90,17 @@ jobs:
       - name: Summary
         if: always()
         run: cat audit-results/MATRIX.md >> "$GITHUB_STEP_SUMMARY" || true
+      # Only a copy of the report. GitHub's storage being full must not mark passed tests as failed.
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: audit-e2e
           path: |
             audit-results/results.json
             audit-results/MATRIX.md
             app.log
-          retention-days: 5
+          retention-days: 2
 
   prod-links:
     if: inputs.suite == 'reaudit' && inputs.prod == 'true'

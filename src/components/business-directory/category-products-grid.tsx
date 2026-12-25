@@ -49,7 +49,7 @@ export function CategoryProductsGrid({ categoryIds }: { categoryIds: string[] })
           <Input value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Search products in this category..." className="pl-9" />
         </div>
         <Select value={sortBy} onValueChange={(v) => v && setSortBy(v as typeof sortBy)}>
-          <SelectTrigger className="h-10 w-full rounded-lg bg-card text-sm sm:w-56">
+          <SelectTrigger aria-label="Sort by" className="h-10 w-full rounded-lg bg-card text-sm sm:w-56">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

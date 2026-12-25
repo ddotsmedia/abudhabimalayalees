@@ -62,8 +62,10 @@ export const appLog = () => (process.env.APP_LOG && fs.existsSync(process.env.AP
 export async function unlabeledControls(page: Page) {
   return page.evaluate(() => {
     const bad: string[] = [];
-    document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]), select, textarea').forEach((el) => {
+    document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]), select, textarea, [role=combobox]').forEach((el) => {
       const e = el as HTMLInputElement;
+      // A choice box keeps a helper input for the browser only; the box people use is the [role=combobox] button, checked here too.
+      if (e.getAttribute('aria-hidden') === 'true') return;
       if (!e.offsetParent && getComputedStyle(e).position !== 'fixed') return;
       const labelled = e.getAttribute('aria-label') || e.getAttribute('aria-labelledby') || (e.id && document.querySelector(`label[for="${e.id}"]`)) || e.closest('label');
       if (!labelled) bad.push(`${e.tagName.toLowerCase()}[name=${e.getAttribute('name') ?? ''}][type=${e.getAttribute('type') ?? ''}]`);

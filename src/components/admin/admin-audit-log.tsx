@@ -66,7 +66,7 @@ export function AdminAuditLog() {
                 setPage(1);
               }}
             >
-              <SelectTrigger className="h-10 w-full rounded-lg bg-card sm:w-56">
+              <SelectTrigger aria-label="Any router" className="h-10 w-full rounded-lg bg-card sm:w-56">
                 <SelectValue placeholder="Any router" />
               </SelectTrigger>
               <SelectContent>
