@@ -40,7 +40,7 @@ export default async function OffersPage() {
         </ul>
       )}
       <p className="text-text-secondary">
-        Do you own a business? Adding an offer is free. <Link href="/contact" className="font-semibold text-gold underline">Contact us</Link>. The business is responsible for its offer.
+        Do you own a business? Adding an offer is free. <Link href="/partners" className="font-semibold text-gold underline">Become a discount partner</Link>. The business is responsible for its offer.
       </p>
     </StaticPage>
   );

@@ -15,7 +15,7 @@ export const HANDLE_REGEX = /^[a-z0-9_]{3,20}$/;
 // Blocked at claim time rather than relying on that routing precedence
 // alone, so a member never ends up with a dead link. See BLOCKERS.md.
 export const RESERVED_HANDLES = new Set([
-  'account', 'adm-group-registration', 'adm-llh-privilege-card', 'edit-registration', 'admin',
+  'account', 'adm-group-registration', 'adm-llh-privilege-card', 'edit-registration', 'partners', 'admin',
   'api', 'business-directory', 'classifieds', 'complete-profile',
   'dashboard', 'directory', 'events', 'forgot-password', 'gallery',
   'jobs', 'login', 'news', 'profile', 'register', 'reset-password',

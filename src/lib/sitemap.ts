@@ -118,7 +118,7 @@ export async function getSitemapInfo() {
 
 /** Fixed public pages, for both sitemaps. */
 export const SITEMAP_PAGES = [
-  '/adm-group-registration', '/adm-llh-privilege-card', '/jobs', '/business-directory', '/healthcare', '/events', '/community', '/classifieds', '/news', '/info', '/norka', '/associations', '/offers', '/rooms',
+  '/adm-group-registration', '/adm-llh-privilege-card', '/jobs', '/business-directory', '/healthcare', '/events', '/community', '/classifieds', '/news', '/info', '/norka', '/associations', '/offers', '/partners', '/rooms',
   '/industries', '/gallery', '/membership', '/about', '/contact', '/advertise', '/privacy', '/terms',
 ] as const;
 
