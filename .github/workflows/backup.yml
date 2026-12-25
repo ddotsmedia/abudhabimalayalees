@@ -1,13 +1,17 @@
 name: Backup
 
-# Nightly 03:00 Dubai: pg_dump + uploads + private documents -> verified -> age-encrypted -> artifact (30d). Read-only on the host.
+# Nightly 03:00 Dubai: pg_dump + uploads + private documents -> verified -> age-encrypted -> private release "backups" (30d). Read-only on the host.
 on:
   schedule:
     - cron: '0 23 * * *'
   workflow_dispatch:
+  # A change to this file runs one backup at once, so a mistake shows the same day.
+  push:
+    branches: [main]
+    paths: ['.github/workflows/backup.yml']
 
 permissions:
-  contents: read
+  contents: write # the release that holds the backups
   issues: write
 
 concurrency: adm-backup
@@ -58,12 +62,30 @@ jobs:
           for f in $files checksums.txt; do age -r "$AGE_RECIPIENT" -o "$f.age" "$f"; done
           rm -f $files checksums.txt
           ls -l
-      - uses: actions/upload-artifact@v4
-        with:
-          name: adm-backup-${{ env.STAMP }}
-          path: out/*.age
-          retention-days: 30
-          if-no-files-found: error
+      # Kept as files of the private release "backups": the Actions storage has a small limit shared with all repositories,
+      # and when it was full on 23-25 Dec 2026 the backups were lost.
+      - name: Store
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = "true" ] || { echo "::error::repository is public, backup not stored"; exit 1; }
+          R="--repo $GITHUB_REPOSITORY"
+          gh release view backups $R >/dev/null 2>&1 || gh release create backups $R --prerelease --title "Website backups" --notes "Encrypted nightly backups, kept 30 days. Do not delete. How to restore: README."
+          cd out
+          for f in *.age; do mv "$f" "adm-backup-$STAMP-$f"; done
+          gh release upload backups *.age $R --clobber
+          # Ask GitHub what it really holds before calling this a success.
+          gh release view backups $R --json assets --jq '.assets[] | "\(.name) \(.size)"' > ../held
+          for f in *.age; do grep -qxF "$f $(stat -c %s "$f")" ../held || { echo "::error::$f was not stored correctly"; exit 1; }; done
+          cat ../held
+      - name: Remove backups older than 30 days
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          limit="adm-backup-$(date -u -d '30 days ago' +%Y-%m-%d)"
+          gh release view backups --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -E '^adm-backup-[0-9]{4}-[0-9]{2}-[0-9]{2}-' | while read -r f; do
+            if [[ "${f:0:21}" < "$limit" ]]; then echo "removing $f"; gh release delete-asset backups "$f" --repo "$GITHUB_REPOSITORY" --yes; fi
+          done
       - name: Private documents were backed up
         run: '[ -z "$PRIVATE_FAILED" ] || { echo "::error::private-uploads could not be backed up"; exit 1; }'
       - name: Report failure
