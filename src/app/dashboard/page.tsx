@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { and, desc, eq, gte, isNull, or } from 'drizzle-orm';
-import { ArrowRight, BedDouble, BriefcaseBusiness, Building2, CalendarDays, CalendarPlus, IdCard, MessageCircle, ShoppingBag, SlidersHorizontal, Store, Tag, UserPen, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BedDouble, BriefcaseBusiness, Building2, CalendarDays, CalendarPlus, IdCard, MessageCircle, MessageCircleQuestion, ShoppingBag, SlidersHorizontal, Store, Tag, UserPen, type LucideIcon } from 'lucide-react';
 import { auth } from '@/lib/auth';
 import { db } from '@/server/db';
 import { businesses, classifieds, events, jobs, memberOffers, organisations } from '@/server/db/schema';
@@ -22,6 +22,7 @@ const DO: [string, string, LucideIcon][] = [
   ['Post a job', '/jobs/new', BriefcaseBusiness],
   ['Offer a room', '/classifieds/new?category=rooms', BedDouble],
   ['Sell an item', '/classifieds/new', ShoppingBag],
+  ['Ask a question', '/ask/new', MessageCircleQuestion],
   ['My organisation', '/register-organisation', Building2],
 ];
 const TZ = { timeZone: 'Asia/Dubai' } as const;
@@ -74,7 +75,7 @@ export default async function MyPage() {
           <h1 className="font-heading text-3xl font-bold break-words sm:text-4xl">{first ? `Hello, ${first}` : 'My page'}</h1>
 
           <nav aria-label="Things to do" className="mt-6">
-            <ul className="grid grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-8">
+            <ul className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-9">
               {[...DO, ['My business', posts.some((p) => p.kind === 'Business') ? '/business-settings' : '/business-register', Store] as (typeof DO)[number]].map(([label, href, Icon]) => (
                 <li key={href}>
                   <Link href={href} className="flex h-full min-h-24 flex-col items-center justify-start gap-2 rounded-2xl border border-border bg-card px-1 py-3 text-center text-[13px] leading-tight font-semibold hover:border-[#1f4fd8]">

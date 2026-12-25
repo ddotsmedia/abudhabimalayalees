@@ -12,6 +12,7 @@ import {
   getSitemapMembers,
   getSitemapEvents,
   getSitemapInfo,
+  getSitemapQuestions,
   SITEMAP_PAGES,
 } from '@/lib/sitemap';
 
@@ -110,7 +111,7 @@ export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
-  const [businessList, categoryList, industryList, productList, classifiedList, newsList, jobList, memberList, eventList, infoList] =
+  const [businessList, categoryList, industryList, productList, classifiedList, newsList, jobList, memberList, eventList, infoList, questionList] =
     await Promise.all([
       getSitemapBusinesses(),
       getSitemapCategories(),
@@ -122,6 +123,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       getSitemapMembers(),
       getSitemapEvents(),
       getSitemapInfo(),
+      getSitemapQuestions(),
     ]);
 
   // SEO Phase 3.1 task 2 — the site's own root URL, previously entirely
@@ -245,6 +247,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...homepageEntry,
     ...hubEntries,
     ...infoEntries,
+    ...questionList.map((q) => ({ url: `${siteUrl}/ask/${q.slug}`, changeFrequency: 'weekly' as const, priority: 0.5 })),
     ...businessEntries,
     ...categoryEntries,
     ...industryEntries,

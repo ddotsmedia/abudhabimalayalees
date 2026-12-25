@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BedDouble, BriefcaseBusiness, CalendarDays, Flag, Globe, Handshake, Heart, HeartPulse, House, IdCard, Images, Info, LayoutGrid,
-  LogOut, Mail, MessageCircle, Newspaper, Plane, Search, ShoppingBag, Store, Tag, Users, X, type LucideIcon,
+  LogOut, Mail, MessageCircle, Newspaper, Plane, Search, ShoppingBag, Store, Tag, Users, X, MessagesSquare, type LucideIcon,
 } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { AccountMenu, accountLinks, useSignOut } from '@/components/auth/account-menu';
@@ -26,6 +26,7 @@ const NAV = [
 const GROUPS: { label: string; tone: string; items: { label: string; href: string; icon: LucideIcon }[] }[] = [
   { label: 'Community', tone: 'bg-[#e6eeff] text-[#1f4fd8]', items: [
     { label: 'Community', href: '/community', icon: Users },
+    { label: 'Ask a question', href: '/ask', icon: MessagesSquare },
     { label: 'Events', href: '/events', icon: CalendarDays },
     { label: 'Associations', href: '/associations', icon: Flag },
     { label: 'News', href: '/news', icon: Newspaper },
