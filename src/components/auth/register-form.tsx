@@ -79,7 +79,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
           {joinUrl && <a href={joinUrl} target="_blank" rel="noopener noreferrer" className={cls.btn}>Join our WhatsApp group</a>}
           <Link href="/jobs" className={`${cls.btn} ${joinUrl ? '!bg-transparent border border-current !text-inherit' : ''}`}>Browse jobs</Link>
           {register.data?.memberNo && <Link href="/adm-llh-privilege-card#register" className={`${cls.btn} !bg-transparent border border-current !text-inherit`}>Apply for the LLH privilege card</Link>}
-          <Link href="/dashboard" className={`${cls.btn} !bg-transparent border border-current !text-inherit`}>Go to your dashboard</Link>
+          <Link href="/dashboard" className={`${cls.btn} !bg-transparent border border-current !text-inherit`}>Go to my page</Link>
         </div>
       </div>
     );
@@ -89,7 +89,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
       <div className={cls.card}>
         <Title>You&apos;re already registered</Title>
         <p className={`mt-1 ${cls.sub}`}>Your profile is already set up.</p>
-        <Link href="/dashboard" className={`mt-4 inline-block ${cls.link}`}>Go to your dashboard</Link>
+        <Link href="/dashboard" className={`mt-4 inline-block ${cls.link}`}>Go to my page</Link>
       </div>
     );
   }

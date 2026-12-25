@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 
 const LINKS: { label: string; href: string; icon: LucideIcon; adminOnly?: boolean }[] = [
   { label: 'Admin panel', href: '/admin', icon: Settings, adminOnly: true },
-  { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+  { label: 'My page', href: '/dashboard', icon: LayoutDashboard },
   { label: 'My membership card', href: '/my-card', icon: IdCard },
   { label: 'My organisation', href: '/register-organisation', icon: Building2 },
   { label: 'Profile', href: '/profile', icon: User },
