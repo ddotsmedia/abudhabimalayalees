@@ -11,6 +11,7 @@ import { getPageMetadata } from '@/lib/metadata';
 import { getSetting } from '@/lib/settings';
 import { verificationCode } from '@/lib/site-verification';
 import { v2FontVars } from '@/components/v2/fonts';
+import { SiteNoticeBar } from '@/components/site-notice-bar';
 import './globals.css';
 
 const playfair = Playfair_Display({
@@ -90,6 +91,7 @@ export default async function RootLayout({
           <TRPCProvider>
             <LocaleProvider initialLocale={locale}>
               <SkipToContentLink />
+              <SiteNoticeBar />
               {children}
               <WebVitalsReporter />
               <PwaInstallTracker />

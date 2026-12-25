@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import {
   ArrowRight, BedDouble, BookOpen, BriefcaseBusiness, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Flag, Globe, Handshake, HeartPulse, IdCard, 
-  Lock, MessageCircle, MessagesSquare, Newspaper, Phone, Plane, Search, ShieldCheck, ShoppingBag, Store, UserPlus, type LucideIcon,
+  Lock, MessageCircle, MessagesSquare, Megaphone, Newspaper, Phone, Plane, Search, ShieldCheck, ShoppingBag, Store, UserPlus, type LucideIcon,
 } from 'lucide-react';
 import { FEED_KINDS, getCommunityData, parseMonth, specialDays, type FeedKind } from '@/components/v2/community-data';
 import { CAT_LABEL, initial } from '@/components/v2/v2-business-card';
@@ -24,6 +24,7 @@ const SHARE: [string, string, string, LucideIcon, string][] = [
 ];
 const HELP: [string, string, string, LucideIcon, string][] = [
   ['Ask a question', 'Answers from our community', '/ask', MessagesSquare, BLUE],
+  ['Notices', 'Announcements, lost and found', '/notices', Megaphone, BLUE],
   ['Info Hub', 'Guides for life in Abu Dhabi', '/info', BookOpen, TEAL],
   ['NORKA help', 'ID card, insurance and pension', '/norka', Globe, RED],
   ['Travel to Kerala', 'Baggage, gold and airports', '/travel', Plane, BLUE],
