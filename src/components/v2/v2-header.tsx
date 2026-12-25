@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, LogOut, Menu, Search, X } from 'lucide-react';
+import { ChevronDown, LogOut, Menu, MessageCircle, Search, X } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { AccountMenu, accountLinks, useSignOut } from '@/components/auth/account-menu';
 import { NotificationBell } from '@/components/notifications/notification-bell';
@@ -116,6 +116,16 @@ export function V2Header() {
 
   return (
     <header className={`${v2FontVars} border-b border-v2-line bg-white text-v2-ink`}>
+      <div className="bg-[#0b6b3a] text-white">
+        <a
+          href="https://wa.me/971558984588"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mx-auto flex min-h-11 w-fit items-center justify-center gap-2 px-4 text-[15px] font-semibold hover:underline"
+        >
+          <MessageCircle className="size-[18px]" aria-hidden="true" /> WhatsApp: +971 55 898 4588
+        </a>
+      </div>
       {/* mobile (<1024px): logo + search + menu */}
       <div className="v2-wrap flex min-h-[64px] items-center justify-between gap-2 lg:hidden">
         {logo}
