@@ -109,7 +109,6 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
     if (!type) er.type = 'Choose one option.';
     if (type === 'professional' && !profession.trim()) er.profession = 'Enter your profession.';
     if (!consent) er.consent = 'Please agree to continue.';
-    if (!signedIn && HCAPTCHA_SITE_KEY && !captchaToken) er.form = 'Please tick the "I am human" box above.';
     setErrors(er);
     if (Object.keys(er).length) return;
 
@@ -118,6 +117,10 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
     try {
       if ((await checkMobile.mutateAsync({ mobile })).taken) {
         setErrors({ mobile: mobileTaken });
+        return;
+      }
+      if (!signedIn && HCAPTCHA_SITE_KEY && !captchaToken) {
+        setErrors({ form: 'Please tick the "I am human" box above.' });
         return;
       }
       if (!signedIn) {
