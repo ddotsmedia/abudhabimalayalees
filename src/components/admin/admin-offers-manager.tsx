@@ -34,8 +34,8 @@ export function AdminOffersManager() {
     <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-semibold">Member offers</h1>
-          <p className="text-sm text-text-secondary">Add an offer only after the business has agreed to it. It is free for them.</p>
+          <h1 className="font-heading text-2xl font-semibold">Partner offers</h1>
+          <p className="text-sm text-text-secondary">Add an offer only after the business has agreed to it. Only admins see the offers. The website shows the company name, area and website on the Support partners page.</p>
         </div>
         {!form && <Button className="min-h-11" onClick={() => { save.reset(); setForm(EMPTY); }}>Add offer</Button>}
       </div>
@@ -53,7 +53,7 @@ export function AdminOffersManager() {
             <Textarea id="offer-details" rows={3} maxLength={1000} value={form.details} onChange={(e) => setForm({ ...form, details: e.target.value })} />
           </div>
           <label className="flex min-h-11 items-center gap-2 sm:col-span-2">
-            <input type="checkbox" className="size-5" checked={form.isPublished} onChange={(e) => setForm({ ...form, isPublished: e.target.checked })} /> Show on the website
+            <input type="checkbox" className="size-5" checked={form.isPublished} onChange={(e) => setForm({ ...form, isPublished: e.target.checked })} /> Show the company on the website
           </label>
           {save.error && <p role="alert" className="text-sm text-error sm:col-span-2">Could not save. Check the phone number and that the website starts with https://</p>}
           <div className="flex gap-2 sm:col-span-2">
@@ -71,7 +71,7 @@ export function AdminOffersManager() {
             <div className="min-w-0">
               <p className="font-semibold">{o.offer}</p>
               <p className="text-sm text-text-secondary">
-                {o.businessName}, {o.area} · {!o.isPublished ? 'Hidden' : o.validUntil && o.validUntil < today ? 'Ended' : 'On the website'}
+                {o.businessName}, {o.area} · {!o.isPublished ? 'Company hidden' : o.validUntil && o.validUntil < today ? 'Offer ended, company still on the website' : 'Company on the website'}
                 {o.validUntil ? ` · until ${o.validUntil}` : ''}
               </p>
             </div>

@@ -1,9 +1,9 @@
 import { and, desc, eq, gt, gte, isNull, lt, or } from 'drizzle-orm';
 import { db } from '@/server/db';
-import { businesses, classifieds, events, infoArticles, jobs, memberOffers, posts } from '@/server/db/schema';
+import { businesses, classifieds, events, infoArticles, jobs, posts } from '@/server/db/schema';
 import { getSetting } from '@/lib/settings';
 
-export const FEED_KINDS = ['News', 'Event', 'Job', 'Room', 'Classified', 'Offer', 'Business', 'Guide'] as const;
+export const FEED_KINDS = ['News', 'Event', 'Job', 'Room', 'Classified', 'Business', 'Guide'] as const;
 export type FeedKind = (typeof FEED_KINDS)[number];
 export type FeedItem = { key: string; kind: FeedKind; title: string; text: string | null; href: string; at: Date };
 
@@ -41,8 +41,7 @@ export async function getCommunityData(month: Date) {
   const from = new Date(month.getTime() - GULF);
   const to = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1) - GULF);
   const liveEvent = eq(events.status, 'published');
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(now);
-  const [news, newJobs, guides, monthEvents, upcoming, shops, newEvents, ads, offers, newShops, groupUrl] = await Promise.all([
+  const [news, newJobs, guides, monthEvents, upcoming, shops, newEvents, ads, newShops, groupUrl] = await Promise.all([
     db.select({ id: posts.id, title: posts.title, slug: posts.slug, excerpt: posts.excerpt, content: posts.content, at: posts.publishedAt, createdAt: posts.createdAt }).from(posts).where(eq(posts.status, 'published')).orderBy(desc(posts.publishedAt)).limit(8),
     db.select({ id: jobs.id, title: jobs.title, company: jobs.company, area: jobs.area, at: jobs.createdAt }).from(jobs).where(and(eq(jobs.status, 'published'), or(isNull(jobs.expiresAt), gt(jobs.expiresAt, now)))).orderBy(desc(jobs.createdAt)).limit(5),
     db.select({ id: infoArticles.id, title: infoArticles.title, slug: infoArticles.slug, category: infoArticles.category, summary: infoArticles.summary, at: infoArticles.publishedAt, createdAt: infoArticles.createdAt }).from(infoArticles).where(eq(infoArticles.status, 'published')).orderBy(desc(infoArticles.publishedAt)).limit(5),
@@ -51,7 +50,6 @@ export async function getCommunityData(month: Date) {
     db.select({ id: businesses.id, name: businesses.name, category: businesses.category, area: businesses.area }).from(businesses).where(and(eq(businesses.status, 'published'), eq(businesses.verificationStatus, 'verified'))).orderBy(desc(businesses.verifiedAt)).limit(3),
     db.select({ id: events.id, title: events.title, start: events.startDate, venue: events.venue, city: events.city, at: events.createdAt }).from(events).where(and(liveEvent, gte(events.endDate, now))).orderBy(desc(events.createdAt)).limit(6),
     db.select({ id: classifieds.id, title: classifieds.title, category: classifieds.category, area: classifieds.uaeArea, price: classifieds.price, at: classifieds.createdAt }).from(classifieds).where(and(eq(classifieds.status, 'active'), eq(classifieds.needsReview, false), gt(classifieds.expiresAt, now))).orderBy(desc(classifieds.createdAt)).limit(10),
-    db.select({ id: memberOffers.id, name: memberOffers.businessName, offer: memberOffers.offer, area: memberOffers.area, at: memberOffers.createdAt }).from(memberOffers).where(and(eq(memberOffers.isPublished, true), or(isNull(memberOffers.validUntil), gte(memberOffers.validUntil, today)))).orderBy(desc(memberOffers.createdAt)).limit(5),
     db.select({ id: businesses.id, name: businesses.name, area: businesses.area, at: businesses.createdAt }).from(businesses).where(eq(businesses.status, 'published')).orderBy(desc(businesses.createdAt)).limit(5),
     getSetting('site_config:community_whatsapp_url').catch(() => null),
   ]);
@@ -63,7 +61,6 @@ export async function getCommunityData(month: Date) {
     ...newEvents.map((e) => ({ key: `e${e.id}`, kind: 'Event' as const, title: e.title, text: line(when.format(e.start), e.venue ?? e.city), href: `/events/${e.id}`, at: e.at })),
     ...newJobs.map((j) => ({ key: `j${j.id}`, kind: 'Job' as const, title: j.title, text: line(j.company, j.area), href: `/jobs/${j.id}`, at: j.at })),
     ...ads.map((c) => ({ key: `c${c.id}`, kind: c.category === 'rooms' ? ('Room' as const) : ('Classified' as const), title: c.title, text: line(c.area, c.price != null && `AED ${Number(c.price).toLocaleString('en-US')}`), href: `/classifieds/${c.id}`, at: c.at })),
-    ...offers.map((o) => ({ key: `o${o.id}`, kind: 'Offer' as const, title: `${o.name}: ${o.offer}`, text: o.area, href: '/offers', at: o.at })),
     ...newShops.map((b) => ({ key: `b${b.id}`, kind: 'Business' as const, title: b.name, text: line('New in our business list', b.area), href: `/business-directory/${b.id}`, at: b.at })),
     ...guides.map((g) => ({ key: `g${g.id}`, kind: 'Guide' as const, title: g.title, text: g.summary, href: `/info/${g.category}/${g.slug}`, at: g.at ?? g.createdAt })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime());

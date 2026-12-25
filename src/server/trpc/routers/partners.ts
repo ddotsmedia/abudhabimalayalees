@@ -58,22 +58,22 @@ export const partnersRouter = createTRPCRouter({
     return ctx.db.transaction(async (tx) => {
       const [row] = await tx.select({ offerId: partnerRequests.offerId }).from(partnerRequests).where(eq(partnerRequests.id, input.id)).for('update');
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Request not found' });
-      // No longer approved: its offer leaves the public page. It stays in Member Offers, hidden.
+      // No longer approved: the company leaves the public page. Its offer stays in Partner Offers, hidden.
       if (row.offerId) await tx.update(memberOffers).set({ isPublished: false, updatedAt: new Date() }).where(eq(memberOffers.id, row.offerId));
       await tx.update(partnerRequests).set({ status: input.to, updatedAt: new Date() }).where(eq(partnerRequests.id, input.id));
       return { ok: true as const };
     });
   }),
 
-  /** Approves the company and shows the agreed offer on the public offers page, as the admin worded it. */
+  /** Shows the company as a support partner. The agreed offer is kept for admins only. */
   adminApprove: adminProcedure
-    .input(z.object({ id: z.string().uuid(), offer: line(200, 3), details: z.string().trim().max(1000).optional(), validUntil: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).optional(), showPhone: z.boolean() }))
+    .input(z.object({ id: z.string().uuid(), offer: line(200, 3), details: z.string().trim().max(1000).optional(), validUntil: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).optional() }))
     .mutation(async ({ ctx, input }) => {
       return ctx.db.transaction(async (tx) => {
         const [row] = await tx.select().from(partnerRequests).where(eq(partnerRequests.id, input.id)).for('update');
         if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Request not found' });
         if (row.status === 'approved') throw new TRPCError({ code: 'CONFLICT', message: 'This company is approved already.' });
-        const values = { businessName: row.companyName, offer: input.offer, details: input.details || null, area: row.area, phone: input.showPhone ? row.phone : null, website: row.website?.startsWith('https://') ? row.website : null, validUntil: input.validUntil || null, isPublished: true };
+        const values = { businessName: row.companyName, offer: input.offer, details: input.details || null, area: row.area, phone: row.phone, website: row.website?.startsWith('https://') ? row.website : null, validUntil: input.validUntil || null, isPublished: true };
         const [updated] = row.offerId ? await tx.update(memberOffers).set({ ...values, updatedAt: new Date() }).where(eq(memberOffers.id, row.offerId)).returning({ id: memberOffers.id }) : [];
         const [offer] = updated ? [updated] : await tx.insert(memberOffers).values(values).returning({ id: memberOffers.id });
         await tx.update(partnerRequests).set({ status: 'approved', offerId: offer.id, updatedAt: new Date() }).where(eq(partnerRequests.id, input.id));

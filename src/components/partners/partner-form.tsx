@@ -37,8 +37,7 @@ export function PartnerForm() {
       <div className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-card p-6 sm:p-8">
         <CircleCheck className="size-10 text-[#0b6b3a]" aria-hidden="true" />
         <h3 ref={done} tabIndex={-1} className="font-heading text-2xl font-semibold outline-none">Thank you. We have your request.</h3>
-        <p className="text-text-secondary">Our team will call you on {v.phone}. Your offer goes online only after we have agreed it with you.</p>
-        <Link href="/offers" className="font-semibold text-[#1f4fd8] underline">See the current offers</Link>
+        <p className="text-text-secondary">Our team will call you on {v.phone}. Your company goes online only after we have agreed the offer with you.</p>
       </div>
     );
   }
