@@ -1,5 +1,6 @@
 'use client';
 
+import { showDate } from '@/lib/show-date';
 import { useEffect, useState } from 'react';
 import { Pager } from '@/components/ui/pager';
 import { Search, Pencil, Trash2, Building2, ShieldCheck, Eye, EyeOff } from 'lucide-react';
@@ -317,7 +318,7 @@ export function AdminBusinessesManager() {
                     value={editing.category}
                     onValueChange={(v) => v && setEditing({ ...editing, category: v as Business['category'] })}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Category" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -335,7 +336,7 @@ export function AdminBusinessesManager() {
                     value={editing.status}
                     onValueChange={(v) => v && setEditing({ ...editing, status: v as Business['status'] })}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Status" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -512,7 +513,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
           {VERIFICATION_LEVEL_LABELS[business.verificationLevel]}
         </span>
         {business.verificationCheckedAt && (
-          <span className="text-xs text-text-secondary"> (checked {new Date(business.verificationCheckedAt).toLocaleDateString()})</span>
+          <span className="text-xs text-text-secondary"> (checked {showDate(new Date(business.verificationCheckedAt))})</span>
         )}
       </p>
       <p className="text-xs text-text-secondary">
@@ -524,7 +525,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
           <p className="font-medium text-foreground">Business address</p>
           <p className="text-text-secondary">
             {business.addressVerifiedAt
-              ? `Verified ${new Date(business.addressVerifiedAt).toLocaleDateString()} (site visit / ID check)`
+              ? `Verified ${showDate(new Date(business.addressVerifiedAt))} (site visit / ID check)`
               : 'Not yet verified'}
           </p>
         </div>
@@ -689,7 +690,7 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
                   <p className="font-medium text-foreground">{license.licenseNumber}</p>
                   <p className="text-text-secondary">
                     {license.issuer ?? 'Issuer not provided'}
-                    {license.expiryDate ? ` · Expires ${new Date(license.expiryDate).toLocaleDateString()}` : ''}
+                    {license.expiryDate ? ` · Expires ${showDate(new Date(license.expiryDate))}` : ''}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-2">
@@ -728,7 +729,7 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
                 <img src={doc.fileUrl} alt={`${doc.documentType} upload`} className="h-24 w-24 shrink-0 rounded object-cover" />
                 <div className="min-w-0 text-xs text-text-secondary">
                   <p className="font-medium text-foreground">
-                    {doc.documentType} · {new Date(doc.uploadDate).toLocaleDateString()}
+                    {doc.documentType} · {showDate(new Date(doc.uploadDate))}
                   </p>
                 </div>
               </li>

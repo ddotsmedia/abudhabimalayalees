@@ -1,3 +1,4 @@
+import { stripTags } from '@/lib/strip-tags';
 import { isRefusedRoom, ROOM_REFUSED } from '@/lib/room-rules';
 import { assertMyUpload } from '@/lib/upload-owner';
 import { randomUUID, createHash } from 'node:crypto';
@@ -173,11 +174,11 @@ const LISTING_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 // upload is deliberately a higher-volume tool for prolific sellers, not
 // meant to share the single-post budget. See BLOCKERS.md.
 const bulkRowSchema = z.object({
-  title: z.string().trim().min(2).max(200),
+  title: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)),
   // A room needs the owner's confirmation, so it is posted one at a time.
   category: z.enum(CLASSIFIED_CATEGORY_VALUES).exclude(['rooms']).default('other'),
   price: z.number().int().min(0).optional(),
-  description: z.string().trim().min(10).max(4000),
+  description: z.string().max(5000).transform(stripTags).pipe(z.string().trim().min(10).max(4000)),
   area: z.enum(UAE_AREA_VALUES),
   condition: z.enum(CLASSIFIED_CONDITION_VALUES).default('used'),
 });
@@ -862,11 +863,11 @@ export const classifiedsRouter = createTRPCRouter({
   create: protectedProcedure
     .input(
       z.object({
-        title: z.string().trim().min(2).max(200),
+        title: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)),
         category: z.enum(CLASSIFIED_CATEGORY_VALUES).default('other'),
         condition: z.enum(CLASSIFIED_CONDITION_VALUES).default('used'),
         price: z.number().int().min(0).optional(),
-        description: z.string().trim().min(10).max(4000),
+        description: z.string().max(5000).transform(stripTags).pipe(z.string().trim().min(10).max(4000)),
         uaeArea: z.enum(UAE_AREA_VALUES),
         contactPhone: z.string().trim().min(6).max(30),
         photos: z
@@ -1379,11 +1380,11 @@ export const classifiedsRouter = createTRPCRouter({
     .input(
       z.object({
         id: z.string().uuid(),
-        title: z.string().trim().min(2).max(200).optional(),
+        title: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)).optional(),
         category: z.enum(CLASSIFIED_CATEGORY_VALUES).optional(),
         condition: z.enum(CLASSIFIED_CONDITION_VALUES).optional(),
         price: z.number().int().min(0).nullable().optional(),
-        description: z.string().trim().min(10).max(4000).optional(),
+        description: z.string().max(5000).transform(stripTags).pipe(z.string().trim().min(10).max(4000)).optional(),
         uaeArea: z.enum(UAE_AREA_VALUES).optional(),
         contactPhone: z.string().trim().min(6).max(30).optional(),
       })
@@ -1517,11 +1518,11 @@ export const classifiedsRouter = createTRPCRouter({
     .input(
       z.object({
         id: z.string().uuid(),
-        title: z.string().trim().min(2).max(200).optional(),
+        title: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)).optional(),
         category: z.enum(CLASSIFIED_CATEGORY_VALUES).optional(),
         condition: z.enum(CLASSIFIED_CONDITION_VALUES).optional(),
         price: z.number().int().min(0).nullable().optional(),
-        description: z.string().trim().min(10).max(4000).optional(),
+        description: z.string().max(5000).transform(stripTags).pipe(z.string().trim().min(10).max(4000)).optional(),
         uaeArea: z.enum(UAE_AREA_VALUES).optional(),
         contactPhone: z.string().trim().min(6).max(30).optional(),
         status: z.enum(classifiedStatusEnum.enumValues).optional(),

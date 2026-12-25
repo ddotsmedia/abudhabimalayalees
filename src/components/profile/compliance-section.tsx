@@ -1,5 +1,6 @@
 'use client';
 
+import { showDate } from '@/lib/show-date';
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { CheckCircle2 } from 'lucide-react';
@@ -83,7 +84,7 @@ export function ComplianceSection({ onStatusChange }: { onStatusChange?: (bothAc
       </p>
 
       {data?.agreedAt && (
-        <p className="text-xs text-text-secondary">Agreed on {new Date(data.agreedAt).toLocaleDateString()}</p>
+        <p className="text-xs text-text-secondary">Agreed on {showDate(new Date(data.agreedAt))}</p>
       )}
     </div>
   );

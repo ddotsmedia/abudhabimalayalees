@@ -291,7 +291,7 @@ export function AdminClassifiedsManager() {
                     value={editing.category}
                     onValueChange={(v) => v && setEditing({ ...editing, category: v as Classified['category'] })}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Category" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -309,7 +309,7 @@ export function AdminClassifiedsManager() {
                     value={editing.status}
                     onValueChange={(v) => v && setEditing({ ...editing, status: v as Classified['status'] })}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Status" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

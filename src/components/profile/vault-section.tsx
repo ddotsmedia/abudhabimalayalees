@@ -1,5 +1,6 @@
 'use client';
 
+import { showDate } from '@/lib/show-date';
 import { useRef, useState } from 'react';
 import { Download, FileText, Loader2, ShieldCheck, UploadCloud } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
@@ -207,10 +208,10 @@ export function VaultSection() {
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">{DOCUMENT_TYPE_LABELS[doc.documentType]}</p>
                 <p className="text-xs text-text-secondary">
-                  Uploaded {new Date(doc.uploadedAt).toLocaleDateString()}
+                  Uploaded {showDate(new Date(doc.uploadedAt))}
                   {doc.expiresAt && (
                     <span className={isExpiringSoon(doc.expiresAt) ? 'ml-1 font-medium text-error' : 'ml-1'}>
-                      · Expires {new Date(doc.expiresAt).toLocaleDateString()}
+                      · Expires {showDate(new Date(doc.expiresAt))}
                     </span>
                   )}
                 </p>

@@ -1,5 +1,6 @@
 'use client';
 
+import { showDateTime } from '@/lib/show-date';
 import { useState } from 'react';
 import { Pager } from '@/components/ui/pager';
 import Link from 'next/link';
@@ -69,7 +70,7 @@ function BusinessInquiriesSection({ business }: { business: MyBusiness }) {
                     <MessageSquareText className="mt-0.5 size-3.5 shrink-0 text-gold" />
                     {inquiry.message}
                   </p>
-                  <p className="text-xs text-text-secondary">{new Date(inquiry.createdAt).toLocaleString()}</p>
+                  <p className="text-xs text-text-secondary">{showDateTime(new Date(inquiry.createdAt))}</p>
                 </div>
               );
             })}

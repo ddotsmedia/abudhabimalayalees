@@ -1,3 +1,4 @@
+import { stripTags } from '@/lib/strip-tags';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, count, desc, eq, gte, ilike, isNull, or, sql } from 'drizzle-orm';
@@ -155,15 +156,15 @@ export const jobsRouter = createTRPCRouter({
   create: protectedProcedure
     .input(
       z.object({
-        title: z.string().trim().min(2).max(200),
-        company: z.string().trim().min(2).max(200),
+        title: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)),
+        company: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)),
         area: z.string().trim().min(1).max(120).default('Abu Dhabi'),
         employmentType: z.enum(JOB_TYPE_VALUES).default('full_time'),
         remoteType: z.enum(JOB_REMOTE_VALUES).default('onsite'),
         industry: z.string().trim().max(80).optional(),
         experienceLevel: z.enum(JOB_EXPERIENCE_LEVEL_VALUES).default('any'),
         skills: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
-        description: z.string().trim().min(20).max(8000),
+        description: z.string().max(9000).transform(stripTags).pipe(z.string().trim().min(20).max(8000)),
         // PWA & Rich Text Phase 3 — same optional/additive/authoritative-
         // when-present contract as businesses.ts's own `descriptionHtml`.
         descriptionHtml: z.string().max(20000).optional(),
@@ -250,15 +251,15 @@ export const jobsRouter = createTRPCRouter({
     .input(
       z.object({
         id: z.string().uuid(),
-        title: z.string().trim().min(2).max(200).optional(),
-        company: z.string().trim().min(2).max(200).optional(),
+        title: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)).optional(),
+        company: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)).optional(),
         area: z.string().trim().min(1).max(120).optional(),
         employmentType: z.enum(JOB_TYPE_VALUES).optional(),
         remoteType: z.enum(JOB_REMOTE_VALUES).optional(),
         industry: z.string().trim().max(80).nullable().optional(),
         experienceLevel: z.enum(JOB_EXPERIENCE_LEVEL_VALUES).optional(),
         skills: z.array(z.string().trim().min(1).max(40)).max(20).nullable().optional(),
-        description: z.string().trim().min(20).max(8000).optional(),
+        description: z.string().max(9000).transform(stripTags).pipe(z.string().trim().min(20).max(8000)).optional(),
         // PWA & Rich Text Phase 3 — same "only touched when actually
         // sent" patch semantics as businesses.updateMyBusiness's own
         // `descriptionHtml` handling below.
@@ -355,15 +356,15 @@ export const jobsRouter = createTRPCRouter({
     .input(
       z.object({
         id: z.string().uuid(),
-        title: z.string().trim().min(2).max(200).optional(),
-        company: z.string().trim().min(2).max(200).optional(),
+        title: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)).optional(),
+        company: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)).optional(),
         area: z.string().trim().min(1).max(120).optional(),
         employmentType: z.enum(JOB_TYPE_VALUES).optional(),
         remoteType: z.enum(JOB_REMOTE_VALUES).optional(),
         industry: z.string().trim().max(80).nullable().optional(),
         experienceLevel: z.enum(JOB_EXPERIENCE_LEVEL_VALUES).optional(),
         skills: z.array(z.string().trim().min(1).max(40)).max(20).nullable().optional(),
-        description: z.string().trim().min(20).max(8000).optional(),
+        description: z.string().max(9000).transform(stripTags).pipe(z.string().trim().min(20).max(8000)).optional(),
         salaryMin: z.number().int().min(0).nullable().optional(),
         salaryMax: z.number().int().min(0).nullable().optional(),
         salaryCurrency: z.enum(['AED', 'USD', 'INR']).optional(),

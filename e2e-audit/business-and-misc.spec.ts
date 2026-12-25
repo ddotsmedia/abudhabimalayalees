@@ -180,13 +180,17 @@ test.describe('member-profile-edit', () => {
 });
 
 test.describe('contact-and-advertise', () => {
-  test('contact-form :: a :: /contact offers a working contact form', async ({ page }) => {
+  // The page offers a phone number, and an email address once one is saved in Admin, Settings. Neither may be a broken link.
+  test('contact :: a :: /contact offers a working phone number and no broken email link', async ({ page }) => {
     await page.goto(BASE + '/contact');
-    expect(await page.locator('form').count(), '/contact has no form (mailto/tel links only)').toBeGreaterThan(0);
+    const main = page.locator('main');
+    await expect(main.locator('a[href^="tel:+971"]').first()).toBeVisible();
+    for (const href of await main.locator('a[href^="mailto:"]').evaluateAll((a) => a.map((x) => x.getAttribute('href')))) expect(href).toMatch(/^mailto:[^@\s]+@[^@\s]+\.[a-z]+$/i);
   });
-  test('newsletter :: a :: a public newsletter subscribe form exists', async ({ page }) => {
+  // Emails are not being sent yet, so the home page must not ask visitors for an address it cannot use.
+  test('newsletter :: a :: the home page has no subscribe form while no newsletter is sent', async ({ page }) => {
     await page.goto(BASE + '/');
-    expect(await page.locator('form input[type=email]').count(), 'no public newsletter/subscribe form').toBeGreaterThan(0);
+    await expect(page.locator('form input[type=email]')).toHaveCount(0);
   });
 });
 
@@ -197,6 +201,13 @@ test.describe('healthcare', () => {
     await sql`insert into doctors (slug, name, specialty_id, status, verified_at) values (${slug}, 'Audit Doc', ${s.id}, 'published', now())`;
     const res = await page.goto(`${BASE}/healthcare/doctors/${slug}`);
     expect(res?.status(), 'doctor profile route is a 404').toBe(200);
+    await expect(page.getByRole('heading', { level: 1, name: 'Dr. Audit Doc' })).toBeVisible();
+    const [f] = await sql`insert into healthcare_facilities (slug, type, name, area, phone, status) values (${slug + '-c'}, 'clinic', 'Audit Clinic', 'Musaffah', '+971500000000', 'published') returning id`;
+    await sql`insert into doctor_facilities (doctor_id, facility_id) select id, ${f.id} from doctors where slug = ${slug}`;
+    expect((await page.goto(`${BASE}/healthcare/clinic/${slug}-c`))?.status()).toBe(200);
+    await expect(page.locator('main a[href^="tel:"]')).toBeVisible();
+    await expect(page.locator('#doctors').getByRole('link', { name: /Audit Doc/ })).toBeVisible();
+    expect((await page.goto(`${BASE}/healthcare/hospital/${slug}-c`))?.status(), 'wrong kind').toBe(404);
   });
   test('healthcare :: d :: the directory lists a seeded published doctor (v2)', async ({ page }) => {
     const logs: string[] = [];

@@ -40,7 +40,7 @@ export function EmirateBusinessGrid({ emirate }: { emirate: UaeEmirate }) {
             setPage(1);
           }}
         >
-          <SelectTrigger className="h-9 w-48 rounded-lg bg-card text-sm">
+          <SelectTrigger aria-label="Category" className="h-9 w-48 rounded-lg bg-card text-sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -205,7 +205,7 @@ export function AdminInfoManager() {
         <div className="flex flex-col gap-1.5">
           <Label>Status</Label>
           <Select value={status} onValueChange={(v) => v && (setStatus(v as typeof status), setPage(1))}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger aria-label="Status" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -221,7 +221,7 @@ export function AdminInfoManager() {
         <div className="flex flex-col gap-1.5">
           <Label>Category</Label>
           <Select value={category} onValueChange={(v) => v && (setCategory(v), setPage(1))}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger aria-label="Category" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -250,7 +250,7 @@ export function AdminInfoManager() {
             <div className="flex flex-col gap-1.5">
               <Label>Kind</Label>
               <Select value={form.kind} onValueChange={(v) => v && set('kind', v as InfoRow['kind'])}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger aria-label="Kind" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -265,7 +265,7 @@ export function AdminInfoManager() {
             <div className="flex flex-col gap-1.5">
               <Label>Category</Label>
               <Select value={form.category} onValueChange={(v) => v && set('category', v)}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger aria-label="Category" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -312,7 +312,7 @@ export function AdminInfoManager() {
             <div className="flex flex-col gap-1.5">
               <Label>Language</Label>
               <Select value={form.language} onValueChange={(v) => v && set('language', v as InfoRow['language'])}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger aria-label="Language" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

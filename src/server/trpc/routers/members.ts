@@ -1,3 +1,4 @@
+import { stripTags } from '@/lib/strip-tags';
 import { assertMyUpload } from '@/lib/upload-owner';
 import { MOBILE_TAKEN, mobileInUse } from '@/server/mobile-in-use';
 import { registerGroupMember } from '@/server/group-membership';
@@ -1005,7 +1006,7 @@ export const membersRouter = createTRPCRouter({
   registerSimple: protectedProcedure
     .input(
       z.object({
-        name: z.string().trim().min(2, 'Enter your full name.').max(255),
+        name: z.string().transform(stripTags).pipe(z.string().trim().min(2, 'Enter your full name.').max(255)),
         mobile: z.string().trim().min(1).max(40),
         uaeArea: z.enum(UAE_AREA_VALUES),
         keralaDistrict: z.enum(KERALA_DISTRICT_VALUES),

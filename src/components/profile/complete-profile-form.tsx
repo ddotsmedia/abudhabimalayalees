@@ -167,6 +167,10 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
       setFormError(t('completeProfile.errors.complianceRequired'));
       return;
     }
+    if (score < SUBMIT_THRESHOLD) {
+      setFormError(`Please fill in a little more: your profile is ${score}% complete, and ${SUBMIT_THRESHOLD}% is needed to save.`);
+      return;
+    }
     try {
       await saveProfile.mutateAsync({
         careerLevel: careerLevel || undefined,
@@ -375,7 +379,7 @@ function CompleteProfileFormFields({ profile }: { profile: OwnProfile | null }) 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Button
           type="submit"
-          disabled={!canSubmit || saveProfile.isPending}
+          disabled={saveProfile.isPending}
           className="w-full bg-gold text-gold-foreground hover:bg-gold/85 disabled:opacity-50 sm:w-auto"
         >
           {saveProfile.isPending ? t('completeProfile.saving') : t('completeProfile.saveAndContinue')}
@@ -636,7 +640,7 @@ function SkillsSection({ skills, isLoading }: { skills: ProfileSkill[]; isLoadin
                 value={s.proficiencyLevel ?? ''}
                 onValueChange={(v) => addSkill.mutate({ name: s.name, proficiencyLevel: v as (typeof SKILL_PROFICIENCY_VALUES)[number] })}
               >
-                <SelectTrigger className="h-8 w-36 text-xs">
+                <SelectTrigger aria-label="Set level" className="h-8 w-36 text-xs">
                   <SelectValue placeholder="Set level" />
                 </SelectTrigger>
                 <SelectContent>

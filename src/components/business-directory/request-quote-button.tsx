@@ -90,7 +90,7 @@ export function RequestQuoteButton({ productId, productName, businessId }: { pro
               <Label className="flex flex-col items-start gap-1">
                 Urgency
                 <Select value={urgency} onValueChange={(v) => v && setUrgency(v as Urgency)}>
-                  <SelectTrigger className="h-9 w-full rounded-lg bg-background text-sm">
+                  <SelectTrigger aria-label="Urgency" className="h-9 w-full rounded-lg bg-background text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

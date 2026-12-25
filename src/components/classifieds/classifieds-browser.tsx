@@ -267,7 +267,7 @@ export function ClassifiedsBrowser({ initial }: { initial?: RouterOutputs['class
                   setPage(1);
                 }}
               >
-                <SelectTrigger className="h-10 w-full">
+                <SelectTrigger aria-label="Condition" className="h-10 w-full">
                   <SelectValue placeholder="Any condition" />
                 </SelectTrigger>
                 <SelectContent>

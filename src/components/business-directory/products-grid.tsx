@@ -198,7 +198,7 @@ export function ProductsGrid({ businessId }: { businessId: string }) {
           <Input type="number" min={0} inputMode="numeric" placeholder="Max lead (days)" value={maxLeadInput} onChange={(e) => setMaxLeadInput(e.target.value)} />
         </div>
         <Select value={sortBy} onValueChange={(v) => v && setSortBy(v as typeof sortBy)}>
-          <SelectTrigger className="h-9 w-full rounded-lg bg-background text-sm sm:w-56">
+          <SelectTrigger aria-label="Sort by" className="h-9 w-full rounded-lg bg-background text-sm sm:w-56">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

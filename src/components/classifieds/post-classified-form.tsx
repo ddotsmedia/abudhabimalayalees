@@ -256,7 +256,7 @@ export function PostClassifiedForm({ initialCategory = 'for-sale' }: { initialCa
         <div className="flex flex-col gap-1.5">
           <Label>Category</Label>
           <Select value={category} onValueChange={(v) => v && setCategory(v as typeof category)}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger aria-label="Category" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -271,7 +271,7 @@ export function PostClassifiedForm({ initialCategory = 'for-sale' }: { initialCa
         <div className={isRoom ? 'hidden' : 'flex flex-col gap-1.5'}>
           <Label>Condition</Label>
           <Select value={condition} onValueChange={(v) => v && setCondition(v as typeof condition)}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger aria-label="Condition" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -293,7 +293,7 @@ export function PostClassifiedForm({ initialCategory = 'for-sale' }: { initialCa
         <div className="flex flex-col gap-1.5">
           <Label>Area</Label>
           <Select value={uaeArea} onValueChange={(v) => v && setUaeArea(v as typeof uaeArea)}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger aria-label="Area" className="w-full">
               <SelectValue placeholder="Choose an area" />
             </SelectTrigger>
             <SelectContent>

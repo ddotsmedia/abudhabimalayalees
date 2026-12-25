@@ -89,7 +89,7 @@ export function BusinessServicesDisplay({ businessId, businessName }: { business
           Services
         </h2>
         <Select value={sortBy} onValueChange={(v) => { if (v) { setSortBy(v as typeof sortBy); setPage(1); } }}>
-          <SelectTrigger className="h-9 w-44 rounded-lg bg-background text-sm">
+          <SelectTrigger aria-label="Sort by" className="h-9 w-44 rounded-lg bg-background text-sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

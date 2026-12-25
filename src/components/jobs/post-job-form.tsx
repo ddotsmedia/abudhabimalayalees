@@ -122,7 +122,7 @@ export function PostJobForm() {
         <div className="flex flex-col gap-1.5">
           <Label>Type</Label>
           <Select value={employmentType} onValueChange={(v) => v && setEmploymentType(v as typeof employmentType)}>
-            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Type" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               {JOB_TYPE_VALUES.map((t) => (
                 <SelectItem key={t} value={t}>{JOB_TYPE_LABELS[t]}</SelectItem>
@@ -133,7 +133,7 @@ export function PostJobForm() {
         <div className="flex flex-col gap-1.5">
           <Label>Setting</Label>
           <Select value={remoteType} onValueChange={(v) => v && setRemoteType(v as typeof remoteType)}>
-            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Setting" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               {REMOTE_VALUES.map((r) => (
                 <SelectItem key={r} value={r}>{JOB_REMOTE_LABELS[r]}</SelectItem>
@@ -144,7 +144,7 @@ export function PostJobForm() {
         <div className="flex flex-col gap-1.5">
           <Label>Level</Label>
           <Select value={experienceLevel} onValueChange={(v) => v && setExperienceLevel(v as typeof experienceLevel)}>
-            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Level" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               {EXPERIENCE_VALUES.map((l) => (
                 <SelectItem key={l} value={l}>{EXPERIENCE_LABELS[l]}</SelectItem>
@@ -194,7 +194,7 @@ export function PostJobForm() {
         <div className="flex flex-1 flex-col gap-1.5">
           <Label>Apply method</Label>
           <Select value={applyMethod} onValueChange={(v) => v && setApplyMethod(v as typeof applyMethod)}>
-            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Apply method" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               {(['internal', 'email', 'external_url'] as const).map((m) => (
                 <SelectItem key={m} value={m}>{APPLY_METHOD_LABELS[m]}</SelectItem>

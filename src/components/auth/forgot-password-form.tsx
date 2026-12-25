@@ -62,10 +62,10 @@ export function ForgotPasswordForm() {
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="email">Email</Label>
-          <Input id="email" type="email" autoComplete="email" {...register('email')} />
-          {errors.email && <p className="text-xs text-error">{errors.email.message}</p>}
+          <Input id="email" type="email" autoComplete="email" aria-invalid={!!errors.email} aria-describedby={errors.email ? 'email-error' : undefined} {...register('email')} />
+          {errors.email && <p id="email-error" role="alert" className="text-sm text-error">{errors.email.message}</p>}
         </div>
-        {formError && <p className="text-sm text-error">{formError}</p>}
+        {formError && <p role="alert" className="text-sm text-error">{formError}</p>}
         <Button type="submit" disabled={isSubmitting} className="w-full bg-gold text-gold-foreground hover:bg-gold/85">
           {isSubmitting ? 'Sending...' : 'Send reset link'}
         </Button>

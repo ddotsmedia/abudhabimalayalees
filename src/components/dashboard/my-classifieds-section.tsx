@@ -172,7 +172,7 @@ export function MyClassifiedsSection() {
                 <div className="flex flex-col gap-1.5">
                   <Label>Category</Label>
                   <Select value={editing.category} onValueChange={(v) => v && setEditing({ ...editing, category: v as MyClassified['category'] })}>
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Category" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

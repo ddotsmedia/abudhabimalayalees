@@ -158,7 +158,7 @@ export function AdminEventsManager() {
           <div className="flex flex-col gap-1.5">
             <Label>Category</Label>
             <Select value={category} onValueChange={(v) => v && setCategory(v as typeof category)}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger aria-label="Category" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -192,7 +192,7 @@ export function AdminEventsManager() {
           <div className="flex flex-col gap-1.5">
             <Label>Type</Label>
             <Select value={eventType} onValueChange={(v) => v && setEventType(v as typeof eventType)}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger aria-label="Type" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -222,7 +222,7 @@ export function AdminEventsManager() {
           <div className="flex flex-col gap-1.5">
             <Label>Status</Label>
             <Select value={status} onValueChange={(v) => v && setStatus(v as typeof status)}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger aria-label="Status" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -394,7 +394,7 @@ export function AdminEventsManager() {
                 <div className="flex flex-col gap-1.5">
                   <Label>Category</Label>
                   <Select value={editing.category} onValueChange={(v) => v && setEditing({ ...editing, category: v as EventRow['category'] })}>
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Category" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -409,7 +409,7 @@ export function AdminEventsManager() {
                 <div className="flex flex-col gap-1.5">
                   <Label>Status</Label>
                   <Select value={editing.status} onValueChange={(v) => v && setEditing({ ...editing, status: v as EventRow['status'] })}>
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Status" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

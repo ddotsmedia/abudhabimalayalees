@@ -109,6 +109,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
     if (!type) er.type = 'Choose one option.';
     if (type === 'professional' && !profession.trim()) er.profession = 'Enter your profession.';
     if (!consent) er.consent = 'Please agree to continue.';
+    if (!signedIn && HCAPTCHA_SITE_KEY && !captchaToken) er.form = 'Please tick the "I am human" box above.';
     setErrors(er);
     if (Object.keys(er).length) return;
 
@@ -192,7 +193,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
         </div>
 
         {errors.form && <p role="alert" className={cls.err}>{errors.form}</p>}
-        <button type="submit" disabled={submitting || (!signedIn && !!HCAPTCHA_SITE_KEY && !captchaToken)} className={cls.btn}>{submitting ? 'Creating your account…' : 'Join the community'}</button>
+        <button type="submit" disabled={submitting} className={cls.btn}>{submitting ? 'Creating your account…' : 'Join the community'}</button>
       </form>
       {!signedIn && <p className={`mt-4 text-center text-sm ${cls.sub}`}>Already have an account? <Link href="/login" className={cls.link}>Log in</Link></p>}
     </div>

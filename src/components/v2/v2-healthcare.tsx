@@ -95,10 +95,10 @@ function DoctorCard({ d }: { d: DoctorRow }) {
             ))}
           </div>
         ) : (
-          <span className="text-[13px] text-v2-muted">No online schedule — send a request and the clinic will reply.</span>
+          <span className="text-[13px] text-v2-muted">Call or WhatsApp the clinic to book.</span>
         )}
         {d.fee != null && <span className="text-[13px] text-v2-muted">Consultation from AED {d.fee}</span>}
-        <Link href={`${profile}#book`} className={`${btn} bg-v2-teal text-white hover:bg-v2-teal-hover`}>Request appointment</Link>
+        <Link href={`${profile}#book`} className={`${btn} bg-v2-teal text-white hover:bg-v2-teal-hover`}>Book appointment</Link>
         <div className="flex gap-2">
           {wa && <a href={wa} className="inline-flex min-h-9 flex-1 items-center justify-center rounded-[10px] bg-v2-green-tint text-[13px] font-semibold text-v2-green">WhatsApp</a>}
           {tel && <a href={tel} className="inline-flex min-h-9 flex-1 items-center justify-center rounded-[10px] border border-[#cbd3e3] text-[13px] font-semibold">Call</a>}
