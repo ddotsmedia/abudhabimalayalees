@@ -168,7 +168,7 @@ function ratingAtLeastCondition(dbClient: typeof db, threshold: number) {
     dbClient
       .select({ businessId: businessReviews.businessId })
       .from(businessReviews)
-      .where(eq(businessReviews.businessId, businesses.id))
+      .where(and(eq(businessReviews.businessId, businesses.id), eq(businessReviews.moderationStatus, 'approved')))
       .groupBy(businessReviews.businessId)
       .having(sql`avg(${businessReviews.rating}) >= ${threshold}`)
   );

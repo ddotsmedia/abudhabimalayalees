@@ -144,6 +144,7 @@ function SubmitReviewForm({ businessId }: { businessId: string }) {
       <StarRow value={rating} size="size-6" interactive onChange={setRating} />
       <RichTextEditor value={reviewTextHtml} onChange={setReviewTextHtml} maxLength={2000} placeholder="Share your experience with this business (optional)" ariaLabel="Review text" />
       {submitReview.error && !isLikelyOfflineError(submitReview.error) && <p className="text-sm text-error">{submitReview.error.message}</p>}
+      <p className="text-sm text-text-secondary">Our team checks every review before it is shown.</p>
       <Button type="submit" size="sm" disabled={rating < 1 || submitReview.isPending} className="w-fit bg-gold text-gold-foreground hover:bg-gold/85">
         {submitReview.isPending ? 'Submitting...' : 'Submit review'}
       </Button>
