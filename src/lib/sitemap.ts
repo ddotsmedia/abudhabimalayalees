@@ -124,7 +124,7 @@ export async function getSitemapQuestions() {
 /** Fixed public pages, for both sitemaps. */
 export const SITEMAP_PAGES = [
   '/adm-group-registration', '/adm-llh-privilege-card', '/jobs', '/business-directory', '/healthcare', '/events', '/community', '/classifieds', '/news', '/info', '/norka', '/travel', '/ask', '/notices', '/associations', '/register-organisation', '/partners', '/rooms',
-  '/industries', '/gallery', '/membership', '/about', '/contact', '/advertise', '/privacy', '/terms',
+  '/gallery', '/membership', '/about', '/contact', '/privacy', '/terms',
 ] as const;
 
 const absolute = (url: string) => (/^https?:/i.test(url) ? url : `${getSiteUrl()}${url.startsWith('/') ? '' : '/'}${url}`);

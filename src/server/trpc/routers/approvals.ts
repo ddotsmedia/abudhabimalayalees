@@ -6,6 +6,7 @@ import type { db as Db } from '@/server/db';
 import { businesses, businessQa, businessReviews, classifieds, communityAnswers, communityNotices, communityQuestions, events, jobs, members, organisations, user, type OrganisationDetails } from '@/server/db/schema';
 import { contactDetails, topicOf } from '@/lib/ask-topics';
 import { noticeKind } from '@/lib/notice-kinds';
+import { submitToIndexNow } from '@/lib/indexnow';
 import { indexJob } from '@/lib/algolia';
 import { invalidateCachePattern } from '@/lib/cache';
 import { sendNotification } from '@/lib/notifications';
@@ -31,6 +32,10 @@ const KINDS = ['job', 'listing', 'event', 'organisation', 'ask', 'answer', 'noti
 type Kind = (typeof KINDS)[number];
 
 export type WaitingPost = { kind: Kind; id: string; title: string; facts: string[]; text: string; photos: string[]; warning: string | null; by: string; at: Date };
+
+/** Where an approved post shows. A business review or answer changes a page listed by the admin button. */
+const publicPages = (kind: Kind, id: string): string[] =>
+  ({ job: [`/jobs/${id}`, '/jobs'], listing: [`/classifieds/${id}`, '/classifieds'], event: [`/events/${id}`, '/events'], organisation: ['/associations'], ask: ['/ask'], answer: ['/ask'], notice: ['/notices'], question: [], review: [] })[kind];
 
 const FIELD: Record<keyof OrganisationDetails, string> = { name: 'Name', kind: 'Kind', area: 'Area', about: 'About', contactPerson: 'Contact person', phone: 'Mobile', email: 'Email', website: 'Website', showContact: 'Show phone and email' };
 const shown = (v: string | boolean | null) => (v === true ? 'yes' : v === false ? 'no' : v || 'nothing');
@@ -140,6 +145,9 @@ export const approvalsRouter = createTRPCRouter({
         done = r && { owner: r.owner, title: 'your review' };
       }
       if (!done) throw new TRPCError({ code: 'CONFLICT', message: 'This post is not waiting any more. Another admin may have checked it.' });
+
+      // Search engines hear about the newly public page right away.
+      if (approve) void submitToIndexNow(publicPages(kind, id));
 
       const [member] = done.owner ? await db.select({ id: members.id }).from(members).where(eq(members.userId, done.owner)).limit(1) : [];
       if (member) {

@@ -80,6 +80,7 @@ test('robots.txt welcomes AI search but not private pages; llms.txt lists public
   const robots = await (await request.get(`${BASE}/robots.txt`)).text();
   const ai = robots.split(/\n\s*\n/).find((b) => b.includes('OAI-SearchBot')) ?? '';
   for (const s of ['PerplexityBot', 'Claude-SearchBot', 'Allow: /', 'Disallow: /admin', 'Disallow: /dashboard']) expect(ai).toContain(s);
+  expect(robots).not.toContain('Crawl-delay');
   const llms = await (await request.get(`${BASE}/llms.txt`)).text();
   expect(llms).toMatch(/^# Abudhabi Malayalees/);
   expect(llms).toContain(GUIDE);

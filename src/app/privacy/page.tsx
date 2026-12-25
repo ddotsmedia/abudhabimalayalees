@@ -5,7 +5,7 @@ import { SITE_INFO, infoOr } from '@/lib/site-info';
 
 export const metadata = pageMetadata({
   title: 'Privacy Policy',
-  description: 'How Abudhabi Malayalees collects and uses personal information.',
+  description: 'How Abudhabi Malayalees collects, uses and protects your personal information, and the choices you have about your details.',
   path: '/privacy',
 });
 

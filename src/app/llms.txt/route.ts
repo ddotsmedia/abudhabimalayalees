@@ -28,6 +28,13 @@ export async function GET() {
     '',
     'Also written as Abu Dhabi Malayalees and അബുദാബി മലയാളികൾ. Members’ personal details are never published.',
     '',
+    ...section('Key facts', [
+      '- What: a free community website for Malayalees (people from Kerala) in Abu Dhabi and Al Ain.',
+      '- Cost: everything is free, including membership and the privilege card. No paid plans.',
+      `- To join: fill in the group registration form at ${site}/adm-group-registration.`,
+      '- Posts, reviews and listings are checked by an admin before they appear.',
+      ...(phone ? [`- Phone (calls only): ${phone}`] : []),
+    ]),
     ...section('Main pages', [
       link('Group registration', '/adm-group-registration', 'Free. Gives each member a membership number. Form in Malayalam.'),
       link('LLH Privilege Card', '/adm-llh-privilege-card', 'Free healthcare discount card for group members, one per family.'),

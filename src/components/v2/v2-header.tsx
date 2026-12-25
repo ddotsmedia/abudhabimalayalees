@@ -65,6 +65,9 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input,select,textarea,[tabinde
 
 export function V2Header() {
   const pathname = usePathname();
+  // Tells search engines where a main page sits: Home, then the page.
+  const here = pathname === '/' ? undefined : GROUPS.flatMap((g) => g.items).find((i) => i.href === pathname);
+  const crumbs = here && JSON.stringify({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ name: 'Home', path: '/' }, { name: here.label, path: here.href }].map((c, n) => ({ '@type': 'ListItem', position: n + 1, name: c.name, item: `https://abudhabimalayalees.com${c.path}` })) });
   const { data: session } = authClient.useSession();
   const { signOut, busy, label: signOutLabel } = useSignOut();
   const [open, setOpen] = useState(false);
@@ -166,6 +169,7 @@ export function V2Header() {
 
   return (
     <header className={`${v2FontVars} relative border-b border-v2-line bg-white text-v2-ink`}>
+      {crumbs && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: crumbs }} />}
       <div className="bg-[#0b6b3a] text-white">
         <a
           href="tel:+971558984588"

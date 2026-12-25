@@ -732,7 +732,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
       const bio =
         input.companyDescription?.trim() ||
         input.description?.trim() ||
-        `${categoryLabel} business in ${input.emirate}.`;
+        `${input.name} is a ${categoryLabel.toLowerCase()} business in ${input.emirate}, listed on Abudhabi Malayalees.`;
 
       const title = buildTitle(input.name);
       const description = buildDescription(bio, `Services in ${input.emirate}.`);
