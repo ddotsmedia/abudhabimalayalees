@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Package, Scale, Search } from 'lucide-react';
@@ -245,19 +246,7 @@ export function ProductsGrid({ businessId }: { businessId: string }) {
         </div>
       )}
 
-      {data && data.totalPages > 1 && (
-        <div className="flex items-center justify-center gap-3">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            Previous
-          </Button>
-          <p className="text-xs text-text-secondary">
-            Page {data.page} of {data.totalPages}
-          </p>
-          <Button variant="outline" size="sm" disabled={page >= data.totalPages} onClick={() => setPage((p) => p + 1)}>
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} className="" />}
     </div>
   );
 }

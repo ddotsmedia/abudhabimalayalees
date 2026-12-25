@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -355,27 +356,7 @@ export function ClassifiedsBrowser({ initial }: { initial?: RouterOutputs['class
             ))}
           </div>
 
-          {data.totalPages > 1 && (
-            <div className="mt-8 flex items-center justify-center gap-3">
-              <Button
-                variant="outline"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-text-secondary">
-                Page {data.page} of {data.totalPages}
-              </span>
-              <Button
-                variant="outline"
-                disabled={page >= data.totalPages}
-                onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} className="mt-8" />}
         </>
       )}
     </div>

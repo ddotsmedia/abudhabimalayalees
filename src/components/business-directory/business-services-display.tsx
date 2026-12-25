@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Clock, MessageCircle, Package } from 'lucide-react';
@@ -75,7 +76,8 @@ function InquireButton({ serviceId, serviceName, businessId }: { serviceId: stri
 
 export function BusinessServicesDisplay({ businessId, businessName }: { businessId: string; businessName: string }) {
   const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc' | 'popularity'>('newest');
-  const { data, isLoading } = trpc.businesses.getServices.useQuery({ businessId, sortBy });
+  const [page, setPage] = useState(1);
+  const { data, isLoading } = trpc.businesses.getServices.useQuery({ businessId, sortBy, page });
 
   if (!isLoading && (!data || data.items.length === 0)) return null;
 
@@ -86,7 +88,7 @@ export function BusinessServicesDisplay({ businessId, businessName }: { business
           <Package className="size-5 text-gold" strokeWidth={1.75} />
           Services
         </h2>
-        <Select value={sortBy} onValueChange={(v) => v && setSortBy(v as typeof sortBy)}>
+        <Select value={sortBy} onValueChange={(v) => { if (v) { setSortBy(v as typeof sortBy); setPage(1); } }}>
           <SelectTrigger className="h-9 w-44 rounded-lg bg-background text-sm">
             <SelectValue />
           </SelectTrigger>
@@ -138,7 +140,7 @@ export function BusinessServicesDisplay({ businessId, businessName }: { business
         )}
       </div>
 
-      {data && data.totalPages > 1 && <p className="mt-3 text-center text-xs text-text-secondary">Page {data.page} of {data.totalPages}</p>}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} />}
     </div>
   );
 }

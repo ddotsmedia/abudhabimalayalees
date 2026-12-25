@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { Pager } from '@/components/ui/pager';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
 import { getHealthcare, HC_PAGE_SIZE, type DoctorRow, type FacilityRow, type HcParams } from '@/components/v2/healthcare-data';
@@ -311,11 +312,7 @@ export async function V2Healthcare({ parsed }: { parsed: HcParams }) {
           )}
 
           {p.view !== 'map' && pages > 1 && (
-            <nav aria-label="Pagination" className="flex flex-wrap items-center justify-center gap-2">
-              {p.page > 1 && <Link href={href(p, { page: p.page - 1 })} className={`${btn} border border-v2-line bg-white`}>← Previous</Link>}
-              <span className="px-3 text-sm text-v2-muted">Page {p.page} of {pages}</span>
-              {p.page < pages && <Link href={href(p, { page: p.page + 1 })} className={`${btn} border border-v2-line bg-white`}>Next →</Link>}
-            </nav>
+            <Pager page={p.page} totalPages={pages} href={href(p, { page: 1 })} className="" />
           )}
 
           {isDoc && <CompareBar />}

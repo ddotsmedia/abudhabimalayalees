@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { Pager } from '@/components/ui/pager';
 import { trpc } from '@/lib/trpc/client';
 import { INFO_CATEGORIES } from '@/lib/info-categories';
 import { Input } from '@/components/ui/input';
@@ -407,19 +408,7 @@ export function AdminInfoManager() {
         ))}
       </div>
 
-      {data && data.totalPages > 1 && (
-        <div className="mt-4 flex items-center gap-3">
-          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            Previous
-          </Button>
-          <span className="text-sm text-text-secondary">
-            Page {page} of {data.totalPages}
-          </span>
-          <Button variant="outline" disabled={page >= data.totalPages} onClick={() => setPage((p) => p + 1)}>
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} className="mt-4" />}
     </div>
   );
 }

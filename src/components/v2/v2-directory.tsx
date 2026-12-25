@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Pager } from '@/components/ui/pager';
 import { LayoutGrid, List, Map as MapIcon, Search, MapPin } from 'lucide-react';
 import { getDirectory, parseParams, PAGE_SIZE, type DirectoryParams } from '@/components/v2/directory-data';
 import { BusinessCard, initial, waLink, telLink, CAT_LABEL } from '@/components/v2/v2-business-card';
@@ -147,11 +148,7 @@ export async function V2Directory({ searchParams }: { searchParams: Record<strin
         )}
 
         {p.view !== 'map' && pages > 1 && (
-          <nav aria-label="Pagination" className="mt-8 flex flex-wrap items-center justify-center gap-2">
-            {p.page > 1 && <Link href={href(p, { page: p.page - 1 })} className={`${btn} border border-v2-line bg-white`}>← Previous</Link>}
-            <span className="px-3 text-sm text-v2-muted">Page {p.page} of {pages}</span>
-            {p.page < pages && <Link href={href(p, { page: p.page + 1 })} className={`${btn} border border-v2-line bg-white`}>Next →</Link>}
-          </nav>
+          <Pager page={p.page} totalPages={pages} href={href(p, { page: 1 })} className="mt-8" />
         )}
 
         <div className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-v2-navy p-8 text-white">

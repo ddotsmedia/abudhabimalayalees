@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import Link from 'next/link';
 import { Building2, Mail, MessageSquareText, Package, Phone, Search } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
@@ -74,19 +75,7 @@ function BusinessInquiriesSection({ business }: { business: MyBusiness }) {
             })}
           </div>
 
-          {data.totalPages > 1 && (
-            <div className="mt-1 flex items-center justify-center gap-3">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-                Previous
-              </Button>
-              <span className="text-xs text-text-secondary">
-                Page {data.page} of {data.totalPages}
-              </span>
-              <Button variant="outline" size="sm" disabled={page >= data.totalPages} onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}>
-                Next
-              </Button>
-            </div>
-          )}
+          {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} className="mt-1" />}
         </>
       )}
     </div>
