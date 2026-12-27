@@ -34,6 +34,9 @@ test('the digital card shows only valid or not valid to a shop', async ({ browse
   await page.goto(`${BASE}/my-card`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('digital-card')).toContainText(name, { timeout: 60_000 });
   await expect(page.getByTestId('digital-card')).toContainText(/ADM-\d{5}/);
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download my card' }).click()]);
+  expect(file.suggestedFilename()).toMatch(/^ADM-\d{5}-membership-card\.png$/);
+  await file.saveAs('/tmp/card-test.png');
   const [row] = await sql`select card_code, member_no from adm_group_registrations where whatsapp_number = ${'+971' + mobile.slice(1)}`;
 
   const shop = await visitor();
