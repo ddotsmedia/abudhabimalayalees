@@ -10,7 +10,7 @@ type Details = { fullName: string; whatsappNumber: string; uaeLocation: string; 
 export type Membership = { id: string; memberNo: number; alreadyRegistered: boolean; /** Is this the number in the signed-in person's profile? */ savedToProfile: boolean };
 
 export const NAME_MISMATCH = 'This WhatsApp number is already registered under a different name.';
-const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
+export const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
 
 export async function findMembership(db: typeof Db, userId: string) {
   const [row] = await db

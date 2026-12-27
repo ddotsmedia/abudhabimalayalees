@@ -3,7 +3,7 @@ const HEIGHT = 1350;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 /** Draws the membership card (logo, name, number) as a PNG in the browser, so nothing is sent anywhere. */
-export async function drawMemberCard(name: string, memberNo: string): Promise<Blob> {
+export async function drawMemberCard(name: string, memberNo: string, subtitle = 'Member'): Promise<Blob> {
   const emblem = new Image();
   emblem.src = '/brand-emblem.webp';
   await emblem.decode();
@@ -36,9 +36,19 @@ export async function drawMemberCard(name: string, memberNo: string): Promise<Bl
   };
   g.textAlign = 'center';
   line('Abudhabi Malayalees', 660, 56, '#ffffff');
-  line('Member', 790, 44, '#c9d0ec', 400);
+  line(subtitle, 790, 44, '#c9d0ec', 400);
   line(name, 900, 84, '#ffffff');
   line(memberNo, 1080, 130, '#f2c14e');
 
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not make the picture'))), 'image/png'));
+}
+
+/** Saves the card picture to the phone or computer. Throws when the picture cannot be made. */
+export async function downloadMemberCard(name: string, number: string, subtitle?: string, fileName = `${number}-membership-card.png`) {
+  const url = URL.createObjectURL(await drawMemberCard(name, number, subtitle));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

@@ -1,4 +1,4 @@
-import { findMembership, linkMembership, registerGroupMember } from '@/server/group-membership';
+import { findMembership, linkMembership, registerGroupMember, sameName } from '@/server/group-membership';
 import { editMember, editToken, readEditToken } from '@/server/member-edit';
 import { rejectionMessage } from '@/server/rejection';
 import { getGroupInvite } from '@/server/group-invite';
@@ -59,6 +59,37 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
       // Only a brand new registration gives the key to edit it: knowing somebody's name and number is not enough.
       return { ...member, editToken: member.alreadyRegistered ? null : editToken(member.id), groupUrl: await getGroupInvite() };
     }),
+
+  /** A forgotten number: the full name and the WhatsApp number together bring it back. Nothing else is returned. */
+  findNumber: publicProcedure
+    .input(z.object({ fullName: plainText(200), whatsappNumber: z.string().trim().max(20) }))
+    .mutation(async ({ ctx, input }) => {
+      const whatsappNumber = normalizeUaeWhatsapp(input.whatsappNumber);
+      const noMatch = new TRPCError({ code: 'NOT_FOUND', message: 'This name and WhatsApp number do not match our records.' });
+      if (!whatsappNumber) throw noMatch;
+      for (const [key, limit] of [[`ip:${ctx.clientIp}`, 10], [`phone:${whatsappNumber}`, 8]] as const) {
+        const r = await checkRateLimit(`adm-group:find:${key}`, limit, WINDOW_SECONDS);
+        if (!r.allowed) throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: `Too many attempts. Please try again in about ${formatRetryAfter(r.retryAfterSeconds)}.` });
+      }
+      const rows = await ctx.db
+        .select({ memberNo: admGroupRegistrations.memberNo, fullName: admGroupRegistrations.fullName, status: admGroupRegistrations.status })
+        .from(admGroupRegistrations)
+        .where(eq(admGroupRegistrations.whatsappNumber, whatsappNumber))
+        .orderBy(admGroupRegistrations.memberNo);
+      const row = rows.find((r) => sameName(r.fullName, input.fullName));
+      if (!row) throw noMatch;
+      return row;
+    }),
+
+  /** For a partner shop: is this an approved member? Yes or no, never who. */
+  check: publicProcedure.input(z.object({ membershipNumber: z.string().trim().max(20) })).mutation(async ({ ctx, input }) => {
+    const r = await checkRateLimit(`adm-group:check:ip:${ctx.clientIp}`, 40, WINDOW_SECONDS);
+    if (!r.allowed) throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: `Too many checks. Please try again in about ${formatRetryAfter(r.retryAfterSeconds)}.` });
+    const memberNo = parseMemberNo(input.membershipNumber);
+    if (!memberNo) return { valid: false };
+    const [row] = await ctx.db.select({ status: admGroupRegistrations.status }).from(admGroupRegistrations).where(eq(admGroupRegistrations.memberNo, memberNo)).limit(1);
+    return { valid: row?.status === 'completed' };
+  }),
 
   /** The saved details, only for the browser that registered (edit key) or the signed-in owner. Null for everybody else. */
   openForEdit: publicProcedure.input(z.object({ token: z.string().max(200).optional() })).mutation(async ({ ctx, input }) => {
