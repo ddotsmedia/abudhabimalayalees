@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Download } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { formatMemberNo } from '@/lib/member-number';
-import { drawMemberCard } from '@/lib/card-image';
+import { downloadMemberCard } from '@/lib/card-image';
 import { Button } from '@/components/ui/button';
 import { MemberStatus, MembershipNumberSection } from '@/components/profile/membership-number';
 
@@ -22,12 +22,7 @@ export function DigitalCard() {
     setBusy(true);
     setFailed(false);
     try {
-      const url = URL.createObjectURL(await drawMemberCard(fullName, number));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${number}-membership-card.png`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      await downloadMemberCard(fullName, number);
     } catch {
       setFailed(true);
     }
