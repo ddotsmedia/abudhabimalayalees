@@ -1,5 +1,6 @@
 import { pageMetadata } from '@/lib/page-metadata';
 import Image from 'next/image';
+import Link from 'next/link';
 import { Check } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { v2FontVars } from '@/components/v2/fonts';
@@ -30,7 +31,8 @@ export default function LlhRegistrationPage() {
             specific to LLH registration. Calls only: the owner cannot
             answer WhatsApp messages from everybody. */}
         <div className="border-b border-border bg-card px-4 py-2.5 sm:px-6">
-          <div className="mx-auto flex w-full max-w-5xl justify-center sm:justify-end">
+          <div className="mx-auto flex w-full max-w-5xl flex-wrap justify-center gap-x-6 sm:justify-end">
+            <Link href="/my-details" className="flex min-h-11 items-center text-sm font-semibold text-[#0b4da2] underline dark:text-[#7fb0f5]">എന്റെ വിവരങ്ങൾ കാണുക / തിരുത്തുക</Link>
             <a
               href="tel:+971509379212"
               className="flex min-h-11 items-center gap-1.5 text-sm font-medium text-[#0b4da2] hover:underline dark:text-[#7fb0f5]"

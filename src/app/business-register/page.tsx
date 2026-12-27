@@ -5,6 +5,7 @@ import { auth } from '@/lib/auth';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import BusinessRegisterSimpleForm from '@/components/business-directory/business-register-simple-form';
+import { MyBusinesses } from '@/components/business-directory/my-businesses';
 import { BusinessRegisterHeading } from '@/components/business-directory/business-register-heading';
 
 export const metadata = pageMetadata({
@@ -31,6 +32,7 @@ export default async function BusinessRegisterPage() {
           <div>
             <BusinessRegisterHeading />
           </div>
+          <MyBusinesses />
           <BusinessRegisterSimpleForm />
         </div>
       </main>

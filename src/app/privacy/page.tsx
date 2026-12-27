@@ -21,6 +21,7 @@ export default async function PrivacyPage() {
       <ul className="list-disc space-y-1 pl-6">
         <li>Community group membership: name, WhatsApp number, UAE residence area, Kerala native place and profession. We confirm your membership with a WhatsApp message to this number.</li>
         <li>Privilege card application: name, WhatsApp number, UAE residence area and Kerala native place. We do not collect Emirates ID numbers or copies.</li>
+        <li>Privilege cards: when you apply for a company&apos;s card and tick the agreement box, your name, membership number, WhatsApp number, area and answer are shared with that company only.</li>
         <li>Support partners: company name, contact person, phone number, and email or website if you give them. Only the company name, type of business, area and website are public. The offer and the contact details are for our team only.</li>
         <li>Website accounts: the details you enter when you register.</li>
       </ul>

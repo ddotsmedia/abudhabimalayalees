@@ -73,7 +73,7 @@ export function AdmGroupRegistrationForm() {
 
   return (
     <form onSubmit={onSubmit} noValidate className={cn(PANEL, 'flex flex-col gap-5 px-[18px] py-[22px] md:p-8')}>
-      <p className="text-[15px] text-text-secondary">നേരത്തെ രജിസ്റ്റർ ചെയ്തവരാണോ? <Link href="/edit-registration" className="font-semibold text-[#0b4da2] underline">വിവരങ്ങൾ തിരുത്തുക</Link></p>
+      <p className="text-[15px] text-text-secondary">നേരത്തെ രജിസ്റ്റർ ചെയ്തവരാണോ? <Link href="/edit-registration" className="font-semibold text-[#0b4da2] underline">വിവരങ്ങൾ തിരുത്തുക</Link>{' · '}<Link href="/find-my-number" className="font-semibold text-[#0b4da2] underline">നമ്പർ മറന്നോ?</Link></p>
       <div>
         <Label htmlFor="fullName" className={FIELD_LABEL}>മുഴുവൻ പേര്</Label>
         <Input
@@ -234,6 +234,9 @@ function SuccessPanel({ memberNo, alreadyRegistered, name, savedToProfile, group
         <Button type="button" variant="outline" onClick={copy} className={wide}>
           <span aria-live="polite">{copyLabel}</span>
         </Button>
+        {!savedToProfile && (
+          <Link href="/register" className={cn(buttonVariants({ variant: 'outline' }), wide)}>ലോഗിൻ ഉണ്ടാക്കുക (Create your login)</Link>
+        )}
         <Link href="/adm-llh-privilege-card#register" className={cn(buttonVariants(), wide, 'bg-[#0b4da2] text-white hover:bg-[#083c80]')}>
           LLH പ്രിവിലേജ് കാർഡിന് അപേക്ഷിക്കുക
         </Link>

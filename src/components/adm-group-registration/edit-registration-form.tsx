@@ -114,6 +114,7 @@ export function EditRegistrationForm() {
 
   return (
     <form onSubmit={onSubmit} noValidate className={cn(PANEL, 'flex flex-col gap-5 px-[18px] py-[22px] md:p-8')}>
+      <p className="text-[15px] text-text-secondary">മെമ്പർഷിപ്പ് നമ്പർ മറന്നോ? <Link href="/find-my-number" className="font-semibold text-[#0b4da2] underline">നമ്പർ കണ്ടെത്തുക</Link></p>
       {open.data?.rejection && <p data-testid="rejection-note" className="rounded-[10px] bg-[#fdecec] px-4 py-3 text-[15px] text-[#7a1616]"><strong>രജിസ്ട്രേഷൻ അംഗീകരിച്ചില്ല.</strong> {open.data.rejection}</p>}
       <div>
         <Label htmlFor="memberNo" className={FIELD_LABEL}>മെമ്പർഷിപ്പ് നമ്പർ</Label>

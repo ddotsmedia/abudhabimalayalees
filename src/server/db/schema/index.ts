@@ -92,3 +92,4 @@ export * from './partner-requests';
 export * from './organisations';
 export * from './ask';
 export * from './notices';
+export * from './privilege-cards';

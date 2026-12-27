@@ -56,6 +56,9 @@ test.describe('business-registration', () => {
   test('business-registration :: c :: the form rejects empty and malformed input before submitting; server rejects bad phone/url', async () => {
     const page = await oCtx.newPage();
     await page.goto(BASE + '/business-register', { waitUntil: 'networkidle' });
+    // The form keeps typed details on the device; start this check from an empty one.
+    await page.evaluate(() => localStorage.removeItem('adm-business-draft'));
+    await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /submit for review/i }).click();
     await expect(page.getByRole('alert').first()).toBeVisible();
     expect(await page.locator('[role=alert]').count(), 'expected several field errors').toBeGreaterThan(3);
@@ -233,4 +236,20 @@ test.describe('auth-flows', () => {
     await new Promise((x) => setTimeout(x, 1500));
     expect(appLog()).toMatch(/Would send|reset/i);
   });
+});
+
+test('business registration keeps typed details and shows the extra fields', async ({ browser }) => {
+  const api = await pwRequest.newContext();
+  const user = await createUser(api, 'bz-extra');
+  const ctx = await loginContext(browser, user);
+  const page = await ctx.newPage();
+  await page.goto(BASE + '/business-register', { waitUntil: 'networkidle' });
+  await page.getByLabel('Business name').fill('Draft Keep Test');
+  await expect(page.getByLabel('Second phone (optional)')).toBeVisible();
+  await expect(page.getByLabel('Logo (optional)')).toBeVisible();
+  await page.getByRole('checkbox', { name: /same number/ }).check();
+  await expect(page.getByLabel('WhatsApp number (optional)')).toHaveCount(0);
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.getByLabel('Business name')).toHaveValue('Draft Keep Test');
+  await ctx.close();
 });

@@ -11,13 +11,14 @@ import { EVENT_STATE } from '@/lib/organisation-kinds';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { MembershipNumberSection } from '@/components/profile/membership-number';
+import { NewCardAlert } from '@/components/privilege/new-card-alert';
 import { MemberSteps } from '@/components/dashboard/member-steps';
 
 export const metadata: Metadata = { title: 'My page | Abudhabi Malayalees', robots: { index: false } };
 
 const DO: [string, string, LucideIcon][] = [
   ['My card', '/my-card', IdCard],
-  ['My details', '/edit-registration', UserPen],
+  ['My details', '/my-details', UserPen],
   ['Add an event', '/events/new', CalendarPlus],
   ['Post a job', '/jobs/new', BriefcaseBusiness],
   ['Offer a room', '/classifieds/new?category=rooms', BedDouble],
@@ -86,6 +87,7 @@ export default async function MyPage() {
 
           <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
             <div className="flex min-w-0 flex-col gap-6 lg:order-2">
+              <NewCardAlert />
               <MembershipNumberSection />
               <MemberSteps />
             </div>
@@ -118,7 +120,7 @@ export default async function MyPage() {
           </div>
 
           <div className="mt-6 flex flex-wrap gap-2">
-            <a href="tel:+971558984588" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#0b6b3a] px-5 font-semibold text-white hover:bg-[#095730]"><Phone className="size-5" aria-hidden="true" /> Call us</a>
+            <a href="tel:+971558984588" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#0b6b3a] px-5 font-semibold text-white hover:bg-[#095730]"><Phone className="size-5" aria-hidden="true" /> +971 55 898 4588</a>
             <Link href="/dashboard/more" className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-5 font-semibold"><SlidersHorizontal className="size-5" aria-hidden="true" /> More tools</Link>
           </div>
         </div>

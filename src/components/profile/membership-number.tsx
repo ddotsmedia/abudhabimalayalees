@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { trpc } from '@/lib/trpc/client';
-import { formatMemberNo } from '@/lib/member-number';
+import { formatMemberNo, recallMember } from '@/lib/member-number';
 import { formatWhatsappInput } from '@/lib/llh-validation';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,6 +42,10 @@ export function MembershipNumberSection() {
   const [adding, setAdding] = useState(false);
   const [number, setNumber] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
+  // The number this phone registered or looked up, so it can be saved to a new login with one tap.
+  const [remembered, setRemembered] = useState<ReturnType<typeof recallMember>>(null);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the device's storage exists only in the browser.
+  useEffect(() => setRemembered(recallMember()), []);
 
   if (mine.data === undefined) return null;
   if (mine.data) {
@@ -92,6 +96,11 @@ export function MembershipNumberSection() {
         </form>
       ) : (
         <div className="mt-4 flex flex-wrap gap-2">
+          {remembered?.whatsappNumber && (
+            <Button onClick={() => claim.mutate({ membershipNumber: formatMemberNo(remembered.memberNo), whatsappNumber: remembered.whatsappNumber })} disabled={claim.isPending} className="min-h-11">
+              Save {formatMemberNo(remembered.memberNo)} to my account
+            </Button>
+          )}
           <Button onClick={() => claim.mutate(undefined)} disabled={claim.isPending} className="min-h-11">{claim.isPending ? 'Please wait...' : 'Get my membership number'}</Button>
           <Button variant="outline" onClick={() => { claim.reset(); setAdding(true); }} className="min-h-11">I already have a number</Button>
         </div>
