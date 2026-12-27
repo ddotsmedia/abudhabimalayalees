@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: 'My page | Abudhabi Malayalees', robo
 
 const DO: [string, string, LucideIcon][] = [
   ['My card', '/my-card', IdCard],
-  ['My details', '/edit-registration', UserPen],
+  ['My details', '/my-details', UserPen],
   ['Add an event', '/events/new', CalendarPlus],
   ['Post a job', '/jobs/new', BriefcaseBusiness],
   ['Offer a room', '/classifieds/new?category=rooms', BedDouble],

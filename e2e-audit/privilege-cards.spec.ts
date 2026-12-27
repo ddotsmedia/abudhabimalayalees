@@ -37,6 +37,17 @@ test('an admin adds a card, a member applies with consent, gets approved and dow
   const own = page.getByTestId('my-card').filter({ hasText: company });
   await expect(own).toContainText('Waiting for approval');
 
+  await page.goto(`${BASE}/my-details`, { waitUntil: 'networkidle' });
+  await expect(page.getByTestId('my-details')).toContainText(name);
+  await expect(page.getByTestId('my-details')).toContainText('Musaffah');
+  await page.getByRole('button', { name: 'Change my answer' }).click();
+  await page.getByLabel('Family members?').fill('4');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('my-application')).toContainText('4');
+  await page.getByRole('link', { name: 'Edit my details' }).click();
+  await expect(page.locator('#fullName')).toHaveValue(name);
+  await page.goto(`${BASE}/privilege-cards`, { waitUntil: 'networkidle' });
+
   await admin.reload({ waitUntil: 'networkidle' });
   const row = admin.getByTestId('admin-card').filter({ hasText: company });
   await row.getByRole('button', { name: 'Applications' }).click();

@@ -47,6 +47,7 @@ export function PrivilegeCardList({ signedIn }: { signedIn: boolean }) {
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+      <Link href="/my-details" className={buttonVariants({ variant: 'outline', className: 'min-h-12 text-base' })}>See and edit my registration details</Link>
       {signedIn && mine.data && !member && <MembershipNumberSection />}
       {member && applications.length > 0 && (
         <section aria-labelledby="my-cards" className={BOX}>
