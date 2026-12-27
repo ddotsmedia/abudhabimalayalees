@@ -234,3 +234,19 @@ test.describe('auth-flows', () => {
     expect(appLog()).toMatch(/Would send|reset/i);
   });
 });
+
+test('business registration keeps typed details and shows the extra fields', async ({ browser }) => {
+  const api = await pwRequest.newContext();
+  const user = await createUser(api, 'bz-extra');
+  const ctx = await loginContext(browser, user);
+  const page = await ctx.newPage();
+  await page.goto(BASE + '/business-register', { waitUntil: 'networkidle' });
+  await page.getByLabel('Business name').fill('Draft Keep Test');
+  await expect(page.getByLabel('Second phone (optional)')).toBeVisible();
+  await expect(page.getByLabel('Logo (optional)')).toBeVisible();
+  await page.getByRole('checkbox', { name: /same number/ }).check();
+  await expect(page.getByLabel('WhatsApp number (optional)')).toHaveCount(0);
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.getByLabel('Business name')).toHaveValue('Draft Keep Test');
+  await ctx.close();
+});
