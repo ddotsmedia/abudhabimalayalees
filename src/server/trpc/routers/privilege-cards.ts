@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
 import { adminProcedure, createTRPCRouter, protectedProcedure, publicProcedure } from '@/server/trpc/trpc';
-import { admGroupRegistrations, cardApplications, privilegeCards } from '@/server/db/schema';
+import { admGroupRegistrations, cardApplications, llhRegistrations, privilegeCards } from '@/server/db/schema';
 import { findMembership } from '@/server/group-membership';
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date());
@@ -18,13 +18,38 @@ export const privilegeCardsRouter = createTRPCRouter({
     const member = await findMembership(ctx.db, ctx.userId);
     if (!member) return { member: null, applications: [] };
     const applications = await ctx.db
-      .select({ cardId: cardApplications.cardId, company: privilegeCards.company, benefit: privilegeCards.benefit, status: cardApplications.status, note: cardApplications.note })
+      .select({ cardId: cardApplications.cardId, company: privilegeCards.company, benefit: privilegeCards.benefit, status: cardApplications.status, note: cardApplications.note, answer: cardApplications.answer, question: privilegeCards.question })
       .from(cardApplications)
       .innerJoin(privilegeCards, eq(privilegeCards.id, cardApplications.cardId))
       .where(eq(cardApplications.memberId, member.id))
       .orderBy(desc(cardApplications.createdAt));
     return { member: { memberNo: member.memberNo, fullName: member.fullName, status: member.status }, applications };
   }),
+
+  /** Everything the signed-in member has given us, for the "My details" page. Only their own. */
+  myDetails: protectedProcedure.query(async ({ ctx }) => {
+    const member = await findMembership(ctx.db, ctx.userId);
+    if (!member) return null;
+    const [row] = await ctx.db
+      .select({ fullName: admGroupRegistrations.fullName, whatsappNumber: admGroupRegistrations.whatsappNumber, uaeLocation: admGroupRegistrations.uaeLocation, keralaLocation: admGroupRegistrations.keralaLocation, profession: admGroupRegistrations.profession })
+      .from(admGroupRegistrations)
+      .where(eq(admGroupRegistrations.id, member.id))
+      .limit(1);
+    const [llh] = await ctx.db.select({ status: llhRegistrations.status }).from(llhRegistrations).where(eq(llhRegistrations.whatsappNumber, member.whatsappNumber)).limit(1);
+    return { ...row, memberNo: member.memberNo, status: member.status, llhStatus: llh?.status ?? null };
+  }),
+
+  /** A member corrects their answer while the application is still waiting. */
+  changeAnswer: protectedProcedure
+    .input(z.object({ cardId: z.string().uuid(), answer: z.string().trim().min(1).max(300).regex(/^[^<>]*$/) }))
+    .mutation(async ({ ctx, input }) => {
+      const member = await findMembership(ctx.db, ctx.userId);
+      const [row] = member
+        ? await ctx.db.update(cardApplications).set({ answer: input.answer }).where(and(eq(cardApplications.cardId, input.cardId), eq(cardApplications.memberId, member.id), eq(cardApplications.status, 'pending'))).returning({ id: cardApplications.id })
+        : [];
+      if (!row) throw new TRPCError({ code: 'FORBIDDEN', message: 'This application can no longer be changed.' });
+      return { ok: true as const };
+    }),
 
   /** One tap: the member's saved details are used. Only with their agreement, and once for each card. */
   applyForCard: protectedProcedure
