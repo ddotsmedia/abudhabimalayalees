@@ -56,6 +56,9 @@ test.describe('business-registration', () => {
   test('business-registration :: c :: the form rejects empty and malformed input before submitting; server rejects bad phone/url', async () => {
     const page = await oCtx.newPage();
     await page.goto(BASE + '/business-register', { waitUntil: 'networkidle' });
+    // The form keeps typed details on the device; start this check from an empty one.
+    await page.evaluate(() => localStorage.removeItem('adm-business-draft'));
+    await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /submit for review/i }).click();
     await expect(page.getByRole('alert').first()).toBeVisible();
     expect(await page.locator('[role=alert]').count(), 'expected several field errors').toBeGreaterThan(3);
