@@ -118,7 +118,7 @@ export default async function MyPage() {
           </div>
 
           <div className="mt-6 flex flex-wrap gap-2">
-            <a href="tel:+971558984588" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#0b6b3a] px-5 font-semibold text-white hover:bg-[#095730]"><Phone className="size-5" aria-hidden="true" /> Call us</a>
+            <a href="tel:+971558984588" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#0b6b3a] px-5 font-semibold text-white hover:bg-[#095730]"><Phone className="size-5" aria-hidden="true" /> +971 55 898 4588</a>
             <Link href="/dashboard/more" className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-5 font-semibold"><SlidersHorizontal className="size-5" aria-hidden="true" /> More tools</Link>
           </div>
         </div>
