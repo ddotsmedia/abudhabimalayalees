@@ -24,6 +24,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: 'Classifieds', href: '/admin/classifieds', icon: Tag, group: 'Community' },
   { label: 'Support Partners', href: '/admin/partners', icon: Handshake, group: 'Community', pending: 'partners' },
   { label: 'Organisations', href: '/admin/organisations', icon: Building2, group: 'Community' },
+  { label: 'Privilege Cards', href: '/admin/privilege-cards', icon: TicketPercent, group: 'Community' },
   { label: 'Partner Offers', href: '/admin/offers', icon: TicketPercent, group: 'Community' },
 
   { label: 'Events', href: '/admin/events', icon: CalendarDays, group: 'Content' },
