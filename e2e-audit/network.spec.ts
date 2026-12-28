@@ -88,6 +88,12 @@ test('join, approve, browse, hide, remove', async ({ page, browser }) => {
   await report.getByRole('button', { name: 'Keep the profile' }).click();
   await expect(report).toHaveCount(0);
 
+  // An edit that is waiting for approval is not shown to connections.
+  expect((await trpc(bc, 'network.save', { ...profile('Unchecked Name'), whatsapp: number })).ok).toBe(true);
+  await me.goto(BASE + '/network/connections', { waitUntil: 'networkidle' });
+  await expect(me.getByTestId('connection')).toHaveCount(0);
+  await sql`update network_profiles set display_name = 'Net Member B', status = 'approved' where id = ${row.id}`;
+
   await me.goto(BASE + '/network?q=nothing-matches-this');
   await expect(me.getByText('No members found yet.')).toBeVisible();
 

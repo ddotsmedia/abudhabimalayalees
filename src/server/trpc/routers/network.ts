@@ -84,7 +84,8 @@ export const networkRouter = createTRPCRouter({
   }),
   connect: protectedProcedure.input(byId).mutation(async ({ ctx, input: { id } }) => {
     const { mine, other } = await target(ctx, id);
-    if (!mine) throw no('Create your profile first.', 'FORBIDDEN');
+    // The other member sees this profile, so it must be an approved one.
+    if (!mine || !isListed(mine)) throw no('Your profile must be approved and shown before you connect.', 'FORBIDDEN');
     await limit(`connect:${ctx.userId}`, 10);
     const [back] = await ctx.db.select({ id: links.id }).from(links).where(and(eq(links.fromUserId, other.userId), eq(links.toUserId, ctx.userId))).limit(1);
     if (back) throw no('This member already sent you a request. See My connections.', 'CONFLICT');

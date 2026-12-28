@@ -70,7 +70,7 @@ export async function myConnections(userId: string) {
     .from(c)
     .innerJoin(p, eq(p.userId, sql`case when ${c.fromUserId} = ${userId} then ${c.toUserId} else ${c.fromUserId} end`))
     .innerJoin(user, eq(user.id, p.userId))
-    .where(and(or(eq(c.fromUserId, userId), eq(c.toUserId, userId)), sql`${p.approvedAt} is not null and ${p.status} <> 'rejected' and ${p.visible}`))
+    .where(and(or(eq(c.fromUserId, userId), eq(c.toUserId, userId)), eq(p.status, 'approved'), eq(p.visible, true)))
     .orderBy(desc(c.createdAt))
     .limit(200);
   return rows.map((r) => ({ id: r.id, status: r.status, sent: r.from === userId, profile: publicProfile(r.p, r.image), whatsapp: r.status === 'accepted' ? r.p.whatsapp : null }));

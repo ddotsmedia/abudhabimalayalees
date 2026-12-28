@@ -48,7 +48,7 @@ export function PhotoCrop({ current, onChange }: { current: string | null; onCha
           Choose photo
           <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => choose(e.target.files?.[0])} className="sr-only" />
         </label>
-        {(img || (current && !removed)) && <button type="button" onClick={() => { setImg(null); setRemoved(true); onChange(null); }} className="min-h-11 text-sm underline">Remove photo</button>}
+        {(img || (current?.startsWith('/api/') && !removed)) && <button type="button" onClick={() => { setImg(null); setRemoved(true); onChange(null); }} className="min-h-11 text-sm underline">Remove photo</button>}
       </div>
       {img && <div className="mt-2">{slider('Zoom', zoom, setZoom, 1, 3, 0.05)}{slider('Move left or right', x, setX, 0, 100, 1)}{slider('Move up or down', y, setY, 0, 100, 1)}</div>}
       <p className="mt-2 text-sm text-[#475569]">An admin checks the photo before members see it.</p>
