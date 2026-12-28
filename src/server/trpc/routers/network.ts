@@ -1,41 +1,127 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { eq } from 'drizzle-orm';
+import { and, eq, ne, or } from 'drizzle-orm';
 import { adminProcedure, createTRPCRouter, protectedProcedure } from '@/server/trpc/trpc';
-import { networkProfiles as profiles } from '@/server/db/schema';
-import { NETWORK_AREAS, NETWORK_EXPERIENCE, NETWORK_INDUSTRIES } from '@/lib/network-options';
+import type { db as Db } from '@/server/db';
+import { members, networkConnections as links, networkProfiles as profiles, networkReports, networkSaves } from '@/server/db/schema';
+import { NETWORK_AREAS, NETWORK_DISTRICTS, NETWORK_EXPERIENCE, NETWORK_INDUSTRIES, NETWORK_LANGUAGES } from '@/lib/network-options';
+import { canBrowse, isListed } from '@/lib/network';
 import { contactDetails } from '@/lib/ask-topics';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { stripTags } from '@/lib/strip-tags';
+import { normalizeUaeMobile } from '@/lib/uae-phone';
+import { deletePrivateFile, savePrivateFile } from '@/lib/private-storage';
+import { sendNotification } from '@/lib/notifications';
 
 const text = (min: number, max: number) => z.string().max(max + 1000).transform(stripTags).pipe(z.string().trim().min(min).max(max));
+const flag = z.boolean().default(false);
 const input = z.object({
   displayName: text(2, 80), jobTitle: text(2, 100), skills: text(0, 300),
+  about: text(0, 600).default(''), work: text(0, 800).default(''), education: text(0, 300).default(''),
+  languages: z.array(z.enum(NETWORK_LANGUAGES)).max(NETWORK_LANGUAGES.length).default([]),
+  district: z.enum(['', ...NETWORK_DISTRICTS]).default(''),
+  whatsapp: z.string().trim().max(20).default(''),
+  /** A new square photo as base64, or null to remove the old one. Left out: no change. */
+  photo: z.string().max(1_500_000).nullable().optional(),
   industry: z.enum(NETWORK_INDUSTRIES), area: z.enum(NETWORK_AREAS), experience: z.enum(NETWORK_EXPERIENCE),
-  lookingForWork: z.boolean(), hiring: z.boolean(), helpCv: z.boolean(), helpMentoring: z.boolean(), helpCareer: z.boolean(), visible: z.boolean(),
+  lookingForWork: flag, hiring: flag, visible: flag,
+  helpCv: flag, helpMentoring: flag, helpCareer: flag, helpInterview: flag, helpReferral: flag, helpBusiness: flag, helpNewcomer: flag, helpVisa: flag,
 });
-/** Only these are read by an admin. Changing a tick box does not need a new check. */
-const CHECKED = ['displayName', 'jobTitle', 'skills'] as const;
+/** Only these are read by an admin, with the photo. Changing a tick box does not need a new check. */
+const CHECKED = ['displayName', 'jobTitle', 'skills', 'about', 'work', 'education'] as const;
+const byId = z.object({ id: z.string().uuid() });
+const no = (message: string, code: 'BAD_REQUEST' | 'CONFLICT' | 'NOT_FOUND' | 'FORBIDDEN' | 'TOO_MANY_REQUESTS' = 'BAD_REQUEST') => new TRPCError({ code, message });
+
+async function limit(key: string, max: number) {
+  if (!(await checkRateLimit(`network:${key}`, max, 24 * 60 * 60)).allowed) throw no('Too many tries today. Please try again tomorrow.', 'TOO_MANY_REQUESTS');
+}
+
+/** The other member, only if the caller may see other members and that member is shown. */
+async function target(ctx: { db: typeof Db; userId: string; session: { user: { role?: string | null } } }, profileId: string) {
+  const [mine] = await ctx.db.select().from(profiles).where(eq(profiles.userId, ctx.userId)).limit(1);
+  if (!canBrowse(mine ?? null, ctx.session.user.role === 'admin')) throw no('Join the network first.', 'FORBIDDEN');
+  const [other] = await ctx.db.select().from(profiles).where(eq(profiles.id, profileId)).limit(1);
+  if (!other || !isListed(other) || other.userId === ctx.userId) throw no('This member is not in the network any more.', 'NOT_FOUND');
+  return { mine: mine ?? null, other };
+}
+
+async function tell(db: typeof Db, userId: string, title: string) {
+  const [m] = await db.select({ id: members.id }).from(members).where(eq(members.userId, userId)).limit(1);
+  if (m) await sendNotification(db, { memberId: m.id, type: 'message', title: title.slice(0, 200), content: null, link: '/network/connections' }).catch((err) => console.error('Network notice failed:', err instanceof Error ? err.message : 'unknown error'));
+}
 
 export const networkRouter = createTRPCRouter({
-  save: protectedProcedure.input(input).mutation(async ({ ctx, input: v }) => {
-    if (contactDetails(CHECKED.map((k) => v[k]).join('\n'))) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Please remove phone numbers, email addresses and web addresses.' });
-    const limit = await checkRateLimit(`network:user:${ctx.userId}`, 10, 24 * 60 * 60);
-    if (!limit.allowed) throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: 'Too many changes today. Please try again tomorrow.' });
+  save: protectedProcedure.input(input).mutation(async ({ ctx, input: { photo, whatsapp, ...v } }) => {
+    if (contactDetails(CHECKED.map((k) => v[k]).join('\n'))) throw no('Please remove phone numbers, email addresses and web addresses.');
+    const number = whatsapp ? normalizeUaeMobile(whatsapp) : null;
+    if (whatsapp && !number) throw no('Write the WhatsApp number as +9715xxxxxxxx.');
+    await limit(`user:${ctx.userId}`, 10);
+    if (number) {
+      const [taken] = await ctx.db.select({ id: profiles.id }).from(profiles).where(and(eq(profiles.whatsapp, number), ne(profiles.userId, ctx.userId))).limit(1);
+      if (taken) throw no('This WhatsApp number is already on another profile.', 'CONFLICT');
+    }
     const [old] = await ctx.db.select().from(profiles).where(eq(profiles.userId, ctx.userId)).limit(1);
-    const recheck = !old || old.status === 'rejected' || CHECKED.some((k) => old[k] !== v[k]);
-    const row = { ...v, updatedAt: new Date(), ...(recheck ? { status: 'pending', note: null } : {}) };
+    let ref: string | null | undefined = photo === null ? null : undefined;
+    if (photo) {
+      const sharp = (await import('sharp')).default;
+      const clean = await sharp(Buffer.from(photo, 'base64'), { limitInputPixels: 16_000_000 }).rotate().resize(400, 400, { fit: 'cover' }).jpeg({ quality: 82 }).toBuffer().catch(() => { throw no('This photo could not be read. Please choose another.'); });
+      ref = (await savePrivateFile(clean, { folder: 'network-photos', maxBytes: 1024 * 1024, allowed: ['image/jpeg'] })).ref;
+    }
+    const recheck = !old || old.status === 'rejected' || !!photo || CHECKED.some((k) => old[k] !== v[k]);
+    const row = { ...v, whatsapp: number, updatedAt: new Date(), ...(ref !== undefined ? { photo: ref } : {}), ...(recheck ? { status: 'pending', note: null } : {}) };
     await ctx.db.insert(profiles).values({ ...row, userId: ctx.userId }).onConflictDoUpdate({ target: profiles.userId, set: row });
+    if (ref !== undefined) await deletePrivateFile(old?.photo);
     return { pending: recheck || old?.status === 'pending' };
   }),
   remove: protectedProcedure.mutation(async ({ ctx }) => {
-    await ctx.db.delete(profiles).where(eq(profiles.userId, ctx.userId));
+    const gone = await ctx.db.transaction(async (tx) => {
+      await tx.delete(links).where(or(eq(links.fromUserId, ctx.userId), eq(links.toUserId, ctx.userId)));
+      await tx.delete(networkSaves).where(eq(networkSaves.userId, ctx.userId));
+      return tx.delete(profiles).where(eq(profiles.userId, ctx.userId)).returning({ photo: profiles.photo });
+    });
+    await deletePrivateFile(gone[0]?.photo);
+    return { ok: true as const };
+  }),
+  connect: protectedProcedure.input(byId).mutation(async ({ ctx, input: { id } }) => {
+    const { mine, other } = await target(ctx, id);
+    if (!mine) throw no('Create your profile first.', 'FORBIDDEN');
+    await limit(`connect:${ctx.userId}`, 10);
+    const [back] = await ctx.db.select({ id: links.id }).from(links).where(and(eq(links.fromUserId, other.userId), eq(links.toUserId, ctx.userId))).limit(1);
+    if (back) throw no('This member already sent you a request. See My connections.', 'CONFLICT');
+    const made = await ctx.db.insert(links).values({ fromUserId: ctx.userId, toUserId: other.userId }).onConflictDoNothing().returning({ id: links.id });
+    if (made.length) await tell(ctx.db, other.userId, `${mine.displayName} wants to connect with you`);
+    return { ok: true as const };
+  }),
+  answer: protectedProcedure.input(byId.extend({ accept: z.boolean() })).mutation(async ({ ctx, input: { id, accept } }) => {
+    const [done] = await ctx.db.update(links).set({ status: accept ? 'accepted' : 'declined' }).where(and(eq(links.id, id), eq(links.toUserId, ctx.userId), eq(links.status, 'pending'))).returning({ from: links.fromUserId });
+    if (!done) throw no('This request is not waiting any more.', 'NOT_FOUND');
+    if (accept) await tell(ctx.db, done.from, 'Your connect request was accepted');
+    return { ok: true as const };
+  }),
+  /** Either side can end a connection. A declined request can only be cleared by the person who declined it. */
+  disconnect: protectedProcedure.input(byId).mutation(async ({ ctx, input: { id } }) => {
+    const [gone] = await ctx.db.delete(links).where(and(eq(links.id, id), or(eq(links.toUserId, ctx.userId), and(eq(links.fromUserId, ctx.userId), ne(links.status, 'declined'))))).returning({ id: links.id });
+    if (!gone) throw no('Not found', 'NOT_FOUND');
+    return { ok: true as const };
+  }),
+  keep: protectedProcedure.input(byId.extend({ saved: z.boolean() })).mutation(async ({ ctx, input: { id, saved } }) => {
+    if (saved) {
+      await target(ctx, id);
+      await ctx.db.insert(networkSaves).values({ userId: ctx.userId, profileId: id }).onConflictDoNothing();
+    } else await ctx.db.delete(networkSaves).where(and(eq(networkSaves.userId, ctx.userId), eq(networkSaves.profileId, id)));
+    return { ok: true as const };
+  }),
+  report: protectedProcedure.input(byId.extend({ reason: text(5, 300) })).mutation(async ({ ctx, input: { id, reason } }) => {
+    await target(ctx, id);
+    await limit(`report:${ctx.userId}`, 5);
+    await ctx.db.insert(networkReports).values({ profileId: id, reporterId: ctx.userId, reason }).onConflictDoNothing();
     return { ok: true as const };
   }),
   /** Takes a profile out of the network. The member sees that it was removed and may send it again. */
-  adminHide: adminProcedure.input(z.object({ id: z.string().uuid() })).mutation(async ({ ctx, input: { id } }) => {
+  adminHide: adminProcedure.input(byId).mutation(async ({ ctx, input: { id } }) => {
     const [gone] = await ctx.db.update(profiles).set({ status: 'rejected', approvedAt: null, note: 'Removed by our team.', updatedAt: new Date() }).where(eq(profiles.id, id)).returning({ id: profiles.id });
-    if (!gone) throw new TRPCError({ code: 'NOT_FOUND', message: 'Not found' });
+    if (!gone) throw no('Not found', 'NOT_FOUND');
+    await ctx.db.delete(networkReports).where(eq(networkReports.profileId, id));
     return { ok: true as const };
   }),
 });

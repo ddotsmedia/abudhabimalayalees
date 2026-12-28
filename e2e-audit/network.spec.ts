@@ -30,7 +30,11 @@ test('join, approve, browse, hide, remove', async ({ page, browser }) => {
   expect((await trpc(ac, 'network.save', { ...profile('A'.repeat(3)), skills: 'call 0501234567' })).ok).toBe(false);
 
   const bc = await loginContext(browser, b);
-  expect((await trpc(bc, 'network.save', profile('Net Member B'))).ok).toBe(true);
+  const number = `+9715${String(Date.now()).slice(-8)}`;
+  const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  expect((await trpc(bc, 'network.save', { ...profile('Net Member B'), whatsapp: number, photo: PIXEL, about: 'Ten years on building sites.', languages: ['Malayalam'], district: 'Thrissur', helpVisa: true })).ok).toBe(true);
+  // One number, one profile.
+  expect((await trpc(ac, 'network.save', { ...profile(a.name), whatsapp: number })).code).toBe('CONFLICT');
   const other = await bc.newPage();
   await other.goto(BASE + '/network');
   await expect(other.getByTestId('member-card')).toHaveCount(0);
@@ -50,10 +54,43 @@ test('join, approve, browse, hide, remove', async ({ page, browser }) => {
   expect(await unlabeledControls(me)).toEqual([]);
   const html = await me.content();
   for (const secret of [b.email, b.id]) expect(html).not.toContain(secret);
+  await me.goto(BASE + '/network?district=Thrissur&language=Malayalam&help=helpVisa&status=looking', { waitUntil: 'networkidle' });
+  await expect(me.getByTestId('member-card')).toHaveCount(1);
+
+  // Profile page: photo for members only, number only after the request is accepted.
+  const [row] = await sql`select id from network_profiles where user_id = ${b.id}`;
+  const photo = `/api/network/photo/${row.id}`;
+  expect((await ac.request.get(BASE + photo)).status()).toBe(200);
+  expect((await api.get(photo)).status()).toBe(404);
+  await me.goto(`${BASE}/network/${row.id}`, { waitUntil: 'networkidle' });
+  await expect(me.getByText('Ten years on building sites.')).toBeVisible();
+  expect(await me.content()).not.toContain(number.slice(1));
+  expect(await hasHorizontalOverflow(me)).toBe(false);
+  expect(await unlabeledControls(me)).toEqual([]);
+  await me.getByRole('button', { name: 'Save: Net Member B' }).click();
+  await expect(me.getByRole('button', { name: 'Remove saved profile: Net Member B' })).toBeVisible();
+  await me.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(me.getByText('Request sent', { exact: true })).toBeVisible();
+  await me.goto(BASE + '/network/connections', { waitUntil: 'networkidle' });
+  expect(await me.content()).not.toContain(number.slice(1));
+  await other.goto(BASE + '/network/connections', { waitUntil: 'networkidle' });
+  await other.getByRole('button', { name: 'Accept' }).click();
+  await expect(other.getByRole('heading', { name: 'Connected' })).toBeVisible();
+  await me.goto(BASE + '/network/connections', { waitUntil: 'networkidle' });
+  await expect(me.getByRole('link', { name: `WhatsApp ${number}` })).toBeVisible();
+  expect(await hasHorizontalOverflow(me)).toBe(false);
+  await me.goto(BASE + '/network?saved=1', { waitUntil: 'networkidle' });
+  await expect(me.getByTestId('member-card')).toHaveCount(1);
+
+  expect((await trpc(ac, 'network.report', { id: row.id, reason: 'This is a test report.' })).ok).toBe(true);
+  await admin.goto(BASE + '/admin/approvals', { waitUntil: 'networkidle' });
+  const report = admin.getByTestId('approval').filter({ hasText: 'This is a test report.' });
+  await report.getByRole('button', { name: 'Keep the profile' }).click();
+  await expect(report).toHaveCount(0);
+
   await me.goto(BASE + '/network?q=nothing-matches-this');
   await expect(me.getByText('No members found yet.')).toBeVisible();
 
-  const [row] = await sql`select id from network_profiles where user_id = ${b.id}`;
   expect((await trpc(ac, 'network.adminHide', { id: row.id })).code).toBe('FORBIDDEN');
   expect((await trpc(ac, 'network.save', { ...profile(a.name), visible: false })).ok).toBe(true);
   await me.goto(BASE + '/network');
