@@ -255,8 +255,9 @@ test('business registration keeps typed details and shows the extra fields', asy
 });
 
 test('a business with a WhatsApp number is contacted on WhatsApp, without a message form', async ({ page }) => {
-  const [b] = await sql`insert into businesses (name, status, verification_status, area, category, whatsapp) values ('Audit WhatsApp Direct', 'published', 'verified', 'Musaffah', 'typing', '+971509998877') returning id`;
+  const [b] = await sql`insert into businesses (name, status, verification_status, area, category, whatsapp) values ('Audit WhatsApp Direct', 'published', 'verified', 'Musaffah', 'typing', '+971504443322') returning id`;
   await page.goto(`${BASE}/business-directory/${b.id}`);
-  await expect(page.getByRole('main').getByRole('link', { name: 'WhatsApp', exact: true })).toHaveAttribute('href', /wa\.me\/971509998877/);
+  await expect(page.getByRole('main').getByRole('link', { name: 'WhatsApp', exact: true })).toHaveAttribute('href', /wa\.me\/971504443322/);
   await expect(page.getByRole('button', { name: 'Contact Supplier' })).toHaveCount(0);
+  await sql`delete from businesses where id = ${b.id}`;
 });
