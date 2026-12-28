@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, count, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, ne, sql, or } from 'drizzle-orm';
 import { adminProcedure, createTRPCRouter, protectedProcedure } from '@/server/trpc/trpc';
 import { events, members, organisations, user } from '@/server/db/schema';
 import { ORGANISATION_KINDS } from '@/lib/organisation-kinds';
@@ -57,6 +57,12 @@ export const organisationsRouter = createTRPCRouter({
           .where(and(sql`lower(${organisations.name}) = lower(${input.name})`, ne(organisations.ownerId, ctx.userId), ne(organisations.status, 'rejected')))
           .limit(1);
         if (taken) throw new TRPCError({ code: 'CONFLICT', message: 'An organisation with this name is registered already. Please contact us if it is yours.' });
+        const [sameContact] = await tx
+          .select({ id: organisations.id })
+          .from(organisations)
+          .where(and(or(eq(organisations.phone, phone), input.email ? sql`lower(${organisations.email}) = lower(${input.email})` : undefined), ne(organisations.ownerId, ctx.userId), ne(organisations.status, 'rejected')))
+          .limit(1);
+        if (sameContact) throw new TRPCError({ code: 'CONFLICT', message: 'This phone number or email is already registered for an organisation. Please contact us if it is yours.' });
         const updatedAt = new Date();
         const [org] = await tx.select({ id: organisations.id, status: organisations.status }).from(organisations).where(eq(organisations.ownerId, ctx.userId)).for('update');
         if (org) {
