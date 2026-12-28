@@ -67,7 +67,7 @@ export default function BusinessRegisterSimpleForm() {
   const [done, setDone] = useState(false);
   const [businessType, setBusinessType] = useState('');
   const [secondPhone, setSecondPhone] = useState('');
-  const [sameNumber, setSameNumber] = useState(false);
+  const [sameNumber, setSameNumber] = useState(true);
   const [logo, setLogo] = useState<File | null>(null);
   const [logoFailed, setLogoFailed] = useState(false);
   const [checkName, setCheckName] = useState('');
@@ -111,7 +111,8 @@ export default function BusinessRegisterSimpleForm() {
     else if (!normalizeUaeMobile(phone) && !/^\+?971\d{8,9}$/.test(phone.replace(/[\s-]/g, ''))) e.phone = MOBILE_ERROR;
     if (secondPhone.trim() && !normalizeUaeMobile(secondPhone) && !/^\+?971\d{8,9}$/.test(secondPhone.replace(/[\s-]/g, ''))) e.secondPhone = MOBILE_ERROR;
     if (sameNumber) { if (phone.trim() && !normalizeUaeMobile(phone)) e.whatsapp = 'WhatsApp needs a mobile number. Untick the box and enter one.'; }
-    else if (whatsapp.trim() && !normalizeUaeMobile(whatsapp)) e.whatsapp = MOBILE_ERROR;
+    else if (!whatsapp.trim()) e.whatsapp = 'Enter the WhatsApp number customers should message.';
+    else if (!normalizeUaeMobile(whatsapp)) e.whatsapp = MOBILE_ERROR;
     if (logo && (!(LOGO_TYPES as readonly string[]).includes(logo.type) || logo.size > LOGO_MAX)) e.logo = 'Use a JPG, PNG or WebP picture under 2 MB.';
     if (email.trim() && !EMAIL_RE.test(email.trim())) e.email = 'Enter a valid email address.';
     if (website.trim() && !/^https?:\/\/\S+$/i.test(website.trim())) e.website = 'Website must start with http:// or https://';
@@ -219,7 +220,7 @@ export default function BusinessRegisterSimpleForm() {
       </label>
       {sameNumber && errors.whatsapp && <p role="alert" className={errCls}>{errors.whatsapp}</p>}
       {!sameNumber && (
-        field('br-whatsapp', 'WhatsApp number (optional)', errors.whatsapp, <input {...aria('br-whatsapp', errors.whatsapp)} type="tel" inputMode="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} className={input} />)
+        field('br-whatsapp', 'WhatsApp number', errors.whatsapp, <input {...aria('br-whatsapp', errors.whatsapp)} type="tel" inputMode="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} className={input} />)
       )}
       {field('br-email', 'Business email (optional)', errors.email, <input {...aria('br-email', errors.email)} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={input} />)}
       {field('br-website', 'Website (optional)', errors.website, <input {...aria('br-website', errors.website)} type="url" inputMode="url" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://" className={input} />)}

@@ -9,6 +9,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { getServerCaller } from '@/lib/trpc/server';
 import { RequestQuoteButton } from '@/components/business-directory/request-quote-button';
 import { InquiryButton } from '@/components/business-directory/inquiry-button';
+import { getBusinessProfile } from '@/components/v2/directory-data';
 import { formatUnitPrice } from '@/lib/product-format';
 import { BulkOrderTierTable } from '@/components/business-directory/bulk-order-info';
 
@@ -42,6 +43,8 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   // Business Directory Phase 9.3 task 3 -- "product detail page shows
   // bulk pricing table if tiers available." Fetched server-side, same
   // read-once posture as everything else on this page.
+  // The same public number the business page shows.
+  const whatsapp = (await getBusinessProfile(id))?.b.whatsapp;
   const bulkOrderInfo = await caller.businesses.getBulkOrderInfo({ businessId: id });
 
   return (
@@ -111,7 +114,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                   "Request Quote" button (quantity/urgency, member-
                   gated) -- this one's a general, anonymous-friendly
                   inquiry, see InquiryButton's own comment. */}
-              <InquiryButton businessId={id} businessName={business.name} productId={product.id} productName={product.name} source="product_page" />
+              <InquiryButton businessId={id} businessName={business.name} productId={product.id} productName={product.name} whatsapp={whatsapp} source="product_page" />
             </div>
           </div>
         </div>
