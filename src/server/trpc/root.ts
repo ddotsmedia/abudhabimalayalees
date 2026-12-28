@@ -4,6 +4,7 @@ import { partnersRouter } from '@/server/trpc/routers/partners';
 import { privilegeCardsRouter } from '@/server/trpc/routers/privilege-cards';
 import { organisationsRouter } from '@/server/trpc/routers/organisations';
 import { askRouter } from '@/server/trpc/routers/ask';
+import { networkRouter } from '@/server/trpc/routers/network';
 import { noticesRouter } from '@/server/trpc/routers/notices';
 import { approvalsRouter } from '@/server/trpc/routers/approvals';
 import { registrationsAdminRouter } from '@/server/trpc/routers/registrations-admin';
@@ -72,6 +73,7 @@ export const appRouter = createTRPCRouter({
   offers: offersRouter,
   approvals: approvalsRouter,
   ask: askRouter,
+  network: networkRouter,
   notices: noticesRouter,
   partners: partnersRouter,
   privilegeCards: privilegeCardsRouter,

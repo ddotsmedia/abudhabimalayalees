@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BedDouble, BriefcaseBusiness, CalendarDays, Flag, Globe, Handshake, Heart, HeartPulse, House, IdCard, Images, Info, LayoutGrid,
-  LogOut, Mail, Phone, Newspaper, Plane, Search, ShoppingBag, Store, Users, X, MessagesSquare, Megaphone, type LucideIcon,
+  LogOut, Mail, Phone, Newspaper, Plane, Search, ShoppingBag, Store, Users, UsersRound, X, MessagesSquare, Megaphone, type LucideIcon,
 } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { AccountMenu, accountLinks, useSignOut } from '@/components/auth/account-menu';
@@ -17,6 +17,7 @@ import { v2FontVars } from '@/components/v2/fonts';
 
 const NAV = [
   { label: 'Community', href: '/community' },
+  { label: 'Network', href: '/network' },
   { label: 'Events', href: '/events' },
   { label: 'Jobs', href: '/jobs' },
   { label: 'Businesses', href: '/business-directory' },
@@ -34,6 +35,7 @@ const GROUPS: { label: string; tone: string; items: { label: string; href: strin
     { label: 'Gallery', href: '/gallery', icon: Images },
   ] },
   { label: 'Work and trade', tone: 'bg-[#e3f4ea] text-[#0b6b3a]', items: [
+    { label: 'Professional Network', href: '/network', icon: UsersRound },
     { label: 'Jobs', href: '/jobs', icon: BriefcaseBusiness },
     { label: 'Businesses', href: '/business-directory', icon: Store },
     { label: 'Classifieds', href: '/classifieds', icon: ShoppingBag },
