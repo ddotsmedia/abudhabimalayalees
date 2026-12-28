@@ -3,10 +3,6 @@
 export const ABOUT = {
   story: [null, null] as (string | null)[], // [how/when it started, what it has grown into]
   whatsappGroups: null as number | null, // shown as a stat once set
-  tiers: {
-    adm: { price: null as string | null, perks: ['Everything in Community', 'Voting at general meetings', 'Priority event seats'] },
-    llh: { price: null as string | null, perks: ['Discounts at partner businesses', 'Healthcare partner offers'] },
-  },
   // Also used for FAQ data (Google, AI assistants) and /llms.txt: plain facts only, true on the site today.
   faqs: [
     { q: 'What is Abudhabi Malayalees?', a: 'Abudhabi Malayalees is a free community website for Malayalees, people from Kerala, India, who live in Abu Dhabi, UAE. It brings jobs, businesses, healthcare listings, events, classifieds, news and guides together in one place.' },
