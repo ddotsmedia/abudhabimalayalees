@@ -8,6 +8,8 @@ const nextConfig = {
     ignoreDuringBuilds: true,
   },
   poweredByHeader: false,
+  // Keep title, canonical and robots tags inside <head> for every visitor and crawler, not only known bots.
+  htmlLimitedBots: /.*/,
   // Baseline security headers. The CSP is limited to directives that cannot break page scripts, maps or fonts.
   // Uploaded and private files are left out of the CSP rule: those routes send their own stricter policy.
   async headers() {
