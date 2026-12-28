@@ -23,6 +23,7 @@ export default async function PrivacyPage() {
         <li>Privilege card application: name, WhatsApp number, UAE residence area and Kerala native place. We do not collect Emirates ID numbers or copies.</li>
         <li>Privilege cards: when you apply for a company&apos;s card and tick the agreement box, your name, membership number, WhatsApp number, area and answer are shared with that company only.</li>
         <li>Support partners: company name, contact person, phone number, and email or website if you give them. Only the company name, type of business, area and website are public. The offer and the contact details are for our team only.</li>
+        <li>Professional Network (only if you join): name, job title, industry, area, skills, experience, what you are looking for or offering, and your account photo if you have one. An admin checks it, and only other approved members who show their own profile can see it. No phone number or email is shown. You can hide or delete it at any time.</li>
         <li>Website accounts: the details you enter when you register.</li>
       </ul>
 
@@ -30,7 +31,7 @@ export default async function PrivacyPage() {
       <p>We use these details only to process your application or account, and to contact you about it.</p>
 
       <h2 className="font-heading text-xl font-semibold">Who sees it</h2>
-      <p>Only the staff who process applications. We do not sell personal information.</p>
+      <p>Only the staff who process applications, except the Professional Network profile you choose to show to other members. We do not sell personal information.</p>
 
       <h2 className="font-heading text-xl font-semibold">How long we keep it</h2>
       <p>{infoOr(SITE_INFO.dataRetention)}</p>

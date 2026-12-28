@@ -14849,3 +14849,6 @@ instruction and may need revisiting.
 
 `WHATSAPP_GROUP_URL` in `src/lib/community-contact.ts` is empty, so "Join our WhatsApp group" opens a chat with the
 community team asking to be added. Set the constant to the group invite URL to link straight to the group.
+
+## Professional Network phase 1
+Default: only admins and approved members who show their own profile can browse. No phone or email is stored. Contact requests are phase 2.

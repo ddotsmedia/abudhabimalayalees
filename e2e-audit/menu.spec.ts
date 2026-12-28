@@ -14,7 +14,7 @@ test('phone: bottom bar and the list of all pages', async ({ page }) => {
     if (!(await dialog.isVisible())) await all.click();
     await expect(dialog).toBeVisible({ timeout: 1500 });
   }).toPass({ timeout: 30_000 });
-  await expect(dialog.getByRole('navigation', { name: 'All pages' }).getByRole('link')).toHaveCount(19);
+  await expect(dialog.getByRole('navigation', { name: 'All pages' }).getByRole('link')).toHaveCount(20);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(all).toBeFocused();
@@ -42,7 +42,7 @@ test('computer: the All pages panel', async ({ page }) => {
     if (!(await panel.isVisible())) await button.click();
     await expect(panel).toBeVisible({ timeout: 1500 });
   }).toPass({ timeout: 30_000 });
-  await expect(panel.getByRole('link')).toHaveCount(19);
+  await expect(panel.getByRole('link')).toHaveCount(20);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await button.click();
