@@ -34,7 +34,6 @@ export async function V2Profile({ id }: { id: string }) {
   const { b, agg, similar } = data;
   const today = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Dubai' })).getDay();
   const hoursLines = (b.businessHours ?? '').split(/\r?\n|;/).map((s) => s.trim()).filter(Boolean);
-  const wa = b.whatsapp?.replace(/\D/g, '');
   const tel = b.phone?.replace(/[^\d+]/g, '');
   const hasCoords = b.latitude != null && b.longitude != null;
   const catName = CAT_LABEL[b.category] ?? 'Business';
@@ -70,10 +69,9 @@ export async function V2Profile({ id }: { id: string }) {
             {agg.n > 0 && agg.avg != null && <p className="mt-2 text-sm font-semibold"><span className="text-v2-gold" aria-hidden="true">★</span> {agg.avg.toFixed(1)} · {agg.n} {agg.n === 1 ? 'review' : 'reviews'}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {wa && <a href={`https://wa.me/${wa}`} className={`${btn} bg-v2-green text-white`}>WhatsApp</a>}
             {tel && <a href={`tel:${tel}`} className={`${btn} border border-[#cbd3e3]`}><Phone className="size-4" aria-hidden="true" />Call</a>}
             {mapsUrl && <a href={mapsUrl} className={`${btn} border border-[#cbd3e3]`}><Navigation className="size-4" aria-hidden="true" />Directions</a>}
-            <InquiryButton businessId={b.id} businessName={b.name} source="business_page" />
+            <InquiryButton businessId={b.id} businessName={b.name} whatsapp={b.whatsapp} source="business_page" />
           </div>
         </div>
       </section>

@@ -248,8 +248,16 @@ test('business registration keeps typed details and shows the extra fields', asy
   await expect(page.getByLabel('Second phone (optional)')).toBeVisible();
   await expect(page.getByLabel('Logo (optional)')).toBeVisible();
   await page.getByRole('checkbox', { name: /same number/ }).check();
-  await expect(page.getByLabel('WhatsApp number (optional)')).toHaveCount(0);
+  await expect(page.getByLabel('WhatsApp number')).toHaveCount(0);
   await page.reload({ waitUntil: 'networkidle' });
   await expect(page.getByLabel('Business name')).toHaveValue('Draft Keep Test');
   await ctx.close();
+});
+
+test('a business with a WhatsApp number is contacted on WhatsApp, without a message form', async ({ page }) => {
+  const [b] = await sql`insert into businesses (name, status, verification_status, area, category, whatsapp) values ('Audit WhatsApp Direct', 'published', 'verified', 'Musaffah', 'typing', '+971504443322') returning id`;
+  await page.goto(`${BASE}/business-directory/${b.id}`);
+  await expect(page.getByRole('main').getByRole('link', { name: 'WhatsApp', exact: true })).toHaveAttribute('href', /wa\.me\/971504443322/);
+  await expect(page.getByRole('button', { name: 'Contact Supplier' })).toHaveCount(0);
+  await sql`delete from businesses where id = ${b.id}`;
 });
