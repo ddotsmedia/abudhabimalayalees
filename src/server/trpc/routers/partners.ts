@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, sql, or } from 'drizzle-orm';
 import { adminProcedure, createTRPCRouter, publicProcedure } from '@/server/trpc/trpc';
 import { memberOffers, partnerRequests } from '@/server/db/schema';
 import { checkRateLimit } from '@/lib/rate-limit';
@@ -36,12 +36,14 @@ export const partnersRouter = createTRPCRouter({
       return ctx.db.transaction(async (tx) => {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'partner:' + phone}))`);
         const [open] = await tx
-          .select({ id: partnerRequests.id })
+          .select({ phone: partnerRequests.phone, companyName: partnerRequests.companyName })
           .from(partnerRequests)
-          .where(and(eq(partnerRequests.phone, phone), sql`lower(${partnerRequests.companyName}) = lower(${input.companyName})`, inArray(partnerRequests.status, ['pending', 'contacted'])))
+          .where(and(or(eq(partnerRequests.phone, phone), input.email ? sql`lower(${partnerRequests.email}) = lower(${input.email})` : undefined), inArray(partnerRequests.status, ['pending', 'contacted'])))
           .limit(1);
         // Sent twice by mistake: the first request is enough.
-        if (!open) await tx.insert(partnerRequests).values({ ...input, phone, email: input.email || null, website: input.website || null, details: input.details || null });
+        if (open?.phone === phone && open.companyName.toLowerCase() === input.companyName.toLowerCase()) return { ok: true as const };
+        if (open) throw new TRPCError({ code: 'CONFLICT', message: 'We already have a request with this phone number or email. We will contact you.' });
+        await tx.insert(partnerRequests).values({ ...input, phone, email: input.email || null, website: input.website || null, details: input.details || null });
         return { ok: true as const };
       });
     }),

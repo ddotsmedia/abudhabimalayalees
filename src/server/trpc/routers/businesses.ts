@@ -1,4 +1,5 @@
 import { assertMyUpload } from '@/lib/upload-owner';
+import { assertNewBusinessContact, lastNine } from '@/server/duplicates';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
@@ -1084,7 +1085,9 @@ export const businessesRouter = createTRPCRouter({
 
       const { plain: descriptionPlain, html: descriptionHtml } = resolveRichTextFields(input.description, input.descriptionHtml, 4000);
 
-      const [result] = await ctx.db
+      const [result] = await ctx.db.transaction(async (tx) => {
+        await assertNewBusinessContact(tx, input);
+        return tx
         .insert(businesses)
         .values({
           ownerId: ctx.userId,
@@ -1113,6 +1116,7 @@ export const businessesRouter = createTRPCRouter({
           verificationStatus: 'pending',
         })
         .returning();
+      });
       // Profile Enhancement Phase 2.6 — "Business Owner".
       await awardBadgesForUser(ctx.db, ctx.userId);
       // Engagement Phase 5, re-prompted — task's own "Business listing
@@ -1499,6 +1503,15 @@ export const businessesRouter = createTRPCRouter({
         richTextPatch.descriptionHtml = resolved.html;
       } else if (description !== undefined) {
         richTextPatch.description = description || null;
+      }
+
+      // Only a changed number or email is checked, so older repeats never block an ordinary edit.
+      const [current] = await ctx.db.select().from(businesses).where(and(eq(businesses.id, id), eq(businesses.ownerId, ctx.userId))).limit(1);
+      if (current) {
+        const changed = (next: string | undefined, old: string | null) => (next !== undefined && lastNine(next) !== lastNine(old ?? '') ? next : null);
+        const email = patch.email !== undefined && patch.email.toLowerCase() !== (current.email ?? '').toLowerCase() ? patch.email : null;
+        const contact = { phone: changed(patch.phone, current.phone), alternatePhone: changed(patch.alternatePhone, current.alternatePhone), whatsapp: changed(patch.whatsapp, current.whatsapp), email };
+        await ctx.db.transaction((tx) => assertNewBusinessContact(tx, contact, id));
       }
 
       const [updated] = await ctx.db
