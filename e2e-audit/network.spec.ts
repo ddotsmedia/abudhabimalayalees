@@ -123,7 +123,12 @@ test('join, approve, browse, hide, remove', async ({ page, browser }) => {
   await admin.goto(`${BASE}/network/${row.id}`, { waitUntil: 'networkidle' });
   await admin.getByText('Admin: remove from network').click();
   await expect(admin.getByRole('button', { name: 'Remove this profile' })).toBeDisabled();
-  await admin.getByLabel('Type REMOVE to confirm').fill('REMOVE');
+  // Typing before the page has finished loading is not noticed, so type again until the button wakes up.
+  await expect(async () => {
+    await admin.getByLabel('Type REMOVE to confirm').fill('');
+    await admin.getByLabel('Type REMOVE to confirm').fill('REMOVE');
+    await expect(admin.getByRole('button', { name: 'Remove this profile' })).toBeEnabled({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
   await admin.getByRole('button', { name: 'Remove this profile' }).click();
   await expect(admin).toHaveURL(/\/network$/);
   await other.goto(BASE + '/network');
