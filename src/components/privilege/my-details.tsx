@@ -31,6 +31,29 @@ function Answer({ cardId, question, answer }: { cardId: string; question: string
   );
 }
 
+function NetworkBox() {
+  const utils = trpc.useUtils();
+  const me = trpc.admGroupRegistrations.mine.useQuery();
+  const copy = trpc.network.useRegistration.useMutation({ onSuccess: () => utils.admGroupRegistrations.mine.invalidate() });
+  if (!me.data) return null;
+  const n = me.data.network;
+  const state = !n ? 'Not created' : n.status === 'pending' ? 'Waiting for our check' : n.status === 'rejected' ? 'Not approved' : n.visible ? 'Shown to members' : 'Hidden';
+  return (
+    <section aria-labelledby="network-title" className={BOX}>
+      <h2 id="network-title" className="font-heading text-xl font-semibold">Professional Network</h2>
+      <p className="mt-2">Profile: <b>{state}</b></p>
+      {n?.differs && (
+        <div className="mt-3 rounded-xl bg-[#fff0dc] p-3">
+          <p className="text-sm">Your network profile has a different WhatsApp number or area from your registration.</p>
+          <Button variant="outline" className="mt-2 min-h-11" disabled={copy.isPending} onClick={() => copy.mutate()}>Use my registration details</Button>
+          {copy.error && <p role="alert" className="mt-2 text-sm text-error">{copy.error.message}</p>}
+        </div>
+      )}
+      <Link href="/network/profile" className={buttonVariants({ variant: 'outline', className: 'mt-3 min-h-12 w-full' })}>{n ? 'Edit my network profile' : 'Create network profile'}</Link>
+    </section>
+  );
+}
+
 export function MyDetails() {
   const details = trpc.privilegeCards.myDetails.useQuery();
   const mine = trpc.privilegeCards.mine.useQuery();
@@ -76,6 +99,7 @@ export function MyDetails() {
           </ul>
         </section>
       )}
+      <NetworkBox />
       <Link href="/privilege-cards" className={buttonVariants({ variant: 'outline', className: 'min-h-12' })}>See all privilege cards</Link>
     </div>
   );

@@ -9,7 +9,7 @@ import { PhotoCrop } from '@/components/network/photo-crop';
 import { NETWORK_AREAS, NETWORK_DISTRICTS, NETWORK_EXPERIENCE, NETWORK_HELP, NETWORK_INDUSTRIES, NETWORK_LANGUAGES } from '@/lib/network-options';
 
 type Help = (typeof NETWORK_HELP)[number]['key'];
-export type Saved = { displayName: string; jobTitle: string; industry: string; area: string; skills: string; experience: string; about: string; work: string; education: string; languages: string[]; district: string; whatsapp: string; image: string | null; lookingForWork: boolean; hiring: boolean; visible: boolean; weeklyEmail: boolean } & Record<Help, boolean>;
+export type Saved = { displayName: string; jobTitle: string; industry: string; area: string; skills: string; experience: string; about: string; work: string; education: string; languages: string[]; district: string; whatsapp: string; image: string | null; lookingForWork: boolean; hiring: boolean; visible: boolean; weeklyEmail: boolean; showMemberBadge: boolean } & Record<Help, boolean>;
 
 const BOX = 'mt-1.5 min-h-12 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 font-normal';
 
@@ -24,12 +24,18 @@ const readForm = (f: FormData, hasPhoto: boolean): Filled => {
 
 const LABELS: Record<string, string> = { displayName: 'Name', jobTitle: 'Job title', industry: 'Industry', area: 'Area', experience: 'Years of experience', skills: 'Skills', about: 'About me', work: 'Work history', education: 'Education', whatsapp: 'WhatsApp number', photo: 'Profile photo', district: 'Kerala district', languages: 'Languages' };
 
-export function NetworkProfileForm({ saved, accountName }: { saved: Saved | null; accountName: string }) {
+type Start = Partial<Record<'displayName' | 'jobTitle' | 'area' | 'district' | 'whatsapp', string>>;
+
+export function NetworkProfileForm({ saved, accountName, prefill, member }: { saved: Saved | null; accountName: string; prefill?: Start | null; member?: boolean }) {
   const router = useRouter();
   const [error, setError] = useState('');
   const [photo, setPhoto] = useState<string | null | undefined>(undefined);
   const [round, setRound] = useState(0);
-  const [filled, setFilled] = useState(() => filledIn(saved));
+  const [filled, setFilled] = useState(() => {
+    const start = filledIn(saved);
+    if (!saved && prefill) start.parts.splice(6, 2, !!prefill.district, !!prefill.whatsapp);
+    return start;
+  });
   const save = trpc.network.save.useMutation({
     onSuccess: ({ pending }) => { toast.success(pending ? 'Sent. Our team will check it.' : 'Saved.'); setPhoto(undefined); setRound((n) => n + 1); router.refresh(); },
     onError: (e) => {
@@ -49,13 +55,13 @@ export function NetworkProfileForm({ saved, accountName }: { saved: Saved | null
       displayName: s('displayName'), jobTitle: s('jobTitle'), skills: s('skills'), about: s('about'), work: s('work'), education: s('education'), whatsapp: s('whatsapp'),
       languages: f.getAll('languages') as (typeof NETWORK_LANGUAGES)[number][], district: s('district') as (typeof NETWORK_DISTRICTS)[number] | '', photo,
       industry: s('industry') as (typeof NETWORK_INDUSTRIES)[number], area: s('area') as (typeof NETWORK_AREAS)[number], experience: s('experience') as (typeof NETWORK_EXPERIENCE)[number],
-      lookingForWork: b('lookingForWork'), hiring: b('hiring'), visible: b('visible'), weeklyEmail: b('weeklyEmail'),
+      lookingForWork: b('lookingForWork'), showMemberBadge: b('showMemberBadge'), hiring: b('hiring'), visible: b('visible'), weeklyEmail: b('weeklyEmail'),
       ...(Object.fromEntries(NETWORK_HELP.map((h) => [h.key, b(h.key)])) as Record<Help, boolean>),
     });
   };
   const select = (name: 'industry' | 'area' | 'experience', label: string, items: readonly string[]) => (
     <label className="font-semibold">{label} *
-      <select name={name} required defaultValue={saved?.[name] ?? ''} className={BOX}>
+      <select name={name} required defaultValue={saved?.[name] ?? (name === 'area' ? prefill?.area : '') ?? ''} className={BOX}>
         <option value="" disabled>Choose</option>
         {items.map((i) => <option key={i}>{i}</option>)}
       </select>
@@ -64,7 +70,7 @@ export function NetworkProfileForm({ saved, accountName }: { saved: Saved | null
   const area = (name: 'about' | 'work' | 'education', label: string, max: number, hint: string) => (
     <label className="font-semibold">{label}<textarea name={name} maxLength={max} rows={3} placeholder={hint} defaultValue={saved?.[name] ?? ''} className={`${BOX} py-3`} /></label>
   );
-  const tick = (name: 'lookingForWork' | 'hiring' | 'visible' | 'weeklyEmail' | Help, label: string) => (
+  const tick = (name: 'lookingForWork' | 'hiring' | 'visible' | 'weeklyEmail' | 'showMemberBadge' | Help, label: string) => (
     <label key={name} className="flex min-h-11 items-center gap-3 font-medium">
       <input type="checkbox" name={name} defaultChecked={saved?.[name] === true} className="size-5 shrink-0 accent-[#0f766e]" /> {label}
     </label>
@@ -81,8 +87,8 @@ export function NetworkProfileForm({ saved, accountName }: { saved: Saved | null
         {missing.length > 0 && <p className="mt-2 text-sm text-[#475569]">Add {missing.join(', ')}.</p>}
       </div>
       <PhotoCrop key={round} current={saved?.image ?? null} onChange={(data) => { setPhoto(data); setFilled((now) => ({ ...now, parts: [!!data, ...now.parts.slice(1)] })); }} />
-      <label className="font-semibold">Name *<input name="displayName" required minLength={2} maxLength={80} defaultValue={saved?.displayName ?? accountName} className={BOX} /></label>
-      <label className="font-semibold">Job title *<input name="jobTitle" required minLength={2} maxLength={100} defaultValue={saved?.jobTitle ?? ''} className={BOX} /></label>
+      <label className="font-semibold">Name *<input name="displayName" required minLength={2} maxLength={80} defaultValue={saved?.displayName ?? prefill?.displayName ?? accountName} className={BOX} /></label>
+      <label className="font-semibold">Job title *<input name="jobTitle" required minLength={2} maxLength={100} defaultValue={saved?.jobTitle ?? prefill?.jobTitle ?? ''} className={BOX} /></label>
       {select('industry', 'Industry', NETWORK_INDUSTRIES)}
       {select('area', 'Area in Abu Dhabi', NETWORK_AREAS)}
       {select('experience', 'Years of experience', NETWORK_EXPERIENCE)}
@@ -97,12 +103,12 @@ export function NetworkProfileForm({ saved, accountName }: { saved: Saved | null
         </div>
       </fieldset>
       <label className="font-semibold">Kerala district
-        <select name="district" defaultValue={saved?.district ?? ''} className={BOX}>
+        <select name="district" defaultValue={saved?.district ?? prefill?.district ?? ''} className={BOX}>
           <option value="">Choose</option>
           {NETWORK_DISTRICTS.map((d) => <option key={d}>{d}</option>)}
         </select>
       </label>
-      <label className="font-semibold">WhatsApp number<input name="whatsapp" type="tel" inputMode="tel" maxLength={20} placeholder="+9715xxxxxxxx" defaultValue={saved?.whatsapp ?? ''} className={BOX} />
+      <label className="font-semibold">WhatsApp number<input name="whatsapp" type="tel" inputMode="tel" maxLength={20} placeholder="+9715xxxxxxxx" defaultValue={saved?.whatsapp ?? prefill?.whatsapp ?? ''} className={BOX} />
         <span className="text-sm font-normal text-[#475569]">Shown only to members you connect with.</span>
       </label>
       <fieldset>
@@ -116,6 +122,7 @@ export function NetworkProfileForm({ saved, accountName }: { saved: Saved | null
       </fieldset>
       <div className="rounded-xl border border-[#cbd5e1] p-3">
         {tick('visible', 'Show my profile to other members')}
+        {member && tick('showMemberBadge', 'Show a “Registered member” badge (your number stays hidden)')}
         <p className="text-sm text-[#475569]">Approved members see the details above. Your email is not shown. Your WhatsApp number is shown only after a connect request is accepted.</p>
       </div>
       {tick('weeklyEmail', 'Email me once a week about new members in my field and waiting requests')}

@@ -248,6 +248,7 @@ function SuccessPanel({ memberNo, alreadyRegistered, name, savedToProfile, group
         >
           വാട്സ്ആപ്പ് ഗ്രൂപ്പിൽ ചേരുക
         </a>
+        <Link href="/network/profile" className={cn(buttonVariants({ variant: 'outline' }), wide)}>പ്രൊഫഷണൽ പ്രൊഫൈൽ ഉണ്ടാക്കുക (Professional Network)</Link>
         <Link href="/edit-registration" className={cn(buttonVariants({ variant: 'outline' }), wide)}>വിവരങ്ങൾ തിരുത്തുക</Link>
         <a href="/api/contact-card" download className={cn(buttonVariants({ variant: 'outline' }), wide)}>
           ഞങ്ങളുടെ നമ്പർ സേവ് ചെയ്യുക

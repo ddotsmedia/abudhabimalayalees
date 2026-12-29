@@ -9,6 +9,13 @@ import { ShareCard } from '@/components/network/share-card';
 import { pageMetadata } from '@/lib/page-metadata';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
+import Link from 'next/link';
+import { eq } from 'drizzle-orm';
+import { db } from '@/server/db';
+import { admGroupRegistrations } from '@/server/db/schema';
+import { findMembership } from '@/server/group-membership';
+import { getBooleanSetting } from '@/lib/settings';
+import { prefillFrom } from '@/lib/network-prefill';
 import { NetworkProfileForm } from '@/components/network/profile-form';
 
 export const metadata = pageMetadata({ title: 'My Professional Profile', description: 'Create or change your Professional Network profile.', path: '/network/profile', noindex: true });
@@ -25,6 +32,11 @@ export default async function NetworkProfilePage() {
   const views = mine && isListed(mine) ? await viewsThisWeek(mine.id) : null;
   // The form shows what the member typed last, including what is still waiting.
   const latest = mine && { ...mine, ...mine.changes };
+  const found = await findMembership(db, session.user.id);
+  const member = found && found.status !== 'rejected' ? found : null;
+  const [registration] = member && !mine ? await db.select().from(admGroupRegistrations).where(eq(admGroupRegistrations.id, member.id)).limit(1) : [];
+  const prefill = registration ? prefillFrom(registration) : null;
+  const membersOnly = !mine && !member && session.user.role !== 'admin' && (await getBooleanSetting('feature_flag:network_members_only', false));
   return (
     <>
       <SiteHeader />
@@ -38,15 +50,29 @@ export default async function NetworkProfilePage() {
           {mine?.status === 'approved' && (
             <div className="mt-4"><ShareCard name={mine.displayName} job={mine.jobTitle} industry={mine.industry} area={mine.area} skills={skillList(mine.skills)} image={photoOf(mine, session.user.image ?? null)} /></div>
           )}
+          {prefill && <p className="mt-4 rounded-xl bg-[#e6eeff] p-4 font-semibold text-[#1a43b8]">We filled some boxes from your group registration. Please check them before sending.</p>}
+          {!mine && !member && !membersOnly && <p className="mt-4 text-[#475569]">Already in the group? <Link href="/my-details" className="font-semibold underline">Link your membership</Link> first and we fill this in for you.</p>}
+          {membersOnly ? (
+            <div className="mt-6 rounded-2xl border border-[#e4e8f1] p-6 text-center">
+              <p className="font-semibold">The network is for registered group members.</p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <Link href="/adm-group-registration" className="inline-flex min-h-12 items-center rounded-xl bg-[#0f766e] px-6 font-semibold text-white">Join the group</Link>
+                <Link href="/my-details" className="inline-flex min-h-12 items-center rounded-xl border border-[#cbd5e1] px-6 font-semibold">I already joined</Link>
+              </div>
+            </div>
+          ) : (
           <NetworkProfileForm
             saved={latest && {
               displayName: latest.displayName, jobTitle: latest.jobTitle, industry: latest.industry, area: latest.area, skills: latest.skills, experience: latest.experience,
               about: latest.about, work: latest.work, education: latest.education, languages: latest.languages, district: latest.district, whatsapp: latest.whatsapp ?? '',
-              image: photoOf(mine, session.user.image ?? null), lookingForWork: latest.lookingForWork, hiring: latest.hiring, visible: latest.visible, weeklyEmail: latest.weeklyEmail,
+              image: photoOf(mine, session.user.image ?? null), showMemberBadge: latest.showMemberBadge, lookingForWork: latest.lookingForWork, hiring: latest.hiring, visible: latest.visible, weeklyEmail: latest.weeklyEmail,
               ...(Object.fromEntries(NETWORK_HELP.map((h) => [h.key, latest[h.key]])) as Record<(typeof NETWORK_HELP)[number]['key'], boolean>),
             }}
             accountName={session.user.name ?? ''}
+            prefill={prefill}
+            member={!!member}
           />
+          )}
           {mine && isListed(mine) && <CvUpload id={mine.id} has={!!mine.cv} />}
         </div>
       </main>

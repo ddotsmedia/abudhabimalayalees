@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Check } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 
-/** The way to the LLH card, with the one next thing to do. Hidden when everything is done. */
+/** The way to the LLH card and the network, with the one next thing to do. Hidden when everything is done. */
 export function MemberSteps() {
   const { data } = trpc.admGroupRegistrations.mine.useQuery();
   if (data === undefined) return null;
@@ -16,6 +16,7 @@ export function MemberSteps() {
     { title: 'Membership check', done: approved, text: data?.status === 'rejected' ? 'Not approved. Please check your details.' : 'Our team checks your details. You do not have to do anything.', href: data?.status === 'rejected' ? '/edit-registration' : null, action: 'Correct my details' },
     { title: 'Apply for the LLH Privilege Card', done: !!data?.cardApplied, text: 'Free for members. You need your membership number.', href: '/adm-llh-privilege-card#register', action: 'Apply now' },
     { title: 'LLH card check', done: cardApproved, text: data?.cardStatus === 'rejected' ? 'Not approved. Please check your details.' : 'We tell you when your application is approved.', href: data?.cardStatus === 'rejected' ? '/edit-registration' : null, action: 'Correct my details' },
+    { title: 'Create your network profile (optional)', done: !!data?.network, text: 'Meet other professionals. We fill in your registration details for you.', href: '/network/profile', action: 'Create profile' },
   ];
   if (steps.every((s) => s.done)) return null;
   const now = steps.findIndex((s) => !s.done);
@@ -25,7 +26,7 @@ export function MemberSteps() {
       <ol className="mt-4 flex flex-col gap-4">
         {steps.map((s, i) => {
           // Applying for the card does not wait for the membership check.
-          const open = !s.done && (i === now || (i === 2 && joined));
+          const open = !s.done && (i === now || ((i === 2 || i === 4) && joined));
           return (
             <li key={s.title} className="flex items-start gap-3">
               <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold ${s.done ? 'bg-[#0b6b3a] text-white' : open ? 'bg-[#1f4fd8] text-white' : 'bg-muted text-text-secondary'}`}>{s.done ? <Check className="size-4" /> : i + 1}</span>

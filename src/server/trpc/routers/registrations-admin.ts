@@ -3,7 +3,7 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { adminProcedure, createTRPCRouter } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { admGroupRegistrations, llhRegistrations, registrationEvents, user } from '@/server/db/schema';
+import { admGroupRegistrations, cardApplications, llhRegistrations, networkProfiles, privilegeCards, registrationEvents, user } from '@/server/db/schema';
 import { LLH_STATUS_VALUES } from '@/server/db/schema/enums';
 import { editCardOnly, editMember } from '@/server/member-edit';
 import { notifyRejected, rejectionMessage } from '@/server/rejection';
@@ -219,7 +219,8 @@ export const registrationsAdminRouter = createTRPCRouter({
       k === 'group'
         ? eq(admGroupRegistrations.id, id)
         : sql`${admGroupRegistrations.id} = (select l.group_registration_id from llh_registrations l where l.id = ${id})`;
-    const [[account], history] = await Promise.all([
+    const theirs = sql`(select m.id from adm_group_registrations m where m.id = ${k === 'group' ? sql`${id}::uuid` : sql`(select l.group_registration_id from llh_registrations l where l.id = ${id})`})`;
+    const [[account], history, [network], cards] = await Promise.all([
       ctx.db.select({ name: user.name, email: user.email, since: user.createdAt }).from(admGroupRegistrations).innerJoin(user, eq(user.id, admGroupRegistrations.userId)).where(member).limit(1),
       ctx.db
         .select({ id: registrationEvents.id, action: registrationEvents.action, text: registrationEvents.text, at: registrationEvents.createdAt, by: user.name })
@@ -228,8 +229,10 @@ export const registrationsAdminRouter = createTRPCRouter({
         .where(and(eq(registrationEvents.kind, k), eq(registrationEvents.registrationId, id)))
         .orderBy(desc(registrationEvents.createdAt))
         .limit(50),
+      ctx.db.select({ id: networkProfiles.id, status: networkProfiles.status, visible: networkProfiles.visible, jobTitle: networkProfiles.jobTitle }).from(networkProfiles).innerJoin(admGroupRegistrations, eq(admGroupRegistrations.userId, networkProfiles.userId)).where(member).limit(1),
+      ctx.db.select({ company: privilegeCards.company, status: cardApplications.status }).from(cardApplications).innerJoin(privilegeCards, eq(privilegeCards.id, cardApplications.cardId)).where(eq(cardApplications.memberId, theirs)),
     ]);
-    return { person, account: account ?? null, history };
+    return { person, account: account ?? null, history, network: network ?? null, cards };
   }),
 
   /** Numbers and charts. Days are counted in Abu Dhabi time. */
@@ -298,9 +301,22 @@ export const registrationsAdminRouter = createTRPCRouter({
       return card?.member ? editMember(ctx.db, card.member, all, ctx.userId) : editCardOnly(ctx.db, id, all, ctx.userId);
     }),
 
+  /** Group members who have no website login yet, or no network profile, to invite. Not yet invited come first. */
+  invites: adminProcedure.input(z.object({ show: z.enum(['login', 'profile']), page: z.number().int().min(1).max(10000).default(1) })).query(async ({ ctx, input }) => {
+    const t = admGroupRegistrations;
+    const noProfile = sql`not exists (select 1 from network_profiles n where n.user_id = "adm_group_registrations"."user_id")`;
+    const where = and(sql`${t.status}::text <> 'rejected'`, input.show === 'login' ? sql`${t.userId} is null` : noProfile);
+    const invited = sql<boolean>`exists (select 1 from registration_events e where e.kind = 'group' and e.registration_id = ${col('group', 'id')} and e.action = ${'invite-' + input.show})`;
+    const [items, total] = await Promise.all([
+      ctx.db.select({ id: t.id, memberNo: t.memberNo, fullName: t.fullName, whatsappNumber: t.whatsappNumber, hasAccount: sql<boolean>`${t.userId} is not null`, invited }).from(t).where(where).orderBy(invited, t.memberNo).limit(PAGE_SIZE).offset((input.page - 1) * PAGE_SIZE),
+      ctx.db.$count(t, where),
+    ]);
+    return { items, total, totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+  }),
+
   /** A private note, or "a WhatsApp message was opened for this person". */
   log: adminProcedure
-    .input(z.discriminatedUnion('action', [target.extend({ action: z.literal('note'), text: z.string().trim().min(1).max(500) }), target.extend({ action: z.literal('message') })]))
+    .input(z.discriminatedUnion('action', [target.extend({ action: z.literal('note'), text: z.string().trim().min(1).max(500) }), target.extend({ action: z.literal('message') }), target.extend({ action: z.enum(['invite-login', 'invite-profile']) })]))
     .mutation(async ({ ctx, input }) => {
       const { table } = TABLES[input.kind];
       const [row] = await ctx.db.select({ id: table.id }).from(table).where(eq(table.id, input.id)).limit(1);

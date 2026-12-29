@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { CheckBadges, Facts, LABEL, WhatsAppLink, when, type Kind, type Person, type Status, useReload } from './shared';
 
-const did = (action: string, by: string | null) => (action === 'edited' ? (by ? 'Details corrected' : 'Details changed by member') : action === 'told' ? 'Member was told' : action === 'note' ? 'Note' : action === 'message' ? 'WhatsApp message opened' : action === 'pending' ? 'Moved back to Pending' : LABEL[action as Status]);
+const did = (action: string, by: string | null) => (action === 'edited' ? (by ? 'Details corrected' : 'Details changed by member') : action === 'told' ? 'Member was told' : action === 'note' ? 'Note' : action === 'message' ? 'WhatsApp message opened' : action.startsWith('invite-') ? 'Invitation opened on WhatsApp' : action === 'pending' ? 'Moved back to Pending' : LABEL[action as Status]);
 
 const EDIT = [['fullName', 'Name', 200], ['whatsappNumber', 'WhatsApp', 20], ['uaeLocation', 'Lives in', 120], ['keralaLocation', 'Kerala', 120], ['profession', 'Job', 150]] as const;
 
@@ -63,6 +63,11 @@ export function Details({ kind, id, onClose, onMove }: { kind: Kind; id: string;
             </div>
             {editing ? <EditFields kind={kind} p={p} onDone={() => setEditing(false)} /> : <Facts kind={kind} r={p} />}
             {q.data.account && <p className="rounded-xl bg-muted p-3 text-sm break-words text-foreground">Website account: {q.data.account.name}, {q.data.account.email}, since {when.format(new Date(q.data.account.since))}</p>}
+            <dl className="rounded-xl border border-border p-3 text-sm text-foreground">
+              <div className="flex justify-between gap-3 py-1"><dt>Website account</dt><dd className="font-semibold">{q.data.account ? 'Yes' : 'No'}</dd></div>
+              <div className="flex justify-between gap-3 py-1"><dt>Network profile</dt><dd className="text-right font-semibold">{!q.data.network ? 'No' : q.data.network.status === 'approved' ? (q.data.network.visible ? 'Approved, shown' : 'Approved, hidden') : q.data.network.status === 'pending' ? 'Waiting' : 'Rejected'}{q.data.network && `, ${q.data.network.jobTitle}`}</dd></div>
+              {q.data.cards.map((c) => <div key={c.company} className="flex justify-between gap-3 py-1"><dt className="min-w-0 break-words">Card: {c.company}</dt><dd className="font-semibold capitalize">{c.status}</dd></div>)}
+            </dl>
             <div className="flex flex-wrap gap-2">
               {p.status !== 'completed' && <Button className="min-h-11" onClick={() => onMove('completed')}>Approve</Button>}
               {p.status !== 'rejected' && <Button variant="outline" className="min-h-11" onClick={() => onMove('rejected')}>Reject</Button>}

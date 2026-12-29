@@ -3,7 +3,7 @@ import { TRPCError } from '@trpc/server';
 import { and, eq, gt, ne, or } from 'drizzle-orm';
 import { adminProcedure, createTRPCRouter, protectedProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { events, networkBlocks, networkConnections as links, networkPosts as posts, networkProfiles as profiles, networkReports, networkRsvps, networkSaves, networkViews } from '@/server/db/schema';
+import { admGroupRegistrations, events, networkBlocks, networkConnections as links, networkPosts as posts, networkProfiles as profiles, networkReports, networkRsvps, networkSaves, networkViews } from '@/server/db/schema';
 import type { ProfileChanges } from '@/server/db/schema/network';
 import { NETWORK_AREAS, NETWORK_DISTRICTS, NETWORK_EXPERIENCE, NETWORK_INDUSTRIES, NETWORK_LANGUAGES } from '@/lib/network-options';
 import { blockedWith, canBrowse, isListed } from '@/lib/network';
@@ -14,6 +14,9 @@ import { stripTags } from '@/lib/strip-tags';
 import { normalizeUaeMobile } from '@/lib/uae-phone';
 import { deletePrivateFile, PrivateUploadError, savePrivateFile } from '@/lib/private-storage';
 import { sendNotification } from '@/lib/notifications';
+import { findMembership } from '@/server/group-membership';
+import { getBooleanSetting } from '@/lib/settings';
+import { prefillFrom } from '@/lib/network-prefill';
 
 const text = (min: number, max: number) => z.string().max(max + 1000).transform(stripTags).pipe(z.string().trim().min(min).max(max));
 const flag = z.boolean().default(false);
@@ -29,6 +32,7 @@ const input = z.object({
   lookingForWork: flag, hiring: flag, visible: flag,
   helpCv: flag, helpMentoring: flag, helpCareer: flag, helpInterview: flag, helpReferral: flag, helpBusiness: flag, helpNewcomer: flag, helpVisa: flag,
   weeklyEmail: flag,
+  showMemberBadge: flag,
 });
 /** Only these are read by an admin, with the photo. Changing a tick box does not need a new check. */
 const CHECKED = ['displayName', 'jobTitle', 'skills', 'about', 'work', 'education'] as const;
@@ -61,6 +65,20 @@ async function writer(ctx: { db: typeof Db; userId: string }) {
 }
 
 export const networkRouter = createTRPCRouter({
+  /** Copies the WhatsApp number and area from the member's own group registration into their profile. */
+  useRegistration: protectedProcedure.mutation(async ({ ctx }) => {
+    await limit(`sync:${ctx.userId}`, 10);
+    const member = await findMembership(ctx.db, ctx.userId);
+    const [mine] = await ctx.db.select().from(profiles).where(eq(profiles.userId, ctx.userId)).limit(1);
+    if (!member || !mine) throw no('Nothing to copy.', 'NOT_FOUND');
+    const [full] = await ctx.db.select().from(admGroupRegistrations).where(eq(admGroupRegistrations.id, member.id)).limit(1);
+    const { whatsapp, area } = prefillFrom(full!);
+    const [taken] = await ctx.db.select({ id: profiles.id }).from(profiles).where(and(eq(profiles.whatsapp, whatsapp), ne(profiles.userId, ctx.userId))).limit(1);
+    if (taken) throw no('This WhatsApp number is already on another profile.', 'CONFLICT');
+    await ctx.db.update(profiles).set({ whatsapp, ...(area ? { area } : {}), updatedAt: mine.updatedAt }).where(eq(profiles.id, mine.id));
+    return { ok: true };
+  }),
+
   save: protectedProcedure.input(input).mutation(async ({ ctx, input: { photo, whatsapp, ...v } }) => {
     if (CHECKED.some((k) => hasContact(v[k]))) throw no('Please remove phone numbers, email addresses and web addresses.');
     const number = whatsapp ? normalizeUaeMobile(whatsapp) : null;
@@ -71,6 +89,10 @@ export const networkRouter = createTRPCRouter({
       if (taken) throw no('This WhatsApp number is already on another profile.', 'CONFLICT');
     }
     const [old] = await ctx.db.select().from(profiles).where(eq(profiles.userId, ctx.userId)).limit(1);
+    if (!old && ctx.session.user.role !== 'admin' && (await getBooleanSetting('feature_flag:network_members_only', false))) {
+      const member = await findMembership(ctx.db, ctx.userId);
+      if (!member || member.status === 'rejected') throw no('Join the Abudhabi Malayalees group first, then create your profile.', 'FORBIDDEN');
+    }
     let ref: string | null | undefined = photo === null ? null : undefined;
     if (photo) {
       const sharp = (await import('sharp')).default;

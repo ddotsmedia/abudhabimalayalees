@@ -6,7 +6,8 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { adminProcedure, createTRPCRouter } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { businesses, businessQa, businessReviews, classifieds, communityAnswers, communityNotices, communityQuestions, events, jobs, members, networkPosts, networkProfiles, networkReports, organisations, user, type OrganisationDetails } from '@/server/db/schema';
+import { admGroupRegistrations, businesses, businessQa, businessReviews, classifieds, communityAnswers, communityNotices, communityQuestions, events, jobs, members, networkPosts, networkProfiles, networkReports, organisations, user, type OrganisationDetails } from '@/server/db/schema';
+import { formatMemberNo } from '@/lib/member-number';
 import { contactDetails, topicOf } from '@/lib/ask-topics';
 import { noticeKind } from '@/lib/notice-kinds';
 import { submitToIndexNow } from '@/lib/indexnow';
@@ -88,6 +89,18 @@ export const approvalsRouter = createTRPCRouter({
       db.select({ p: networkPosts, about: networkProfiles.displayName, ...by }).from(networkPosts).leftJoin(networkProfiles, eq(networkProfiles.id, networkPosts.profileId)).leftJoin(user, eq(user.id, networkPosts.userId)).where(waiting.post()).orderBy(asc(networkPosts.createdAt)).limit(LIMIT),
     ]);
     const base = { photos: [] as string[], warning: null };
+    // Is each network applicant a group member? A linked account is certain; only the same number is not.
+    const accounts = joined.map(({ p }) => p.userId);
+    const numbers = joined.flatMap(({ p }) => (p.whatsapp ? [p.whatsapp] : []));
+    const groups = accounts.length
+      ? await db.select({ userId: admGroupRegistrations.userId, whatsapp: admGroupRegistrations.whatsappNumber, memberNo: admGroupRegistrations.memberNo, status: admGroupRegistrations.status }).from(admGroupRegistrations).where(or(inArray(admGroupRegistrations.userId, accounts), numbers.length ? inArray(admGroupRegistrations.whatsappNumber, numbers) : undefined))
+      : [];
+    const membership = (userId: string, whatsapp: string | null) => {
+      const own = groups.find((g) => g.userId === userId);
+      if (own) return `Group member ${formatMemberNo(own.memberNo)} (${own.status === 'completed' ? 'approved' : own.status === 'rejected' ? 'rejected' : 'waiting'})`;
+      const same = groups.find((g) => g.whatsapp === whatsapp);
+      return same ? `Same WhatsApp as ${formatMemberNo(same.memberNo)}, not linked` : 'Not a group member';
+    };
     const all: WaitingPost[] = [
       ...j.map(({ p, by }) => ({ ...base, kind: 'job' as const, id: p.id, title: p.title, facts: facts(p.company, p.area, words(p.employmentType), p.salaryMin != null && `From ${p.salaryMin} ${p.salaryCurrency} a ${p.salaryPeriod}${p.salaryVisible ? '' : ' (hidden from visitors)'}`, p.applyEmail, p.applyUrl), text: p.description, by: by ?? 'Unknown', at: p.createdAt })),
       ...l.map(({ p, risk, by }) => ({ ...base, kind: 'listing' as const, id: p.id, title: p.title, facts: facts(words(p.category), p.uaeArea, p.price != null && `AED ${p.price}`, p.contactPhone), text: p.description, photos: p.photoUrls ?? [], warning: risk > 40 ? 'This may be a scam. Check it carefully.' : null, by: by ?? 'Unknown', at: p.createdAt })),
@@ -112,7 +125,7 @@ export const approvalsRouter = createTRPCRouter({
         const v = { ...p, ...p.changes };
         const text = [v.about, v.skills && `Skills: ${v.skills}`, v.work && `Work: ${v.work}`, v.education && `Education: ${v.education}`].filter(Boolean).join('\n\n');
         const photo = p.changes?.photo ? `/api/network/photo/${p.id}?pending=1&v=${p.updatedAt.getTime()}` : p.photo && `/api/network/photo/${p.id}`;
-        return { ...base, kind: 'profile' as const, id: p.id, title: `${v.displayName}, ${v.jobTitle}`, facts: facts(p.status === 'approved' && 'Changes to an approved profile', p.industry, p.area, p.experience, p.whatsapp && `WhatsApp ${p.whatsapp}`, p.lookingForWork && 'Looking for work', p.hiring && 'Hiring'), text: text || '(no details)', photos: photo ? [photo] : [], warning: domainWarning(`${v.displayName}\n${v.jobTitle}\n${text}`), by, at: p.updatedAt };
+        return { ...base, kind: 'profile' as const, id: p.id, title: `${v.displayName}, ${v.jobTitle}`, facts: facts(p.status === 'approved' && 'Changes to an approved profile', membership(p.userId, p.whatsapp), p.industry, p.area, p.experience, p.whatsapp && `WhatsApp ${p.whatsapp}`, p.lookingForWork && 'Looking for work', p.hiring && 'Hiring'), text: text || '(no details)', photos: photo ? [photo] : [], warning: domainWarning(`${v.displayName}\n${v.jobTitle}\n${text}`), by, at: p.updatedAt };
       }),
       ...reported.map(({ p, name, job, by }) => ({ ...base, kind: 'report' as const, id: p.id, title: `Report about ${name}, ${job}`, facts: [], text: p.reason, by: by ?? 'Unknown', at: p.createdAt })),
       ...written.map(({ p, about, by }) => ({ ...base, kind: 'post' as const, id: p.id, title: p.kind === 'help' ? 'Help request' : p.kind === 'reply' ? 'Answer on the help board' : `Recommendation for ${about ?? 'a member'}`, facts: [], text: p.text, warning: domainWarning(p.text), by: by ?? 'Unknown', at: p.createdAt })),

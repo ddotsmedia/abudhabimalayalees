@@ -6,7 +6,9 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, desc, eq } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { admGroupRegistrations, llhRegistrations, registrationEvents, members } from '@/server/db/schema';
+import { admGroupRegistrations, llhRegistrations, registrationEvents, members, networkProfiles } from '@/server/db/schema';
+import type { db as Db } from '@/server/db';
+import { prefillFrom } from '@/lib/network-prefill';
 import { llhStatusEnum } from '@/server/db/schema/enums';
 import { parseMemberNo } from '@/lib/member-number';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
@@ -20,6 +22,15 @@ const GENERAL_LIMIT = 6;
 const WINDOW_SECONDS = 60 * 60;
 
 const plainText = (max: number) => z.string().trim().min(2).max(max).regex(/^[^<>]*$/, 'Please remove the < and > signs.');
+
+/** The member's own network profile, and whether its number or area no longer matches the registration. */
+async function networkState(db: typeof Db, userId: string, memberId: string) {
+  const [mine] = await db.select({ status: networkProfiles.status, visible: networkProfiles.visible, whatsapp: networkProfiles.whatsapp, area: networkProfiles.area }).from(networkProfiles).where(eq(networkProfiles.userId, userId)).limit(1);
+  if (!mine) return null;
+  const [m] = await db.select().from(admGroupRegistrations).where(eq(admGroupRegistrations.id, memberId)).limit(1);
+  const now = prefillFrom(m!);
+  return { status: mine.status, visible: mine.visible, differs: (!!mine.whatsapp && mine.whatsapp !== now.whatsapp) || (!!now.area && mine.area !== now.area) };
+}
 
 export const admGroupRegistrationsRouter = createTRPCRouter({
   // Public — no login required, same lead-capture shape as LLH.
@@ -143,7 +154,7 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
     if (!member) return null;
     const [card] = await ctx.db.select({ status: llhRegistrations.status, note: rejectionMessage('llh') }).from(llhRegistrations).where(eq(llhRegistrations.whatsappNumber, member.whatsappNumber)).limit(1);
     const [own] = member.status === 'rejected' ? await ctx.db.select({ note: rejectionMessage('group') }).from(admGroupRegistrations).where(eq(admGroupRegistrations.id, member.id)).limit(1) : [];
-    return { rejection: own?.note ?? null, cardRejection: card?.note ?? null, memberNo: member.memberNo, whatsappNumber: member.whatsappNumber, cardApplied: !!card, status: member.status, cardStatus: card?.status ?? null, fullName: member.fullName, cardCode: member.cardCode, since: member.since };
+    return { rejection: own?.note ?? null, cardRejection: card?.note ?? null, memberNo: member.memberNo, whatsappNumber: member.whatsappNumber, cardApplied: !!card, status: member.status, cardStatus: card?.status ?? null, fullName: member.fullName, cardCode: member.cardCode, since: member.since, network: await networkState(ctx.db, ctx.userId, member.id) };
   }),
 
   /**

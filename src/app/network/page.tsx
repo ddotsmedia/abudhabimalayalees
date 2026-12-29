@@ -167,6 +167,7 @@ export default async function NetworkPage({ searchParams }: { searchParams: Prom
                           <Avatar image={r.image} name={r.displayName} size="size-28 text-4xl" />
                           <h2 className="text-lg font-bold break-words"><Link href={`/network/${r.id}`} className="underline-offset-4 hover:underline">{r.displayName}</Link></h2>
                           <p className="break-words">{r.jobTitle}</p>
+                          {r.member && <p className="flex items-center gap-1 text-sm font-semibold text-[#0b6b3a]"><BadgeCheck className="size-4" aria-hidden="true" /> Registered member</p>}
                           <p className="flex items-center gap-1 text-sm text-[#475569]"><MapPin className="size-4" aria-hidden="true" /> {r.area}</p>
                           <p className="text-sm text-[#475569]">{r.industry} · {r.experience}</p>
                           <div className="flex flex-wrap justify-center gap-1.5">
