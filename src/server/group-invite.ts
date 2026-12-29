@@ -9,7 +9,7 @@ export function cleanInvite(raw: string | null | undefined): string | null {
   return /^https:\/\/(?:chat\.whatsapp\.com\/(?:invite\/)?|(?:www\.)?whatsapp\.com\/channel\/)[\w-]{10,60}/.exec(raw?.trim() ?? '')?.[0] ?? null;
 }
 
-/** Sent only in the answer to a completed registration, so the link is not on any public page. */
+/** Shown after registering, and behind the public button at the top of every page (/api/whatsapp-group). */
 export async function getGroupInvite(): Promise<string> {
   return cleanInvite(await getSetting(GROUP_INVITE_KEY).catch(() => null)) ?? DEFAULT_INVITE;
 }

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BedDouble, BriefcaseBusiness, CalendarDays, Flag, Globe, Handshake, Heart, HeartPulse, House, IdCard, Images, Info, LayoutGrid,
-  LogOut, Mail, Phone, Newspaper, Plane, Search, ShoppingBag, Store, Users, UsersRound, X, MessagesSquare, Megaphone, type LucideIcon,
+  LogOut, Mail, MessageCircle, Phone, Newspaper, Plane, Search, ShoppingBag, Store, Users, UsersRound, X, MessagesSquare, Megaphone, type LucideIcon,
 } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { AccountMenu, accountLinks, useSignOut } from '@/components/auth/account-menu';
@@ -173,12 +173,14 @@ export function V2Header() {
     <header className={`${v2FontVars} relative border-b border-v2-line bg-white text-v2-ink`}>
       {crumbs && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: crumbs }} />}
       <div className="bg-[#0b6b3a] text-white">
-        <a
-          href="tel:+971558984588"
-          className="mx-auto flex min-h-11 w-fit items-center justify-center gap-2 px-4 text-[15px] font-semibold hover:underline"
-        >
-          <Phone className="size-[18px]" aria-hidden="true" /> Call: +971 55 898 4588
-        </a>
+        <div className="mx-auto flex flex-wrap items-center justify-center gap-x-3 px-3 sm:gap-x-6">
+          <a href="tel:+971558984588" className="flex min-h-11 items-center gap-1.5 text-sm font-semibold whitespace-nowrap hover:underline sm:text-[15px]">
+            <Phone className="size-[18px]" aria-hidden="true" /> Call: +971 55 898 4588
+          </a>
+          <a href="/api/whatsapp-group" target="_blank" rel="noopener noreferrer nofollow" className="my-1.5 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold whitespace-nowrap text-[#0b6b3a] hover:bg-[#e3f5ea] sm:text-[15px]">
+            <MessageCircle className="size-[18px]" aria-hidden="true" /> Join WhatsApp group
+          </a>
+        </div>
       </div>
       {/* phone and tablet (<1024px): logo, search, join; the pages are in the bottom bar */}
       <div className="v2-wrap flex min-h-[64px] items-center justify-between gap-2 max-sm:px-4 lg:hidden">
