@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-const TABS = [['/network', 'Members'], ['/network?saved=1', 'Saved'], ['/network/connections', 'My connections'], ['/network/profile', 'My profile']] as const;
+const TABS = [['/network', 'Members'], ['/network/mentors', 'Mentors'], ['/network/help', 'Help board'], ['/network/meetups', 'Meetups'], ['/network?saved=1', 'Saved'], ['/network/connections', 'My connections'], ['/network/profile', 'My profile']] as const;
 
 export function NetworkTabs({ current, waiting = 0 }: { current: (typeof TABS)[number][1]; waiting?: number }) {
   return (

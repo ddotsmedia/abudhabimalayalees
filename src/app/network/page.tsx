@@ -2,7 +2,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { BadgeCheck, Briefcase, Car, Cpu, GraduationCap, HardHat, HeartPulse, Home, Landmark, LayoutGrid, MapPin, Megaphone, Palette, PiggyBank, Scale, ShoppingBag, Truck, Users, UtensilsCrossed, Wrench, Building2, Fuel, Hotel, type LucideIcon } from 'lucide-react';
 import { auth } from '@/lib/auth';
-import { canBrowse, FILTER_KEYS, listNetwork, myConnections, myNetworkProfile, networkCounts, NETWORK_PAGE_SIZE } from '@/lib/network';
+import { blockedWith, canBrowse, FILTER_KEYS, isListed, suggestedFor, listNetwork, myConnections, myNetworkProfile, networkCounts, NETWORK_PAGE_SIZE } from '@/lib/network';
 import { db } from '@/server/db';
 import { networkSaves } from '@/server/db/schema';
 import { eq } from 'drizzle-orm';
@@ -35,15 +35,16 @@ export default async function NetworkPage({ searchParams }: { searchParams: Prom
   const open = !!session && canBrowse(mine, admin);
   const [found, counts, kept, links] = open
     ? await Promise.all([
-        listNetwork({ q, page, ...values, savedBy: saved ? session.user.id : undefined }),
+        listNetwork({ q, page, ...values, savedBy: saved ? session.user.id : undefined, viewer: session.user.id }),
         networkCounts(),
         db.select({ id: networkSaves.profileId }).from(networkSaves).where(eq(networkSaves.userId, session.user.id)),
         myConnections(session.user.id),
       ])
     : [null, null, [], []];
+  const active = FILTER_KEYS.reduce((n, k) => n + values[k].length, 0);
+  const suggested = open && mine && isListed(mine) && !saved && !q && !active && page === 1 ? await suggestedFor(mine, await blockedWith(mine.userId)) : [];
   const savedIds = new Set(kept.map((k) => k.id));
   const waiting = links.filter((l) => !l.sent && l.status === 'pending').length;
-  const active = FILTER_KEYS.reduce((n, k) => n + values[k].length, 0);
   const group = (name: (typeof FILTER_KEYS)[number], title: string, items: readonly { key: string; label: string }[]) => (
     <details className="mt-2 border-b border-[#e4e8f1] pb-2" open={values[name].length > 0 || name === 'help'}>
       <summary className="flex min-h-11 cursor-pointer items-center font-semibold">{title}{values[name].length > 0 && ` (${values[name].length})`}</summary>
@@ -99,10 +100,26 @@ export default async function NetworkPage({ searchParams }: { searchParams: Prom
             <NetworkTabs current={saved ? 'Saved' : 'Members'} waiting={waiting} />
             {!saved && counts && counts.members > 0 && (
               <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-                {([[counts.members, counts.members === 1 ? 'member' : 'members'], [counts.hiring, 'hiring'], [counts.looking, 'looking for work']] as const).map(([n, label]) => (
-                  <div key={label} className="rounded-2xl bg-[#e3f4ef] p-3"><dd className="text-2xl font-bold text-[#115e59]">{n}</dd><dt className="text-sm text-[#334155]">{label}</dt></div>
+                {([[counts.members, counts.members === 1 ? 'member' : 'members', '/network'], [counts.hiring, 'hiring', '/network?status=hiring'], [counts.looking, 'looking for work', '/network?status=looking']] as const).map(([n, label, href]) => (
+                  <div key={label} className="relative rounded-2xl bg-[#e3f4ef] p-3 focus-within:ring-2 focus-within:ring-[#0f766e]"><dd className="text-2xl font-bold text-[#115e59]">{n}</dd><dt className="text-sm text-[#334155]"><Link href={href} className="underline after:absolute after:inset-0">{label}</Link></dt></div>
                 ))}
               </dl>
+            )}
+            {suggested.length > 0 && (
+              <section className="mt-4">
+                <h2 className="text-lg font-bold">Suggested for you</h2>
+                <ul className="mt-2 flex gap-3 overflow-x-auto pb-2">
+                  {suggested.map((r) => (
+                    <li key={r.id} data-testid="suggestion" className="w-44 shrink-0">
+                      <Link href={`/network/${r.id}`} className="flex h-full flex-col items-center gap-1 rounded-2xl border border-[#e4e8f1] p-3 text-center">
+                        <Avatar image={r.image} name={r.displayName} size="size-16 text-2xl" />
+                        <span className="font-bold break-words">{r.displayName}</span>
+                        <span className="text-sm break-words text-[#475569]">{r.jobTitle}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
             {!saved && (
               <nav aria-label="Lines of work" className="mt-4 flex gap-2 overflow-x-auto pb-2">
@@ -171,6 +188,9 @@ export default async function NetworkPage({ searchParams }: { searchParams: Prom
               </div>
             </div>
             </>
+          )}
+          {open && (
+            <a href={`https://wa.me/?text=${encodeURIComponent('Join the free Malayalee Professional Network in Abu Dhabi: https://abudhabimalayalees.com/network')}`} target="_blank" rel="noopener noreferrer" className="mt-8 inline-flex min-h-12 items-center rounded-xl bg-[#0b6b3a] px-6 font-semibold text-white">Invite a colleague on WhatsApp</a>
           )}
           {session && (
             <div className="mt-8 flex flex-col items-start gap-3 rounded-2xl bg-[#e3f4ef] p-5 sm:flex-row sm:items-center sm:justify-between">

@@ -1,5 +1,6 @@
-import { boolean, index, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid, varchar } from 'drizzle-orm/pg-core';
+import { boolean, date, index, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid, varchar, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { user } from './auth';
+import { events } from './events';
 
 /** Edits of an approved profile that wait for an admin. Members keep seeing the approved values meanwhile. */
 export type ProfileChanges = Partial<Record<'displayName' | 'jobTitle' | 'skills' | 'about' | 'work' | 'education' | 'photo', string>>;
@@ -36,6 +37,10 @@ export const networkProfiles = pgTable(
     helpNewcomer: boolean('help_newcomer').notNull().default(false),
     helpVisa: boolean('help_visa').notNull().default(false),
     visible: boolean('visible').notNull().default(false),
+    /** Opt-in weekly email about new members and waiting requests. */
+    weeklyEmail: boolean('weekly_email').notNull().default(false),
+    /** Private PDF. Served only to the owner and accepted connections through /api/network/cv. */
+    cv: varchar('cv', { length: 120 }),
     /** 'pending' | 'approved' | 'rejected' */
     status: varchar('status', { length: 10 }).notNull().default('pending'),
     note: varchar('note', { length: 400 }),
@@ -55,6 +60,8 @@ export const networkConnections = pgTable(
     toUserId: text('to_user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
     /** 'pending' | 'accepted' | 'declined' */
     status: varchar('status', { length: 10 }).notNull().default('pending'),
+    /** '' for a plain request, 'guidance' when asked of a mentor. */
+    purpose: varchar('purpose', { length: 10 }).notNull().default(''),
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   (t) => [unique('network_connections_pair').on(t.fromUserId, t.toUserId), index('network_connections_to_idx').on(t.toUserId)]
@@ -79,4 +86,55 @@ export const networkReports = pgTable(
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   (t) => [unique('network_reports_once').on(t.profileId, t.reporterId)]
+);
+
+/** Kept when a profile is deleted, so a block still holds if the other person joins again. */
+export const networkBlocks = pgTable(
+  'network_blocks',
+  {
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    blockedId: text('blocked_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.blockedId] })]
+);
+
+/** Text members write for other members: a help request, an answer to one, or a recommendation. An admin approves each. */
+export const networkPosts = pgTable(
+  'network_posts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    /** 'help' | 'reply' | 'recommendation' */
+    kind: varchar('kind', { length: 14 }).notNull(),
+    /** The request a reply answers. */
+    parentId: uuid('parent_id').references((): AnyPgColumn => networkPosts.id, { onDelete: 'cascade' }),
+    /** The profile a recommendation is about. */
+    profileId: uuid('profile_id').references(() => networkProfiles.id, { onDelete: 'cascade' }),
+    text: varchar('text', { length: 500 }).notNull(),
+    /** 'pending' | 'approved' | 'rejected' */
+    status: varchar('status', { length: 10 }).notNull().default('pending'),
+    note: varchar('note', { length: 400 }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [unique('network_posts_one_recommendation').on(t.userId, t.profileId), index('network_posts_status_idx').on(t.status, t.createdAt)]
+);
+
+/** One row per member per day, so only a count is ever shown. */
+export const networkViews = pgTable(
+  'network_views',
+  {
+    profileId: uuid('profile_id').notNull().references(() => networkProfiles.id, { onDelete: 'cascade' }),
+    viewerId: text('viewer_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    day: date('day').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.profileId, t.viewerId, t.day] })]
+);
+
+export const networkRsvps = pgTable(
+  'network_rsvps',
+  {
+    eventId: uuid('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.userId] })]
 );

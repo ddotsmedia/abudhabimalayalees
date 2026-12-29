@@ -11,6 +11,7 @@ export const EVENT_CATEGORY_LABELS: Record<string, string> = {
   educational: 'Educational',
   sports: 'Sports',
   charity: 'Charity',
+  networking: 'Professional networking',
   other: 'Other',
 };
 

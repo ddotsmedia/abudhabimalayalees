@@ -9,7 +9,7 @@ import { PhotoCrop } from '@/components/network/photo-crop';
 import { NETWORK_AREAS, NETWORK_DISTRICTS, NETWORK_EXPERIENCE, NETWORK_HELP, NETWORK_INDUSTRIES, NETWORK_LANGUAGES } from '@/lib/network-options';
 
 type Help = (typeof NETWORK_HELP)[number]['key'];
-export type Saved = { displayName: string; jobTitle: string; industry: string; area: string; skills: string; experience: string; about: string; work: string; education: string; languages: string[]; district: string; whatsapp: string; image: string | null; lookingForWork: boolean; hiring: boolean; visible: boolean } & Record<Help, boolean>;
+export type Saved = { displayName: string; jobTitle: string; industry: string; area: string; skills: string; experience: string; about: string; work: string; education: string; languages: string[]; district: string; whatsapp: string; image: string | null; lookingForWork: boolean; hiring: boolean; visible: boolean; weeklyEmail: boolean } & Record<Help, boolean>;
 
 const BOX = 'mt-1.5 min-h-12 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 font-normal';
 
@@ -49,7 +49,7 @@ export function NetworkProfileForm({ saved, accountName }: { saved: Saved | null
       displayName: s('displayName'), jobTitle: s('jobTitle'), skills: s('skills'), about: s('about'), work: s('work'), education: s('education'), whatsapp: s('whatsapp'),
       languages: f.getAll('languages') as (typeof NETWORK_LANGUAGES)[number][], district: s('district') as (typeof NETWORK_DISTRICTS)[number] | '', photo,
       industry: s('industry') as (typeof NETWORK_INDUSTRIES)[number], area: s('area') as (typeof NETWORK_AREAS)[number], experience: s('experience') as (typeof NETWORK_EXPERIENCE)[number],
-      lookingForWork: b('lookingForWork'), hiring: b('hiring'), visible: b('visible'),
+      lookingForWork: b('lookingForWork'), hiring: b('hiring'), visible: b('visible'), weeklyEmail: b('weeklyEmail'),
       ...(Object.fromEntries(NETWORK_HELP.map((h) => [h.key, b(h.key)])) as Record<Help, boolean>),
     });
   };
@@ -64,7 +64,7 @@ export function NetworkProfileForm({ saved, accountName }: { saved: Saved | null
   const area = (name: 'about' | 'work' | 'education', label: string, max: number, hint: string) => (
     <label className="font-semibold">{label}<textarea name={name} maxLength={max} rows={3} placeholder={hint} defaultValue={saved?.[name] ?? ''} className={`${BOX} py-3`} /></label>
   );
-  const tick = (name: 'lookingForWork' | 'hiring' | 'visible' | Help, label: string) => (
+  const tick = (name: 'lookingForWork' | 'hiring' | 'visible' | 'weeklyEmail' | Help, label: string) => (
     <label key={name} className="flex min-h-11 items-center gap-3 font-medium">
       <input type="checkbox" name={name} defaultChecked={saved?.[name] === true} className="size-5 shrink-0 accent-[#0f766e]" /> {label}
     </label>
@@ -118,13 +118,14 @@ export function NetworkProfileForm({ saved, accountName }: { saved: Saved | null
         {tick('visible', 'Show my profile to other members')}
         <p className="text-sm text-[#475569]">Approved members see the details above. Your email is not shown. Your WhatsApp number is shown only after a connect request is accepted.</p>
       </div>
+      {tick('weeklyEmail', 'Email me once a week about new members in my field and waiting requests')}
       {error && <p role="alert" className="font-semibold text-[#a11d1d]">{error}</p>}
       <button disabled={save.isPending} className="min-h-12 rounded-xl bg-[#0f766e] font-semibold text-white hover:bg-[#115e59] disabled:opacity-60">{saved ? 'Save' : 'Send for approval'}</button>
     </form>
     {/* Outside the form, so that pressing Enter in the confirm box cannot save the profile. */}
     {saved && (
       <div className="mt-10">
-        <ConfirmDelete title="Delete my profile" warning="This removes your profile, photo, saved list and connections for good. To stop showing it for a while, untick “Show my profile to other members” and save instead." word="DELETE" button="Delete for good" busy={remove.isPending} onConfirm={() => remove.mutate()} />
+        <ConfirmDelete title="Delete my profile" warning="This removes your profile, photo, CV, posts, saved list and connections for good. To stop showing it for a while, untick “Show my profile to other members” and save instead." word="DELETE" button="Delete for good" busy={remove.isPending} onConfirm={() => remove.mutate()} />
       </div>
     )}
     </>

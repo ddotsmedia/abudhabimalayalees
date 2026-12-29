@@ -1,18 +1,19 @@
 import { headers } from 'next/headers';
+import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { and, eq } from 'drizzle-orm';
 import { MapPin } from 'lucide-react';
 import { auth } from '@/lib/auth';
 import { db } from '@/server/db';
-import { networkProfiles, networkSaves, user } from '@/server/db/schema';
-import { canBrowse, isListed, myConnections, myNetworkProfile, publicProfile } from '@/lib/network';
+import { networkProfiles, networkSaves, networkViews, user } from '@/server/db/schema';
+import { blockedWith, canBrowse, isListed, recommendationsFor, myConnections, myNetworkProfile, publicProfile } from '@/lib/network';
 import { coverOf, NETWORK_HELP } from '@/lib/network-options';
 import { pageMetadata } from '@/lib/page-metadata';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { Avatar, NetworkTabs, skillList } from '@/components/network/bits';
 import { NetworkRemove } from '@/components/network/admin-remove';
-import { ConnectBox, ReportButton, SaveButton } from '@/components/network/actions';
+import { BlockButton, ConnectBox, RemovePostButton, ReportButton, SaveButton, WriteBox } from '@/components/network/actions';
 
 export const metadata = pageMetadata({ title: 'Member profile', description: 'A Professional Network member.', path: '/network', noindex: true });
 
@@ -27,10 +28,14 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
   const [row] = await db.select({ p: networkProfiles, image: user.image }).from(networkProfiles).innerJoin(user, eq(user.id, networkProfiles.userId)).where(eq(networkProfiles.id, id)).limit(1);
   if (!row || !isListed(row.p)) notFound();
   const own = row.p.userId === me;
+  if (!own && (await blockedWith(me)).includes(row.p.userId)) notFound();
+  // A count of members only, shown to the profile's owner. Who looked is never shown.
+  if (!own && mine) await db.insert(networkViews).values({ profileId: id, viewerId: me }).onConflictDoNothing();
   const r = publicProfile(row.p, row.image);
-  const [[kept], links] = await Promise.all([
+  const [[kept], links, praise] = await Promise.all([
     db.select().from(networkSaves).where(and(eq(networkSaves.userId, me), eq(networkSaves.profileId, id))),
     myConnections(me),
+    recommendationsFor(id, me),
   ]);
   const link = links.find((l) => l.profile.id === id) ?? null;
   const facts = [['Industry', r.industry], ['Experience', r.experience], ['Languages', r.languages.join(', ')], ['Kerala district', r.district]].filter(([, v]) => v);
@@ -57,7 +62,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               </div>
               {!own && (
                 <div className="mt-4 flex flex-wrap items-center gap-2">
-                  {mine && <ConnectBox profileId={r.id} name={r.displayName} link={link && { id: link.id, status: link.status, sent: link.sent, whatsapp: link.whatsapp }} />}
+                  {mine && <ConnectBox profileId={r.id} name={r.displayName} link={link && { id: link.id, status: link.status, sent: link.sent, whatsapp: link.whatsapp, hasCv: link.hasCv }} />}
                   <SaveButton id={r.id} saved={!!kept} name={r.displayName} />
                 </div>
               )}
@@ -70,7 +75,23 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                 </section>
               )}
               <dl className="mt-6 grid gap-3 sm:grid-cols-2">{facts.map(([k, v]) => <div key={k}><dt className="text-sm text-[#475569]">{k}</dt><dd className="font-semibold">{v}</dd></div>)}</dl>
-              {!own && <div className="mt-6 border-t border-[#e4e8f1] pt-3"><ReportButton id={r.id} /></div>}
+              {(praise.length > 0 || (link?.status === 'accepted' && mine && isListed(mine))) && (
+                <section className="mt-6">
+                  <h2 className="text-lg font-bold">Recommendations</h2>
+                  <ul className="mt-2 flex flex-col gap-3">
+                    {praise.map((p) => (
+                      <li key={p.id} data-testid="recommendation" className="rounded-xl bg-[#f1f5f9] p-3">
+                        <p className="break-words whitespace-pre-line">{p.text}</p>
+                        <p className="mt-1 text-sm text-[#475569]"><Link href={`/network/${p.from}`} className="underline">{p.name}</Link>, {p.job}</p>
+                        {p.status !== 'approved' && <p className="text-sm font-semibold text-[#8a4b00]">{p.status === 'pending' ? 'Waiting for our check' : `Not approved${p.note ? `: ${p.note}` : ''}`}</p>}
+                        {(p.mine || own) && <RemovePostButton id={p.id} />}
+                      </li>
+                    ))}
+                  </ul>
+                  {link?.status === 'accepted' && mine && isListed(mine) && <div className="mt-2"><WriteBox kind="recommend" id={r.id} label="Write a recommendation" /></div>}
+                </section>
+              )}
+              {!own && <div className="mt-6 flex flex-wrap gap-x-5 border-t border-[#e4e8f1] pt-3">{mine && <BlockButton id={r.id} name={r.displayName} />}<ReportButton id={r.id} /></div>}
             </div>
           </article>
           {session.user.role === 'admin' && !own && <div className="mt-4"><NetworkRemove id={r.id} name={r.displayName} /></div>}

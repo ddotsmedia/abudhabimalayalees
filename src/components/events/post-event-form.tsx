@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
-const CATEGORY_VALUES = ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'other'] as const;
+const CATEGORY_VALUES = ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'networking', 'other'] as const;
 const TYPE_VALUES = ['offline', 'online', 'hybrid'] as const;
 const TYPE_LABELS: Record<(typeof TYPE_VALUES)[number], string> = { offline: 'In person', online: 'Online', hybrid: 'Hybrid' };
 

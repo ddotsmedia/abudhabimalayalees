@@ -10,7 +10,7 @@ export const userRoleEnum = pgEnum('user_role', ['member', 'admin']);
 export const postCategoryEnum = pgEnum('post_category', ['news', 'events', 'announcements', 'general', 'partnership']);
 export const postStatusEnum = pgEnum('post_status', ['draft', 'published', 'archived']);
 
-export const eventCategoryEnum = pgEnum('event_category', ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'other']);
+export const eventCategoryEnum = pgEnum('event_category', ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'networking', 'other']);
 export const eventTypeEnum = pgEnum('event_type', ['online', 'offline', 'hybrid']);
 export const eventStatusEnum = pgEnum('event_status', ['draft', 'published', 'cancelled', 'completed']);
 

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { auth } from '@/lib/auth';
 import { db } from '@/server/db';
 import { networkProfiles } from '@/server/db/schema';
-import { canBrowse, isListed, myNetworkProfile } from '@/lib/network';
+import { blockedWith, canBrowse, isListed, myNetworkProfile } from '@/lib/network';
 import { readPrivateFile } from '@/lib/private-storage';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +20,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const ref = pending ? row.changes?.photo : row.photo;
   if (!ref) return none();
   const insider = row.userId === session.user.id || session.user.role === 'admin';
-  if (!insider && (pending || !(isListed(row) && canBrowse(await myNetworkProfile(session.user.id), false)))) return none();
+  if (!insider && (pending || !(isListed(row) && canBrowse(await myNetworkProfile(session.user.id), false) && !(await blockedWith(session.user.id)).includes(row.userId)))) return none();
   const file = await readPrivateFile(ref);
   if (!file) return none();
   return new Response(new Uint8Array(file.data), { headers: { 'Content-Type': file.type.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });

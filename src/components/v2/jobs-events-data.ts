@@ -8,7 +8,7 @@ const pageNum = (v?: string) => (Number.isInteger(Number(v)) && Number(v) > 0 ? 
 
 export const JOBS_PAGE = 10;
 export const JOB_TYPES = ['full_time', 'part_time', 'contract', 'internship', 'freelance', 'other'] as const;
-export const EVENT_CATS = ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'other'] as const;
+export const EVENT_CATS = ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'networking', 'other'] as const;
 
 const liveJob = () => and(eq(jobs.status, 'published'), or(isNull(jobs.expiresAt), gt(jobs.expiresAt, new Date())));
 const esc = (s: string) => s.replace(/[%_]/g, '\$&');

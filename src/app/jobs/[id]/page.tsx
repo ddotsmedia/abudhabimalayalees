@@ -6,6 +6,7 @@ import { TRPCError } from '@trpc/server';
 import { Briefcase, Building2, Globe, Lock, Mail, MapPin, Wallet } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
+import { JobReferrals } from '@/components/network/job-referrals';
 import { Button } from '@/components/ui/button';
 import { JOB_REMOTE_LABELS, JOB_TYPE_LABELS, formatSalary } from '@/components/jobs/job-card';
 import { getServerCaller } from '@/lib/trpc/server';
@@ -205,6 +206,7 @@ export default async function JobDetailPage({
             </div>
           </div>
         </div>
+        <JobReferrals industry={job.industry} />
       </main>
       <SiteFooter />
     </>
