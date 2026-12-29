@@ -193,7 +193,7 @@ export default async function NetworkPage({ searchParams }: { searchParams: Prom
           {open && (
             <a href={`https://wa.me/?text=${encodeURIComponent('Join the free Malayalee Professional Network in Abu Dhabi: https://abudhabimalayalees.com/network')}`} target="_blank" rel="noopener noreferrer" className="mt-8 inline-flex min-h-12 items-center rounded-xl bg-[#0b6b3a] px-6 font-semibold text-white">Invite a colleague on WhatsApp</a>
           )}
-          {session && (
+          {session && found && (
             <div className="mt-8 flex flex-col items-start gap-3 rounded-2xl bg-[#e3f4ef] p-5 sm:flex-row sm:items-center sm:justify-between">
               <div><p className="text-lg font-bold">Share your skills</p><p className="text-[#475569]">{mine ? 'Keep your profile up to date.' : 'Create a profile so members can find you.'}</p></div>
               <Link href="/network/profile" className={PRIMARY}>{mine ? 'Edit my profile' : 'Create profile'}</Link>
