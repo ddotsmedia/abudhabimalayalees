@@ -1,0 +1,1 @@
+ALTER TABLE "network_profiles" ADD COLUMN "show_member_badge" boolean DEFAULT false NOT NULL;

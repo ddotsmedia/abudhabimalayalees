@@ -75,6 +75,14 @@ export const SETTINGS_MANIFEST: SettingDefinition[] = [
     default: '',
   },
   {
+    key: 'feature_flag:network_members_only',
+    category: 'feature_flag',
+    label: 'Professional Network: group members only',
+    description: 'When on, only people who registered in the Abudhabi Malayalees group can create a new network profile. Existing profiles stay.',
+    type: 'boolean',
+    default: 'false',
+  },
+  {
     key: 'feature_flag:google_places',
     category: 'feature_flag',
     label: 'Google Places autocomplete',

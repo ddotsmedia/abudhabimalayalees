@@ -2,11 +2,11 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { and, eq } from 'drizzle-orm';
-import { MapPin } from 'lucide-react';
+import { BadgeCheck, MapPin } from 'lucide-react';
 import { auth } from '@/lib/auth';
 import { db } from '@/server/db';
 import { networkProfiles, networkSaves, networkViews, user } from '@/server/db/schema';
-import { blockedWith, canBrowse, isListed, recommendationsFor, myConnections, myNetworkProfile, publicProfile } from '@/lib/network';
+import { approvedMembers, blockedWith, canBrowse, isListed, recommendationsFor, myConnections, myNetworkProfile, publicProfile } from '@/lib/network';
 import { coverOf, NETWORK_HELP } from '@/lib/network-options';
 import { pageMetadata } from '@/lib/page-metadata';
 import { SiteHeader } from '@/components/site-header';
@@ -31,7 +31,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
   if (!own && (await blockedWith(me)).includes(row.p.userId)) notFound();
   // A count of members only, shown to the profile's owner. Who looked is never shown.
   if (!own && mine) await db.insert(networkViews).values({ profileId: id, viewerId: me }).onConflictDoNothing();
-  const r = publicProfile(row.p, row.image);
+  const r = publicProfile(row.p, row.image, (await approvedMembers([row.p.userId])).has(row.p.userId));
   const [[kept], links, praise] = await Promise.all([
     db.select().from(networkSaves).where(and(eq(networkSaves.userId, me), eq(networkSaves.profileId, id))),
     myConnections(me),
@@ -54,6 +54,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               <div className="-mt-16"><Avatar image={r.image} name={r.displayName} size="size-32 text-5xl" /></div>
               <h1 className="mt-2 font-heading text-3xl font-bold break-words">{r.displayName}</h1>
               <p className="text-lg break-words">{r.jobTitle}</p>
+              {r.member && <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-[#0b6b3a]"><BadgeCheck className="size-4" aria-hidden="true" /> Registered member</p>}
               <p className="flex items-center gap-1 text-[#475569]"><MapPin className="size-4" aria-hidden="true" /> {r.area}</p>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {r.lookingForWork && <span className="rounded-full bg-[#e3f5ea] px-3 py-1 text-xs font-semibold text-[#0b6b3a]">Open to work</span>}

@@ -37,6 +37,8 @@ export const networkProfiles = pgTable(
     helpNewcomer: boolean('help_newcomer').notNull().default(false),
     helpVisa: boolean('help_visa').notNull().default(false),
     visible: boolean('visible').notNull().default(false),
+    /** Opt-in badge telling other members this person is an approved group member. The number is never shown. */
+    showMemberBadge: boolean('show_member_badge').notNull().default(false),
     /** Opt-in weekly email about new members and waiting requests. */
     weeklyEmail: boolean('weekly_email').notNull().default(false),
     /** Private PDF. Served only to the owner and accepted connections through /api/network/cv. */

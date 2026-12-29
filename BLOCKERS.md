@@ -14870,3 +14870,8 @@ Default: only admins and approved members who show their own profile can browse.
 - Meetups are Events with the new category "networking", so they go through the normal event approval.
 - "Looking for work" and "Hiring" already existed; the count tiles now open those filters.
 - Blocks are kept when a profile is deleted, so they still hold if the other person joins again.
+
+## Network and registration links
+- Prefill and the "Registered member" badge use only a membership linked to the account (never a WhatsApp number match, numbers are unverified).
+- The badge is opt-in and off for existing profiles. The membership number is never shown to other members.
+- `feature_flag:network_members_only` (Admin → Settings) is off by default and only affects new profiles.

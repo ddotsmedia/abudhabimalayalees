@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gt, ilike, inArray, ne, notInArray, or, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
-import { networkConnections as c, events, networkBlocks, networkPosts as posts, networkProfiles as p, networkRsvps, networkSaves, networkViews, user } from '@/server/db/schema';
+import { admGroupRegistrations, networkConnections as c, events, networkBlocks, networkPosts as posts, networkProfiles as p, networkRsvps, networkSaves, networkViews, user } from '@/server/db/schema';
 import { NETWORK_AREAS, NETWORK_DISTRICTS, NETWORK_EXPERIENCE, NETWORK_HELP, NETWORK_INDUSTRIES, NETWORK_LANGUAGES } from '@/lib/network-options';
 
 export const NETWORK_PAGE_SIZE = 24;
@@ -22,11 +22,18 @@ export const isListed = (r: Profile) => r.status === 'approved' && r.visible;
 export const photoOf = (r: Pick<Profile, 'id' | 'photo' | 'updatedAt'>, accountImage: string | null) => (r.photo ? `/api/network/photo/${r.id}?v=${r.updatedAt.getTime()}` : accountImage);
 
 /** Only what a page shows leaves here: no account id, phone number, note or file reference. */
-export function publicProfile(r: Profile, accountImage: string | null) {
-  const { userId: _u, note: _n, whatsapp: _w, photo: _p, changes: _c, cv: _cv, weeklyEmail: _e, ...rest } = r;
-  return { ...rest, image: photoOf(r, accountImage) };
+export function publicProfile(r: Profile, accountImage: string | null, approvedMember = false) {
+  const { userId: _u, note: _n, whatsapp: _w, photo: _p, changes: _c, cv: _cv, weeklyEmail: _e, showMemberBadge, ...rest } = r;
+  return { ...rest, image: photoOf(r, accountImage), member: approvedMember && showMemberBadge };
 }
 export type PublicProfile = ReturnType<typeof publicProfile>;
+
+/** Which of these accounts hold an approved group membership. Only used for the opt-in badge. */
+export async function approvedMembers(userIds: string[]): Promise<Set<string>> {
+  if (!userIds.length) return new Set();
+  const rows = await db.select({ id: admGroupRegistrations.userId }).from(admGroupRegistrations).where(and(inArray(admGroupRegistrations.userId, userIds), eq(admGroupRegistrations.status, 'completed')));
+  return new Set(rows.map((r) => r.id!));
+}
 
 const pick = <T extends string>(all: readonly T[], wanted: string[]) => all.filter((a) => wanted.includes(a));
 
@@ -54,7 +61,8 @@ export async function listNetwork(f: NetworkFilter) {
     db.select({ p, image: user.image }).from(p).innerJoin(user, eq(user.id, p.userId)).where(where).orderBy(desc(p.approvedAt), p.id).limit(NETWORK_PAGE_SIZE).offset((f.page - 1) * NETWORK_PAGE_SIZE),
     db.select({ n: count() }).from(p).where(where),
   ]);
-  return { total: total?.n ?? 0, rows: rows.map((r) => publicProfile(r.p, r.image)) };
+  const members = await approvedMembers(rows.map((r) => r.p.userId));
+  return { total: total?.n ?? 0, rows: rows.map((r) => publicProfile(r.p, r.image, members.has(r.p.userId))) };
 }
 
 /** Account ids this member blocked, or was blocked by. Neither side sees the other anywhere. */
@@ -85,7 +93,8 @@ export async function suggestedFor(mine: Profile, hidden: string[]) {
     ))
     .orderBy(desc(score), desc(p.approvedAt))
     .limit(4);
-  return rows.map((r) => publicProfile(r.p, r.image));
+  const members = await approvedMembers(rows.map((r) => r.p.userId));
+  return rows.map((r) => publicProfile(r.p, r.image, members.has(r.p.userId)));
 }
 
 /** Members who saw this profile in the last seven days. */
