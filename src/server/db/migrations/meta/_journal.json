@@ -834,6 +834,13 @@
       "when": 1798488390889,
       "tag": "0118_careless_black_bird",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1798491829915,
+      "tag": "0119_brief_gauntlet",
+      "breakpoints": true
     }
   ]
 }

@@ -14852,3 +14852,8 @@ community team asking to be added. Set the constant to the group invite URL to l
 
 ## Professional Network phase 1
 Default: only admins and approved members who show their own profile can browse. No phone or email is stored. Contact requests are phase 2.
+
+## Professional Network, phase 2
+- Photos are private files (PRIVATE_UPLOADS_DIR/network-photos) served only to members who may see the profile. A user row deleted by hand leaves its photo file behind; "Delete my profile" removes it.
+- A changed photo or changed text hides the profile until an admin approves again (same rule as phase 1).
+- WhatsApp numbers are not verified. They are shown only after a connect request is accepted.

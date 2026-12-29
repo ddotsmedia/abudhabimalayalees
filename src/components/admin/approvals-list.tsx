@@ -18,6 +18,7 @@ const KINDS = {
   answer: { label: 'Community answer', many: 'Community answers', Icon: MessagesSquare, tint: 'bg-[#e3f4f6] text-[#0b6e7a]' },
   notice: { label: 'Community notice', many: 'Community notices', Icon: Megaphone, tint: 'bg-[#e6eeff] text-[#1f4fd8]' },
   profile: { label: 'Network profile', many: 'Network profiles', Icon: UserRound, tint: 'bg-[#e3f4ef] text-[#0f766e]' },
+  report: { label: 'Reported profile', many: 'Reported profiles', Icon: CircleAlert, tint: 'bg-[#fdecec] text-[#7a1414]' },
   question: { label: 'Question to a business', many: 'Business questions', Icon: MessageCircleQuestion, tint: 'bg-[#f1ebff] text-[#6d3fd6]' },
   review: { label: 'Review', many: 'Reviews', Icon: Star, tint: 'bg-[#fdf3cf] text-[#7a5600]' },
 } as const;
@@ -29,7 +30,7 @@ function PostCard({ post }: { post: Post }) {
   const [note, setNote] = useState<string | null>(null);
   const decide = trpc.approvals.decide.useMutation({
     onSuccess: (_, { approve }) => {
-      toast.success(approve ? 'Approved. It is on the website now.' : 'Rejected. It is not public.');
+      toast.success(post.kind === 'report' ? (approve ? 'Profile removed.' : 'Report closed. The profile stays.') : approve ? 'Approved. It is on the website now.' : 'Rejected. It is not public.');
       void utils.approvals.invalidate();
       void utils.adminDashboard.invalidate();
     },
@@ -60,7 +61,12 @@ function PostCard({ post }: { post: Post }) {
           ))}
         </div>
       )}
-      {note === null ? (
+      {post.kind === 'report' ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="destructive" className="min-h-11" disabled={decide.isPending} onClick={() => act(true)}>Remove the profile</Button>
+          <Button variant="outline" className="min-h-11" disabled={decide.isPending} onClick={() => act(false)}>Keep the profile</Button>
+        </div>
+      ) : note === null ? (
         <div className="mt-4 flex flex-wrap gap-2">
           <Button className="min-h-11 bg-[#0b6b3a] text-white hover:bg-[#095730]" disabled={decide.isPending} onClick={() => act(true)}><Check className="size-4" /> Approve</Button>
           <Button variant="outline" className="min-h-11" disabled={decide.isPending} onClick={() => setNote('')}><X className="size-4" /> Reject</Button>
