@@ -63,7 +63,7 @@ function PostCard({ post }: { post: Post }) {
       )}
       {post.kind === 'report' ? (
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button variant="destructive" className="min-h-11" disabled={decide.isPending} onClick={() => act(true)}>Remove the profile</Button>
+          <Button variant="destructive" className="min-h-11" disabled={decide.isPending} onClick={() => { if (window.confirm('Remove this profile from the network?')) act(true); }}>Remove the profile</Button>
           <Button variant="outline" className="min-h-11" disabled={decide.isPending} onClick={() => act(false)}>Keep the profile</Button>
         </div>
       ) : note === null ? (

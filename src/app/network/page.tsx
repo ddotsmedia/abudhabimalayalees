@@ -12,7 +12,6 @@ import { coverOf, NETWORK_AREAS, NETWORK_DISTRICTS, NETWORK_EXPERIENCE, NETWORK_
 import { pageMetadata } from '@/lib/page-metadata';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
-import { NetworkRemove } from '@/components/network/admin-remove';
 import { Pager } from '@/components/ui/pager';
 
 export const metadata = pageMetadata({ title: 'Professional Network', description: 'Meet Malayalee professionals in Abu Dhabi. A free, members-only network where you choose what others see.', path: '/network' });
@@ -163,7 +162,6 @@ export default async function NetworkPage({ searchParams }: { searchParams: Prom
                             <Link href={`/network/${r.id}`} aria-label={`View profile: ${r.displayName}`} className="inline-flex min-h-11 items-center rounded-xl bg-[#0f766e] px-4 text-sm font-semibold text-white hover:bg-[#115e59]">View profile</Link>
                             <SaveButton id={r.id} saved={savedIds.has(r.id)} name={r.displayName} />
                           </div>
-                          {admin && <NetworkRemove id={r.id} name={r.displayName} />}
                         </div>
                       </li>
                     ))}

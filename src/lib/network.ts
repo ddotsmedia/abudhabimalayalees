@@ -23,7 +23,7 @@ export const photoOf = (r: Pick<Profile, 'id' | 'photo' | 'updatedAt'>, accountI
 
 /** Only what a page shows leaves here: no account id, phone number, note or file reference. */
 export function publicProfile(r: Profile, accountImage: string | null) {
-  const { userId: _u, note: _n, whatsapp: _w, photo: _p, ...rest } = r;
+  const { userId: _u, note: _n, whatsapp: _w, photo: _p, changes: _c, ...rest } = r;
   return { ...rest, image: photoOf(r, accountImage) };
 }
 export type PublicProfile = ReturnType<typeof publicProfile>;

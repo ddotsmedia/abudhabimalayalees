@@ -1,3 +1,6 @@
+import { domainWarning } from '@/lib/network-contact';
+import { noticeMemberId } from '@/lib/notice-member';
+import { deletePrivateFile } from '@/lib/private-storage';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, asc, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
@@ -26,7 +29,8 @@ const waiting = {
   ask: () => eq(communityQuestions.status, 'pending'),
   answer: () => eq(communityAnswers.status, 'pending'),
   notice: () => eq(communityNotices.status, 'pending'),
-  profile: () => eq(networkProfiles.status, 'pending'),
+  /** A new profile, or edits to an approved one. */
+  profile: () => or(eq(networkProfiles.status, 'pending'), and(eq(networkProfiles.status, 'approved'), isNotNull(networkProfiles.changes))),
   report: () => eq(networkProfiles.status, 'approved'),
   question: () => and(eq(businessQa.status, 'pending'), isNotNull(businessQa.answerText)),
   review: () => inArray(businessReviews.moderationStatus, ['pending', 'flagged']),
@@ -101,7 +105,12 @@ export const approvalsRouter = createTRPCRouter({
       ...asked.map(({ p, by }) => ({ ...base, kind: 'ask' as const, id: p.id, title: p.title, facts: [topicOf(p.topic).label], text: p.details, warning: contactDetails(`${p.title}\n${p.details}`), by: by ?? 'Unknown', at: p.createdAt })),
       ...answered.map(({ p, question, by }) => ({ ...base, kind: 'answer' as const, id: p.id, title: `Answer to: ${question}`, facts: [], text: p.text, warning: contactDetails(p.text), by: by ?? 'Unknown', at: p.createdAt })),
       ...noticed.map(({ p, by }) => ({ ...base, kind: 'notice' as const, id: p.id, title: p.title, facts: [noticeKind(p.kind).label], text: p.details, warning: contactDetails(`${p.title}\n${p.details}`), by: by ?? 'Unknown', at: p.createdAt })),
-      ...joined.map(({ p, by }) => ({ ...base, kind: 'profile' as const, id: p.id, title: `${p.displayName}, ${p.jobTitle}`, facts: facts(p.industry, p.area, p.experience, p.lookingForWork && 'Looking for work', p.hiring && 'Hiring'), text: [p.about, p.skills && `Skills: ${p.skills}`, p.work && `Work: ${p.work}`, p.education && `Education: ${p.education}`].filter(Boolean).join('\n\n') || '(no details)', photos: p.photo ? [`/api/network/photo/${p.id}`] : [], by, at: p.updatedAt })),
+      ...joined.map(({ p, by }) => {
+        const v = { ...p, ...p.changes };
+        const text = [v.about, v.skills && `Skills: ${v.skills}`, v.work && `Work: ${v.work}`, v.education && `Education: ${v.education}`].filter(Boolean).join('\n\n');
+        const photo = p.changes?.photo ? `/api/network/photo/${p.id}?pending=1&v=${p.updatedAt.getTime()}` : p.photo && `/api/network/photo/${p.id}`;
+        return { ...base, kind: 'profile' as const, id: p.id, title: `${v.displayName}, ${v.jobTitle}`, facts: facts(p.status === 'approved' && 'Changes to an approved profile', p.industry, p.area, p.experience, p.whatsapp && `WhatsApp ${p.whatsapp}`, p.lookingForWork && 'Looking for work', p.hiring && 'Hiring'), text: text || '(no details)', photos: photo ? [photo] : [], warning: domainWarning(`${v.displayName}\n${v.jobTitle}\n${text}`), by, at: p.updatedAt };
+      }),
       ...reported.map(({ p, name, job, by }) => ({ ...base, kind: 'report' as const, id: p.id, title: `Report about ${name}, ${job}`, facts: [], text: p.reason, by: by ?? 'Unknown', at: p.createdAt })),
       ...q.map(({ p, business, by }) => ({ ...base, kind: 'question' as const, id: p.id, title: p.question, facts: facts(`Asked to ${business}`), text: `Answer: ${p.answerText}`, by: by ?? 'Unknown', at: p.answeredAt ?? p.createdAt })),
       ...r.map(({ p, business, by }) => ({ ...base, kind: 'review' as const, id: p.id, title: `${p.rating} of 5 stars for ${business}`, facts: [], text: p.reviewText ?? '(no text)', warning: p.moderationStatus === 'flagged' ? 'The automatic check marked this review. Check it carefully.' : null, by: by ?? 'Unknown', at: p.createdAt })),
@@ -149,13 +158,21 @@ export const approvalsRouter = createTRPCRouter({
         [done] = await db.update(communityNotices).set({ status: approve ? 'approved' : 'rejected', note: approve ? null : note || null }).where(and(eq(communityNotices.id, id), waiting.notice())).returning({ owner: communityNotices.ownerId, title: communityNotices.title });
       } else if (kind === 'profile') {
         // Edited after the admin opened the list: they must read the new text first.
-        const [cur] = await db.select({ at: networkProfiles.updatedAt }).from(networkProfiles).where(eq(networkProfiles.id, id)).limit(1);
-        if (cur && seen?.getTime() === cur.at.getTime()) [done] = await db.update(networkProfiles).set({ status: approve ? 'approved' : 'rejected', approvedAt: approve ? now : null, note: approve ? null : note || null }).where(and(eq(networkProfiles.id, id), waiting.profile())).returning({ owner: networkProfiles.userId, title: networkProfiles.jobTitle });
-        if (done) done = { ...done, title: 'your professional profile' };
+        const [cur] = await db.select().from(networkProfiles).where(and(eq(networkProfiles.id, id), waiting.profile())).limit(1);
+        if (cur && seen?.getTime() === cur.updatedAt.getTime()) {
+          const edit = cur.status === 'approved';
+          const set = edit
+            ? approve ? { ...cur.changes, changes: null, note: null, approvedAt: now } : { changes: null, note: note || null }
+            : { status: approve ? 'approved' : 'rejected', approvedAt: approve ? now : null, note: approve ? null : note || null };
+          const [row] = await db.update(networkProfiles).set(set).where(and(eq(networkProfiles.id, id), waiting.profile())).returning({ owner: networkProfiles.userId });
+          if (row) done = { owner: row.owner, title: edit ? 'your profile changes' : 'your professional profile' };
+          // The photo that is no longer used.
+          if (row && edit && cur.changes?.photo) await deletePrivateFile(approve ? cur.photo : cur.changes.photo);
+        }
       } else if (kind === 'report') {
         // Approve takes the profile out; reject keeps it. Either way the report is closed, and nobody is messaged.
         const [rep] = await db.delete(networkReports).where(eq(networkReports.id, id)).returning({ profileId: networkReports.profileId });
-        if (rep && approve) await db.update(networkProfiles).set({ status: 'rejected', approvedAt: null, note: 'Removed by our team.', updatedAt: now }).where(eq(networkProfiles.id, rep.profileId));
+        if (rep && approve) await db.update(networkProfiles).set({ status: 'rejected', approvedAt: null, note: 'Removed by our team.', changes: null, updatedAt: now }).where(eq(networkProfiles.id, rep.profileId));
         if (rep) done = { owner: null, title: 'report' };
       } else if (kind === 'question') {
         [done] = await db.update(businessQa).set({ status: approve ? 'approved' : 'rejected' }).where(and(eq(businessQa.id, id), waiting.question())).returning({ owner: businessQa.answeredByUserId, title: businessQa.question });
@@ -169,8 +186,8 @@ export const approvalsRouter = createTRPCRouter({
       // Search engines hear about the newly public page right away.
       if (approve) void submitToIndexNow(publicPages(kind, id));
 
-      const [member] = done.owner ? await db.select({ id: members.id }).from(members).where(eq(members.userId, done.owner)).limit(1) : [];
-      if (member) {
+      const [member] = !done.owner ? [] : kind === 'profile' ? [{ id: await noticeMemberId(db, done.owner) }] : await db.select({ id: members.id }).from(members).where(eq(members.userId, done.owner)).limit(1);
+      if (member?.id) {
         // The decision is saved already; a failed notice must not make it look unsaved.
         await sendNotification(db, { memberId: member.id, type: 'message', title: (approve ? `Approved, now on the website: ${done.title}` : `Not approved: ${done.title}`).slice(0, 200), content: approve ? null : note || 'Please contact us if you have a question.', link: kind === 'organisation' ? '/register-organisation' : kind === 'ask' || kind === 'answer' ? '/ask' : kind === 'notice' ? '/notices' : kind === 'profile' ? '/network/profile' : '/dashboard' }).catch((err) => console.error('Approval notice failed:', err instanceof Error ? err.message : 'unknown error'));
       }

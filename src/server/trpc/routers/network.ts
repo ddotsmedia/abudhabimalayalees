@@ -3,10 +3,12 @@ import { TRPCError } from '@trpc/server';
 import { and, eq, ne, or } from 'drizzle-orm';
 import { adminProcedure, createTRPCRouter, protectedProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { members, networkConnections as links, networkProfiles as profiles, networkReports, networkSaves } from '@/server/db/schema';
+import { networkConnections as links, networkProfiles as profiles, networkReports, networkSaves } from '@/server/db/schema';
+import type { ProfileChanges } from '@/server/db/schema/network';
 import { NETWORK_AREAS, NETWORK_DISTRICTS, NETWORK_EXPERIENCE, NETWORK_INDUSTRIES, NETWORK_LANGUAGES } from '@/lib/network-options';
 import { canBrowse, isListed } from '@/lib/network';
-import { contactDetails } from '@/lib/ask-topics';
+import { hasContact } from '@/lib/network-contact';
+import { noticeMemberId } from '@/lib/notice-member';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { stripTags } from '@/lib/strip-tags';
 import { normalizeUaeMobile } from '@/lib/uae-phone';
@@ -46,13 +48,13 @@ async function target(ctx: { db: typeof Db; userId: string; session: { user: { r
 }
 
 async function tell(db: typeof Db, userId: string, title: string) {
-  const [m] = await db.select({ id: members.id }).from(members).where(eq(members.userId, userId)).limit(1);
-  if (m) await sendNotification(db, { memberId: m.id, type: 'message', title: title.slice(0, 200), content: null, link: '/network/connections' }).catch((err) => console.error('Network notice failed:', err instanceof Error ? err.message : 'unknown error'));
+  const memberId = await noticeMemberId(db, userId);
+  if (memberId) await sendNotification(db, { memberId, type: 'message', title: title.slice(0, 200), content: null, link: '/network/connections' }).catch((err) => console.error('Network notice failed:', err instanceof Error ? err.message : 'unknown error'));
 }
 
 export const networkRouter = createTRPCRouter({
   save: protectedProcedure.input(input).mutation(async ({ ctx, input: { photo, whatsapp, ...v } }) => {
-    if (contactDetails(CHECKED.map((k) => v[k]).join('\n'))) throw no('Please remove phone numbers, email addresses and web addresses.');
+    if (CHECKED.some((k) => hasContact(v[k]))) throw no('Please remove phone numbers, email addresses and web addresses.');
     const number = whatsapp ? normalizeUaeMobile(whatsapp) : null;
     if (whatsapp && !number) throw no('Write the WhatsApp number as +9715xxxxxxxx.');
     await limit(`user:${ctx.userId}`, 10);
@@ -67,19 +69,32 @@ export const networkRouter = createTRPCRouter({
       const clean = await sharp(Buffer.from(photo, 'base64'), { limitInputPixels: 16_000_000 }).rotate().resize(400, 400, { fit: 'cover' }).jpeg({ quality: 82 }).toBuffer().catch(() => { throw no('This photo could not be read. Please choose another.'); });
       ref = (await savePrivateFile(clean, { folder: 'network-photos', maxBytes: 1024 * 1024, allowed: ['image/jpeg'] })).ref;
     }
-    const recheck = !old || old.status === 'rejected' || !!photo || CHECKED.some((k) => old[k] !== v[k]);
-    const row = { ...v, whatsapp: number, updatedAt: new Date(), ...(ref !== undefined ? { photo: ref } : {}), ...(recheck ? { status: 'pending', note: null } : {}) };
+    const waitingPhoto = old?.changes?.photo;
+    if (old?.status === 'approved') {
+      // Checked text and a new photo wait for an admin; everything else applies now.
+      const edits: ProfileChanges = Object.fromEntries(CHECKED.filter((k) => v[k] !== old[k]).map((k) => [k, v[k]]));
+      const nextPhoto = ref ?? (photo === null ? undefined : waitingPhoto);
+      if (nextPhoto) edits.photo = nextPhoto;
+      const changes = Object.keys(edits).length ? edits : null;
+      const now = Object.fromEntries(Object.entries(v).filter(([k]) => !(CHECKED as readonly string[]).includes(k))) as Omit<typeof v, (typeof CHECKED)[number]>;
+      await ctx.db.update(profiles).set({ ...now, whatsapp: number, changes, note: null, updatedAt: new Date(), ...(photo === null ? { photo: null } : {}) }).where(eq(profiles.id, old.id));
+      if (waitingPhoto && waitingPhoto !== nextPhoto) await deletePrivateFile(waitingPhoto);
+      if (photo === null) await deletePrivateFile(old.photo);
+      return { pending: !!changes };
+    }
+    const row = { ...v, whatsapp: number, updatedAt: new Date(), status: 'pending', note: null, changes: null, ...(ref !== undefined ? { photo: ref } : {}) };
     await ctx.db.insert(profiles).values({ ...row, userId: ctx.userId }).onConflictDoUpdate({ target: profiles.userId, set: row });
     if (ref !== undefined) await deletePrivateFile(old?.photo);
-    return { pending: recheck || old?.status === 'pending' };
+    return { pending: true };
   }),
   remove: protectedProcedure.mutation(async ({ ctx }) => {
     const gone = await ctx.db.transaction(async (tx) => {
       await tx.delete(links).where(or(eq(links.fromUserId, ctx.userId), eq(links.toUserId, ctx.userId)));
       await tx.delete(networkSaves).where(eq(networkSaves.userId, ctx.userId));
-      return tx.delete(profiles).where(eq(profiles.userId, ctx.userId)).returning({ photo: profiles.photo });
+      return tx.delete(profiles).where(eq(profiles.userId, ctx.userId)).returning({ photo: profiles.photo, changes: profiles.changes });
     });
     await deletePrivateFile(gone[0]?.photo);
+    await deletePrivateFile(gone[0]?.changes?.photo);
     return { ok: true as const };
   }),
   connect: protectedProcedure.input(byId).mutation(async ({ ctx, input: { id } }) => {
@@ -120,7 +135,7 @@ export const networkRouter = createTRPCRouter({
   }),
   /** Takes a profile out of the network. The member sees that it was removed and may send it again. */
   adminHide: adminProcedure.input(byId).mutation(async ({ ctx, input: { id } }) => {
-    const [gone] = await ctx.db.update(profiles).set({ status: 'rejected', approvedAt: null, note: 'Removed by our team.', updatedAt: new Date() }).where(eq(profiles.id, id)).returning({ id: profiles.id });
+    const [gone] = await ctx.db.update(profiles).set({ status: 'rejected', approvedAt: null, note: 'Removed by our team.', changes: null, updatedAt: new Date() }).where(eq(profiles.id, id)).returning({ id: profiles.id });
     if (!gone) throw no('Not found', 'NOT_FOUND');
     await ctx.db.delete(networkReports).where(eq(networkReports.profileId, id));
     return { ok: true as const };

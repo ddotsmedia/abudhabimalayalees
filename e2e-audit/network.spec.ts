@@ -88,11 +88,24 @@ test('join, approve, browse, hide, remove', async ({ page, browser }) => {
   await report.getByRole('button', { name: 'Keep the profile' }).click();
   await expect(report).toHaveCount(0);
 
-  // An edit that is waiting for approval is not shown to connections.
-  expect((await trpc(bc, 'network.save', { ...profile('Unchecked Name'), whatsapp: number })).ok).toBe(true);
+  // An edit waits for approval, and members keep seeing the approved profile meanwhile.
+  const history = 'Surveyor, Sample Company, 2019 - 2023';
+  expect((await trpc(bc, 'network.save', { ...profile('Unchecked Name'), whatsapp: number, work: history, photo: PIXEL })).ok).toBe(true);
   await me.goto(BASE + '/network/connections', { waitUntil: 'networkidle' });
-  await expect(me.getByTestId('connection')).toHaveCount(0);
-  await sql`update network_profiles set display_name = 'Net Member B', status = 'approved' where id = ${row.id}`;
+  await expect(me.getByTestId('connection').filter({ hasText: 'Net Member B' })).toBeVisible();
+  expect(await me.content()).not.toContain('Unchecked Name');
+  expect((await ac.request.get(`${BASE}${photo}?pending=1`)).status()).toBe(404);
+  await admin.goto(BASE + '/admin/approvals', { waitUntil: 'networkidle' });
+  const edit = admin.getByTestId('approval').filter({ hasText: 'Unchecked Name' });
+  await expect(edit).toContainText('Changes to an approved profile');
+  await edit.getByRole('button', { name: 'Approve' }).click();
+  await expect(edit).toHaveCount(0);
+  await me.goto(`${BASE}/network/${row.id}`, { waitUntil: 'networkidle' });
+  await expect(me.getByRole('heading', { name: 'Unchecked Name' })).toBeVisible();
+  await expect(me.getByText(history)).toBeVisible();
+  // The account had no member record; the notice still arrived, and the record it made is private.
+  const [notice] = await sql`select m.is_publicly_visible, m.show_on_directory from notifications n join members m on m.id = n.member_id where m.user_id = ${b.id} limit 1`;
+  expect([notice.is_publicly_visible, notice.show_on_directory]).toEqual([false, false]);
 
   await me.goto(BASE + '/network?q=nothing-matches-this');
   await expect(me.getByText('No members found yet.')).toBeVisible();
@@ -101,7 +114,18 @@ test('join, approve, browse, hide, remove', async ({ page, browser }) => {
   expect((await trpc(ac, 'network.save', { ...profile(a.name), visible: false })).ok).toBe(true);
   await me.goto(BASE + '/network');
   await expect(me.getByTestId('member-card')).toHaveCount(0);
-  expect((await trpc(adm, 'network.adminHide', { id: row.id })).ok).toBe(true);
+  // Deleting and removing need the word typed first.
+  await me.goto(BASE + '/network/profile', { waitUntil: 'networkidle' });
+  await me.getByText('Delete my profile', { exact: true }).click();
+  await expect(me.getByRole('button', { name: 'Delete for good' })).toBeDisabled();
+  await me.getByLabel('Type DELETE to confirm').fill('delete');
+  await expect(me.getByRole('button', { name: 'Delete for good' })).toBeEnabled();
+  await admin.goto(`${BASE}/network/${row.id}`, { waitUntil: 'networkidle' });
+  await admin.getByText('Admin: remove from network').click();
+  await expect(admin.getByRole('button', { name: 'Remove this profile' })).toBeDisabled();
+  await admin.getByLabel('Type REMOVE to confirm').fill('REMOVE');
+  await admin.getByRole('button', { name: 'Remove this profile' }).click();
+  await expect(admin).toHaveURL(/\/network$/);
   await other.goto(BASE + '/network');
   await expect(other.getByRole('heading', { name: 'Your profile was not approved' })).toBeVisible();
   await sql`delete from network_profiles where user_id in (${a.id}, ${b.id})`;

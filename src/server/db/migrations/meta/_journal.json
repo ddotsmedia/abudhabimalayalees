@@ -841,6 +841,13 @@
       "when": 1798491829915,
       "tag": "0119_brief_gauntlet",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1798527108546,
+      "tag": "0120_bouncy_maddog",
+      "breakpoints": true
     }
   ]
 }
