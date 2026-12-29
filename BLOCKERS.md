@@ -14857,3 +14857,9 @@ Default: only admins and approved members who show their own profile can browse.
 - Photos are private files (PRIVATE_UPLOADS_DIR/network-photos) served only to members who may see the profile. A user row deleted by hand leaves its photo file behind; "Delete my profile" removes it.
 - A changed photo or changed text hides the profile until an admin approves again (same rule as phase 1).
 - WhatsApp numbers are not verified. They are shown only after a connect request is accepted.
+
+## Professional Network audit fixes
+- Edits of an approved profile wait in network_profiles.changes; the approved version stays visible.
+- A member record created only to hold a notice is private (not public, not in the directory).
+- Profiles use their own contact filter: year ranges and plain domains are allowed; the admin is warned about domains.
+- Deleting a profile and removing one need a typed word. Removal moved from the member cards to the profile page.

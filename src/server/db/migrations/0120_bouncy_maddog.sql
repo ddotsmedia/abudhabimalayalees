@@ -1,0 +1,1 @@
+ALTER TABLE "network_profiles" ADD COLUMN "changes" jsonb;

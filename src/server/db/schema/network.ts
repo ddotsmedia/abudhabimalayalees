@@ -1,5 +1,8 @@
-import { boolean, index, pgTable, primaryKey, text, timestamp, unique, uuid, varchar } from 'drizzle-orm/pg-core';
+import { boolean, index, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid, varchar } from 'drizzle-orm/pg-core';
 import { user } from './auth';
+
+/** Edits of an approved profile that wait for an admin. Members keep seeing the approved values meanwhile. */
+export type ProfileChanges = Partial<Record<'displayName' | 'jobTitle' | 'skills' | 'about' | 'work' | 'education' | 'photo', string>>;
 
 // Professional Network. A member opts in; only approved members with a shown profile can see the others.
 export const networkProfiles = pgTable(
@@ -36,6 +39,7 @@ export const networkProfiles = pgTable(
     /** 'pending' | 'approved' | 'rejected' */
     status: varchar('status', { length: 10 }).notNull().default('pending'),
     note: varchar('note', { length: 400 }),
+    changes: jsonb('changes').$type<ProfileChanges>(),
     /** Set on approval and kept through later edits, so editing does not lock a member out. Cleared on rejection. */
     approvedAt: timestamp('approved_at'),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),

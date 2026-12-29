@@ -14,10 +14,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session?.user || !/^[0-9a-f-]{36}$/i.test(id)) return none();
   const [row] = await db.select().from(networkProfiles).where(eq(networkProfiles.id, id)).limit(1);
-  if (!row?.photo) return none();
-  const admin = session.user.role === 'admin';
-  if (row.userId !== session.user.id && !admin && !(isListed(row) && canBrowse(await myNetworkProfile(session.user.id), false))) return none();
-  const file = await readPrivateFile(row.photo);
+  if (!row) return none();
+  // A photo still waiting for approval is for its owner and admins only.
+  const pending = new URL(request.url).searchParams.has('pending');
+  const ref = pending ? row.changes?.photo : row.photo;
+  if (!ref) return none();
+  const insider = row.userId === session.user.id || session.user.role === 'admin';
+  if (!insider && (pending || !(isListed(row) && canBrowse(await myNetworkProfile(session.user.id), false)))) return none();
+  const file = await readPrivateFile(ref);
   if (!file) return none();
   return new Response(new Uint8Array(file.data), { headers: { 'Content-Type': file.type.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
 }

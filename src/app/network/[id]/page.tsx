@@ -11,6 +11,7 @@ import { pageMetadata } from '@/lib/page-metadata';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { Avatar, NetworkTabs, skillList } from '@/components/network/bits';
+import { NetworkRemove } from '@/components/network/admin-remove';
 import { ConnectBox, ReportButton, SaveButton } from '@/components/network/actions';
 
 export const metadata = pageMetadata({ title: 'Member profile', description: 'A Professional Network member.', path: '/network', noindex: true });
@@ -72,6 +73,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               {!own && <div className="mt-6 border-t border-[#e4e8f1] pt-3"><ReportButton id={r.id} /></div>}
             </div>
           </article>
+          {session.user.role === 'admin' && !own && <div className="mt-4"><NetworkRemove id={r.id} name={r.displayName} /></div>}
         </div>
       </main>
       <SiteFooter />

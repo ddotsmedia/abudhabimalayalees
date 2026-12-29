@@ -16,7 +16,13 @@ export default async function NetworkProfilePage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect('/login?redirect=/network/profile');
   const mine = await myNetworkProfile(session.user.id);
-  const state = !mine ? null : mine.status === 'pending' ? 'Waiting for our check.' : mine.status === 'rejected' ? `Not approved. ${mine.note ?? 'Please change it and send it again.'}` : mine.visible ? 'Approved. Members can see it.' : 'Approved, but hidden.';
+  const state = !mine ? null
+    : mine.status === 'pending' ? 'Waiting for our check. Members cannot see your profile yet.'
+    : mine.status === 'rejected' ? `Not approved. ${mine.note ?? 'Please change it and send it again.'}`
+    : mine.changes ? 'Your changes are waiting for our check. Members still see your approved profile.'
+    : `${mine.visible ? 'Approved. Members can see it.' : 'Approved, but hidden.'}${mine.note ? ` Your last change was not approved: ${mine.note}` : ''}`;
+  // The form shows what the member typed last, including what is still waiting.
+  const latest = mine && { ...mine, ...mine.changes };
   return (
     <>
       <SiteHeader />
@@ -30,11 +36,11 @@ export default async function NetworkProfilePage() {
             <div className="mt-4"><ShareCard name={mine.displayName} job={mine.jobTitle} industry={mine.industry} area={mine.area} skills={skillList(mine.skills)} image={photoOf(mine, session.user.image ?? null)} /></div>
           )}
           <NetworkProfileForm
-            saved={mine && {
-              displayName: mine.displayName, jobTitle: mine.jobTitle, industry: mine.industry, area: mine.area, skills: mine.skills, experience: mine.experience,
-              about: mine.about, work: mine.work, education: mine.education, languages: mine.languages, district: mine.district, whatsapp: mine.whatsapp ?? '',
-              image: photoOf(mine, session.user.image ?? null), lookingForWork: mine.lookingForWork, hiring: mine.hiring, visible: mine.visible,
-              ...(Object.fromEntries(NETWORK_HELP.map((h) => [h.key, mine[h.key]])) as Record<(typeof NETWORK_HELP)[number]['key'], boolean>),
+            saved={latest && {
+              displayName: latest.displayName, jobTitle: latest.jobTitle, industry: latest.industry, area: latest.area, skills: latest.skills, experience: latest.experience,
+              about: latest.about, work: latest.work, education: latest.education, languages: latest.languages, district: latest.district, whatsapp: latest.whatsapp ?? '',
+              image: photoOf(mine, session.user.image ?? null), lookingForWork: latest.lookingForWork, hiring: latest.hiring, visible: latest.visible,
+              ...(Object.fromEntries(NETWORK_HELP.map((h) => [h.key, latest[h.key]])) as Record<(typeof NETWORK_HELP)[number]['key'], boolean>),
             }}
             accountName={session.user.name ?? ''}
           />
