@@ -73,6 +73,8 @@ export async function register() {
     startTrustScoreWorker();
     const { startNotificationDeliveryWorker } = await import('@/server/jobs/notification-delivery-worker');
     startNotificationDeliveryWorker();
+    const { startNetworkWeeklyWorker } = await import('@/server/jobs/network-weekly-worker');
+    startNetworkWeeklyWorker();
     const { startNotificationDigestWorker } = await import('@/server/jobs/notification-digest-worker');
     startNotificationDigestWorker();
     const { startTrendingScoreWorker } = await import('@/server/jobs/trending-score-worker');

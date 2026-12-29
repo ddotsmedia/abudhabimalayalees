@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { EVENT_CATEGORY_LABELS, formatEventDate } from '@/components/events/event-card';
 
-const CATEGORY_VALUES = ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'other'] as const;
+const CATEGORY_VALUES = ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'networking', 'other'] as const;
 const EVENT_TYPE_VALUES = ['online', 'offline', 'hybrid'] as const;
 const STATUS_VALUES = ['draft', 'published', 'cancelled', 'completed'] as const;
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;

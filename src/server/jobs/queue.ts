@@ -195,3 +195,7 @@ export const notificationDigestQueue = new Queue(NOTIFICATION_DIGEST_QUEUE, { co
 export const TRENDING_SCORE_QUEUE = 'trending-score';
 
 export const trendingScoreQueue = new Queue(TRENDING_SCORE_QUEUE, { connection: parseConnectionOptions() });
+
+export const NETWORK_WEEKLY_QUEUE = 'network-weekly';
+
+export const networkWeeklyQueue = new Queue(NETWORK_WEEKLY_QUEUE, { connection: parseConnectionOptions() });

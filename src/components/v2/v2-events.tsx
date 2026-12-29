@@ -4,7 +4,7 @@ import { CalendarDays, MapPin } from 'lucide-react';
 import { getEvents, EVENT_CATS } from '@/components/v2/jobs-events-data';
 import { v2FontVars } from '@/components/v2/fonts';
 
-const CAT: Record<string, string> = { cultural: 'Cultural', religious: 'Religious', social: 'Social', educational: 'Educational', sports: 'Sports', charity: 'Charity', other: 'Other' };
+const CAT: Record<string, string> = { cultural: 'Cultural', religious: 'Religious', social: 'Social', educational: 'Educational', sports: 'Sports', charity: 'Charity', networking: 'Professional networking', other: 'Other' };
 const TZ = 'Asia/Dubai';
 const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, ...o });
 const f = { day: fmt({ day: '2-digit' }), mon: fmt({ month: 'short' }), long: fmt({ weekday: 'long', day: 'numeric', month: 'long' }), time: fmt({ hour: 'numeric', minute: '2-digit' }) };

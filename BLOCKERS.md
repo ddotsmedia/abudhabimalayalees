@@ -14863,3 +14863,10 @@ Default: only admins and approved members who show their own profile can browse.
 - A member record created only to hold a notice is private (not public, not in the directory).
 - Profiles use their own contact filter: year ranges and plain domains are allowed; the admin is warned about domains.
 - Deleting a profile and removing one need a typed word. Removal moved from the member cards to the profile page.
+
+## Professional Network phase 3
+- A CV is not checked by an admin: it is a private PDF, seen only by accepted connections, and they can block or report.
+- Weekly email is opt-in (off by default) and needs RESEND_API_KEY; without it the mail is only logged.
+- Meetups are Events with the new category "networking", so they go through the normal event approval.
+- "Looking for work" and "Hiring" already existed; the count tiles now open those filters.
+- Blocks are kept when a profile is deleted, so they still hold if the other person joins again.
