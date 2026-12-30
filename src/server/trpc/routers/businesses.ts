@@ -2477,6 +2477,14 @@ export const businessesRouter = createTRPCRouter({
       return { updated: updated.length };
     }),
 
+  // The whole listing, published or not, so an admin can read it before approving.
+  adminPreview: adminProcedure.input(z.object({ id: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const [business] = await ctx.db.select().from(businesses).where(eq(businesses.id, input.id)).limit(1);
+    if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+    const [owner] = business.ownerId ? await ctx.db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, business.ownerId)).limit(1) : [];
+    return { business, owner: owner ?? null };
+  }),
+
   adminList: adminProcedure
     .input(
       z.object({

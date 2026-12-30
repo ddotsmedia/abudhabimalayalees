@@ -14882,3 +14882,6 @@ Default: only admins and approved members who show their own profile can browse.
 - Apply number is shown to signed-in visitors only (same rule as the application email).
 - A job without a closing date stays open 60 days. Older jobs without a date are unchanged.
 - Job alerts show on the member's page (last 30 days). Email alerts wait for an email service.
+
+## Business preview before approval (2026-12-30)
+- /admin/businesses: a pending business can only be approved from its full preview. Bulk approve was removed; Publish shows only for approved (or already published) listings.
