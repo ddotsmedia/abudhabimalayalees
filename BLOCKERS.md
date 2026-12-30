@@ -14885,3 +14885,6 @@ Default: only admins and approved members who show their own profile can browse.
 
 ## Business preview before approval (2026-12-30)
 - /admin/businesses: a pending business can only be approved from its full preview. Bulk approve was removed; Publish shows only for approved (or already published) listings.
+
+## Business listing photos (2026-12-31)
+- New column businesses.gallery (up to 8). Owners and admins can add or remove the cover photo and gallery. Like the logo, photos on an already published listing show at once, without a second review.

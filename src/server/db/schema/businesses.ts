@@ -257,6 +257,7 @@ export const businesses = pgTable(
   // Registration Phase 6.2 — hero banner on /business-directory/[id],
   // same shape/fallback as members.coverImageUrl above.
   coverImageUrl: text('cover_image_url'),
+  gallery: jsonb('gallery').$type<string[]>(),
   coverImageAttribution: text('cover_image_attribution'),
   // Registration Phase 6.3 — intro video on /business-directory/[id].
   // `videoUrl` is a plain storage path (not encrypted, not gated by any

@@ -1,6 +1,7 @@
 'use client';
 
 import { trpc } from '@/lib/trpc/client';
+import { BusinessPhotos } from '@/components/business-directory/business-photos';
 import { showDate } from '@/lib/show-date';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 
@@ -17,11 +18,12 @@ function show(value: unknown): string {
 }
 
 // Shown in the card at the top, or internal bookkeeping an admin does not need before approving.
-const HIDDEN = new Set(['id', 'ownerId', 'categoryId', 'name', 'logoUrl', 'logoAltText', 'coverImageUrl', 'descriptionHtml', 'description', 'category', 'status', 'views', 'trendingScore', 'isFeatured', 'verificationStatus', 'verificationLevel', 'verificationNotes', 'verifiedAt', 'verifiedByAdminId', 'napVerifiedAt', 'verificationCheckedAt', 'addressVerifiedAt', 'updatedAt', 'createdAt', 'registrationCompletedAt']);
+const HIDDEN = new Set(['id', 'ownerId', 'categoryId', 'name', 'logoUrl', 'logoAltText', 'coverImageUrl', 'coverImageAttribution', 'gallery', 'descriptionHtml', 'description', 'category', 'status', 'views', 'trendingScore', 'isFeatured', 'verificationStatus', 'verificationLevel', 'verificationNotes', 'verifiedAt', 'verifiedByAdminId', 'napVerifiedAt', 'verificationCheckedAt', 'addressVerifiedAt', 'updatedAt', 'createdAt', 'registrationCompletedAt']);
 const EXPECTED = ['phone', 'whatsapp', 'email', 'area', 'address'];
 
 /** Everything a business sent in, laid out like the public listing, before an admin decides. */
 export function BusinessPreview({ id, onClose, actions }: { id: string; onClose: () => void; actions?: React.ReactNode }) {
+  const utils = trpc.useUtils();
   const { data, isLoading, error } = trpc.businesses.adminPreview.useQuery({ id });
   const b = data?.business;
   const details = b ? Object.entries(b).filter(([k, v]) => !HIDDEN.has(k) && (show(v) || EXPECTED.includes(k))) : [];
@@ -50,6 +52,10 @@ export function BusinessPreview({ id, onClose, actions }: { id: string; onClose:
                   </div>
                 </div>
                 <p className="border-t border-border p-4 text-sm break-words whitespace-pre-line text-foreground">{b.description || 'No description given.'}</p>
+              </div>
+
+              <div className="mt-5">
+                <BusinessPhotos business={b} onChange={() => void utils.businesses.adminPreview.invalidate({ id })} />
               </div>
 
               <h3 className="mt-5 text-sm font-semibold text-foreground">All submitted details</h3>
