@@ -3,7 +3,8 @@
 import { showDate } from '@/lib/show-date';
 import { ExportButtons } from "@/components/admin/export-buttons";
 import { useState, useEffect } from "react";
-import { Loader, ChevronDown, Check, X, Eye, EyeOff } from "lucide-react";
+import { Loader, Check, X, Eye, EyeOff } from "lucide-react";
+import { BusinessPreview } from "@/components/admin/business-preview";
 import { trpc } from "@/lib/trpc/client";
 
 interface Business {
@@ -22,6 +23,8 @@ interface Business {
   createdAt: string | null;
 }
 
+const awaiting = (b: { verificationStatus: string }) => b.verificationStatus === "unverified" || b.verificationStatus === "pending";
+
 interface Toast {
   id: string;
   message: string;
@@ -34,7 +37,7 @@ export default function BusinessApprovalsPanel() {
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -133,29 +136,6 @@ export default function BusinessApprovalsPanel() {
     }
   };
 
-  const handleBulkApprove = async () => {
-    if (selectedIds.size === 0) return;
-    setLoading(true);
-    let approved = 0;
-    for (const id of selectedIds) {
-      try {
-        const res = await fetch("/api/admin/business/approve", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ businessId: id, action: "approve" }),
-        });
-        const data = await res.json();
-        if (data.success) approved++;
-      } catch (error) {
-        console.error("Error:", error);
-      }
-    }
-    addToast(`Approved ${approved} business(es)`, approved > 0 ? "success" : "error");
-    setSelectedIds(new Set());
-    fetchBusinesses();
-    setLoading(false);
-  };
-
   const toggleSelect = (id: string) => {
     const newSelected = new Set(selectedIds);
     if (newSelected.has(id)) {
@@ -230,19 +210,9 @@ export default function BusinessApprovalsPanel() {
         </select>
         {selectedIds.size > 0 && (
           <>
-            <button onClick={() => publish([...selectedIds], true)} disabled={setPublished.isPending} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-400">Publish selected ({selectedIds.size})</button>
+            <button onClick={() => publish(businesses.filter((b) => selectedIds.has(b.id) && b.verificationStatus === "verified").map((b) => b.id), true)} disabled={setPublished.isPending || !businesses.some((b) => selectedIds.has(b.id) && b.verificationStatus === "verified")} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-400">Publish selected (approved only)</button>
             <button onClick={() => publish([...selectedIds], false)} disabled={setPublished.isPending} className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 disabled:bg-gray-400">Unpublish selected</button>
           </>
-        )}
-        {selectedIds.size > 0 && (
-          <button
-            onClick={handleBulkApprove}
-            disabled={loading}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 flex items-center gap-2"
-          >
-            {loading ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-            Approve Selected ({selectedIds.size})
-          </button>
         )}
       </div>
 
@@ -294,42 +264,24 @@ export default function BusinessApprovalsPanel() {
                 <td className="px-4 py-3 text-sm">{business.status === "published" ? "Published" : "Draft"}</td>
                 <td className="px-4 py-3 text-sm">{business.createdAt ? showDate(new Date(business.createdAt)) : "N/A"}</td>
                 <td className="flex gap-2 px-4 py-3">
-                  {(business.verificationStatus === "unverified" || business.verificationStatus === "pending") && (
-                    <>
-                      <button
-                        onClick={() => handleApprove(business.id)}
-                        disabled={processingId === business.id}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-green-700 px-2.5 text-xs font-semibold text-white hover:bg-green-800 disabled:bg-gray-500"
-                      >
-                        {processingId === business.id ? <Loader className="w-3 h-3 animate-spin" /> : <Check className="size-3" aria-hidden="true" />}
-                        Approve
-                      </button>
-                      <button
-                        onClick={() => setRejectingId(business.id)}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-red-700 px-2.5 text-xs font-semibold text-red-700 hover:bg-red-50"
-                      >
-                        <X className="size-3" aria-hidden="true" />
-                        Reject
-                      </button>
-                    </>
+                  <button
+                    onClick={() => setPreviewId(business.id)}
+                    className={`inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap ${awaiting(business) ? "bg-green-700 text-white hover:bg-green-800" : "border border-border bg-card text-foreground hover:bg-muted"}`}
+                  >
+                    <Eye className="size-3" aria-hidden="true" />
+                    {awaiting(business) ? "Preview & approve" : "Preview"}
+                  </button>
+                  {(business.status === "published" || business.verificationStatus === "verified") && (
+                    <button
+                      onClick={() => publish([business.id], business.status !== "published")}
+                      disabled={setPublished.isPending}
+                      title={business.status === "published" ? "Unpublish" : "Publish"}
+                      className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-60"
+                    >
+                      {business.status === "published" ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      {business.status === "published" ? "Unpublish" : "Publish"}
+                    </button>
                   )}
-                  <button
-                    onClick={() => publish([business.id], business.status !== "published")}
-                    disabled={setPublished.isPending}
-                    title={business.status === "published" ? "Unpublish" : "Publish"}
-                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-60"
-                  >
-                    {business.status === "published" ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                    {business.status === "published" ? "Unpublish" : "Publish"}
-                  </button>
-                  <button
-                    aria-label="Show details"
-                    onClick={() => setExpandedId(expandedId === business.id ? null : business.id)}
-                    aria-expanded={expandedId === business.id}
-                    className="grid size-8 shrink-0 place-items-center rounded-lg border border-border bg-card text-foreground hover:bg-muted"
-                  >
-                    <ChevronDown className="size-4" aria-hidden="true" />
-                  </button>
                 </td>
               </tr>
             ))}
@@ -337,20 +289,30 @@ export default function BusinessApprovalsPanel() {
         </table>
       </div>
 
-      {/* Expanded Row Details */}
-      {expandedId && (
-        <div className="mt-4 p-4 bg-gray-50 rounded-lg border">
-          {businesses.find((b) => b.id === expandedId) && (
-            <div className="grid grid-cols-2 gap-4">
-              {Object.entries(businesses.find((b) => b.id === expandedId)!).map(([key, value]) => (
-                <div key={key}>
-                  <p className="text-sm font-medium text-gray-600">{key}:</p>
-                  <p className="text-sm">{String(value) || "N/A"}</p>
-                </div>
-              ))}
-            </div>
+      {previewId && (
+        <BusinessPreview
+          id={previewId}
+          onClose={() => setPreviewId(null)}
+          actions={businesses.some((b) => b.id === previewId && awaiting(b)) && (
+            <>
+              <button
+                onClick={() => { setRejectingId(previewId); setPreviewId(null); }}
+                className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-red-700 px-4 text-sm font-semibold text-red-700 hover:bg-red-50"
+              >
+                <X className="size-4" aria-hidden="true" />
+                Reject
+              </button>
+              <button
+                onClick={async () => { await handleApprove(previewId); setPreviewId(null); }}
+                disabled={processingId === previewId}
+                className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800 disabled:bg-gray-500"
+              >
+                {processingId === previewId ? <Loader className="size-4 animate-spin" /> : <Check className="size-4" aria-hidden="true" />}
+                Approve and publish
+              </button>
+            </>
           )}
-        </div>
+        />
       )}
 
       {/* Reject Modal */}
