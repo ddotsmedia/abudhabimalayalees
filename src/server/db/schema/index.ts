@@ -9,6 +9,7 @@ export * from './content-blocks';
 export * from './ads';
 export * from './businesses';
 export * from './jobs';
+export * from './job-extras';
 export * from './llh-registrations';
 export * from './classifieds';
 export * from './adm-group-registrations';

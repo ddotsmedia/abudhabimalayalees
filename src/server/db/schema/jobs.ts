@@ -46,6 +46,8 @@ export const jobs = pgTable('jobs', {
   applyMethod: jobApplyMethodEnum('apply_method').notNull().default('internal'),
   applyEmail: varchar('apply_email', { length: 255 }),
   applyUrl: text('apply_url'),
+  /** +9715XXXXXXXX, for applying on WhatsApp or by call. Shown to signed-in visitors. */
+  applyPhone: varchar('apply_phone', { length: 16 }),
   status: jobStatusEnum('status').notNull().default('published'),
   views: integer('views').notNull().default(0),
   expiresAt: timestamp('expires_at'),

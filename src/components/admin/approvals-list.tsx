@@ -21,6 +21,7 @@ const KINDS = {
   report: { label: 'Reported profile', many: 'Reported profiles', Icon: CircleAlert, tint: 'bg-[#fdecec] text-[#7a1414]' },
   post: { label: 'Network post', many: 'Network posts', Icon: MessagesSquare, tint: 'bg-[#e3f4ef] text-[#0f766e]' },
   question: { label: 'Question to a business', many: 'Business questions', Icon: MessageCircleQuestion, tint: 'bg-[#f1ebff] text-[#6d3fd6]' },
+  jobReport: { label: 'Reported job', many: 'Reported jobs', Icon: CircleAlert, tint: 'bg-[#fdecec] text-[#7a1414]' },
   review: { label: 'Review', many: 'Reviews', Icon: Star, tint: 'bg-[#fdf3cf] text-[#7a5600]' },
 } as const;
 const when = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Dubai' });
@@ -31,7 +32,7 @@ function PostCard({ post }: { post: Post }) {
   const [note, setNote] = useState<string | null>(null);
   const decide = trpc.approvals.decide.useMutation({
     onSuccess: (_, { approve }) => {
-      toast.success(post.kind === 'report' ? (approve ? 'Profile removed.' : 'Report closed. The profile stays.') : approve ? 'Approved. It is on the website now.' : 'Rejected. It is not public.');
+      toast.success(post.kind === 'jobReport' ? (approve ? 'Job removed.' : 'Report closed. The job stays.') : post.kind === 'report' ? (approve ? 'Profile removed.' : 'Report closed. The profile stays.') : approve ? 'Approved. It is on the website now.' : 'Rejected. It is not public.');
       void utils.approvals.invalidate();
       void utils.adminDashboard.invalidate();
     },
@@ -62,7 +63,12 @@ function PostCard({ post }: { post: Post }) {
           ))}
         </div>
       )}
-      {post.kind === 'report' ? (
+      {post.kind === 'jobReport' ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="destructive" className="min-h-11" disabled={decide.isPending} onClick={() => { if (window.confirm('Remove this job from the website?')) act(true); }}>Remove the job</Button>
+          <Button variant="outline" className="min-h-11" disabled={decide.isPending} onClick={() => act(false)}>Keep the job</Button>
+        </div>
+      ) : post.kind === 'report' ? (
         <div className="mt-4 flex flex-wrap gap-2">
           <Button variant="destructive" className="min-h-11" disabled={decide.isPending} onClick={() => { if (window.confirm('Remove this profile from the network?')) act(true); }}>Remove the profile</Button>
           <Button variant="outline" className="min-h-11" disabled={decide.isPending} onClick={() => act(false)}>Keep the profile</Button>

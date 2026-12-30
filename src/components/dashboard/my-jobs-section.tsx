@@ -50,6 +50,10 @@ export function MyJobsSection() {
     onSuccess: () => utils.jobs.myListings.invalidate(),
   });
 
+  const closeJob = trpc.jobs.close.useMutation({
+    onSuccess: () => utils.jobs.myListings.invalidate(),
+  });
+
   if (isLoading) {
     return (
       <div className="flex flex-col gap-2">
@@ -95,6 +99,14 @@ export function MyJobsSection() {
                 <Button variant="outline" size="sm" render={<Link href={`/jobs/${job.id}`} />}>
                   View
                 </Button>
+                <Button variant="outline" size="sm" render={<Link href={`/jobs/${job.id}/applicants`} />}>
+                  Applicants
+                </Button>
+                {(status === 'published' || status === 'draft') && (
+                  <Button variant="outline" size="sm" disabled={closeJob.isPending} onClick={() => { if (confirm(`Mark "${job.title}" as filled? It leaves the jobs page.`)) closeJob.mutate({ id: job.id }); }}>
+                    Position filled
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" onClick={() => setEditing(job)}>
                   <Pencil className="size-3.5" />
                   Edit

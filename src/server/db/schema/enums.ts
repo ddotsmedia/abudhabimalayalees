@@ -176,7 +176,7 @@ export const JOB_EXPERIENCE_LEVEL_VALUES = ['entry', 'mid', 'senior', 'executive
 export const jobExperienceLevelEnum = pgEnum('job_experience_level', JOB_EXPERIENCE_LEVEL_VALUES);
 
 export const jobSalaryPeriodEnum = pgEnum('job_salary_period', ['hour', 'month', 'year']);
-export const jobApplyMethodEnum = pgEnum('job_apply_method', ['internal', 'email', 'external_url']);
+export const jobApplyMethodEnum = pgEnum('job_apply_method', ['internal', 'email', 'external_url', 'phone']);
 export const jobStatusEnum = pgEnum('job_status', ['draft', 'published', 'closed', 'expired']);
 
 // No legacy source exists for this one — the old site was fully removed

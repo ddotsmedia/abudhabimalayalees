@@ -2,11 +2,12 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { and, desc, eq, gte } from 'drizzle-orm';
+import { and, desc, eq, gte, or, isNull, sql } from 'drizzle-orm';
 import { ArrowRight, BedDouble, BriefcaseBusiness, Building2, CalendarDays, CalendarPlus, IdCard, Phone, MessageCircleQuestion, ShoppingBag, SlidersHorizontal, Store, UserPen, type LucideIcon } from 'lucide-react';
 import { auth } from '@/lib/auth';
 import { db } from '@/server/db';
-import { businesses, classifieds, events, jobs, organisations } from '@/server/db/schema';
+import { businesses, classifieds, events, jobAlerts, jobs, organisations } from '@/server/db/schema';
+import { JobAlertForm } from '@/components/jobs/job-actions';
 import { EVENT_STATE } from '@/lib/organisation-kinds';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
@@ -56,12 +57,26 @@ async function myPosts(userId: string, now: Date): Promise<Post[]> {
   ].sort((x, y) => y.at.getTime() - x.at.getTime());
 }
 
+/** The member's alert and the open jobs from the last 30 days that fit it. */
+async function jobAlert(userId: string, now: Date) {
+  const [alert] = await db.select({ industry: jobAlerts.industry, employmentType: jobAlerts.employmentType }).from(jobAlerts).where(eq(jobAlerts.userId, userId)).limit(1);
+  if (!alert) return { alert: null, matches: [] };
+  const matches = await db
+    .select({ id: jobs.id, title: jobs.title, company: jobs.company, at: jobs.createdAt })
+    .from(jobs)
+    .where(and(eq(jobs.status, 'published'), or(isNull(jobs.expiresAt), gte(jobs.expiresAt, now)), gte(jobs.createdAt, new Date(now.getTime() - 30 * 86_400_000)), alert.industry ? eq(jobs.industry, alert.industry) : undefined, alert.employmentType ? sql`${jobs.employmentType}::text = ${alert.employmentType}` : undefined))
+    .orderBy(desc(jobs.createdAt))
+    .limit(5);
+  return { alert, matches };
+}
+
 export default async function MyPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect('/login?redirect=/dashboard');
   const now = new Date();
-  const [posts, next] = await Promise.all([
+  const [posts, alerts, next] = await Promise.all([
     myPosts(session.user.id, now),
+    jobAlert(session.user.id, now),
     db.select({ id: events.id, title: events.title, start: events.startDate, venue: events.venue }).from(events).where(and(eq(events.status, 'published'), gte(events.endDate, now))).orderBy(events.startDate).limit(3),
   ]);
   const first = session.user.name?.trim().split(/\s+/)[0];
@@ -108,6 +123,18 @@ export default async function MyPage() {
                   </ul>
                 )}
                 {posts.length > 0 && <Link href="/dashboard/more" className={MORE}>Change or delete my jobs and classifieds <ArrowRight className="size-4" aria-hidden="true" /></Link>}
+              </section>
+
+              <section id="job-alerts" aria-labelledby="alerts-title" className={BOX}>
+                <h2 id="alerts-title" className="font-heading text-xl font-semibold">Job alerts</h2>
+                {alerts.alert && (alerts.matches.length === 0 ? <p className="mt-2 text-text-secondary">No new jobs for your choice in the last 30 days.</p> : (
+                  <ul className="mt-2 divide-y divide-border">
+                    {alerts.matches.map((j) => (
+                      <li key={j.id} data-testid="alert-match" className="py-2"><Link href={`/jobs/${j.id}`} className="font-semibold break-words text-[#1f4fd8] underline">{j.title}</Link><span className="block text-sm text-text-secondary">{j.company}, {DAY.format(j.at)}</span></li>
+                    ))}
+                  </ul>
+                ))}
+                <JobAlertForm current={alerts.alert} />
               </section>
 
               <section aria-labelledby="events-title" className={BOX}>

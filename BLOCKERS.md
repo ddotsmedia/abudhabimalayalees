@@ -14875,3 +14875,10 @@ Default: only admins and approved members who show their own profile can browse.
 - Prefill and the "Registered member" badge use only a membership linked to the account (never a WhatsApp number match, numbers are unverified).
 - The badge is opt-in and off for existing profiles. The membership number is never shown to other members.
 - `feature_flag:network_members_only` (Admin → Settings) is off by default and only affects new profiles.
+
+## Jobs features (2026-12-30)
+
+- "Through this site" now means applying with an approved network profile; the poster sees profile, CV and WhatsApp number after the member ticks consent.
+- Apply number is shown to signed-in visitors only (same rule as the application email).
+- A job without a closing date stays open 60 days. Older jobs without a date are unchanged.
+- Job alerts show on the member's page (last 30 days). Email alerts wait for an email service.

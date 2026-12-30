@@ -6,12 +6,12 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { adminProcedure, createTRPCRouter } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { admGroupRegistrations, businesses, businessQa, businessReviews, classifieds, communityAnswers, communityNotices, communityQuestions, events, jobs, members, networkPosts, networkProfiles, networkReports, organisations, user, type OrganisationDetails } from '@/server/db/schema';
+import { admGroupRegistrations, businesses, businessQa, businessReviews, classifieds, communityAnswers, communityNotices, communityQuestions, events, jobReports, jobs, members, networkPosts, networkProfiles, networkReports, organisations, user, type OrganisationDetails } from '@/server/db/schema';
 import { formatMemberNo } from '@/lib/member-number';
 import { contactDetails, topicOf } from '@/lib/ask-topics';
 import { noticeKind } from '@/lib/notice-kinds';
 import { submitToIndexNow } from '@/lib/indexnow';
-import { indexJob } from '@/lib/algolia';
+import { deleteJobFromIndex, indexJob } from '@/lib/algolia';
 import { invalidateCachePattern } from '@/lib/cache';
 import { notifyOwnerOfReview } from '@/lib/review-notify';
 import { sendNotification } from '@/lib/notifications';
@@ -34,17 +34,18 @@ const waiting = {
   profile: () => or(eq(networkProfiles.status, 'pending'), and(eq(networkProfiles.status, 'approved'), isNotNull(networkProfiles.changes))),
   report: () => eq(networkProfiles.status, 'approved'),
   post: () => eq(networkPosts.status, 'pending'),
+  jobReport: () => eq(jobs.status, 'published'),
   question: () => and(eq(businessQa.status, 'pending'), isNotNull(businessQa.answerText)),
   review: () => inArray(businessReviews.moderationStatus, ['pending', 'flagged']),
 };
-const KINDS = ['job', 'listing', 'event', 'organisation', 'ask', 'answer', 'notice', 'profile', 'report', 'post', 'question', 'review'] as const;
+const KINDS = ['job', 'listing', 'event', 'organisation', 'ask', 'answer', 'notice', 'profile', 'report', 'post', 'question', 'review', 'jobReport'] as const;
 type Kind = (typeof KINDS)[number];
 
 export type WaitingPost = { kind: Kind; id: string; title: string; facts: string[]; text: string; photos: string[]; warning: string | null; by: string; at: Date };
 
 /** Where an approved post shows. A business review or answer changes a page listed by the admin button. */
 const publicPages = (kind: Kind, id: string): string[] =>
-  ({ job: [`/jobs/${id}`, '/jobs'], listing: [`/classifieds/${id}`, '/classifieds'], event: [`/events/${id}`, '/events'], organisation: ['/associations'], ask: ['/ask'], answer: ['/ask'], notice: ['/notices'], profile: [], report: [], post: [], question: [], review: [] })[kind];
+  ({ job: [`/jobs/${id}`, '/jobs'], listing: [`/classifieds/${id}`, '/classifieds'], event: [`/events/${id}`, '/events'], organisation: ['/associations'], ask: ['/ask'], answer: ['/ask'], notice: ['/notices'], profile: [], report: [], post: [], question: [], review: [], jobReport: [] })[kind];
 
 const FIELD: Record<keyof OrganisationDetails, string> = { name: 'Name', kind: 'Kind', area: 'Area', about: 'About', contactPerson: 'Contact person', phone: 'Mobile', email: 'Email', website: 'Website', showContact: 'Show phone and email' };
 const shown = (v: string | boolean | null) => (v === true ? 'yes' : v === false ? 'no' : v || 'nothing');
@@ -63,6 +64,7 @@ export async function countWaitingPosts(db: typeof Db): Promise<number> {
     db.$count(networkPosts, waiting.post()),
     db.$count(businessQa, waiting.question()),
     db.$count(businessReviews, waiting.review()),
+    db.select({ id: jobReports.id }).from(jobReports).innerJoin(jobs, eq(jobs.id, jobReports.jobId)).where(waiting.jobReport()).then((r) => r.length),
   ]);
   return counts.reduce((a, b) => a + b, 0);
 }
@@ -88,6 +90,7 @@ export const approvalsRouter = createTRPCRouter({
       db.select({ p: networkReports, name: networkProfiles.displayName, job: networkProfiles.jobTitle, ...by }).from(networkReports).innerJoin(networkProfiles, eq(networkProfiles.id, networkReports.profileId)).leftJoin(user, eq(user.id, networkReports.reporterId)).where(waiting.report()).orderBy(asc(networkReports.createdAt)).limit(LIMIT),
       db.select({ p: networkPosts, about: networkProfiles.displayName, ...by }).from(networkPosts).leftJoin(networkProfiles, eq(networkProfiles.id, networkPosts.profileId)).leftJoin(user, eq(user.id, networkPosts.userId)).where(waiting.post()).orderBy(asc(networkPosts.createdAt)).limit(LIMIT),
     ]);
+    const flagged = await db.select({ p: jobReports, title: jobs.title, company: jobs.company, ...by }).from(jobReports).innerJoin(jobs, eq(jobs.id, jobReports.jobId)).leftJoin(user, eq(user.id, jobReports.reporterId)).where(waiting.jobReport()).orderBy(asc(jobReports.createdAt)).limit(LIMIT);
     const base = { photos: [] as string[], warning: null };
     // Is each network applicant a group member? A linked account is certain; only the same number is not.
     const accounts = joined.map(({ p }) => p.userId);
@@ -102,7 +105,8 @@ export const approvalsRouter = createTRPCRouter({
       return same ? `Same WhatsApp as ${formatMemberNo(same.memberNo)}, not linked` : 'Not a group member';
     };
     const all: WaitingPost[] = [
-      ...j.map(({ p, by }) => ({ ...base, kind: 'job' as const, id: p.id, title: p.title, facts: facts(p.company, p.area, words(p.employmentType), p.salaryMin != null && `From ${p.salaryMin} ${p.salaryCurrency} a ${p.salaryPeriod}${p.salaryVisible ? '' : ' (hidden from visitors)'}`, p.applyEmail, p.applyUrl), text: p.description, by: by ?? 'Unknown', at: p.createdAt })),
+      ...flagged.map(({ p, title, company, by }) => ({ ...base, kind: 'jobReport' as const, id: p.id, title: `Report about the job ${title}`, facts: [company], text: p.reason, by: by ?? 'Unknown', at: p.createdAt })),
+      ...j.map(({ p, by }) => ({ ...base, kind: 'job' as const, id: p.id, title: p.title, facts: facts(p.company, p.area, words(p.employmentType), p.salaryMin != null && `From ${p.salaryMin} ${p.salaryCurrency} a ${p.salaryPeriod}${p.salaryVisible ? '' : ' (hidden from visitors)'}`, p.applyEmail, p.applyUrl, p.applyPhone && `Apply number ${p.applyPhone}`), text: p.description, by: by ?? 'Unknown', at: p.createdAt })),
       ...l.map(({ p, risk, by }) => ({ ...base, kind: 'listing' as const, id: p.id, title: p.title, facts: facts(words(p.category), p.uaeArea, p.price != null && `AED ${p.price}`, p.contactPhone), text: p.description, photos: p.photoUrls ?? [], warning: risk > 40 ? 'This may be a scam. Check it carefully.' : null, by: by ?? 'Unknown', at: p.createdAt })),
       ...e.map(({ p, org, by }) => ({ ...base, kind: 'event' as const, id: p.id, title: p.title, facts: facts(org && `By ${org}`, `${day.format(p.startDate)} to ${day.format(p.endDate)}`, p.venue, p.city, p.isFree ? 'Free' : `Price: ${p.priceAmount ?? '?'} ${p.priceCurrency}`), text: p.description, by, at: p.createdAt })),
       ...o.map(({ p, by }) => {
@@ -204,6 +208,15 @@ export const approvalsRouter = createTRPCRouter({
           const memberId = to && to.owner !== post.owner ? await noticeMemberId(db, to.owner) : null;
           if (memberId) await sendNotification(db, { memberId, type: 'message', title: post.parentId ? 'New answer to your help request' : 'You have a new recommendation', content: null, link: post.parentId ? '/network/help' : `/network/${post.profileId}` }).catch((err) => console.error('Post notice failed:', err instanceof Error ? err.message : 'unknown error'));
         }
+      } else if (kind === 'jobReport') {
+        // Approve takes the job off the board; reject keeps it. Either way the report is closed, and nobody is messaged.
+        const [rep] = await db.delete(jobReports).where(eq(jobReports.id, id)).returning({ jobId: jobReports.jobId });
+        if (rep && approve) {
+          await db.update(jobs).set({ status: 'closed', updatedAt: now }).where(eq(jobs.id, rep.jobId));
+          await db.delete(jobReports).where(eq(jobReports.jobId, rep.jobId));
+          void deleteJobFromIndex(rep.jobId);
+        }
+        if (rep) done = { owner: null, title: 'report' };
       } else if (kind === 'question') {
         [done] = await db.update(businessQa).set({ status: approve ? 'approved' : 'rejected' }).where(and(eq(businessQa.id, id), waiting.question())).returning({ owner: businessQa.answeredByUserId, title: businessQa.question });
       } else {
