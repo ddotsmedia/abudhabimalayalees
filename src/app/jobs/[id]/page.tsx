@@ -89,15 +89,15 @@ export default async function JobDetailPage({
           <p role="status" className="mx-auto mt-6 w-[calc(100%-2rem)] max-w-3xl rounded-xl border border-[#f2c14e] bg-[#fff8e1] p-4 text-[#4a3500]">{job.status === 'draft' ? 'Thank you. An admin will check this job before others can see it.' : 'This job is not public. You can change it in your dashboard and send it again.'}</p>
         )}
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
-          <div className="relative flex flex-wrap items-center justify-between gap-3 pr-10">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <Link href="/jobs" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
               &larr; Back to jobs board
             </Link>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <a href={`https://wa.me/?text=${encodeURIComponent(`${job.title} at ${job.company} ${shareUrl}`)}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-xl bg-[#0b6b3a] px-4 text-sm font-semibold text-white">Share on WhatsApp</a>
               <ShareButton url={shareUrl} title={job.title} text={`${job.title} at ${job.company}`} />
+              <BookmarkButton contentType="job" contentId={job.id} inline />
             </div>
-            <BookmarkButton contentType="job" contentId={job.id} />
           </div>
 
           <div className="mt-6 flex flex-col gap-4 rounded-lg border border-border bg-card p-8 shadow-sm">

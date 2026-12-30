@@ -52,6 +52,10 @@ test('post with WhatsApp number, filter, apply with profile, report, mark filled
   await expect(s.getByRole('link', { name: 'Apply on WhatsApp' }).or(s.getByRole('button', { name: 'Apply on WhatsApp' }))).toBeVisible();
   await expect(s.getByRole('link', { name: 'Share on WhatsApp' })).toBeVisible();
   await expect(s.getByRole('button', { name: 'Save bookmark' })).toBeVisible();
+  // The save button must sit beside Share, not on top of it.
+  const share = (await s.getByRole('button', { name: /^share$/i }).boundingBox())!;
+  const save = (await s.getByRole('button', { name: 'Save bookmark' }).boundingBox())!;
+  expect(save.x >= share.x + share.width || save.y >= share.y + share.height || share.y >= save.y + save.height).toBe(true);
 
   // Apply through this site with a network profile.
   await sql`update jobs set apply_method = 'internal' where id = ${id}`;
