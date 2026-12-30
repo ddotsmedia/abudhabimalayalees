@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { Pager } from '@/components/ui/pager';
 import { Search, MapPin } from 'lucide-react';
-import { getJobs, JOBS_PAGE, JOB_TYPES } from '@/components/v2/jobs-events-data';
+import { BookmarkButton } from '@/components/bookmarks/bookmark-button';
+import { getJobs, JOBS_PAGE, JOB_TYPES, SALARY_STEPS, DAY_STEPS } from '@/components/v2/jobs-events-data';
 import { v2FontVars } from '@/components/v2/fonts';
 
 const TYPE_LABEL: Record<string, string> = { full_time: 'Full-time', part_time: 'Part-time', contract: 'Contract', internship: 'Internship', freelance: 'Freelance', other: 'Other' };
@@ -21,7 +22,9 @@ function qs(p: Record<string, string | number | undefined>) {
 export async function V2Jobs({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
   const d = await getJobs(searchParams);
   const p = d.params;
-  const filtered = !!(p.search || p.area || p.industry || p.type);
+  const filtered = !!(p.search || p.area || p.industry || p.type || p.level || p.setting || p.pay || p.days);
+  const more = [p.level, p.setting, p.pay, p.days].filter(Boolean).length;
+  const select = 'min-h-11 w-full rounded-lg border border-v2-line bg-white px-3 text-sm';
   const pages = Math.max(1, Math.ceil(d.total / JOBS_PAGE));
   const btn = 'inline-flex min-h-11 items-center justify-center rounded-[10px] px-4 text-sm font-semibold';
   const typeN = new Map(d.typeCounts.map((t) => [t.type as string, t.n]));
@@ -67,6 +70,29 @@ export async function V2Jobs({ searchParams }: { searchParams: Record<string, st
             ))}
           </div>
 
+          <details className="v2-card p-4" open={more > 0}>
+            <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold">More filters{more > 0 && ` (${more})`}</summary>
+            <form action="/jobs" className="mt-3 grid gap-3 sm:grid-cols-2">
+              {(['search', 'area', 'industry', 'type'] as const).map((k) => p[k] && <input key={k} type="hidden" name={k} value={p[k]} />)}
+              <label className="flex flex-col gap-1 text-sm">Experience
+                <select name="level" defaultValue={p.level ?? ''} className={select}><option value="">Any</option><option value="entry">Entry level</option><option value="mid">Mid level</option><option value="senior">Senior level</option><option value="executive">Executive</option></select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">Work setting
+                <select name="setting" defaultValue={p.setting ?? ''} className={select}><option value="">Any</option><option value="onsite">Office / on-site</option><option value="hybrid">Hybrid</option><option value="remote">Remote</option></select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">Monthly salary
+                <select name="pay" defaultValue={p.pay ?? ''} className={select}><option value="">Any</option>{SALARY_STEPS.map((n) => <option key={n} value={n}>AED {n.toLocaleString('en-US')} or more</option>)}</select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">Posted
+                <select name="days" defaultValue={p.days ?? ''} className={select}><option value="">Any time</option>{DAY_STEPS.map((n) => <option key={n} value={n}>{n === 1 ? 'Last 24 hours' : `Last ${n} days`}</option>)}</select>
+              </label>
+              <div className="flex flex-wrap gap-2 sm:col-span-2">
+                <button className={`${btn} bg-v2-green text-white`}>Show jobs</button>
+                {filtered && <Link href="/jobs" className={`${btn} border border-v2-line`}>Clear all</Link>}
+              </div>
+            </form>
+          </details>
+
           {d.rows.length === 0 ? (
             <div className="v2-card flex flex-col items-center gap-3 p-10 text-center">
               <h2 className="v2-head text-xl font-bold">{filtered ? 'No jobs match your search' : 'No jobs posted yet'}</h2>
@@ -75,7 +101,8 @@ export async function V2Jobs({ searchParams }: { searchParams: Record<string, st
             </div>
           ) : (
             d.rows.map((j) => (
-              <article key={j.id} className="v2-card flex flex-wrap items-center gap-4 p-5">
+              <article key={j.id} className="v2-card relative flex flex-wrap items-center gap-4 p-5 pr-12">
+                <BookmarkButton contentType="job" contentId={j.id} />
                 <span className="v2-head grid size-12 shrink-0 place-items-center rounded-xl bg-v2-green-tint text-lg font-bold text-v2-green">{j.company.trim().charAt(0).toUpperCase()}</span>
                 <div className="min-w-0 flex-1 basis-[240px]">
                   <h3 className="v2-head text-lg font-bold">{j.title}</h3>
@@ -89,7 +116,10 @@ export async function V2Jobs({ searchParams }: { searchParams: Record<string, st
                     <span className="rounded-full bg-v2-ground px-2.5 py-1 text-v2-muted">{ago(j.createdAt)}</span>
                   </div>
                 </div>
-                <Link href={`/jobs/${j.id}`} className={`${btn} bg-v2-brand text-white hover:bg-v2-brand-hover`}>Apply</Link>
+                <div className="flex flex-wrap gap-2">
+                  <a href={`https://wa.me/?text=${encodeURIComponent(`${j.title} at ${j.company} https://abudhabimalayalees.com/jobs/${j.id}`)}`} target="_blank" rel="noopener noreferrer" aria-label={`Share on WhatsApp: ${j.title}`} className={`${btn} border border-v2-line bg-white`}>Share</a>
+                  <Link href={`/jobs/${j.id}`} aria-label={`View and apply: ${j.title}`} className={`${btn} bg-v2-brand text-white hover:bg-v2-brand-hover`}>Apply</Link>
+                </div>
               </article>
             ))
           )}
@@ -107,6 +137,19 @@ export async function V2Jobs({ searchParams }: { searchParams: Record<string, st
               <a href={d.waUrl} rel="noopener noreferrer" className={`${btn} mt-3 bg-v2-green text-white`}>Join job alerts</a>
             </div>
           )}
+          <div className="v2-card p-5">
+            <h2 className="v2-head text-lg font-bold">Job alerts on your page</h2>
+            <p className="mt-1 text-sm text-v2-muted">Choose your line of work and see new jobs when you sign in.</p>
+            <Link href="/dashboard#job-alerts" className={`${btn} mt-3 border border-v2-line bg-white`}>Set my alert</Link>
+          </div>
+          <div className="v2-card p-5">
+            <h2 className="v2-head text-lg font-bold">Looking for work?</h2>
+            <p className="mt-1 text-sm text-v2-muted">Add your network profile and mark it &quot;Open to work&quot;. Members can then find you, and you can apply with it.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link href="/network/profile" className={`${btn} bg-v2-green text-white`}>My profile</Link>
+              <Link href="/network?status=looking" className={`${btn} border border-v2-line bg-white`}>Who is looking</Link>
+            </div>
+          </div>
           <div className="v2-card p-5">
             <h2 className="v2-head text-lg font-bold">Hiring?</h2>
             <p className="mt-1 text-sm text-v2-muted">Reach Malayalee candidates across Abu Dhabi. Free for registered businesses.</p>

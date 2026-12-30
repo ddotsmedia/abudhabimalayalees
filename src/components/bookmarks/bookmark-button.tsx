@@ -39,9 +39,9 @@ export function BookmarkButton({ contentType, contentId }: { contentType: 'job' 
         e.stopPropagation();
         toggle.mutate({ contentType, contentId });
       }}
-      className="absolute top-2 right-2 z-10 flex size-7 items-center justify-center rounded-full bg-card/90 shadow-sm disabled:opacity-50"
+      className="absolute top-2 right-2 z-10 flex size-11 items-center justify-center rounded-full bg-card/90 shadow-sm disabled:opacity-50"
     >
-      <Bookmark className="size-3.5" style={bookmarked ? { color: 'var(--color-gold, #c9a13b)', fill: 'var(--color-gold, #c9a13b)' } : undefined} strokeWidth={1.75} />
+      <Bookmark className="size-5" style={bookmarked ? { color: 'var(--color-gold, #c9a13b)', fill: 'var(--color-gold, #c9a13b)' } : undefined} strokeWidth={1.75} />
     </button>
   );
 }

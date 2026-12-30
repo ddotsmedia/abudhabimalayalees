@@ -15,7 +15,7 @@ const FORMS: Form[] = [
   { flow: 'adm-group', path: '/adm-group-registration', personalData: true, submit: /^രജിസ്റ്റർ ചെയ്ത്/ },
   { flow: 'llh-card', path: '/adm-llh-privilege-card', personalData: true, submit: /^അപേക്ഷ അയയ്ക്കുക$/ },
   { flow: 'business-register', path: '/business-register', login: true, personalData: true, submit: /register|submit|list/i },
-  { flow: 'job-posting', path: '/jobs/new', login: true, personalData: true, submit: /post|publish|submit/i },
+  { flow: 'job-posting', path: '/jobs/new', login: true, personalData: true, submit: /preview|post|publish|submit/i },
   { flow: 'classifieds', path: '/classifieds/new', login: true, personalData: true, submit: /post|publish|submit/i },
   { flow: 'profile-complete', path: '/complete-profile', login: true, personalData: true, submit: /save|complete|continue|submit/i },
   { flow: 'login', path: '/login', personalData: false, submit: /log in|sign in/i },
