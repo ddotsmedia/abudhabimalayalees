@@ -39,3 +39,27 @@ test('an owner adds a cover photo and gallery that show on the public listing', 
   await expect(page.getByText('Photos (1 of 8)')).toBeVisible();
   await Promise.all([ctx.close(), xctx.close()]);
 });
+
+test('a large picture is shrunk under 1MB before it is stored', async ({ browser, request }) => {
+  await flushRateLimits();
+  const owner = await createUser(request, 'bizbig');
+  const name = `Big Photo ${uniq('p')}`;
+  await sql`insert into businesses (owner_id, name, category, status, verification_status) values (${owner.id}, ${name}, 'restaurant', 'published', 'verified')`;
+  const ctx = await loginContext(browser, owner);
+  const page = await ctx.newPage();
+  await page.goto('/business-settings', { waitUntil: 'networkidle' });
+  const png = Buffer.from(await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 2600; c.height = 1800;
+    const g = c.getContext('2d')!; const d = g.createImageData(c.width, c.height);
+    for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : Math.random() * 256;
+    g.putImageData(d, 0, 0);
+    return c.toDataURL('image/png').split(',')[1];
+  }), 'base64');
+  expect(png.length).toBeGreaterThan(5_000_000);
+  await page.getByLabel(`Cover photo for ${name}`).setInputFiles({ name: 'huge.png', mimeType: 'image/png', buffer: png });
+  const cover = page.getByAltText(`${name} cover photo`);
+  await expect(cover).toBeVisible({ timeout: 30_000 });
+  const stored = await ctx.request.get(new URL((await cover.getAttribute('src'))!, page.url()).href);
+  expect((await stored.body()).length).toBeLessThanOrEqual(1_000_000);
+  await ctx.close();
+});

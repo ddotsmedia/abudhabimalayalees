@@ -48,7 +48,7 @@ export async function uploadRemoteImage(sourceUrl: string, key: string): Promise
 
 // For admin browser uploads (Phase 7) — raw bytes rather than a remote URL.
 export async function uploadBuffer(buffer: Buffer, key: string, contentType: string): Promise<string> {
-  const processedBuffer = isCompressibleImage(contentType) ? await compressImage(buffer) : buffer;
+  const processedBuffer = isCompressibleImage(contentType) ? await compressImage(buffer, key.startsWith('tour-scenes/') ? 4096 : undefined) : buffer;
 
   const driver = getDriver();
   if (driver === 'r2') {

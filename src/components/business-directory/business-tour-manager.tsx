@@ -119,6 +119,7 @@ function TourCard({ business, utils }: { business: MyBusiness; utils: ReturnType
         <input
           type="file"
           accept="image/jpeg,image/png,image/webp"
+          data-max-side="4096"
           id={`tour-upload-${business.id}`}
           className="hidden"
           onChange={(e) => {

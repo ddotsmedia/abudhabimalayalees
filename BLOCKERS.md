@@ -14888,3 +14888,6 @@ Default: only admins and approved members who show their own profile can browse.
 
 ## Business listing photos (2026-12-31)
 - New column businesses.gallery (up to 8). Owners and admins can add or remove the cover photo and gallery. Like the logo, photos on an already published listing show at once, without a second review.
+
+## Picture size rule (2026-12-31)
+- Every picture is stored at 1MB or less, up to 2048px (4096px for 360 tour scenes). Replaces the old 800px cap. Large files are shrunk in the browser (AutoShrinkUploads) and again on the server. PDFs, videos, GIFs and already stored files are not changed.
