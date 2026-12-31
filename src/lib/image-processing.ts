@@ -1,4 +1,3 @@
-import sharp from 'sharp';
 import { IMAGE_MAX_SIDE, IMAGE_TARGET_BYTES } from '@/lib/shrink-image';
 
 // Every stored picture: at most IMAGE_TARGET_BYTES, keeping as much quality as fits. The browser already
@@ -7,6 +6,8 @@ import { IMAGE_MAX_SIDE, IMAGE_TARGET_BYTES } from '@/lib/shrink-image';
 // file's own bytes, not from what the sender declared. Animated GIFs are left alone.
 export async function compressImage(buffer: Buffer, maxSide = IMAGE_MAX_SIDE): Promise<Buffer> {
   try {
+    // Loaded here so that scripts bundled without the image library (see Dockerfile) still start.
+    const { default: sharp } = await import('sharp');
     const { format, width = 0, height = 0 } = await sharp(buffer, { failOn: 'none' }).metadata();
     if (format !== 'jpeg' && format !== 'png' && format !== 'webp') return buffer;
 
@@ -36,6 +37,7 @@ export function isCompressibleImage(contentType: string): boolean {
 // The gallery layout needs the stored picture's real width and height, so measure what will be stored.
 export async function getImageDimensions(buffer: Buffer): Promise<{ width: number; height: number } | null> {
   try {
+    const { default: sharp } = await import('sharp');
     const { width, height } = await sharp(await compressImage(buffer), { failOn: 'none' }).metadata();
     return width && height ? { width, height } : null;
   } catch {
