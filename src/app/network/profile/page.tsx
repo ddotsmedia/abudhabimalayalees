@@ -65,7 +65,7 @@ export default async function NetworkProfilePage() {
             saved={latest && {
               displayName: latest.displayName, jobTitle: latest.jobTitle, industry: latest.industry, area: latest.area, skills: latest.skills, experience: latest.experience,
               about: latest.about, work: latest.work, education: latest.education, languages: latest.languages, district: latest.district, whatsapp: latest.whatsapp ?? '',
-              image: photoOf(mine, session.user.image ?? null), showMemberBadge: latest.showMemberBadge, lookingForWork: latest.lookingForWork, hiring: latest.hiring, visible: latest.visible, weeklyEmail: latest.weeklyEmail,
+              image: photoOf(mine, session.user.image ?? null), showMemberBadge: latest.showMemberBadge, workStatus: latest.workStatus, lookingForWork: latest.lookingForWork, hiring: latest.hiring, visible: latest.visible, weeklyEmail: latest.weeklyEmail,
               ...(Object.fromEntries(NETWORK_HELP.map((h) => [h.key, latest[h.key]])) as Record<(typeof NETWORK_HELP)[number]['key'], boolean>),
             }}
             accountName={session.user.name ?? ''}

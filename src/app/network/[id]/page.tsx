@@ -1,3 +1,4 @@
+import { workStatus } from '@/lib/work-status';
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
@@ -57,6 +58,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               {r.member && <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-[#0b6b3a]"><BadgeCheck className="size-4" aria-hidden="true" /> Registered member</p>}
               <p className="flex items-center gap-1 text-[#475569]"><MapPin className="size-4" aria-hidden="true" /> {r.area}</p>
               <div className="mt-3 flex flex-wrap gap-1.5">
+                {r.workStatus && r.workStatus !== 'looking' && <span className="rounded-full bg-[#f1f5f9] px-3 py-1 text-xs font-semibold text-[#334155]">{workStatus(r.workStatus)?.label}</span>}
                 {r.lookingForWork && <span className="rounded-full bg-[#e3f5ea] px-3 py-1 text-xs font-semibold text-[#0b6b3a]">Open to work</span>}
                 {r.hiring && <span className="rounded-full bg-[#e6eeff] px-3 py-1 text-xs font-semibold text-[#1f4fd8]">Hiring</span>}
                 {NETWORK_HELP.filter((h) => r[h.key]).map((h) => <span key={h.key} className={`rounded-full px-3 py-1 text-xs font-semibold ${h.tint}`}>{h.label}</span>)}

@@ -26,6 +26,8 @@ export const networkProfiles = pgTable(
     whatsapp: varchar('whatsapp', { length: 16 }).unique(),
     /** Private storage reference. Served only through /api/network/photo. */
     photo: varchar('photo', { length: 120 }),
+    /** Optional, a key of WORK_STATUS. It decides lookingForWork when it is filled in. */
+    workStatus: varchar('work_status', { length: 12 }).notNull().default(''),
     lookingForWork: boolean('looking_for_work').notNull().default(false),
     hiring: boolean('hiring').notNull().default(false),
     helpCv: boolean('help_cv').notNull().default(false),

@@ -14896,3 +14896,8 @@ Default: only admins and approved members who show their own profile can browse.
 
 - One tab groups registrations that share a name or WhatsApp number (not rejected). It replaces the "Duplicates" filter chip.
 - "They are different people" logs a `distinct` event; the name group returns if somebody new registers with that name. No database change.
+
+## Work status on network profiles (2026-12-31)
+
+- Optional "Your work now" choice; when filled it decides "Open to work". "Searching for a job" hides and clears "I am hiring".
+- The group registration form is unchanged.

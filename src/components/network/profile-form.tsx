@@ -6,10 +6,11 @@ import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc/client';
 import { ConfirmDelete } from '@/components/network/confirm-delete';
 import { PhotoCrop } from '@/components/network/photo-crop';
+import { WORK_STATUS, type WorkStatus } from '@/lib/work-status';
 import { NETWORK_AREAS, NETWORK_DISTRICTS, NETWORK_EXPERIENCE, NETWORK_HELP, NETWORK_INDUSTRIES, NETWORK_LANGUAGES } from '@/lib/network-options';
 
 type Help = (typeof NETWORK_HELP)[number]['key'];
-export type Saved = { displayName: string; jobTitle: string; industry: string; area: string; skills: string; experience: string; about: string; work: string; education: string; languages: string[]; district: string; whatsapp: string; image: string | null; lookingForWork: boolean; hiring: boolean; visible: boolean; weeklyEmail: boolean; showMemberBadge: boolean } & Record<Help, boolean>;
+export type Saved = { displayName: string; jobTitle: string; industry: string; area: string; skills: string; experience: string; about: string; work: string; education: string; languages: string[]; district: string; whatsapp: string; image: string | null; workStatus: string; lookingForWork: boolean; hiring: boolean; visible: boolean; weeklyEmail: boolean; showMemberBadge: boolean } & Record<Help, boolean>;
 
 const BOX = 'mt-1.5 min-h-12 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 font-normal';
 
@@ -31,6 +32,8 @@ export function NetworkProfileForm({ saved, accountName, prefill, member }: { sa
   const [error, setError] = useState('');
   const [photo, setPhoto] = useState<string | null | undefined>(undefined);
   const [round, setRound] = useState(0);
+  // Somebody who ticked the old "looking for work" box starts on the matching answer.
+  const [work, setWork] = useState(saved?.workStatus || (saved?.lookingForWork ? 'looking' : ''));
   const [filled, setFilled] = useState(() => {
     const start = filledIn(saved);
     if (!saved && prefill) start.parts.splice(6, 2, !!prefill.district, !!prefill.whatsapp);
@@ -55,7 +58,7 @@ export function NetworkProfileForm({ saved, accountName, prefill, member }: { sa
       displayName: s('displayName'), jobTitle: s('jobTitle'), skills: s('skills'), about: s('about'), work: s('work'), education: s('education'), whatsapp: s('whatsapp'),
       languages: f.getAll('languages') as (typeof NETWORK_LANGUAGES)[number][], district: s('district') as (typeof NETWORK_DISTRICTS)[number] | '', photo,
       industry: s('industry') as (typeof NETWORK_INDUSTRIES)[number], area: s('area') as (typeof NETWORK_AREAS)[number], experience: s('experience') as (typeof NETWORK_EXPERIENCE)[number],
-      lookingForWork: b('lookingForWork'), showMemberBadge: b('showMemberBadge'), hiring: b('hiring'), visible: b('visible'), weeklyEmail: b('weeklyEmail'),
+      workStatus: work as WorkStatus, showMemberBadge: b('showMemberBadge'), hiring: b('hiring'), visible: b('visible'), weeklyEmail: b('weeklyEmail'),
       ...(Object.fromEntries(NETWORK_HELP.map((h) => [h.key, b(h.key)])) as Record<Help, boolean>),
     });
   };
@@ -70,7 +73,7 @@ export function NetworkProfileForm({ saved, accountName, prefill, member }: { sa
   const area = (name: 'about' | 'work' | 'education', label: string, max: number, hint: string) => (
     <label className="font-semibold">{label}<textarea name={name} maxLength={max} rows={3} placeholder={hint} defaultValue={saved?.[name] ?? ''} className={`${BOX} py-3`} /></label>
   );
-  const tick = (name: 'lookingForWork' | 'hiring' | 'visible' | 'weeklyEmail' | 'showMemberBadge' | Help, label: string) => (
+  const tick = (name: 'hiring' | 'visible' | 'weeklyEmail' | 'showMemberBadge' | Help, label: string) => (
     <label key={name} className="flex min-h-11 items-center gap-3 font-medium">
       <input type="checkbox" name={name} defaultChecked={saved?.[name] === true} className="size-5 shrink-0 accent-[#0f766e]" /> {label}
     </label>
@@ -88,7 +91,14 @@ export function NetworkProfileForm({ saved, accountName, prefill, member }: { sa
       </div>
       <PhotoCrop key={round} current={saved?.image ?? null} onChange={(data) => { setPhoto(data); setFilled((now) => ({ ...now, parts: [!!data, ...now.parts.slice(1)] })); }} />
       <label className="font-semibold">Name *<input name="displayName" required minLength={2} maxLength={80} defaultValue={saved?.displayName ?? prefill?.displayName ?? accountName} className={BOX} /></label>
-      <label className="font-semibold">Job title *<input name="jobTitle" required minLength={2} maxLength={100} defaultValue={saved?.jobTitle ?? prefill?.jobTitle ?? ''} className={BOX} /></label>
+      <label className="font-semibold">Your work now (optional)
+        <select name="workStatus" value={work} onChange={(e) => setWork(e.target.value)} className={BOX}>
+          <option value="">Prefer not to say</option>
+          {WORK_STATUS.map((w) => <option key={w.key} value={w.key}>{w.label}</option>)}
+        </select>
+        {(work === 'looking' || work === 'change') && <span className="text-sm font-normal text-[#475569]">Your profile will show “Open to work”.</span>}
+      </label>
+      <label className="font-semibold">Job title *<input name="jobTitle" required minLength={2} maxLength={100} defaultValue={saved?.jobTitle ?? prefill?.jobTitle ?? ''} className={BOX} />{work === 'looking' && <span className="text-sm font-normal text-[#475569]">Write the job you are searching for.</span>}</label>
       {select('industry', 'Industry', NETWORK_INDUSTRIES)}
       {select('area', 'Area in Abu Dhabi', NETWORK_AREAS)}
       {select('experience', 'Years of experience', NETWORK_EXPERIENCE)}
@@ -111,11 +121,12 @@ export function NetworkProfileForm({ saved, accountName, prefill, member }: { sa
       <label className="font-semibold">WhatsApp number<input name="whatsapp" type="tel" inputMode="tel" maxLength={20} placeholder="+9715xxxxxxxx" defaultValue={saved?.whatsapp ?? prefill?.whatsapp ?? ''} className={BOX} />
         <span className="text-sm font-normal text-[#475569]">Shown only to members you connect with.</span>
       </label>
-      <fieldset>
-        <legend className="font-semibold">Looking or hiring</legend>
-        {tick('lookingForWork', 'I am looking for work')}
-        {tick('hiring', 'I am hiring')}
-      </fieldset>
+      {work !== 'looking' && (
+        <fieldset>
+          <legend className="font-semibold">Do you have a job to offer?</legend>
+          {tick('hiring', 'Yes, I am hiring (I can offer a job)')}
+        </fieldset>
+      )}
       <fieldset>
         <legend className="font-semibold">I can help with</legend>
         {NETWORK_HELP.map((h) => tick(h.key, h.label))}
