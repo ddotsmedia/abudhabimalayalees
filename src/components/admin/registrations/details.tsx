@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { CheckBadges, Facts, LABEL, WhatsAppLink, when, type Kind, type Person, type Status, useReload } from './shared';
 
-const did = (action: string, by: string | null) => (action === 'edited' ? (by ? 'Details corrected' : 'Details changed by member') : action === 'told' ? 'Member was told' : action === 'note' ? 'Note' : action === 'message' ? 'WhatsApp message opened' : action.startsWith('invite-') ? 'Invitation opened on WhatsApp' : action === 'pending' ? 'Moved back to Pending' : LABEL[action as Status]);
+const did = (action: string, by: string | null) => (action === 'edited' ? (by ? 'Details corrected' : 'Details changed by member') : action === 'told' ? 'Member was told' : action === 'note' ? 'Note' : action === 'message' ? 'WhatsApp message opened' : action.startsWith('invite-') ? 'Invitation opened on WhatsApp' : action === 'distinct' ? 'Marked as a different person from others with this name' : action === 'pending' ? 'Moved back to Pending' : LABEL[action as Status]);
 
 const EDIT = [['fullName', 'Name', 200], ['whatsappNumber', 'WhatsApp', 20], ['uaeLocation', 'Lives in', 120], ['keralaLocation', 'Kerala', 120], ['profession', 'Job', 150]] as const;
 

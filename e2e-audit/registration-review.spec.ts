@@ -89,6 +89,35 @@ for (const kind of ['group', 'llh'] as const) {
     await page.close();
   });
 
+  test(`duplicates in one place, ${kind}`, async () => {
+    test.setTimeout(150_000);
+    const one = await add(kind, `${TAG} Twin`, 1);
+    const two = await add(kind, `${TAG}  twin`, 2);
+    await add(kind, `${TAG} Pair`, 3);
+    await add(kind, `${TAG} pair`, 4);
+    await sql`update ${sql(table)} set status = 'completed' where id = ${two.id}`;
+    const page = await boss.newPage();
+    page.on('dialog', (d) => d.accept());
+    await page.goto(BASE + path, { waitUntil: 'networkidle' });
+    await expect(page.getByTestId('registration').first()).toBeVisible();
+    await page.getByRole('tab', { name: /^Duplicates/ }).click();
+    await page.getByLabel('Search duplicates').fill(TAG);
+    const groups = page.getByTestId('duplicate-group');
+    await expect(groups).toHaveCount(2); // the approved twin is listed beside the pending one
+    await groups.filter({ hasText: 'Pair' }).getByRole('button', { name: 'They are different people' }).click();
+    await expect(groups).toHaveCount(1);
+    await groups.getByTestId('duplicate-person').last().getByRole('button', { name: 'Keep this one' }).click();
+    await expect(groups).toHaveCount(0);
+    expect([await statusOf(one.id), await statusOf(two.id)]).toEqual(['rejected', 'completed']);
+    // somebody new with a cleared name brings the group back
+    await add(kind, `${TAG} PAIR`, 5);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('tab', { name: /^Duplicates/ }).click();
+    await page.getByLabel('Search duplicates').fill(TAG);
+    await expect(groups.getByTestId('duplicate-person')).toHaveCount(3);
+    await page.close();
+  });
+
   test(`compare, details and charts, ${kind}`, async () => {
     test.setTimeout(150_000);
     const one = await add(kind, `${TAG} Same`, 1);

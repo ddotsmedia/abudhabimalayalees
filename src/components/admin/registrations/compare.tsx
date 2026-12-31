@@ -15,6 +15,7 @@ export function Compare({ kind, id, onClose }: { kind: Kind; id: string; onClose
     onSuccess: ({ count }, { to }) => { toast.success(`${count} moved to ${LABEL[to]}`); reload(); onClose(); },
     onError: () => toast.error('Could not save. Please try again.'),
   });
+  const distinct = trpc.registrationsAdmin.differentPeople.useMutation({ onSettled: reload });
   const people = list.data ?? [];
   const same = (key: 'fullName' | 'whatsappNumber') => people.length > 1 && new Set(people.map((p) => p[key].trim().replace(/\s+/g, ' ').toLowerCase())).size === 1;
   return (
@@ -39,7 +40,7 @@ export function Compare({ kind, id, onClose }: { kind: Kind; id: string; onClose
           ))}
         </div>
         {people.length > 1 && (
-          <Button className="mt-4 min-h-11 self-start" disabled={move.isPending} onClick={() => move.mutate({ kind, to: 'completed', target: { ids: people.map((p) => p.id) } })}>Different people: approve {people.length > 2 ? `all ${people.length}` : 'both'}</Button>
+          <Button className="mt-4 min-h-11 self-start" disabled={move.isPending} onClick={() => { const ids = people.map((p) => p.id); if (!same('whatsappNumber')) distinct.mutate({ kind, ids }); move.mutate({ kind, to: 'completed', target: { ids } }); }}>Different people: approve {people.length > 2 ? `all ${people.length}` : 'both'}</Button>
         )}
       </DialogContent>
     </Dialog>

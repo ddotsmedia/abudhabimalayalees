@@ -43,10 +43,11 @@ for (const [path, table] of [['/admin/adm-group-registrations', 'adm_group_regis
     const chip = (name: string) => page.getByRole('button', { name: new RegExp(`^${name} \\d`) });
     // On the LLH list one more person is marked: the test before this one rejected that membership.
     await expect(chip('Looks right')).toHaveText(/^Looks right [34]$/);
-    await chip('Duplicates').click();
-    await expect(rows).toHaveCount(2);
-    await expect(rows.first()).toContainText('Same name twice');
-    await chip('Everyone').click();
+    await tab('Duplicates').click();
+    await page.getByLabel('Search duplicates').fill(TAG);
+    await expect(page.getByTestId('duplicate-group')).toHaveCount(1);
+    await expect(page.getByTestId('duplicate-person')).toHaveCount(2);
+    await tab('Pending').click();
     await expect(rows).toHaveCount(6);
 
     // one person

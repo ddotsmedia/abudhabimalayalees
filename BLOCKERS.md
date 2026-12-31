@@ -14891,3 +14891,8 @@ Default: only admins and approved members who show their own profile can browse.
 
 ## Picture size rule (2026-12-31)
 - Every picture is stored at 1MB or less, up to 2048px (4096px for 360 tour scenes). Replaces the old 800px cap. Large files are shrunk in the browser (AutoShrinkUploads) and again on the server. PDFs, videos, GIFs and already stored files are not changed.
+
+## Duplicates tab (2026-12-31)
+
+- One tab groups registrations that share a name or WhatsApp number (not rejected). It replaces the "Duplicates" filter chip.
+- "They are different people" logs a `distinct` event; the name group returns if somebody new registers with that name. No database change.
