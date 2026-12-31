@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { AutoShrinkUploads } from '@/components/auto-shrink-uploads';
 import { Playfair_Display, Inter } from 'next/font/google';
 import { TRPCProvider } from '@/lib/trpc/client';
 import { LocaleProvider } from '@/lib/i18n/context';
@@ -92,6 +93,7 @@ export default async function RootLayout({
             <LocaleProvider initialLocale={locale}>
               <SkipToContentLink />
               <SiteNoticeBar />
+              <AutoShrinkUploads />
               {children}
               <WebVitalsReporter />
               <PwaInstallTracker />
