@@ -5,6 +5,7 @@ import type { Metadata } from 'next';
 import { auth } from '@/lib/auth';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
+import { MyBusinessPhotos } from '@/components/business-directory/my-business-photos';
 import { BusinessSocialLinksManager } from '@/components/business-directory/business-social-links-manager';
 import { BusinessCaseStudiesManager } from '@/components/business-directory/business-case-studies-manager';
 import { BusinessAboutManager } from '@/components/business-directory/business-about-manager';
@@ -30,7 +31,7 @@ export default async function BusinessSettingsPage() {
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
           <div>
             <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Business Settings</h1>
-            <p className="mt-1 text-text-secondary">Manage the social media links on your registered businesses.</p>
+            <p className="mt-1 text-text-secondary">Add photos, hours, links and more to your registered businesses.</p>
             <Link href="/business-settings/media" className="inline-flex min-h-11 items-center mt-1 text-sm text-gold hover:underline">
               Manage business media &rarr;
             </Link>
@@ -68,6 +69,12 @@ export default async function BusinessSettingsPage() {
               View analytics (views, inquiries, conversions) &rarr;
             </Link>
           </div>
+          <div>
+            <h2 className="font-heading text-xl font-semibold text-foreground">Cover photo and gallery</h2>
+            <p className="mt-1 text-sm text-text-secondary">Shown on your public listing. Use your own photos.</p>
+          </div>
+          <MyBusinessPhotos />
+
           <BusinessSocialLinksManager />
 
           {/* Business Directory Phase 11.1 task 2/3 -- owner-facing form

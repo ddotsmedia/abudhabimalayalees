@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { trpc } from '@/lib/trpc/client';
 import { BUSINESS_CATEGORY_VALUES, BUSINESS_TYPE_VALUES, UAE_AREA_VALUES } from '@/server/db/schema/enums';
 import { normalizeUaeMobile, MOBILE_ERROR } from '@/lib/uae-phone';
+import { MAX_GALLERY_PHOTOS, photoFile } from '@/lib/photo-file';
 
 const HCAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY;
 const HCaptcha = dynamic(() => import('@hcaptcha/react-hcaptcha'), { ssr: false });
@@ -70,10 +71,15 @@ export default function BusinessRegisterSimpleForm() {
   const [sameNumber, setSameNumber] = useState(true);
   const [logo, setLogo] = useState<File | null>(null);
   const [logoFailed, setLogoFailed] = useState(false);
+  const [cover, setCover] = useState<File | null>(null);
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [photosFailed, setPhotosFailed] = useState(false);
   const [checkName, setCheckName] = useState('');
   const [restored, setRestored] = useState(false);
   const register = trpc.businesses.registerBusiness.useMutation();
   const uploadLogo = trpc.businesses.uploadLogo.useMutation();
+  const uploadCover = trpc.profile.uploadCoverImage.useMutation();
+  const addPhoto = trpc.businesses.addPhoto.useMutation();
   const utils = trpc.useUtils();
   const nameCheck = trpc.businesses.checkNameAvailability.useQuery({ name: checkName }, { enabled: checkName.length > 1 });
 
@@ -156,6 +162,10 @@ export default function BusinessRegisterSimpleForm() {
           await uploadLogo.mutateAsync({ businessId: created.id, logoAltText: `${name.trim()} logo`, file: { filename: logo.name.slice(-200), contentType: logo.type as (typeof LOGO_TYPES)[number], dataBase64: await toBase64(logo) } });
         } catch { setLogoFailed(true); }
       }
+      try {
+        if (cover) await uploadCover.mutateAsync({ target: 'business', businessId: created.id, file: await photoFile(cover) });
+        for (const p of photos.slice(0, MAX_GALLERY_PHOTOS)) await addPhoto.mutateAsync({ businessId: created.id, file: await photoFile(p) });
+      } catch { setPhotosFailed(true); }
       try { localStorage.removeItem(DRAFT_KEY); } catch { /* storage unavailable */ }
       void utils.businesses.getMyBusinesses.invalidate();
       setDone(true);
@@ -172,6 +182,7 @@ export default function BusinessRegisterSimpleForm() {
         <h2 className="text-xl font-semibold">Thank you — your business was submitted</h2>
         <p className="mt-2 text-text-secondary">Our team will review it shortly. It appears in the directory once approved.</p>
         {logoFailed && <p className="mt-2 text-sm text-red-600">The logo could not be uploaded. You can add it later in Business settings.</p>}
+        {photosFailed && <p className="mt-2 text-sm text-red-600">Some photos could not be uploaded. You can add them in Business settings.</p>}
         <div className="mt-4 flex flex-wrap justify-center gap-4">
           <Link href="/business-settings" className="inline-flex min-h-11 items-center underline">Add photos and more details</Link>
           <Link href="/business-directory" className="inline-flex min-h-11 items-center underline">Back to the directory</Link>
@@ -230,6 +241,13 @@ export default function BusinessRegisterSimpleForm() {
         <input {...aria('br-logo', errors.logo)} type="file" accept={LOGO_TYPES.join(',')} onChange={(e) => setLogo(e.target.files?.[0] ?? null)} className={input} />,
         'JPG, PNG or WebP, up to 2 MB.')}
 
+      {field('br-cover', 'Cover photo (optional)', undefined,
+        <input id="br-cover" type="file" accept="image/*" onChange={(e) => setCover(e.target.files?.[0] ?? null)} className={input} />,
+        'A wide picture of your shop or work, shown at the top of your listing.')}
+      {field('br-photos', 'More photos (optional)', undefined,
+        <input id="br-photos" type="file" accept="image/*" multiple onChange={(e) => setPhotos(Array.from(e.target.files ?? []))} className={input} />,
+        `Up to ${MAX_GALLERY_PHOTOS} photos.`)}
+
       <div className="flex flex-col gap-1.5">
         <label className="flex min-h-11 items-start gap-3 text-sm">
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} aria-invalid={!!errors.consent} aria-describedby={errors.consent ? 'br-consent-err' : undefined} className="mt-0.5 size-5 shrink-0" />
@@ -240,7 +258,7 @@ export default function BusinessRegisterSimpleForm() {
 
       {HCAPTCHA_SITE_KEY && <HCaptcha key={captchaKey} sitekey={HCAPTCHA_SITE_KEY} onVerify={setCaptchaToken} onExpire={() => setCaptchaToken(null)} />}
       {errors.form && <p role="alert" className={errCls}>{errors.form}</p>}
-      <button type="submit" disabled={register.isPending || uploadLogo.isPending} className="min-h-11 rounded-lg bg-foreground px-4 py-2 font-medium text-background disabled:opacity-60">{register.isPending ? 'Submitting…' : 'Submit for review'}</button>
+      <button type="submit" disabled={register.isPending || uploadLogo.isPending || uploadCover.isPending || addPhoto.isPending} className="min-h-11 rounded-lg bg-foreground px-4 py-2 font-medium text-background disabled:opacity-60">{register.isPending ? 'Submitting…' : 'Submit for review'}</button>
     </form>
   );
 }

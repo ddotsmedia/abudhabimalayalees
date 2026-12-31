@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, ne, or, sql } from 'drizzle-orm';
+import { MAX_GALLERY_PHOTOS } from '@/lib/photo-file';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
 import { businesses, businessDocuments, businessLocations, businessOwners, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites, businessCategories, businessRegistrationDrafts, businessAttributeBadges, reviewHelpfulVotes, businessProfileViews, type LegalAgreements } from '@/server/db/schema';
@@ -1557,6 +1558,26 @@ export const businessesRouter = createTRPCRouter({
   // cover-image pattern — logo has no member-side equivalent, so the
   // member/business `target` union there would be pure unused surface
   // area here.
+  addPhoto: protectedProcedure.input(z.object({ businessId: z.string().uuid(), file: businessImageInputSchema })).mutation(async ({ ctx, input }) => {
+    const [business] = await ctx.db.select({ ownerId: businesses.ownerId, gallery: businesses.gallery }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+    if (business.ownerId !== ctx.userId && ctx.session.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+    if ((business.gallery?.length ?? 0) >= MAX_GALLERY_PHOTOS) throw new TRPCError({ code: 'BAD_REQUEST', message: `A business can have up to ${MAX_GALLERY_PHOTOS} photos.` });
+    const url = await uploadBusinessContentImage(input.file, 'gallery');
+    await ctx.db.update(businesses).set({ gallery: sql`coalesce(${businesses.gallery}, '[]'::jsonb) || ${JSON.stringify([url])}::jsonb`, updatedAt: new Date() }).where(eq(businesses.id, input.businessId));
+    return { url };
+  }),
+
+  removePhoto: protectedProcedure.input(z.object({ businessId: z.string().uuid(), url: z.string().max(500) })).mutation(async ({ ctx, input }) => {
+    const [business] = await ctx.db.select({ ownerId: businesses.ownerId, gallery: businesses.gallery }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+    if (business.ownerId !== ctx.userId && ctx.session.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+    if (!business.gallery?.includes(input.url)) throw new TRPCError({ code: 'NOT_FOUND', message: 'Photo not found' });
+    await ctx.db.update(businesses).set({ gallery: business.gallery.filter((u) => u !== input.url), updatedAt: new Date() }).where(eq(businesses.id, input.businessId));
+    await deleteStoredFile(input.url);
+    return { removed: true };
+  }),
+
   uploadLogo: protectedProcedure
     .input(
       z.object({

@@ -235,7 +235,7 @@ export const profileRouter = createTRPCRouter({
       // request, a real bug caught during this phase's own live
       // verification (see BLOCKERS.md).
       const memberId = input.target === 'member' ? await resolveOwnMemberId(ctx.db, ctx.userId) : null;
-      if (input.target === 'business') await assertOwnsBusiness(ctx.db, input.businessId, ctx.userId);
+      if (input.target === 'business' && ctx.session.user.role !== 'admin') await assertOwnsBusiness(ctx.db, input.businessId, ctx.userId);
 
       const buffer = Buffer.from(input.file.dataBase64, 'base64');
       if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Cover photo is empty' });
@@ -281,7 +281,7 @@ export const profileRouter = createTRPCRouter({
       return result;
     }
 
-    await assertOwnsBusiness(ctx.db, input.businessId, ctx.userId);
+    if (ctx.session.user.role !== 'admin') await assertOwnsBusiness(ctx.db, input.businessId, ctx.userId);
     const [existing] = await ctx.db.select({ coverImageUrl: businesses.coverImageUrl }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
     const [result] = await ctx.db
       .update(businesses)

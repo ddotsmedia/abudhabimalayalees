@@ -1,3 +1,4 @@
+import { socialLinks } from '@/server/db/schema/social-links';
 import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { businesses, businessCategories, businessReviews } from '@/server/db/schema';
@@ -105,7 +106,7 @@ export async function getBusinessProfile(id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const [b] = await db.select().from(businesses).where(and(eq(businesses.id, id), published)).limit(1);
   if (!b) return null;
-  const [[agg], similar] = await Promise.all([
+  const [[agg], similar, social] = await Promise.all([
     db
       .select({ n: count(), avg: sql<number | null>`avg(${businessReviews.rating})`, r5: sql<number>`count(*) filter (where ${businessReviews.rating} = 5)`, r4: sql<number>`count(*) filter (where ${businessReviews.rating} = 4)`, r3: sql<number>`count(*) filter (where ${businessReviews.rating} = 3)`, r2: sql<number>`count(*) filter (where ${businessReviews.rating} = 2)`, r1: sql<number>`count(*) filter (where ${businessReviews.rating} = 1)` })
       .from(businessReviews)
@@ -116,11 +117,12 @@ export async function getBusinessProfile(id: string) {
       .where(and(published, ne(businesses.id, id), b.categoryId ? eq(businesses.categoryId, b.categoryId) : sql`${businesses.category} = ${b.category}`))
       .orderBy(desc(businesses.createdAt))
       .limit(20),
+    db.select().from(socialLinks).where(eq(socialLinks.businessId, id)),
   ]);
 
   // nearest first when both have coordinates, otherwise newest
   const dist = (s: { latitude: number | null; longitude: number | null }) =>
     b.latitude != null && b.longitude != null && s.latitude != null && s.longitude != null ? Math.hypot(s.latitude - b.latitude, s.longitude - b.longitude) : Infinity;
   const nearest = [...similar].sort((x, y) => dist(x) - dist(y)).slice(0, 4);
-  return { b, agg: { n: agg.n, avg: agg.avg == null ? null : Number(agg.avg), bars: [Number(agg.r5), Number(agg.r4), Number(agg.r3), Number(agg.r2), Number(agg.r1)] }, similar: nearest };
+  return { b, agg: { n: agg.n, avg: agg.avg == null ? null : Number(agg.avg), bars: [Number(agg.r5), Number(agg.r4), Number(agg.r3), Number(agg.r2), Number(agg.r1)] }, similar: nearest, social };
 }
