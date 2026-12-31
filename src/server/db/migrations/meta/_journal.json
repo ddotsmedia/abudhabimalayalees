@@ -876,6 +876,13 @@
       "when": 1798663335448,
       "tag": "0124_colorful_zuras",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1798717575380,
+      "tag": "0125_panoramic_agent_brand",
+      "breakpoints": true
     }
   ]
 }

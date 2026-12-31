@@ -5,6 +5,7 @@ import { adminProcedure, createTRPCRouter, protectedProcedure } from '@/server/t
 import type { db as Db } from '@/server/db';
 import { admGroupRegistrations, events, networkBlocks, networkConnections as links, networkPosts as posts, networkProfiles as profiles, networkReports, networkRsvps, networkSaves, networkViews } from '@/server/db/schema';
 import type { ProfileChanges } from '@/server/db/schema/network';
+import { WORK_KEYS, workStatus } from '@/lib/work-status';
 import { NETWORK_AREAS, NETWORK_DISTRICTS, NETWORK_EXPERIENCE, NETWORK_INDUSTRIES, NETWORK_LANGUAGES } from '@/lib/network-options';
 import { blockedWith, canBrowse, isListed } from '@/lib/network';
 import { hasContact } from '@/lib/network-contact';
@@ -29,6 +30,7 @@ const input = z.object({
   /** A new square photo as base64, or null to remove the old one. Left out: no change. */
   photo: z.string().max(1_500_000).nullable().optional(),
   industry: z.enum(NETWORK_INDUSTRIES), area: z.enum(NETWORK_AREAS), experience: z.enum(NETWORK_EXPERIENCE),
+  workStatus: z.enum(['', ...WORK_KEYS]).default(''),
   lookingForWork: flag, hiring: flag, visible: flag,
   helpCv: flag, helpMentoring: flag, helpCareer: flag, helpInterview: flag, helpReferral: flag, helpBusiness: flag, helpNewcomer: flag, helpVisa: flag,
   weeklyEmail: flag,
@@ -79,7 +81,9 @@ export const networkRouter = createTRPCRouter({
     return { ok: true };
   }),
 
-  save: protectedProcedure.input(input).mutation(async ({ ctx, input: { photo, whatsapp, ...v } }) => {
+  save: protectedProcedure.input(input).mutation(async ({ ctx, input: { photo, whatsapp, ...sent } }) => {
+    // The work answer, when given, decides "Open to work". Somebody without a job is not offering one.
+    const v = { ...sent, lookingForWork: workStatus(sent.workStatus)?.looking ?? sent.lookingForWork, hiring: sent.workStatus !== 'looking' && sent.hiring };
     if (CHECKED.some((k) => hasContact(v[k]))) throw no('Please remove phone numbers, email addresses and web addresses.');
     const number = whatsapp ? normalizeUaeMobile(whatsapp) : null;
     if (whatsapp && !number) throw no('Write the WhatsApp number as +9715xxxxxxxx.');
