@@ -9,6 +9,7 @@ import { editCardOnly, editMember } from '@/server/member-edit';
 import { notifyRejected, rejectionMessage } from '@/server/rejection';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { parseMemberNo } from '@/lib/member-number';
+import { groupDuplicates, type DuplicatePerson } from '@/lib/duplicate-groups';
 import { AREA_NAMES, DISTRICT_NAMES, areaPattern, districtPattern, tallyAreas, tallyDistricts, tallyJobs } from '@/lib/registration-tally';
 
 // The waiting list and the other lists for both registrations: group members and the LLH card.
@@ -60,7 +61,9 @@ function checks(k: Kind) {
   const name = cleanName(k);
   const inUse = sql`${table.status}::text <> 'rejected'`;
   // The same name, or the same WhatsApp number, on more than one registration that is not rejected.
-  const sameName = sql<boolean>`(${name} in (select ${name} from ${table} where ${inUse} group by 1 having count(*) > 1))`;
+  // A name an admin has marked "different people" is left alone, until somebody new registers with it.
+  const unchecked = sql`not exists (select 1 from registration_events e where e.kind = ${k} and e.registration_id = ${col(k, 'id')} and e.action = 'distinct')`;
+  const sameName = sql<boolean>`(${name} in (select ${name} from ${table} where ${inUse} group by 1 having count(*) > 1 and bool_or(${unchecked})))`;
   const samePhone = sql<boolean>`(${table.whatsappNumber} in (select ${table.whatsappNumber} from ${table} where ${inUse} group by 1 having count(*) > 1))`;
   const badName = sql`(${name} !~ '[^ .]{2,}.* .*[^ .]' or ${name} ~ '[0-9@<>]')`;
   const badPhone = sql`(${table.whatsappNumber} !~ '^[+]9715[0-9]{8}$')`;
@@ -209,6 +212,22 @@ export const registrationsAdminRouter = createTRPCRouter({
     const [me] = await ctx.db.select({ name: sql<string>`${cleanName(k)}`, phone: table.whatsappNumber }).from(table).where(eq(table.id, id)).limit(1);
     if (!me) throw new TRPCError({ code: 'NOT_FOUND', message: 'Registration not found' });
     return people(ctx.db, k, { where: and(ne(table.status, 'rejected'), or(sql`${cleanName(k)} = ${me.name}`, eq(table.whatsappNumber, me.phone))), oldestFirst: true, limit: 12 });
+  }),
+
+  /** Every possible duplicate in one place: the same name or WhatsApp number, whichever list they are in. */
+  duplicateGroups: adminProcedure.input(z.object({ kind })).query(async ({ ctx, input: { kind: k } }) => {
+    const { table, at } = TABLES[k];
+    const own = { id: table.id, fullName: table.fullName, whatsappNumber: table.whatsappNumber, uaeLocation: table.uaeLocation, keralaLocation: table.keralaLocation, status: table.status, at, memberNo: sql<number | null>`${admGroupRegistrations.memberNo}`, profession: sql<string | null>`${admGroupRegistrations.profession}`, hasAccount: sql<boolean>`${admGroupRegistrations.userId} is not null` };
+    const where = and(ne(table.status, 'rejected'), checks(k).repeated);
+    const query = k === 'group' ? ctx.db.select(own).from(admGroupRegistrations) : ctx.db.select(own).from(llhRegistrations).leftJoin(admGroupRegistrations, eq(admGroupRegistrations.id, llhRegistrations.groupRegistrationId));
+    const rows = await query.where(where).orderBy(asc(at), asc(table.id)).limit(MAX_IDS);
+    return groupDuplicates(rows as DuplicatePerson[]);
+  }),
+
+  /** The admin looked: these share a name but are not the same person. Nothing else about them changes. */
+  differentPeople: adminProcedure.input(z.object({ kind, ids: z.array(z.string().uuid()).min(2).max(MAX_IDS) })).mutation(async ({ ctx, input }) => {
+    await ctx.db.insert(registrationEvents).values(input.ids.map((id) => ({ kind: input.kind, registrationId: id, action: 'distinct', adminId: ctx.userId })));
+    return { ok: true };
   }),
 
   /** Everything known about one person: both registrations, the website account, and what admins did. */

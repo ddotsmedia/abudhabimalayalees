@@ -16,16 +16,16 @@ import { CheckBadges, LABEL, PANEL, PhoneNumber, RejectReasons, TABS, WhatsAppLi
 import { QuickReview } from './registrations/quick-review';
 import { MessageList } from './registrations/message-list';
 import { Compare } from './registrations/compare';
+import { Duplicates } from './registrations/duplicates';
 import { Details } from './registrations/details';
 import { AdvancedSearch, CHIP_LABEL, chipText, type Advanced } from './registrations/advanced-search';
 import { Progress } from './registrations/progress';
 
-type Check = '' | 'ok' | 'look' | 'repeated';
-const CHECKS: { key: Check; count: 'all' | 'ok' | 'look' | 'repeated'; label: string }[] = [
+type Check = '' | 'ok' | 'look';
+const CHECKS: { key: Check; count: 'all' | 'ok' | 'look'; label: string }[] = [
   { key: '', count: 'all', label: 'Everyone' },
   { key: 'ok', count: 'ok', label: 'Looks right' },
   { key: 'look', count: 'look', label: 'Needs a look' },
-  { key: 'repeated', count: 'repeated', label: 'Duplicates' },
 ];
 type Open = { what: 'details' | 'compare'; id: string } | { what: 'reject'; ids: string[] } | { what: 'review' | 'message' } | null;
 const SELECT = 'h-11 rounded-lg border border-border bg-card px-3 text-sm';
@@ -40,6 +40,7 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
   const [panel, setPanel] = useState(false);
   const [check, setCheck] = useState<Check>('');
   const [open, setOpen] = useState<Open>(null);
+  const [duplicates, setDuplicates] = useState(false);
   const [oldestFirst, setOldestFirst] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<25 | 50 | 100>(50);
@@ -64,6 +65,7 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
   const used = Object.keys(advanced) as (keyof Advanced)[];
   const list = trpc.registrationsAdmin.list.useQuery({ kind, status: tab, page, pageSize, oldestFirst, ...filters }, { placeholderData: keepPreviousData });
   const data = list.data;
+  const groups = trpc.registrationsAdmin.duplicateGroups.useQuery({ kind });
   const refresh = () => {
     setChosen(new Set());
     reload();
@@ -114,21 +116,27 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
 
       <Progress kind={kind} />
 
-      <div role="tablist" aria-label="Registration lists" className="mt-6 flex gap-1 overflow-x-auto border-b border-border">
+      <div role="tablist" aria-label="Registration lists" className="mt-6 flex flex-wrap gap-1 border-b border-border">
         {TABS.map((t) => (
           <button
             key={t.key}
             type="button"
             role="tab"
-            aria-selected={tab === t.key}
-            onClick={() => { setTab(t.key); if (t.key === 'completed' || t.key === 'rejected') setCheck(''); restart(); }}
-            className={`flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-sm font-semibold ${tab === t.key ? 'border-[#1f4fd8] text-[#1f4fd8]' : 'border-transparent text-text-secondary hover:text-foreground'}`}
+            aria-selected={!duplicates && tab === t.key}
+            onClick={() => { setDuplicates(false); setTab(t.key); if (t.key === 'completed' || t.key === 'rejected') setCheck(''); restart(); }}
+            className={`flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-sm font-semibold ${!duplicates && tab === t.key ? 'border-[#1f4fd8] text-[#1f4fd8]' : 'border-transparent text-text-secondary hover:text-foreground'}`}
           >
             {t.label}
-            <span className={`rounded-full px-2 py-0.5 text-xs ${tab === t.key ? 'bg-[#e6eeff]' : 'bg-muted'}`}>{data?.counts[t.key] ?? '–'}</span>
+            <span className={`rounded-full px-2 py-0.5 text-xs ${!duplicates && tab === t.key ? 'bg-[#e6eeff]' : 'bg-muted'}`}>{data?.counts[t.key] ?? '–'}</span>
           </button>
         ))}
+        <button type="button" role="tab" aria-selected={duplicates} onClick={() => { setDuplicates(true); setChosen(new Set()); }} className={`flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-sm font-semibold ${duplicates ? 'border-[#1f4fd8] text-[#1f4fd8]' : 'border-transparent text-text-secondary hover:text-foreground'}`}>
+          Duplicates
+          <span className={`rounded-full px-2 py-0.5 text-xs ${groups.data?.length ? 'bg-[#fff0dc] text-[#8a4b00]' : 'bg-muted'}`}>{groups.data?.length ?? '–'}</span>
+        </button>
       </div>
+
+      {duplicates ? <Duplicates kind={kind} groups={groups.data} failed={!!groups.error} onDetails={(id) => setOpen({ what: 'details', id })} /> : <>
 
       <div className="mt-4 flex flex-wrap gap-3">
         <div className="relative w-full sm:w-96">
@@ -279,6 +287,8 @@ export function RegistrationsManager({ kind }: { kind: Kind }) {
           </label>
         </div>
       )}
+
+      </>}
 
       {open?.what === 'review' && <QuickReview kind={kind} filters={filters} total={data?.total ?? 0} onClose={() => { setOpen(null); restart(); }} />}
       {open?.what === 'message' && <MessageList kind={kind} status={tab === 'rejected' ? 'rejected' : 'completed'} total={toMessage.data?.total ?? 0} onClose={() => setOpen(null)} />}
