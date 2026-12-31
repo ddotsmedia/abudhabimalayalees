@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { toast } from 'sonner';
 import { authClient } from '@/lib/auth-client';
+import { trpc } from '@/lib/trpc/client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -41,6 +43,10 @@ export function SecurityMfaCard() {
   const [isBusy, setIsBusy] = useState(false);
   const stepContainerRef = useRef<HTMLDivElement>(null);
   const isFirstRender = useRef(true);
+  const forget = trpc.auth.forgetTrustedDevices.useMutation({
+    onSuccess: () => toast.success('Done. Every device will ask for the code again.'),
+    onError: () => toast.error('Could not do that. Please try again.'),
+  });
 
   // Registration Phase 8.2 — this is a multi-step wizard rendered as one
   // big conditional block with no page navigation between steps; without
@@ -146,7 +152,7 @@ export function SecurityMfaCard() {
         <CardTitle className="font-heading text-lg">Two-step sign-in</CardTitle>
         <CardDescription>
           {mfaEnabled
-            ? 'Enabled — an authenticator app code is required every time you sign in.'
+            ? 'Enabled — an authenticator app code is required when you sign in, except on devices you chose to trust.'
             : 'Scan a QR code with an authenticator app, such as Google Authenticator. After that, signing in needs your password and a code from the app.'}
         </CardDescription>
       </CardHeader>
@@ -162,6 +168,9 @@ export function SecurityMfaCard() {
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={() => setStep('regenerate-password')}>
                 Regenerate backup codes
+              </Button>
+              <Button variant="outline" disabled={forget.isPending} onClick={() => forget.mutate()}>
+                Forget trusted devices
               </Button>
               <Button variant="destructive" onClick={() => setStep('disable-password')}>
                 Disable MFA

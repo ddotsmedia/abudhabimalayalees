@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { AutoShrinkUploads } from '@/components/auto-shrink-uploads';
+import { Toaster } from 'sonner';
 import { Playfair_Display, Inter } from 'next/font/google';
 import { TRPCProvider } from '@/lib/trpc/client';
 import { LocaleProvider } from '@/lib/i18n/context';
@@ -94,6 +95,7 @@ export default async function RootLayout({
               <SkipToContentLink />
               <SiteNoticeBar />
               <AutoShrinkUploads />
+              <Toaster position="top-center" richColors />
               {children}
               <WebVitalsReporter />
               <PwaInstallTracker />

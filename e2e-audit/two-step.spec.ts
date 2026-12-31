@@ -37,8 +37,27 @@ test('two-step sign-in is set up by QR code and then asked for at login', async 
   await p2.getByRole('button', { name: 'Sign in', exact: true }).click();
   await p2.waitForURL('**/login/2fa', { timeout: 60_000 });
   await p2.locator('input').first().fill(totp(secret));
+  await p2.getByLabel(/Trust this device/).check();
   await p2.locator('form button[type=submit]').first().click();
   await p2.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 60_000 });
+
+  // A trusted device is not asked again, until the member says to forget trusted devices.
+  const signInAgain = async () => {
+    await fresh.clearCookies({ name: /session/ });
+    await p2.goto(`${BASE}/login`, { waitUntil: 'networkidle' });
+    await p2.locator('input[type=email]').fill(u.email);
+    await p2.locator('input[type=password]').fill(u.password);
+    await p2.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await p2.waitForURL((url) => url.pathname !== '/login', { timeout: 60_000 });
+    return new URL(p2.url()).pathname;
+  };
+  await flushRateLimits();
+  expect(await signInAgain()).not.toBe('/login/2fa');
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'Forget trusted devices' }).click();
+  await expect(page.getByText('Every device will ask for the code again.')).toBeVisible();
+  await flushRateLimits();
+  expect(await signInAgain()).toBe('/login/2fa');
   await ctx.close();
   await fresh.close();
 });

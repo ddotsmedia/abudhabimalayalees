@@ -14901,3 +14901,8 @@ Default: only admins and approved members who show their own profile can browse.
 
 - Optional "Your work now" choice; when filled it decides "Open to work". "Searching for a job" hides and clears "I am hiring".
 - The group registration form is unchanged.
+
+## Trusted device and messages (2027-01-01)
+
+- 2FA screen: optional "Trust this device for 30 days" (Better Auth trustDevice, off by default). Account security can forget all trusted devices.
+- The message box (Toaster) moved from the admin layout to the root layout; public pages had none, so their confirmations never showed.

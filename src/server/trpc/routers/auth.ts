@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
+import { and, eq, like } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { APIError } from 'better-auth/api';
 import { createTRPCRouter, protectedProcedure, publicProcedure } from '@/server/trpc/trpc';
 import { auth } from '@/lib/auth';
-import { user, members } from '@/server/db/schema';
+import { user, members, verification } from '@/server/db/schema';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { isWhatsAppConfigured } from '@/lib/whatsapp';
 import { isSmsConfigured } from '@/lib/sms';
@@ -27,6 +27,12 @@ const PARSE_RESUME_WINDOW_SECONDS = 60 * 60;
 const MAX_RESUME_BYTES = 8 * 1024 * 1024;
 
 export const authRouter = createTRPCRouter({
+  /** After a lost phone or a shared computer: every device asks for the code again. */
+  forgetTrustedDevices: protectedProcedure.mutation(async ({ ctx }) => {
+    await ctx.db.delete(verification).where(and(eq(verification.value, ctx.userId), like(verification.identifier, 'trust-device-%')));
+    return { ok: true };
+  }),
+
   // Thin wrapper around Better Auth's `phone-number` plugin rather than a
   // direct client call to its own endpoint (Registration Phase 1.3): the
   // plugin's built-in rate limit is a flat 10/60s across all its routes

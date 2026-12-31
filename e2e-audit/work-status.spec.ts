@@ -18,7 +18,7 @@ test('the work answer decides "Open to work", and a job seeker is not offered "I
   await expect(hiring).toHaveCount(0);
   expect(await hasHorizontalOverflow(page)).toBeFalsy();
   await page.getByRole('button', { name: 'Send for approval' }).click();
-  await expect(page.getByText('Waiting for our check')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Sent. Our team will check it.')).toBeVisible({ timeout: 30_000 });
   const [row] = await sql`select work_status, looking_for_work, hiring from network_profiles where display_name = 'Work Tester' order by updated_at desc limit 1`;
   expect(row).toMatchObject({ work_status: 'looking', looking_for_work: true, hiring: false });
   await sql`delete from network_profiles where display_name = 'Work Tester'`;

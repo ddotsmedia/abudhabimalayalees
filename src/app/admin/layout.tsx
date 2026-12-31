@@ -2,7 +2,6 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { Toaster } from 'sonner';
 import { auth } from '@/lib/auth';
 import { AdminSidebar, AdminTopbar } from '@/components/admin/admin-sidebar';
 import { AdminCommandPalette } from '@/components/admin/command-palette';
@@ -60,7 +59,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           layout, same pattern as every other client-in-server-tree
           component elsewhere in this app. */}
       <AdminCommandPalette />
-      <Toaster position="top-right" richColors />
       <AdminLiveSync />
     </div>
   );
