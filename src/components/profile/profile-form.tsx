@@ -265,7 +265,7 @@ function ProfileFormFields({
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="keralaDistrict">Kerala district</Label>
+          <Label htmlFor="keralaDistrict">Home place, state and country</Label>
           <Input id="keralaDistrict" value={keralaDistrict} onChange={(e) => setKeralaDistrict(e.target.value)} />
         </div>
         <div className="flex flex-col gap-1.5">

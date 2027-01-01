@@ -12,8 +12,8 @@ test.beforeAll(async () => { api = await pwRequest.newContext(); await flushRate
 type Form = { flow: string; path: string; login?: boolean; personalData: boolean; submit?: RegExp };
 const FORMS: Form[] = [
   { flow: 'register', path: '/register', personalData: true, submit: /create account|register|join|sign up/i },
-  { flow: 'adm-group', path: '/adm-group-registration', personalData: true, submit: /^രജിസ്റ്റർ ചെയ്ത്/ },
-  { flow: 'llh-card', path: '/adm-llh-privilege-card', personalData: true, submit: /^അപേക്ഷ അയയ്ക്കുക$/ },
+  { flow: 'adm-group', path: '/adm-group-registration', personalData: true, submit: /^Register and get/ },
+  { flow: 'llh-card', path: '/adm-llh-privilege-card', personalData: true, submit: /^Send application$/ },
   { flow: 'business-register', path: '/business-register', login: true, personalData: true, submit: /register|submit|list/i },
   { flow: 'job-posting', path: '/jobs/new', login: true, personalData: true, submit: /preview|post|publish|submit/i },
   { flow: 'classifieds', path: '/classifieds/new', login: true, personalData: true, submit: /post|publish|submit/i },
@@ -71,7 +71,7 @@ for (const f of FORMS) {
 }
 
 test.describe('register (account + member profile)', () => {
-  const mobile = (p: string) => ({ name: 'Audit Member', mobile: p, uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'professional', profession: 'Engineer', consent: true });
+  const mobile = (p: string) => ({ name: 'Audit Member', mobile: p, uaeArea: 'Musaffah', homeCountry: 'India', homeState: 'Kerala', homePlace: 'Kollam', memberType: 'professional', profession: 'Engineer', consent: true });
   test('register :: k :: consent checkbox links /privacy; no Emirates ID', async ({ page }) => {
     await page.goto(BASE + '/register', { waitUntil: 'networkidle' });
     expect(await page.locator('a[href="/privacy"]').count()).toBeGreaterThan(0);

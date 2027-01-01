@@ -60,7 +60,7 @@ test('the group form finishes by itself when the site restarts for a moment', as
   await page.route('**/api/trpc/admGroupRegistrations.create**', (route) => (failures++ < 2 ? (failures === 1 ? route.abort() : route.fulfill({ status: 502, contentType: 'text/html', body: '<html>Bad gateway</html>' })) : route.continue()));
   await page.goto(`${BASE}/adm-group-registration`, { waitUntil: 'networkidle' });
   const inputs = page.locator('form input:not([type=checkbox])');
-  const values = [uniq('Restart Person'), `050${Math.floor(1_000_000 + Math.random() * 8_999_999)}`, 'Musaffah', 'Kollam', 'Kollam', 'Nurse'];
+  const values = [uniq('Restart Person'), `050${Math.floor(1_000_000 + Math.random() * 8_999_999)}`, 'Musaffah', 'India', 'Kerala', 'Kollam', 'Nurse'];
   for (let i = 0; i < (await inputs.count()); i++) await inputs.nth(i).fill(values[i]);
   await page.getByRole('checkbox').check();
   await page.locator('form button[type=submit]').click();

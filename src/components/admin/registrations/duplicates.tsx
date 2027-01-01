@@ -54,7 +54,7 @@ export function Duplicates({ kind, groups, failed, onDetails }: { kind: Kind; gr
                     <span className="font-semibold text-[#1f4fd8]">{p.memberNo ? formatMemberNo(p.memberNo) : 'No member number'} · {LABEL[p.status]}</span>
                     <button type="button" onClick={() => onDetails(p.id)} className="min-h-11 text-left font-medium break-words text-foreground underline underline-offset-4">{p.fullName}</button>
                     <PhoneNumber value={p.whatsappNumber} />
-                    <span className="text-xs break-words">{p.profession ? `${p.profession} · ` : ''}UAE: {p.uaeLocation} · Kerala: {p.keralaLocation}</span>
+                    <span className="text-xs break-words">{p.profession ? `${p.profession} · ` : ''}UAE: {p.uaeLocation} · Home: {p.keralaLocation}</span>
                     <span className="text-xs">Registered {when.format(new Date(p.at))} · Website account: {p.hasAccount ? 'Yes' : 'No'}</span>
                     <Button variant="outline" className="mt-2 min-h-11" disabled={busy} onClick={() => { const others = g.people.filter((o) => o.id !== p.id); if (confirm(`Keep ${p.memberNo ? formatMemberNo(p.memberNo) : p.fullName} and reject the other ${others.length}?`)) move.mutate({ kind, to: 'rejected', reason: 'Duplicate', target: { ids: others.map((o) => o.id) } }); }}>Keep this one</Button>
                   </li>

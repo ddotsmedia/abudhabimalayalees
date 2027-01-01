@@ -5,8 +5,8 @@ import type { db as Db } from '@/server/db';
 import { rejectionMessage } from '@/server/rejection';
 import { admGroupRegistrations, llhRegistrations, registrationEvents } from '@/server/db/schema';
 
-export type Changes = Partial<Record<'fullName' | 'whatsappNumber' | 'uaeLocation' | 'keralaLocation' | 'profession', string>>;
-const LABELS = { fullName: 'Name', whatsappNumber: 'WhatsApp', uaeLocation: 'Lives in', keralaLocation: 'Kerala', profession: 'Job' } as const;
+export type Changes = Partial<Record<'fullName' | 'whatsappNumber' | 'uaeLocation' | 'keralaLocation' | 'profession' | 'homeCountry' | 'homeState', string>>;
+const LABELS = { fullName: 'Name', whatsappNumber: 'WhatsApp', uaeLocation: 'Lives in', keralaLocation: 'Home', homeCountry: 'Home country', homeState: 'Home state', profession: 'Job' } as const;
 
 const sign = (id: string) => {
   const secret = process.env.BETTER_AUTH_SECRET;
@@ -54,13 +54,13 @@ export async function editMember(db: typeof Db, id: string, changes: Changes, ad
       if (member || sameNumber.some((c) => !cards.some((own) => own.id === c.id))) throw phoneTaken();
     }
 
-    const recheck = !adminId && !!(diff.fullName || diff.whatsappNumber);
+    const recheck = !adminId && !!(diff.fullName || diff.whatsappNumber || diff.homeCountry || diff.homeState);
     const status = (now: typeof row.status, note: string | null) => (!adminId && (now === 'rejected' ? note : recheck) ? ('pending' as const) : now);
     await tx.update(admGroupRegistrations).set({ ...diff, status: status(row.status, told) }).where(eq(admGroupRegistrations.id, id));
     await tx.insert(registrationEvents).values({ kind: 'group', registrationId: id, action: 'edited', text: describe(row, diff), adminId });
 
     for (const card of cards) {
-      const onCard = changed(card, { ...diff, profession: undefined });
+      const onCard = changed(card, { ...diff, profession: undefined, homeCountry: undefined, homeState: undefined });
       if (Object.keys(onCard).length === 0) continue;
       await tx.update(llhRegistrations).set({ ...onCard, status: status(card.status, card.told), updatedAt: new Date() }).where(eq(llhRegistrations.id, card.id));
       await tx.insert(registrationEvents).values({ kind: 'llh', registrationId: card.id, action: 'edited', text: describe(card, onCard), adminId });
@@ -75,7 +75,7 @@ export async function editCardOnly(db: typeof Db, id: string, changes: Changes, 
     if (changes.whatsappNumber) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'llh-card:' + changes.whatsappNumber}))`);
     const [row] = await tx.select().from(llhRegistrations).where(eq(llhRegistrations.id, id)).for('update');
     if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Registration not found' });
-    const diff = changed(row, { ...changes, profession: undefined });
+    const diff = changed(row, { ...changes, profession: undefined, homeCountry: undefined, homeState: undefined });
     if (Object.keys(diff).length === 0) return { changed: false };
     if (diff.whatsappNumber) {
       const [other] = await tx.select({ id: llhRegistrations.id }).from(llhRegistrations).where(and(eq(llhRegistrations.whatsappNumber, diff.whatsappNumber), ne(llhRegistrations.id, id))).limit(1);

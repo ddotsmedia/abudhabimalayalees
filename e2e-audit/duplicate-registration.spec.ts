@@ -3,7 +3,7 @@ import { BASE, createUser, fakeIp, flushRateLimits, loginContext, PASSWORD, sql,
 import { trpc } from './trpc';
 
 // One mobile number and one email = one registration.
-const place = { uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true };
+const place = { uaeArea: 'Musaffah', homeCountry: 'India', homeState: 'Kerala', homePlace: 'Kollam', memberType: 'student', consent: true };
 test.beforeEach(flushRateLimits);
 
 test('a mobile number can belong to one website account only', async ({ browser }) => {
@@ -38,7 +38,9 @@ test('the sign-up form refuses a used mobile number before making an account', a
   await page.locator('#reg-email').fill(email);
   await page.locator('#reg-password').fill(PASSWORD);
   await page.locator('#reg-area').selectOption('Musaffah');
-  await page.locator('#reg-district').selectOption('Kollam');
+  await page.locator('#reg-country').fill('India');
+  await page.locator('#reg-state').fill('Kerala');
+  await page.locator('#reg-place').fill('Kollam');
   await page.locator('input[value="student"]').check({ force: true });
   await page.locator('form input[type="checkbox"]').first().check({ force: true });
   // The button waits for the "I am human" box where that is switched on. The number is checked before that matters, so the form is sent directly.

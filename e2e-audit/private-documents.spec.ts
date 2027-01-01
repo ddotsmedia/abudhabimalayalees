@@ -52,7 +52,7 @@ test.beforeAll(async ({ browser }) => {
   aCtx = await loginContext(browser, admin);
   oCtx = await loginContext(browser, owner);
   xCtx = await loginContext(browser, other);
-  await trpc(oCtx, 'members.registerSimple', { name: 'Doc Owner', mobile: uniqMobile(), uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true });
+  await trpc(oCtx, 'members.registerSimple', { name: 'Doc Owner', mobile: uniqMobile(), uaeArea: 'Musaffah', homeCountry: 'India', homeState: 'Kerala', homePlace: 'Kollam', memberType: 'student', consent: true });
 });
 test.afterAll(async () => { await aCtx?.close(); await oCtx?.close(); await xCtx?.close(); });
 

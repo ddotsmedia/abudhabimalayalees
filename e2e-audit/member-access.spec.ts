@@ -19,7 +19,7 @@ test('a forgotten number comes back, can be saved to a new login, and a shop see
   await page.goto(`${BASE}/find-my-number`, { waitUntil: 'networkidle' });
   await page.locator('#find-name').fill(name);
   await page.locator('#whatsapp').fill(mobile);
-  await page.getByRole('button', { name: 'എന്റെ നമ്പർ കാണിക്കുക' }).click();
+  await page.getByRole('button', { name: 'Show my number' }).click();
   await expect(page.getByTestId('member-number')).toContainText(/ADM-\d{5}/);
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download my card' }).click()]);
   expect(file.suggestedFilename()).toMatch(/membership-card\.png$/);

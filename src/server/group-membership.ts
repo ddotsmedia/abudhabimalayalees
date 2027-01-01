@@ -6,7 +6,7 @@ import { admGroupRegistrations } from '@/server/db/schema';
 /** Compared as text: a new version starts a few seconds before its database update, when this status name may not exist yet. */
 export const notRejected = sql`${admGroupRegistrations.status}::text <> 'rejected'`;
 
-type Details = { fullName: string; whatsappNumber: string; uaeLocation: string; keralaLocation: string; profession: string };
+type Details = { fullName: string; whatsappNumber: string; uaeLocation: string; keralaLocation: string; profession: string; homeCountry?: string; homeState?: string };
 export type Membership = { id: string; memberNo: number; alreadyRegistered: boolean; /** Is this the number in the signed-in person's profile? */ savedToProfile: boolean };
 
 export const NAME_MISMATCH = 'This WhatsApp number is already registered under a different name.';
