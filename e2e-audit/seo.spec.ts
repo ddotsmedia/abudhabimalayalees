@@ -55,7 +55,7 @@ test('structured data is on the pages that need it', async ({ page }) => {
 test('closed card answers and news posts are in the first HTML', async ({ request }) => {
   expect(await (await request.get(`${BASE}/news`)).text()).toContain(NEWS);
   const card = (await (await request.get(`${BASE}/adm-llh-privilege-card`)).text()).replace(/<script[\s\S]*?<\/script>/g, '');
-  expect(card).toContain('കുടുംബത്തിൽ ഒരാൾ മാത്രം അപേക്ഷിച്ചാൽ മതി');
+  expect(card).toContain('only one person needs to apply');
 });
 
 test('sitemap has the real pages and no empty ones', async ({ request }) => {

@@ -27,7 +27,7 @@ const TABLES = {
     const rows = await db.select().from(admGroupRegistrations).where(status && eq(admGroupRegistrations.status, status)).orderBy(desc(admGroupRegistrations.submittedAt));
     return {
       title: 'Group Members',
-      headers: ['Membership Number', 'Full Name', 'WhatsApp Number', 'UAE Location', 'Kerala Location', 'Profession', 'Status', 'Registered'],
+      headers: ['Membership Number', 'Full Name', 'WhatsApp Number', 'UAE Location', 'Home (place, state, country)', 'Profession', 'Status', 'Registered'],
       rows: rows.map((r) => [formatMemberNo(r.memberNo), r.fullName, phone(r.whatsappNumber), r.uaeLocation, r.keralaLocation, r.profession, STATUS_NAMES[r.status], when(r.submittedAt)]),
     };
   },
@@ -40,7 +40,7 @@ const TABLES = {
       .orderBy(desc(llhRegistrations.createdAt));
     return {
       title: 'LLH Privilege Card',
-      headers: ['Membership Number', 'Full Name', 'WhatsApp Number', 'UAE Location', 'Kerala Location', 'Profession', 'Status', 'Registered'],
+      headers: ['Membership Number', 'Full Name', 'WhatsApp Number', 'UAE Location', 'Home (place, state, country)', 'Profession', 'Status', 'Registered'],
       rows: rows.map(({ r, memberNo, profession }) => [memberNo ? formatMemberNo(memberNo) : '', r.fullName, phone(r.whatsappNumber), r.uaeLocation ?? '', r.keralaLocation ?? '', profession ?? '', STATUS_NAMES[r.status], when(r.createdAt)]),
     };
   },

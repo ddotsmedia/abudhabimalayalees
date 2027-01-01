@@ -21,6 +21,9 @@ export const admGroupRegistrations = pgTable('adm_group_registrations', {
   uaeLocation: varchar('uae_location', { length: 120 }).notNull(),
   keralaLocation: varchar('kerala_location', { length: 120 }).notNull(),
   profession: varchar('profession', { length: 150 }).notNull(),
+  // Typed by the applicant. Empty for registrations made before these were asked.
+  homeCountry: varchar('home_country', { length: 60 }),
+  homeState: varchar('home_state', { length: 60 }),
   status: llhStatusEnum('status').notNull().default('pending'),
   submittedAt: timestamp('submitted_at').notNull().defaultNow(),
 });

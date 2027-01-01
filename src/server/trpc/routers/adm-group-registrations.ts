@@ -9,7 +9,8 @@ import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure }
 import { admGroupRegistrations, llhRegistrations, registrationEvents, members, networkProfiles } from '@/server/db/schema';
 import type { db as Db } from '@/server/db';
 import { prefillFrom } from '@/lib/network-prefill';
-import { llhStatusEnum } from '@/server/db/schema/enums';
+import { KERALA_DISTRICT_VALUES, llhStatusEnum } from '@/server/db/schema/enums';
+import { HOME_MAX } from '@/lib/home';
 import { parseMemberNo } from '@/lib/member-number';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
@@ -42,6 +43,8 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
         uaeLocation: plainText(120),
         keralaLocation: plainText(120),
         profession: plainText(150),
+        homeCountry: plainText(HOME_MAX.country).optional(),
+        homeState: plainText(HOME_MAX.state).optional(),
         consent: z.literal(true, { message: 'Please accept the Privacy Policy to continue.' }),
       })
     )
@@ -64,7 +67,7 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
 
       const member = await registerGroupMember(
         ctx.db,
-        { fullName: input.fullName, whatsappNumber, uaeLocation: input.uaeLocation, keralaLocation: input.keralaLocation, profession: input.profession },
+        { fullName: input.fullName, whatsappNumber, uaeLocation: input.uaeLocation, keralaLocation: input.keralaLocation, profession: input.profession, homeCountry: input.homeCountry, homeState: input.homeState },
         ctx.userId
       );
       // Only a brand new registration gives the key to edit it: knowing somebody's name and number is not enough.
@@ -107,7 +110,7 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
     const id = (input.token && readEditToken(input.token)) || (ctx.userId ? (await findMembership(ctx.db, ctx.userId))?.id : null);
     if (!id) return null;
     const [row] = await ctx.db
-      .select({ rejection: rejectionMessage('group'), memberNo: admGroupRegistrations.memberNo, fullName: admGroupRegistrations.fullName, whatsappNumber: admGroupRegistrations.whatsappNumber, uaeLocation: admGroupRegistrations.uaeLocation, keralaLocation: admGroupRegistrations.keralaLocation, profession: admGroupRegistrations.profession })
+      .select({ rejection: rejectionMessage('group'), memberNo: admGroupRegistrations.memberNo, fullName: admGroupRegistrations.fullName, whatsappNumber: admGroupRegistrations.whatsappNumber, uaeLocation: admGroupRegistrations.uaeLocation, keralaLocation: admGroupRegistrations.keralaLocation, profession: admGroupRegistrations.profession, homeCountry: admGroupRegistrations.homeCountry, homeState: admGroupRegistrations.homeState })
       .from(admGroupRegistrations)
       .where(eq(admGroupRegistrations.id, id))
       .limit(1);
@@ -120,7 +123,7 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
       z.object({
         token: z.string().max(200).optional(),
         proof: z.object({ membershipNumber: z.string().trim().max(20), whatsappNumber: z.string().trim().max(20) }).optional(),
-        changes: z.object({ fullName: plainText(200), uaeLocation: plainText(120), keralaLocation: plainText(120), profession: plainText(150), whatsappNumber: z.string().trim().max(20) }).partial(),
+        changes: z.object({ fullName: plainText(200), uaeLocation: plainText(120), keralaLocation: plainText(120), profession: plainText(150), homeCountry: plainText(HOME_MAX.country), homeState: plainText(HOME_MAX.state), whatsappNumber: z.string().trim().max(20) }).partial(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -178,10 +181,10 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
     const [me] = await ctx.db.select().from(members).where(eq(members.userId, ctx.userId)).limit(1);
     const whatsappNumber = normalizeUaeWhatsapp(me?.whatsapp ?? '') ?? normalizeUaeWhatsapp(me?.phone ?? '');
     // Not enough on the account (for example a Google sign-up): the page sends them to the registration form.
-    if (!me || !whatsappNumber || !me.uaeArea || !me.keralaDistrict) return { memberNo: null };
+    if (!me || !whatsappNumber || !me.uaeArea || !(KERALA_DISTRICT_VALUES as readonly string[]).includes(me.keralaDistrict ?? '')) return { memberNo: null };
     const { memberNo, savedToProfile } = await registerGroupMember(
       ctx.db,
-      { fullName: me.name.slice(0, 200), whatsappNumber, uaeLocation: me.uaeArea, keralaLocation: me.keralaDistrict, profession: (me.occupation || 'Not given').slice(0, 150) },
+      { fullName: me.name.slice(0, 200), whatsappNumber, uaeLocation: me.uaeArea, keralaLocation: me.keralaDistrict!, profession: (me.occupation || 'Not given').slice(0, 150) },
       ctx.userId
     );
     if (!savedToProfile) throw new TRPCError({ code: 'CONFLICT', message: 'This number is already saved in another account.' });

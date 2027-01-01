@@ -65,7 +65,7 @@ export function MyDetails() {
     ['Full name', d.fullName],
     ['WhatsApp number', d.whatsappNumber],
     ['Lives in', d.uaeLocation],
-    ['Place in Kerala', d.keralaLocation],
+    ['Home place, state and country', d.keralaLocation],
     ['Job / business', d.profession],
   ];
   return (

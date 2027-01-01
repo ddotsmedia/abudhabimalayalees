@@ -174,8 +174,8 @@ test.describe('member-profile-edit', () => {
     expect(r.ok, 'free-text phone accepted by updateOwnProfile').toBe(false);
   });
   test('member-profile-edit :: h :: editing never targets another user (no id input; writes only own row)', async () => {
-    await trpc(oCtx, 'members.registerSimple', { name: 'Owner One', mobile: uniqMobile(), uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true });
-    await trpc(xCtx, 'members.registerSimple', { name: 'Other Two', mobile: uniqMobile(), uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true });
+    await trpc(oCtx, 'members.registerSimple', { name: 'Owner One', mobile: uniqMobile(), uaeArea: 'Musaffah', homeCountry: 'India', homeState: 'Kerala', homePlace: 'Kollam', memberType: 'student', consent: true });
+    await trpc(xCtx, 'members.registerSimple', { name: 'Other Two', mobile: uniqMobile(), uaeArea: 'Musaffah', homeCountry: 'India', homeState: 'Kerala', homePlace: 'Kollam', memberType: 'student', consent: true });
     await trpc(xCtx, 'members.updateOwnProfile', { name: 'Other Two Edited' });
     const [o] = await sql`select name from members where user_id = ${owner.id}`;
     expect(o.name).toBe('Owner One');

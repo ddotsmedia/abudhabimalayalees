@@ -18,9 +18,9 @@ import { formatMemberNo, parseMemberNo, recallMember } from '@/lib/member-number
 // Only group members can apply. Name and places come from the member's group registration on the server.
 // The eligibility ticks are a self-check in the browser; they are never sent or stored.
 const ELIGIBILITY = [
-  'എനിക്ക് അബുദാബി റെസിഡൻസ് വിസയുണ്ട്',
-  'എനിക്ക് എമിറേറ്റ്സ് ഐഡിയുണ്ട്',
-  'എനിക്ക് സാധുവായ ആരോഗ്യ ഇൻഷുറൻസുണ്ട്',
+  'I have an Abu Dhabi residence visa',
+  'I have an Emirates ID',
+  'I have valid health insurance',
 ] as const;
 
 type FieldKey = 'memberNo' | 'whatsapp' | 'eligibility' | 'consent';
@@ -64,9 +64,9 @@ export function LlhRegistrationForm() {
     e.preventDefault();
     if (submit.isPending) return;
     const found: Errors = {};
-    if (!parseMemberNo(memberNo)) found.memberNo = 'മെമ്പർഷിപ്പ് നമ്പർ നൽകുക. ഉദാഹരണം: ADM-00012.';
+    if (!parseMemberNo(memberNo)) found.memberNo = 'Enter your membership number. Example: ADM-00012.';
     if (!normalizeUaeWhatsapp(whatsappNumber)) found.whatsapp = WHATSAPP_ERROR;
-    if (!eligible.every(Boolean)) found.eligibility = 'തുടരാൻ മൂന്നും ടിക്ക് ചെയ്യുക. ഏതെങ്കിലും ബാധകമല്ലെങ്കിൽ വാട്സ്ആപ്പിൽ ഞങ്ങൾക്ക് മെസ്സേജ് അയയ്ക്കുക.';
+    if (!eligible.every(Boolean)) found.eligibility = 'Tick all three to continue. If one does not apply to you, send us a WhatsApp message.';
     if (!consent) found.consent = CONSENT_ERROR;
     setErrors(found);
     const first = (Object.keys(found) as FieldKey[])[0];
@@ -88,23 +88,23 @@ export function LlhRegistrationForm() {
         ) : (
           <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
             <p className="rounded-[10px] bg-[#eaf2fd] px-4 py-3 text-[15px] font-medium text-[#0a3a7c]">
-              അബുദാബി മലയാളീസ് അഡ്മിൻ ടീം പരിശോധിച്ച ശേഷം അപേക്ഷകൾ അംഗീകരിക്കും.
+              The Abudhabi Malayalees admin team checks and approves applications.
             </p>
-            <h2 className={heading}>മെമ്പർഷിപ്പ് നമ്പർ ഉപയോഗിച്ച് അപേക്ഷിക്കുക</h2>
+            <h2 className={heading}>Apply with your membership number</h2>
             {!filledIn && (
             <div className="flex flex-col gap-3 rounded-xl border border-[#f2c14e] bg-[#fff9e8] p-4 text-[#1b1b3a] sm:flex-row sm:items-center sm:justify-between">
               <p className="text-[15px]">
-                <strong className="block">നമ്പർ ഇല്ലേ, അതോ മറന്നുപോയോ?</strong>
-                ആദ്യം ഗ്രൂപ്പ് അംഗമായി രജിസ്റ്റർ ചെയ്യുക. സൗജന്യമാണ്.
+                <strong className="block">No number, or forgot it?</strong>
+                Register as a group member first. It is free.
               </p>
               <Link href="/adm-group-registration" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-[#04042b] px-4 text-[15px] font-semibold text-white hover:bg-[#0a2f7c]">
-                നമ്പർ നേടുക
+                Get a number
               </Link>
             </div>
             )}
 
             <div>
-              <Label htmlFor="memberNo" className={FIELD_LABEL}>മെമ്പർഷിപ്പ് നമ്പർ</Label>
+              <Label htmlFor="memberNo" className={FIELD_LABEL}>Membership number</Label>
               <Input
                 id="memberNo"
                 autoComplete="off"
@@ -132,13 +132,13 @@ export function LlhRegistrationForm() {
                 clearError('whatsapp');
               }}
               error={errors.whatsapp}
-              hint="ഗ്രൂപ്പ് രജിസ്ട്രേഷനിൽ നൽകിയ അതേ നമ്പർ."
+              hint="The number used for group registration."
             />
-            <p className="-mt-2 text-[15px] text-text-secondary">പേരോ സ്ഥലമോ തെറ്റാണോ? <Link href="/edit-registration" className="font-semibold text-[#0b4da2] underline">വിവരങ്ങൾ തിരുത്തുക</Link></p>
+            <p className="-mt-2 text-[15px] text-text-secondary">Name or place wrong? <Link href="/edit-registration" className="font-semibold text-[#0b4da2] underline">Edit your details</Link></p>
 
             <fieldset aria-describedby={errors.eligibility ? 'eligibility-err' : undefined}>
-              <legend className="mb-1.5 text-[15px] font-semibold text-foreground">അപേക്ഷിക്കാൻ യോഗ്യതയുണ്ടോ?</legend>
-              <p className="mb-2.5 text-[13px] text-text-secondary">മൂന്നും ടിക്ക് ചെയ്യുക. ഐഡി നമ്പറുകൾ ഞങ്ങൾ ചോദിക്കില്ല.</p>
+              <legend className="mb-1.5 text-[15px] font-semibold text-foreground">Are you eligible to apply?</legend>
+              <p className="mb-2.5 text-[13px] text-text-secondary">Tick all three. We do not ask for ID numbers.</p>
               <div className="flex flex-col gap-2.5">
                 {ELIGIBILITY.map((text, i) => (
                   <label
@@ -177,11 +177,11 @@ export function LlhRegistrationForm() {
               }}
               error={errors.consent}
             >
-              <ConsentText purpose="പ്രിവിലേജ് കാർഡ് അപേക്ഷയ്ക്കായി" />
+              <ConsentText purpose="for my Privilege Card application" />
             </ConsentCheckbox>
             {submit.error && <p role="alert" className="text-sm text-error">{serverError(submit.error.data?.code)}</p>}
             <Button type="submit" disabled={submit.isPending} className={cn(PRIMARY, 'sm:self-start')}>
-              {submit.isPending ? 'അയയ്ക്കുന്നു…' : 'അപേക്ഷ അയയ്ക്കുക'}
+              {submit.isPending ? 'Sending…' : 'Send application'}
             </Button>
           </form>
         )}
@@ -191,11 +191,11 @@ export function LlhRegistrationForm() {
         <div className="mx-auto w-full max-w-[380px]">
           <SampleCard />
           <p className="mt-2 text-center text-[13px] text-text-secondary md:text-left">
-            ഇത് മാതൃക മാത്രം. അംഗീകാരത്തിന് ശേഷം യഥാർത്ഥ കാർഡ് ലഭിക്കും.
+            This is only a sample. You get the real card after approval.
           </p>
         </div>
         <div className={cn(PANEL, 'hidden p-[22px] md:block')}>
-          <h2 className="mb-3.5 font-heading text-[1.1875rem] font-semibold text-foreground">എങ്ങനെ അപേക്ഷിക്കാം</h2>
+          <h2 className="mb-3.5 font-heading text-[1.1875rem] font-semibold text-foreground">How to apply</h2>
           <Timeline />
         </div>
       </aside>
@@ -216,17 +216,17 @@ function SampleCard() {
           <p className="mt-1 text-xs font-medium text-[#c9d0ec]">Privilege Card</p>
         </div>
       </div>
-      <p className="truncate text-lg font-semibold">നിങ്ങളുടെ പേര്</p>
+      <p className="truncate text-lg font-semibold">Your name</p>
     </div>
   );
 }
 
 function Timeline({ done = 0 }: { done?: number }) {
   const items = [
-    ['ഗ്രൂപ്പിൽ ചേരുക', 'സൗജന്യമായി രജിസ്റ്റർ ചെയ്ത് നമ്പർ നേടുക'],
-    ['കാർഡിന് അപേക്ഷിക്കുക', 'മെമ്പർഷിപ്പ് നമ്പർ ഉപയോഗിക്കുക'],
-    ['പരിശോധനയും അംഗീകാരവും', 'അബുദാബി മലയാളീസ് അഡ്മിൻ ടീം'],
-    ['വാട്സ്ആപ്പ് അറിയിപ്പ്', 'ഞങ്ങളുടെ വാട്സ്ആപ്പ് ഗ്രൂപ്പിൽ അറിയിക്കും'],
+    ['Join the group', 'Register free and get your number'],
+    ['Apply for the card', 'Use your membership number'],
+    ['Check and approval', 'Abudhabi Malayalees admin team'],
+    ['WhatsApp update', 'We announce it in our WhatsApp group'],
   ] as const;
   return (
     <ol>
@@ -246,7 +246,7 @@ function Timeline({ done = 0 }: { done?: number }) {
 }
 
 function SuccessPanel({ headingRef, headingClass, groupUrl }: { headingRef: RefObject<HTMLHeadingElement | null>; headingClass: string; groupUrl: string }) {
-  const [shareLabel, setShareLabel] = useState('സുഹൃത്തുക്കളുമായി പങ്കിടുക');
+  const [shareLabel, setShareLabel] = useState('Share with friends');
 
   const share = async () => {
     const url = `${window.location.origin}${window.location.pathname}`;
@@ -257,17 +257,17 @@ function SuccessPanel({ headingRef, headingClass, groupUrl }: { headingRef: RefO
     }
     try {
       await navigator.clipboard.writeText(url);
-      setShareLabel('ലിങ്ക് കോപ്പി ചെയ്തു');
+      setShareLabel('Link copied');
     } catch {
-      setShareLabel('ലിങ്ക് കോപ്പി ചെയ്യാൻ കഴിഞ്ഞില്ല');
+      setShareLabel('Could not copy the link');
     }
   };
 
   const wide = 'h-auto min-h-12 w-full py-2.5 text-center text-base font-semibold whitespace-normal';
   return (
     <div>
-      <h2 ref={headingRef} tabIndex={-1} className={headingClass}>അപേക്ഷ ലഭിച്ചു</h2>
-      <p className="mt-1.5 text-text-secondary">നന്ദി. കൂടുതൽ വിവരങ്ങൾക്കായി ഞങ്ങളുടെ വാട്സ്ആപ്പ് ഗ്രൂപ്പിൽ ചേരുക.</p>
+      <h2 ref={headingRef} tabIndex={-1} className={headingClass}>Application received</h2>
+      <p className="mt-1.5 text-text-secondary">Thank you. Join our WhatsApp group for updates.</p>
       <div className="mt-6 mb-7 flex flex-col gap-2.5">
         <a
           href={groupUrl}
@@ -275,16 +275,16 @@ function SuccessPanel({ headingRef, headingClass, groupUrl }: { headingRef: RefO
           rel="noopener noreferrer"
           className={cn(buttonVariants(), wide, 'bg-[#137a3d] text-white hover:bg-[#0f6231]')}
         >
-          വാട്സ്ആപ്പ് ഗ്രൂപ്പിൽ ചേരുക
+          Join the WhatsApp group
         </a>
         <a href="/api/contact-card" download className={cn(buttonVariants({ variant: 'outline' }), wide)}>
-          ഞങ്ങളുടെ നമ്പർ സേവ് ചെയ്യുക
+          Save our number
         </a>
         <Button type="button" variant="outline" onClick={share} className={wide}>
           <span aria-live="polite">{shareLabel}</span>
         </Button>
       </div>
-      <h3 className="mb-3.5 font-heading text-[1.1875rem] font-semibold text-foreground">ഇനി എന്ത്?</h3>
+      <h3 className="mb-3.5 font-heading text-[1.1875rem] font-semibold text-foreground">What happens next?</h3>
       <Timeline done={2} />
     </div>
   );

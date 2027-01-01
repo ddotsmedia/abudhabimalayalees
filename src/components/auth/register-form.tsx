@@ -10,7 +10,8 @@ import { authClient } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc/client';
 import { MemberNumberCard } from '@/components/profile/membership-number';
 import { v2FontVars } from '@/components/v2/fonts';
-import { UAE_AREA_VALUES, KERALA_DISTRICT_VALUES } from '@/server/db/schema/enums';
+import { HOME_MAX } from '@/lib/home';
+import { UAE_AREA_VALUES } from '@/server/db/schema/enums';
 import { normalizeUaeMobile, MOBILE_ERROR } from '@/lib/uae-phone';
 
 const HCAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY;
@@ -23,7 +24,7 @@ const TYPES: { value: MemberType; label: string; Icon: typeof Briefcase }[] = [
   { value: 'housewife', label: 'Housewife', Icon: Home },
   { value: 'student', label: 'Student', Icon: GraduationCap },
 ];
-type Errors = Partial<Record<'name' | 'mobile' | 'email' | 'password' | 'area' | 'district' | 'type' | 'profession' | 'consent' | 'form', ReactNode>>;
+type Errors = Partial<Record<'name' | 'mobile' | 'email' | 'password' | 'area' | 'country' | 'state' | 'place' | 'type' | 'profession' | 'consent' | 'form', ReactNode>>;
 
 // Single-page registration (replaces the 6-step wizard). Account creation is unchanged:
 const Title = ({ children }: { children: React.ReactNode }) => <h1 className="v2-head text-2xl font-extrabold">{children}</h1>;
@@ -41,7 +42,9 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [area, setArea] = useState('');
-  const [district, setDistrict] = useState('');
+  const [country, setCountry] = useState('');
+  const [homeState, setHomeState] = useState('');
+  const [place, setPlace] = useState('');
   const [type, setType] = useState<MemberType | null>(null);
   const [profession, setProfession] = useState('');
   const [businessName, setBusinessName] = useState('');
@@ -105,7 +108,9 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
       if (password.length < 8) er.password = 'Password must be at least 8 characters.';
     }
     if (!area) er.area = 'Select your location in Abu Dhabi.';
-    if (!district) er.district = 'Select your district in Kerala.';
+    if (country.trim().length < 2) er.country = 'Enter your home country.';
+    if (homeState.trim().length < 2) er.state = 'Enter your home state.';
+    if (place.trim().length < 2) er.place = 'Enter your home town or village.';
     if (!type) er.type = 'Choose one option.';
     if (type === 'professional' && !profession.trim()) er.profession = 'Enter your profession.';
     if (!consent) er.consent = 'Please agree to continue.';
@@ -133,7 +138,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
           return;
         }
       }
-      await register.mutateAsync({ name: name.trim(), mobile, uaeArea: area as (typeof UAE_AREA_VALUES)[number], keralaDistrict: district as (typeof KERALA_DISTRICT_VALUES)[number], memberType: type as MemberType, profession: profession.trim() || undefined, businessName: businessName.trim() || undefined, consent: true });
+      await register.mutateAsync({ name: name.trim(), mobile, uaeArea: area as (typeof UAE_AREA_VALUES)[number], homeCountry: country.trim(), homeState: homeState.trim(), homePlace: place.trim(), memberType: type as MemberType, profession: profession.trim() || undefined, businessName: businessName.trim() || undefined, consent: true });
       setDone(true);
     } catch (err) {
       if (err instanceof TRPCClientError && err.data?.code === 'CONFLICT') setErrors({ mobile: mobileTaken });
@@ -163,8 +168,9 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
         {!signedIn && field('reg-email', 'Email', errors.email, <input {...aria('reg-email', errors.email)} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={cls.input} />)}
         {field('reg-area', 'Location in Abu Dhabi', errors.area,
           <select {...aria('reg-area', errors.area)} value={area} onChange={(e) => setArea(e.target.value)} className={cls.input}><option value="">Select area</option>{UAE_AREA_VALUES.map((a) => <option key={a} value={a}>{a}</option>)}</select>)}
-        {field('reg-district', 'Location in Kerala', errors.district,
-          <select {...aria('reg-district', errors.district)} value={district} onChange={(e) => setDistrict(e.target.value)} className={cls.input}><option value="">Select district</option>{KERALA_DISTRICT_VALUES.map((d) => <option key={d} value={d}>{d}</option>)}</select>)}
+        {field('reg-country', 'Home country', errors.country, <input {...aria('reg-country', errors.country)} autoComplete="off" maxLength={HOME_MAX.country} value={country} onChange={(e) => setCountry(e.target.value)} className={cls.input} />, 'Type the country shown on your passport.')}
+        {field('reg-state', 'Home state', errors.state, <input {...aria('reg-state', errors.state)} autoComplete="off" maxLength={HOME_MAX.state} value={homeState} onChange={(e) => setHomeState(e.target.value)} className={cls.input} />)}
+        {field('reg-place', 'Home town or village', errors.place, <input {...aria('reg-place', errors.place)} autoComplete="off" maxLength={HOME_MAX.place} value={place} onChange={(e) => setPlace(e.target.value)} className={cls.input} />)}
 
         <fieldset className="flex flex-col gap-2" aria-describedby={errors.type ? 'reg-type-err' : undefined}>
           <legend className={cls.label}>I am a</legend>

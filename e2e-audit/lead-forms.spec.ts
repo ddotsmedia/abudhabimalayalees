@@ -195,25 +195,26 @@ test.describe('emirates-id-removed', () => {
     await page.locator('#fullName').fill('Audit Llh Visitor');
     await page.locator('#whatsapp').fill(digits);
     await page.locator('#area').fill('Musaffah');
-    await page.locator('#town').fill('Guruvayur');
-    await page.locator('#district').fill('Thrissur');
+    await page.locator('#country').fill('India');
+    await page.locator('#state').fill('Kerala');
+    await page.locator('#place').fill('Guruvayur');
     await page.locator('#profession').fill('Accountant');
     await page.locator('#adm-consent').check();
-    await page.getByRole('button', { name: 'രജിസ്റ്റർ ചെയ്ത് നമ്പർ നേടുക' }).click();
+    await page.getByRole('button', { name: 'Register and get your number' }).click();
     const number = await page.getByTestId('member-number').innerText();
     expect(number).toMatch(/^ADM-\d{5,}$/);
-    await page.getByRole('link', { name: 'LLH പ്രിവിലേജ് കാർഡിന് അപേക്ഷിക്കുക' }).click();
+    await page.getByRole('link', { name: 'Apply for the LLH Privilege Card' }).click();
 
     const form = page.locator('#register');
     await expect(form.locator('#memberNo')).toHaveValue(number);
     for (const i of [0, 1, 2]) await form.locator(`#eligibility-${i}`).check();
     await form.locator('#llh-consent').check();
-    await form.getByRole('button', { name: 'അപേക്ഷ അയയ്ക്കുക' }).click();
-    await expect(form.getByRole('heading', { name: 'അപേക്ഷ ലഭിച്ചു' })).toBeVisible();
-    await expect(form.getByRole('link', { name: 'വാട്സ്ആപ്പ് ഗ്രൂപ്പിൽ ചേരുക' })).toHaveAttribute('href', /^https:\/\/(wa\.me|chat\.whatsapp\.com|whatsapp\.com)\//);
+    await form.getByRole('button', { name: 'Send application' }).click();
+    await expect(form.getByRole('heading', { name: 'Application received' })).toBeVisible();
+    await expect(form.getByRole('link', { name: 'Join the WhatsApp group' })).toHaveAttribute('href', /^https:\/\/(wa\.me|chat\.whatsapp\.com|whatsapp\.com)\//);
     const rows = await sql`select l.full_name, l.uae_location, l.kerala_location, l.status from llh_registrations l
       join adm_group_registrations g on g.id = l.group_registration_id where l.whatsapp_number = ${'+971' + digits}`;
-    expect([...rows]).toEqual([{ full_name: 'Audit Llh Visitor', uae_location: 'Musaffah', kerala_location: 'Guruvayur, Thrissur', status: 'pending' }]);
+    expect([...rows]).toEqual([{ full_name: 'Audit Llh Visitor', uae_location: 'Musaffah', kerala_location: 'Guruvayur, Kerala, India', status: 'pending' }]);
   });
   test('llh-card :: e :: one card per WhatsApp number', async () => {
     const input = { ...(await addMember('Audit Dup Person', uniquePhone(53))), consent: true };

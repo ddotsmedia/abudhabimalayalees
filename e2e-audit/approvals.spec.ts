@@ -14,7 +14,7 @@ test.beforeAll(async ({ browser }) => {
   const admin = await createUser(api, 'apboss', 'admin');
   poster = await createUser(api, 'apposter');
   [boss, member] = [await loginContext(browser, admin), await loginContext(browser, poster)];
-  expect((await trpc(member, 'members.registerSimple', { name: 'Post Person', mobile: uniqMobile(), uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true })).ok).toBe(true);
+  expect((await trpc(member, 'members.registerSimple', { name: 'Post Person', mobile: uniqMobile(), uaeArea: 'Musaffah', homeCountry: 'India', homeState: 'Kerala', homePlace: 'Kollam', memberType: 'student', consent: true })).ok).toBe(true);
   biz = (await sql`insert into businesses (name, owner_id, status) values (${TAG + ' biz'}, ${poster.id}, 'published') returning id`)[0].id;
 });
 test.afterAll(async () => { await boss.close(); await member.close(); });

@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
-const NO_MATCH = 'ഈ പേരും വാട്സ്ആപ്പ് നമ്പറും ഞങ്ങളുടെ രേഖകളുമായി യോജിക്കുന്നില്ല. രജിസ്റ്റർ ചെയ്തപ്പോൾ നൽകിയ പേര് തന്നെ നൽകുക.';
+const NO_MATCH = 'This name and WhatsApp number do not match our records. Use the same name you registered with.';
 
 export function FindNumberForm() {
   const [fullName, setFullName] = useState('');
@@ -45,7 +45,7 @@ export function FindNumberForm() {
           </Button>
         )}
         {failed && <p role="alert" className="text-sm text-error">Could not make the picture. Please take a screenshot instead.</p>}
-        <Link href="/register" className="inline-flex min-h-11 items-center font-semibold text-[#0b4da2] underline">ലോഗിൻ ഉണ്ടാക്കുക (Create your login)</Link>
+        <Link href="/register" className="inline-flex min-h-11 items-center font-semibold text-[#0b4da2] underline">Create your login</Link>
       </div>
     );
   }
@@ -53,12 +53,12 @@ export function FindNumberForm() {
   return (
     <form onSubmit={submit} className={cn(PANEL, 'flex flex-col gap-4 px-[18px] py-[22px] md:p-8')} noValidate>
       <div>
-        <Label htmlFor="find-name" className={FIELD_LABEL}>മുഴുവൻ പേര് (ഇംഗ്ലീഷിൽ)</Label>
+        <Label htmlFor="find-name" className={FIELD_LABEL}>Full name</Label>
         <Input id="find-name" autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} required maxLength={200} className={FIELD} />
       </div>
-      <WhatsappField value={whatsapp} onChange={(v) => setWhatsapp(formatWhatsappInput(v))} error={phoneError} hint="രജിസ്റ്റർ ചെയ്തപ്പോൾ നൽകിയ നമ്പർ" />
+      <WhatsappField value={whatsapp} onChange={(v) => setWhatsapp(formatWhatsappInput(v))} error={phoneError} hint="The number you registered with" />
       {find.error && <p role="alert" className="text-sm text-error">{find.error.data?.code === 'NOT_FOUND' ? NO_MATCH : serverError(find.error.data?.code)}</p>}
-      <Button type="submit" disabled={find.isPending || fullName.trim().length < 2} className={PRIMARY}>{find.isPending ? 'കാത്തിരിക്കുക…' : 'എന്റെ നമ്പർ കാണിക്കുക'}</Button>
+      <Button type="submit" disabled={find.isPending || fullName.trim().length < 2} className={PRIMARY}>{find.isPending ? 'Please wait…' : 'Show my number'}</Button>
     </form>
   );
 }

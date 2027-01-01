@@ -1,3 +1,4 @@
+import { HOME_MAX, formatHome } from '@/lib/home';
 import { stripTags } from '@/lib/strip-tags';
 import { assertMyUpload } from '@/lib/upload-owner';
 import { MOBILE_TAKEN, mobileInUse } from '@/server/mobile-in-use';
@@ -1009,7 +1010,9 @@ export const membersRouter = createTRPCRouter({
         name: z.string().transform(stripTags).pipe(z.string().trim().min(2, 'Enter your full name.').max(255)),
         mobile: z.string().trim().min(1).max(40),
         uaeArea: z.enum(UAE_AREA_VALUES),
-        keralaDistrict: z.enum(KERALA_DISTRICT_VALUES),
+        homeCountry: z.string().transform(stripTags).pipe(z.string().trim().min(2, 'Enter your home country.').max(HOME_MAX.country)),
+        homeState: z.string().transform(stripTags).pipe(z.string().trim().min(2, 'Enter your home state.').max(HOME_MAX.state)),
+        homePlace: z.string().transform(stripTags).pipe(z.string().trim().min(2, 'Enter your home town or village.').max(HOME_MAX.place)),
         memberType: z.enum(['professional', 'business_owner', 'housewife', 'student']),
         profession: z.string().trim().max(150).optional(),
         businessName: z.string().trim().max(200).optional(),
@@ -1022,7 +1025,9 @@ export const membersRouter = createTRPCRouter({
       if (input.memberType === 'professional' && !input.profession) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Enter your profession.' });
       const occupation = input.memberType === 'professional' ? input.profession! : input.memberType === 'business_owner' ? 'Business owner' : input.memberType === 'housewife' ? 'Housewife' : 'Student';
       const company = input.memberType === 'business_owner' && input.businessName ? input.businessName : null;
-      const values = { name: input.name, phone, uaeArea: input.uaeArea, keralaDistrict: input.keralaDistrict, occupation, company, registrationType: input.memberType, registrationStep: 6 };
+      const home = formatHome({ place: input.homePlace, state: input.homeState, country: input.homeCountry });
+      // The profile column is short; the membership keeps the full text.
+      const values = { name: input.name, phone, uaeArea: input.uaeArea, keralaDistrict: home.slice(0, 50), occupation, company, registrationType: input.memberType, registrationStep: 6 };
       await ctx.db.transaction(async (tx) => {
         // Two people sending the same number at the same moment: the second one waits, then is refused.
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'member-mobile:' + phone}))`);
@@ -1038,7 +1043,7 @@ export const membersRouter = createTRPCRouter({
       // WhatsApp number already belongs to a member with another name; the account itself is still created.
       const membership = await registerGroupMember(
         ctx.db,
-        { fullName: input.name.slice(0, 200), whatsappNumber: phone, uaeLocation: input.uaeArea, keralaLocation: input.keralaDistrict, profession: occupation },
+        { fullName: input.name.slice(0, 200), whatsappNumber: phone, uaeLocation: input.uaeArea, keralaLocation: home, homeCountry: input.homeCountry, homeState: input.homeState, profession: occupation },
         ctx.userId
       ).catch((err) => {
         if (err instanceof TRPCError && err.code === 'CONFLICT') return null;

@@ -1,3 +1,4 @@
+import { INDIA, KERALA } from '@/lib/home';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
@@ -68,10 +69,11 @@ function checks(k: Kind) {
   const badName = sql`(${name} !~ '[^ .]{2,}.* .*[^ .]' or ${name} ~ '[0-9@<>]')`;
   const badPhone = sql`(${table.whatsappNumber} !~ '^[+]9715[0-9]{8}$')`;
   const memberOut = k === 'llh' ? sql`exists (select 1 from adm_group_registrations m where m.id = ${col(k, 'group_registration_id')} and m.status::text = 'rejected')` : sql`false`;
-  const issues = sql<Issue[]>`to_jsonb(array_remove(array[case when ${sameName} then 'sameName' end, case when ${samePhone} then 'samePhone' end, case when ${badName} then 'name' end, case when ${badPhone} then 'phone' end, case when ${memberOut} then 'member' end], null))`;
-  return { issues, repeated: sql<boolean>`(${sameName} or ${samePhone})`, look: sql<boolean>`(${sameName} or ${samePhone} or ${badName} or ${badPhone} or ${memberOut})` };
+  const notKerala = sql<boolean>`exists (select 1 from adm_group_registrations h where h.id = ${col(k, k === 'group' ? 'id' : 'group_registration_id')} and h.home_country is not null and (h.home_country !~* ${INDIA} or coalesce(h.home_state, '') !~* ${KERALA}))`;
+  const issues = sql<Issue[]>`to_jsonb(array_remove(array[case when ${sameName} then 'sameName' end, case when ${samePhone} then 'samePhone' end, case when ${badName} then 'name' end, case when ${badPhone} then 'phone' end, case when ${memberOut} then 'member' end, case when ${notKerala} then 'home' end], null))`;
+  return { issues, repeated: sql<boolean>`(${sameName} or ${samePhone})`, look: sql<boolean>`(${sameName} or ${samePhone} or ${badName} or ${badPhone} or ${memberOut} or ${notKerala})` };
 }
-export type Issue = 'sameName' | 'samePhone' | 'name' | 'phone' | 'member';
+export type Issue = 'sameName' | 'samePhone' | 'name' | 'phone' | 'member' | 'home';
 
 const like = (word: string) => `%${word.replace(/[\\%_]/g, '\\$&')}%`;
 /** The day in Abu Dhabi. */

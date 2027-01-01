@@ -23,7 +23,7 @@ const cardOf = async (id: string) => (await sql`select * from llh_registrations 
 test('after registering, the same phone can open and correct everything', async ({ page }) => {
   const [first, second] = [e164(), e164()];
   await page.goto(BASE + '/adm-group-registration', { waitUntil: 'networkidle' });
-  for (const [id, v] of [['fullName', 'Wrong Name'], ['whatsapp', first], ['area', 'Musaffah'], ['town', 'Aluva'], ['district', 'Ernakulam'], ['profession', 'Nurse']]) await page.locator(`#${id}`).fill(v);
+  for (const [id, v] of [['fullName', 'Wrong Name'], ['whatsapp', first], ['area', 'Musaffah'], ['country', 'India'], ['state', 'Kerala'], ['place', 'Aluva'], ['profession', 'Nurse']]) await page.locator(`#${id}`).fill(v);
   await page.locator('#adm-consent').check();
   await page.locator('form button[type="submit"]').click();
   await expect(page.getByTestId('member-number')).toBeVisible();
@@ -32,14 +32,14 @@ test('after registering, the same phone can open and correct everything', async 
 
   await page.locator('main a[href="/edit-registration"]').click();
   await expect(page.locator('#fullName')).toHaveValue('Wrong Name');
-  await expect(page.locator('#town')).toHaveValue('Aluva');
-  await expect(page.locator('#district')).toHaveValue('Ernakulam');
+  await expect(page.locator('#place')).toHaveValue('Aluva');
+  await expect(page.locator('#country')).toHaveValue('India');
   await page.locator('#fullName').fill('Right Name');
   await page.locator('#whatsapp').fill(second);
   await page.locator('form button[type="submit"]').click();
   await expect(page.getByTestId('member-number')).toHaveText(number);
   const [m] = await sql`select * from adm_group_registrations where whatsapp_number = ${second}`;
-  expect([m.full_name, m.kerala_location, m.status]).toEqual(['Right Name', 'Aluva, Ernakulam', 'pending']); // checked again by an admin
+  expect([m.full_name, m.kerala_location, m.status]).toEqual(['Right Name', 'Aluva, Kerala, India', 'pending']); // checked again by an admin
   const [log] = await sql`select text, admin_id from registration_events where registration_id = ${m.id} and action = 'edited'`;
   expect(log.text).toContain('Name: Wrong Name → Right Name');
   await page.reload();

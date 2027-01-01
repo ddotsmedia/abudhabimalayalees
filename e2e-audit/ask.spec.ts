@@ -20,7 +20,7 @@ test('ask, approve, answer, approve, search, take off', async ({ page, browser }
   const [asker, helper, boss] = [await createUser(api, 'asker'), await createUser(api, 'helper'), await createUser(api, 'askboss', 'admin')];
   const a = await loginContext(browser, asker, { width: 360, height: 800 });
   // Only a registered member gets notifications.
-  expect((await trpc(a, 'members.registerSimple', { name: 'Private Asker', mobile: uniqMobile(), uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true })).ok).toBe(true);
+  expect((await trpc(a, 'members.registerSimple', { name: 'Private Asker', mobile: uniqMobile(), uaeArea: 'Musaffah', homeCountry: 'India', homeState: 'Kerala', homePlace: 'Kollam', memberType: 'student', consent: true })).ok).toBe(true);
   const me = await a.newPage();
   await me.goto(BASE + '/ask/new', { waitUntil: 'networkidle' });
   expect(await unlabeledControls(me)).toEqual([]);

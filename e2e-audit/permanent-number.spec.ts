@@ -4,7 +4,7 @@ import { trpc } from './trpc';
 
 // One permanent membership number per person, always in the profile, never asked for again.
 const phone = () => `050${Math.floor(1_000_000 + Math.random() * 8_999_999)}`;
-const place = { uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true };
+const place = { uaeArea: 'Musaffah', homeCountry: 'India', homeState: 'Kerala', homePlace: 'Kollam', memberType: 'student', consent: true };
 const group = { uaeLocation: 'Musaffah', keralaLocation: 'Kollam', profession: 'Nurse', consent: true };
 const shown = (n: number) => `ADM-${String(n).padStart(5, '0')}`;
 test.beforeEach(flushRateLimits);
@@ -19,7 +19,9 @@ test('website sign-up gives a number that stays in the profile and fills in the 
   await page.locator('#reg-name').fill(uniq('Perm Number'));
   await page.locator('#reg-mobile').fill(mobile);
   await page.locator('#reg-area').selectOption('Musaffah');
-  await page.locator('#reg-district').selectOption('Kollam');
+  await page.locator('#reg-country').fill('India');
+  await page.locator('#reg-state').fill('Kerala');
+  await page.locator('#reg-place').fill('Kollam');
   await page.getByText('Student', { exact: true }).click();
   await page.getByRole('checkbox').check();
   await page.locator('form button[type=submit]').last().click();
@@ -37,7 +39,7 @@ test('website sign-up gives a number that stays in the profile and fills in the 
   for (const i of [0, 1, 2]) await page.locator(`#eligibility-${i}`).check();
   await page.locator('#llh-consent').check();
   await page.locator('#register form button[type=submit]').click();
-  await expect(page.getByRole('heading', { name: 'അപേക്ഷ ലഭിച്ചു' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'Application received' })).toBeVisible({ timeout: 30_000 });
   await page.goto(`${BASE}/profile`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByText('You have applied for the LLH privilege card.')).toBeVisible({ timeout: 60_000 });
   await ctx.close();

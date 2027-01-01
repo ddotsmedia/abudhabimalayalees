@@ -13,13 +13,14 @@ import { ConsentCheckbox } from '@/components/consent-checkbox';
 import { CONSENT_ERROR, ConsentText, FIELD, FIELD_LABEL, FieldError, PANEL, PRIMARY, WHATSAPP_ERROR, WhatsappField, serverError } from '@/components/registration/fields';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { formatMemberNo, rememberMember } from '@/lib/member-number';
-import { LOCATION_MAX, formatKeralaLocation } from '@/lib/llh-options';
+import { LOCATION_MAX } from '@/lib/llh-options';
+import { HOME_MAX, formatHome } from '@/lib/home';
 
-type FieldKey = 'fullName' | 'whatsapp' | 'area' | 'town' | 'district' | 'profession' | 'consent';
+type FieldKey = 'fullName' | 'whatsapp' | 'area' | 'country' | 'state' | 'place' | 'profession' | 'consent';
 type Errors = Partial<Record<FieldKey, string>>;
 
-const NO_SIGNS = '< > എന്നീ ചിഹ്നങ്ങൾ ഒഴിവാക്കുക.';
-const NAME_MISMATCH = 'ഈ വാട്സ്ആപ്പ് നമ്പർ മറ്റൊരു പേരിൽ രജിസ്റ്റർ ചെയ്തിട്ടുണ്ട്. ആദ്യം നൽകിയ അതേ പേര് എഴുതുക, അല്ലെങ്കിൽ വാട്സ്ആപ്പിൽ ഞങ്ങൾക്ക് മെസ്സേജ് അയയ്ക്കുക.';
+const NO_SIGNS = 'Please remove the < and > signs.';
+const NAME_MISMATCH = 'This WhatsApp number is registered under a different name. Enter the same name as before, or send us a WhatsApp message.';
 const plain = (v: string) => v.replace(/[<>]/g, '').trim();
 
 export function AdmGroupRegistrationForm() {
@@ -29,25 +30,27 @@ export function AdmGroupRegistrationForm() {
   const [fullName, setFullName] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [area, setArea] = useState('');
-  const [district, setDistrict] = useState('');
-  const [town, setTown] = useState('');
+  const [country, setCountry] = useState('');
+  const [homeState, setHomeState] = useState('');
+  const [place, setPlace] = useState('');
   const [profession, setProfession] = useState('');
   const [consent, setConsent] = useState(false);
   const uaeLocation = plain(area);
-  const keralaLocation = formatKeralaLocation(plain(town), plain(district));
+  const home = { country: plain(country), state: plain(homeState), place: plain(place) };
   const clearError = (key: FieldKey) => setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (submit.isPending) return;
     const found: Errors = {};
-    if (fullName.trim().length < 2) found.fullName = 'നിങ്ങളുടെ മുഴുവൻ പേര് എഴുതുക.';
+    if (fullName.trim().length < 2) found.fullName = 'Enter your full name.';
     else if (/[<>]/.test(fullName)) found.fullName = NO_SIGNS;
     if (!normalizeUaeWhatsapp(whatsappNumber)) found.whatsapp = WHATSAPP_ERROR;
-    if (uaeLocation.length < 2) found.area = 'താമസിക്കുന്ന സ്ഥലം എഴുതുക.';
-    if (plain(town).length < 2) found.town = 'നാട്ടിലെ സ്ഥലം എഴുതുക.';
-    if (plain(district).length < 2) found.district = 'ജില്ല എഴുതുക.';
-    if (profession.trim().length < 2) found.profession = 'ജോലി, ബിസിനസ് അല്ലെങ്കിൽ വീട്ടമ്മ എന്ന് എഴുതുക.';
+    if (uaeLocation.length < 2) found.area = 'Enter the area where you live.';
+    if (home.country.length < 2) found.country = 'Enter your home country.';
+    if (home.state.length < 2) found.state = 'Enter your home state.';
+    if (home.place.length < 2) found.place = 'Enter your home town or village.';
+    if (profession.trim().length < 2) found.profession = 'Enter your job, or business, or housewife.';
     else if (/[<>]/.test(profession)) found.profession = NO_SIGNS;
     if (!consent) found.consent = CONSENT_ERROR;
     setErrors(found);
@@ -57,7 +60,7 @@ export function AdmGroupRegistrationForm() {
       return;
     }
     submit.mutate(
-      { fullName: fullName.trim(), whatsappNumber, uaeLocation, keralaLocation, profession: profession.trim(), consent: true },
+      { fullName: fullName.trim(), whatsappNumber, uaeLocation, keralaLocation: formatHome(home), homeCountry: home.country, homeState: home.state, profession: profession.trim(), consent: true },
       {
         onSuccess: ({ memberNo, editToken }) => {
           rememberMember(memberNo, whatsappNumber, editToken ?? undefined);
@@ -73,9 +76,9 @@ export function AdmGroupRegistrationForm() {
 
   return (
     <form onSubmit={onSubmit} noValidate className={cn(PANEL, 'flex flex-col gap-5 px-[18px] py-[22px] md:p-8')}>
-      <p className="text-[15px] text-text-secondary">നേരത്തെ രജിസ്റ്റർ ചെയ്തവരാണോ? <Link href="/edit-registration" className="font-semibold text-[#0b4da2] underline">വിവരങ്ങൾ തിരുത്തുക</Link>{' · '}<Link href="/find-my-number" className="font-semibold text-[#0b4da2] underline">നമ്പർ മറന്നോ?</Link></p>
+      <p className="text-[15px] text-text-secondary">Registered before? <Link href="/edit-registration" className="font-semibold text-[#0b4da2] underline">Edit your details</Link>{' · '}<Link href="/find-my-number" className="font-semibold text-[#0b4da2] underline">Forgot your number?</Link></p>
       <div>
-        <Label htmlFor="fullName" className={FIELD_LABEL}>മുഴുവൻ പേര്</Label>
+        <Label htmlFor="fullName" className={FIELD_LABEL}>Full name</Label>
         <Input
           id="fullName"
           autoComplete="name"
@@ -89,7 +92,7 @@ export function AdmGroupRegistrationForm() {
           aria-describedby={errors.fullName ? 'fullName-err fullName-hint' : 'fullName-hint'}
           className={FIELD}
         />
-        <p id="fullName-hint" className="mt-1.5 text-[13px] text-text-secondary">എമിറേറ്റ്സ് ഐഡിയിൽ ഉള്ളതുപോലെ മുഴുവൻ പേര് ഇംഗ്ലീഷിൽ എഴുതുക.</p>
+        <p id="fullName-hint" className="mt-1.5 text-[13px] text-text-secondary">Write your full name as on your Emirates ID.</p>
         <FieldError id="fullName-err">{errors.fullName}</FieldError>
       </div>
 
@@ -100,11 +103,11 @@ export function AdmGroupRegistrationForm() {
           clearError('whatsapp');
         }}
         error={errors.whatsapp}
-        hint="നിങ്ങൾ സ്ഥിരമായി ഉപയോഗിക്കുന്ന നമ്പർ നൽകുക."
+        hint="Use the number you normally use."
       />
 
       <div>
-        <Label htmlFor="area" className={FIELD_LABEL}>അബുദാബിയിൽ താമസിക്കുന്ന സ്ഥലം</Label>
+        <Label htmlFor="area" className={FIELD_LABEL}>Area where you live in Abu Dhabi</Label>
         <Input
           id="area"
           maxLength={LOCATION_MAX}
@@ -120,44 +123,63 @@ export function AdmGroupRegistrationForm() {
         <FieldError id="area-err">{errors.area}</FieldError>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-4">
-        <div>
-          <Label htmlFor="town" className={FIELD_LABEL}>നാട്ടിലെ സ്ഥലം</Label>
-          <Input
-            id="town"
-            maxLength={70}
-            value={town}
-            onChange={(e) => {
-              setTown(e.target.value);
-              clearError('town');
-            }}
-            aria-invalid={!!errors.town}
-            aria-describedby={errors.town ? 'town-err town-hint' : 'town-hint'}
-            className={FIELD}
-          />
-          <p id="town-hint" className="mt-1.5 text-[13px] text-text-secondary">ഗ്രാമത്തിന്റെയോ പട്ടണത്തിന്റെയോ പേര് എഴുതുക.</p>
-          <FieldError id="town-err">{errors.town}</FieldError>
-        </div>
-        <div>
-          <Label htmlFor="district" className={FIELD_LABEL}>ജില്ല</Label>
-          <Input
-            id="district"
-            maxLength={40}
-            value={district}
-            onChange={(e) => {
-              setDistrict(e.target.value);
-              clearError('district');
-            }}
-            aria-invalid={!!errors.district}
-            aria-describedby={errors.district ? 'district-err' : undefined}
-            className={FIELD}
-          />
-          <FieldError id="district-err">{errors.district}</FieldError>
-        </div>
+      <div>
+        <Label htmlFor="country" className={FIELD_LABEL}>Home country</Label>
+        <Input
+          id="country"
+          autoComplete="off"
+          maxLength={HOME_MAX.country}
+          value={country}
+          onChange={(e) => {
+            setCountry(e.target.value);
+            clearError('country');
+          }}
+          aria-invalid={!!errors.country}
+          aria-describedby={errors.country ? 'country-err country-hint' : 'country-hint'}
+          className={FIELD}
+        />
+        <p id="country-hint" className="mt-1.5 text-[13px] text-text-secondary">Type the country shown on your passport.</p>
+        <FieldError id="country-err">{errors.country}</FieldError>
       </div>
 
       <div>
-        <Label htmlFor="profession" className={FIELD_LABEL}>ജോലി / ബിസിനസ് / വീട്ടമ്മ</Label>
+        <Label htmlFor="state" className={FIELD_LABEL}>Home state</Label>
+        <Input
+          id="state"
+          autoComplete="off"
+          maxLength={HOME_MAX.state}
+          value={homeState}
+          onChange={(e) => {
+            setHomeState(e.target.value);
+            clearError('state');
+          }}
+          aria-invalid={!!errors.state}
+          aria-describedby={errors.state ? 'state-err' : undefined}
+          className={FIELD}
+        />
+        <FieldError id="state-err">{errors.state}</FieldError>
+      </div>
+
+      <div>
+        <Label htmlFor="place" className={FIELD_LABEL}>Home town or village</Label>
+        <Input
+          id="place"
+          autoComplete="off"
+          maxLength={HOME_MAX.place}
+          value={place}
+          onChange={(e) => {
+            setPlace(e.target.value);
+            clearError('place');
+          }}
+          aria-invalid={!!errors.place}
+          aria-describedby={errors.place ? 'place-err' : undefined}
+          className={FIELD}
+        />
+        <FieldError id="place-err">{errors.place}</FieldError>
+      </div>
+
+      <div>
+        <Label htmlFor="profession" className={FIELD_LABEL}>Job / business / housewife</Label>
         <Input
           id="profession"
           maxLength={150}
@@ -182,11 +204,11 @@ export function AdmGroupRegistrationForm() {
         }}
         error={errors.consent}
       >
-        <ConsentText purpose="ഗ്രൂപ്പ് അംഗത്വത്തിനായി" />
+        <ConsentText purpose="for group membership" />
       </ConsentCheckbox>
       {submit.error && <p role="alert" className="text-sm text-error">{submit.error.data?.code === 'CONFLICT' ? NAME_MISMATCH : serverError(submit.error.data?.code)}</p>}
       <Button type="submit" disabled={submit.isPending} className={cn(PRIMARY, 'sm:self-start')}>
-        {submit.isPending ? 'അയയ്ക്കുന്നു…' : 'രജിസ്റ്റർ ചെയ്ത് നമ്പർ നേടുക'}
+        {submit.isPending ? 'Sending…' : 'Register and get your number'}
       </Button>
     </form>
   );
@@ -194,16 +216,16 @@ export function AdmGroupRegistrationForm() {
 
 function SuccessPanel({ memberNo, alreadyRegistered, name, savedToProfile, groupUrl }: { memberNo: number; alreadyRegistered: boolean; name: string; savedToProfile: boolean; groupUrl: string }) {
   const number = formatMemberNo(memberNo);
-  const [copyLabel, setCopyLabel] = useState('നമ്പർ കോപ്പി ചെയ്യുക');
+  const [copyLabel, setCopyLabel] = useState('Copy number');
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => headingRef.current?.focus(), []);
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(number);
-      setCopyLabel('കോപ്പി ചെയ്തു');
+      setCopyLabel('Copied');
     } catch {
-      setCopyLabel('കോപ്പി ചെയ്യാൻ കഴിഞ്ഞില്ല. എഴുതി സൂക്ഷിക്കുക');
+      setCopyLabel('Could not copy. Please write it down');
     }
   };
 
@@ -211,20 +233,20 @@ function SuccessPanel({ memberNo, alreadyRegistered, name, savedToProfile, group
   return (
     <div className={cn(PANEL, 'px-[18px] py-[22px] md:p-8')}>
       <h2 ref={headingRef} tabIndex={-1} className="scroll-mt-40 font-heading text-[1.625rem] leading-tight font-semibold text-foreground outline-none">
-        {alreadyRegistered ? 'നിങ്ങൾ നേരത്തെ തന്നെ അംഗമാണ്' : 'രജിസ്ട്രേഷൻ പൂർത്തിയായി'}
+        {alreadyRegistered ? 'You are already a member' : 'Registration complete'}
       </h2>
-      <p className="mt-1.5 text-text-secondary">ഇതാണ് നിങ്ങളുടെ സ്ഥിരം മെമ്പർഷിപ്പ് നമ്പർ.{' '}
+      <p className="mt-1.5 text-text-secondary">This is your permanent membership number.{' '}
         {savedToProfile ? (
-          <>നിങ്ങളുടെ <Link href="/profile" className="font-semibold text-[#0b4da2] underline">പ്രൊഫൈലിൽ</Link> ഇത് എപ്പോഴും കാണാം.</>
+          <>You can always see it in your <Link href="/profile" className="font-semibold text-[#0b4da2] underline">profile</Link>.</>
         ) : (
-          'സ്ക്രീൻഷോട്ട് എടുക്കുകയോ കോപ്പി ചെയ്യുകയോ ചെയ്യുക.'
+          'Take a screenshot or copy it.'
         )}
       </p>
 
       <div className="mx-auto mt-6 flex max-w-[420px] items-center gap-4 rounded-2xl border-[1.5px] border-[#f2c14e] bg-[linear-gradient(120deg,#04042b_0_52%,#0a2f7c_100%)] p-5 text-white">
         <Image src="/brand-mark.webp" alt="" width={64} height={64} className="size-16 shrink-0 object-contain" />
         <div className="min-w-0">
-          <p className="text-[13px] text-[#c9d0ec]">അബുദാബി മലയാളീസ് അംഗം</p>
+          <p className="text-[13px] text-[#c9d0ec]">Abudhabi Malayalees member</p>
           <p data-testid="member-number" className="text-[1.75rem] leading-tight font-bold tracking-wide text-[#f2c14e]">{number}</p>
           <p className="truncate font-semibold">{name}</p>
         </div>
@@ -235,10 +257,10 @@ function SuccessPanel({ memberNo, alreadyRegistered, name, savedToProfile, group
           <span aria-live="polite">{copyLabel}</span>
         </Button>
         {!savedToProfile && (
-          <Link href="/register" className={cn(buttonVariants({ variant: 'outline' }), wide)}>ലോഗിൻ ഉണ്ടാക്കുക (Create your login)</Link>
+          <Link href="/register" className={cn(buttonVariants({ variant: 'outline' }), wide)}>Create your login</Link>
         )}
         <Link href="/adm-llh-privilege-card#register" className={cn(buttonVariants(), wide, 'bg-[#0b4da2] text-white hover:bg-[#083c80]')}>
-          LLH പ്രിവിലേജ് കാർഡിന് അപേക്ഷിക്കുക
+          Apply for the LLH Privilege Card
         </Link>
         <a
           href={groupUrl}
@@ -246,12 +268,12 @@ function SuccessPanel({ memberNo, alreadyRegistered, name, savedToProfile, group
           rel="noopener noreferrer"
           className={cn(buttonVariants(), wide, 'bg-[#137a3d] text-white hover:bg-[#0f6231]')}
         >
-          വാട്സ്ആപ്പ് ഗ്രൂപ്പിൽ ചേരുക
+          Join the WhatsApp group
         </a>
-        <Link href="/network/profile" className={cn(buttonVariants({ variant: 'outline' }), wide)}>പ്രൊഫഷണൽ പ്രൊഫൈൽ ഉണ്ടാക്കുക (Professional Network)</Link>
-        <Link href="/edit-registration" className={cn(buttonVariants({ variant: 'outline' }), wide)}>വിവരങ്ങൾ തിരുത്തുക</Link>
+        <Link href="/network/profile" className={cn(buttonVariants({ variant: 'outline' }), wide)}>Create a professional profile</Link>
+        <Link href="/edit-registration" className={cn(buttonVariants({ variant: 'outline' }), wide)}>Edit your details</Link>
         <a href="/api/contact-card" download className={cn(buttonVariants({ variant: 'outline' }), wide)}>
-          ഞങ്ങളുടെ നമ്പർ സേവ് ചെയ്യുക
+          Save our number
         </a>
       </div>
     </div>

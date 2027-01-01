@@ -32,6 +32,7 @@ const ISSUES: Record<Person['issues'][number], string> = {
   name: 'Check the name',
   phone: 'Not a UAE mobile number',
   member: 'Membership was rejected',
+  home: 'Not from Kerala',
 };
 /** Screen-filling on a phone, a panel in the middle on a computer. */
 export const PANEL = 'flex max-h-[92dvh] w-[calc(100vw-1rem)] flex-col overflow-y-auto rounded-2xl bg-card p-4 shadow-xl sm:p-6';
@@ -125,7 +126,7 @@ export function Facts({ kind, r }: { kind: Kind; r: Person }) {
   const rows: [string, ReactNode][] = [
     ['WhatsApp', <PhoneNumber key="p" value={r.whatsappNumber} />],
     ['Lives in', r.uaeLocation],
-    ['Kerala', r.keralaLocation],
+    ['Home', r.keralaLocation],
     ['Job', r.profession ?? '–'],
     ['Registered', when.format(new Date(r.at))],
     [kind === 'group' ? 'LLH card' : 'Membership', r.other ? LABEL[r.other] : kind === 'group' ? 'Not applied' : 'No member number'],
