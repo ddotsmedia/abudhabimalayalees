@@ -14909,3 +14909,7 @@ Default: only admins and approved members who show their own profile can browse.
 
 ## 1. Registration forms in English; typed home country, state and place (2027-01-01)
 Owner asked after people from outside Kerala picked a Kerala district. Forms accept any answer; Admin shows "Not from Kerala" (country not India or state not Kerala) and leaves it out of "looks fine". Server still accepts requests without country/state so pages opened before the deploy keep working. Rejection notes and admin WhatsApp messages are still Malayalam. The professional network profile keeps its optional Kerala district list.
+
+## SEO/AEO/GEO round 2 (2027-01-02)
+
+Page answers live in src/content/page-faqs.ts (also in FAQ data, /llms.txt and /llms-full.txt): keep them true when rules change. New: /llms-full.txt, /feed.xml, associations list data. Google shows FAQ rich results mainly for government and health sites, so the answers are for AI assistants and readers.

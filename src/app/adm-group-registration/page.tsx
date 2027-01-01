@@ -1,3 +1,4 @@
+import { PageFaq } from '@/components/seo/page-faq';
 import { pageMetadata } from '@/lib/page-metadata';
 import { SiteHeader } from '@/components/site-header';
 import { v2FontVars } from '@/components/v2/fonts';
@@ -24,6 +25,7 @@ export default function AdmGroupRegistrationPage() {
           </p>
           <AdmGroupRegistrationForm />
         </div>
+        <PageFaq page="registration" />
       </main>
       <SiteFooter />
     </>

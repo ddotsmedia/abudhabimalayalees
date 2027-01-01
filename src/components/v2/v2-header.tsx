@@ -56,6 +56,14 @@ const GROUPS: { label: string; tone: string; items: { label: string; href: strin
     { label: 'Contact', href: '/contact', icon: Mail },
   ] },
 ];
+// Public pages that are not in the menu, named here for their breadcrumb.
+const UNLISTED = [
+  { label: 'Group registration', href: '/adm-group-registration' },
+  { label: 'Membership', href: '/membership' },
+  { label: 'Register an organisation', href: '/register-organisation' },
+  { label: 'Privacy', href: '/privacy' },
+  { label: 'Terms', href: '/terms' },
+];
 const BOTTOM = [
   { label: 'Home', href: '/', icon: House },
   { label: 'Events', href: '/events', icon: CalendarDays },
@@ -68,7 +76,7 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input,select,textarea,[tabinde
 export function V2Header() {
   const pathname = usePathname();
   // Tells search engines where a main page sits: Home, then the page.
-  const here = pathname === '/' ? undefined : GROUPS.flatMap((g) => g.items).find((i) => i.href === pathname);
+  const here = pathname === '/' ? undefined : [...GROUPS.flatMap((g) => g.items), ...UNLISTED].find((i) => i.href === pathname);
   const crumbs = here && JSON.stringify({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ name: 'Home', path: '/' }, { name: here.label, path: here.href }].map((c, n) => ({ '@type': 'ListItem', position: n + 1, name: c.name, item: `https://abudhabimalayalees.com${c.path}` })) });
   const { data: session } = authClient.useSession();
   const { signOut, busy, label: signOutLabel } = useSignOut();

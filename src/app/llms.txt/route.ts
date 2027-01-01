@@ -1,4 +1,5 @@
 import { ABOUT } from '@/content/about';
+import { PAGE_FAQS } from '@/content/page-faqs';
 import { INFO_CATEGORIES } from '@/lib/info-categories';
 import { getSitemapBusinesses, getSitemapInfo, getSitemapNews, getSiteUrl } from '@/lib/sitemap';
 import { getSetting } from '@/lib/settings';
@@ -36,7 +37,7 @@ export async function GET() {
       ...(phone ? [`- Phone (calls only): ${phone}`] : []),
     ]),
     ...section('Main pages', [
-      link('Group registration', '/adm-group-registration', 'Free. Gives each member a membership number. Form in Malayalam.'),
+      link('Group registration', '/adm-group-registration', 'Free. Gives each member a membership number. Form in English.'),
       link('LLH Privilege Card', '/adm-llh-privilege-card', 'Free healthcare discount card for group members, one per family.'),
       link('Jobs', '/jobs'),
       link('Business directory', '/business-directory'),
@@ -54,12 +55,14 @@ export async function GET() {
       link('Support partners', '/partners', 'Companies that support the community, and how a company can join, free.'),
       link('Rooms for rent', '/rooms', 'Checked by an admin before publishing.'),
       link('About', '/about'),
+      link('All guides in full', '/llms-full.txt'),
+      link('News and events feed', '/feed.xml'),
       link('Contact', '/contact'),
     ]),
     ...section('Guides', guides.slice(0, 100).map((g) => link(g.title, `/info/${g.category}/${g.slug}`, INFO_CATEGORIES.find((c) => c.slug === g.category)?.label))),
     ...section('News', news.slice(0, 30).map((n) => link(n.title, `/news/${n.slug}`))),
     ...section('Businesses', businesses.slice(0, 100).map((b) => link(b.name, `/business-directory/${b.id}`))),
-    ...section('Questions and answers', ABOUT.faqs.flatMap((f) => [`### ${f.q}`, '', f.a, ''])),
+    ...section('Questions and answers', [...ABOUT.faqs, ...Object.values(PAGE_FAQS).flatMap((p) => p.faqs)].flatMap((f) => [`### ${f.q}`, '', f.a, ''])),
     ...section('Contact', [...(email ? [`- Email: ${email}`] : []), ...(phone ? [`- Phone: ${phone}`] : [])]),
   ].join('\n');
 

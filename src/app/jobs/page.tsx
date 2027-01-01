@@ -1,3 +1,4 @@
+import { PageFaq } from '@/components/seo/page-faq';
 import type { Metadata } from 'next';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
@@ -13,6 +14,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     <>
       <SiteHeader />
       <V2Jobs searchParams={await searchParams} />
+      <PageFaq page="jobs" />
       <SiteFooter />
     </>
   );
