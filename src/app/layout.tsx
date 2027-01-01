@@ -92,6 +92,7 @@ export default async function RootLayout({
         <ThemeProvider forcedTheme="light">
           <TRPCProvider>
             <LocaleProvider initialLocale={locale}>
+              <link rel="alternate" type="application/rss+xml" title="Abudhabi Malayalees news and events" href="/feed.xml" />
               <SkipToContentLink />
               <SiteNoticeBar />
               <AutoShrinkUploads />

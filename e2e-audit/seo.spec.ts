@@ -92,3 +92,18 @@ test('copies on test addresses are kept out of search results', async ({ request
   expect((await request.get(`${BASE}/about`, { headers })).headers()['x-robots-tag']).toContain('noindex');
   expect((await request.get(`${BASE}/about`)).headers()['x-robots-tag'] ?? '').not.toContain('noindex');
 });
+
+test('main pages answer common questions, and AI guide file and feed are served', async ({ page, request }) => {
+  for (const p of ['/adm-group-registration', '/jobs', '/events', '/business-directory', '/associations']) {
+    await page.goto(BASE + p, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Common questions' }), p).toBeVisible();
+    expect(await types(page), p).toEqual(expect.arrayContaining(['FAQPage', 'BreadcrumbList']));
+  }
+  expect(await types(page)).toContain('ItemList');
+  const full = await (await request.get(`${BASE}/llms-full.txt`)).text();
+  expect(full).toContain(GUIDE);
+  expect(full).toContain('Body text of the guide');
+  const feed = await request.get(`${BASE}/feed.xml`);
+  expect(feed.headers()['content-type']).toContain('application/rss+xml');
+  expect(await feed.text()).toContain(NEWS);
+});

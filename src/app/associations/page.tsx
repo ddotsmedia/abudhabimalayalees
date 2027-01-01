@@ -1,3 +1,5 @@
+import { JsonLd } from '@/components/seo/json-ld';
+import { PageFaq } from '@/components/seo/page-faq';
 import Link from 'next/link';
 import { and, eq, gte } from 'drizzle-orm';
 import { ArrowRight, BadgeCheck, Building2, CalendarDays, MessageCircleQuestion } from 'lucide-react';
@@ -22,6 +24,26 @@ const part = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB',
 const DAY = part({ day: '2-digit' });
 const MONTH = part({ month: 'short' });
 const TIME = part({ weekday: 'long', hour: 'numeric', minute: '2-digit' });
+
+/** The associations as a list, so search engines and AI assistants can name each with its phone and website. */
+const associationList = () => ({
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: 'Indian associations in Abu Dhabi and Al Ain',
+  itemListElement: ASSOCIATIONS.map((a, i) => ({
+    '@type': 'ListItem',
+    position: i + 1,
+    item: {
+      '@type': 'Organization',
+      name: a.name,
+      alternateName: a.short,
+      description: a.about,
+      telephone: a.phones[0],
+      ...(a.website ? { url: a.website } : {}),
+      address: { '@type': 'PostalAddress', addressLocality: a.city, addressCountry: 'AE' },
+    },
+  })),
+});
 
 export default async function AssociationsPage() {
   const registered = await publicOrganisations().catch(() => []);
@@ -124,6 +146,8 @@ export default async function AssociationsPage() {
             </span>
           </p>
         </div>
+        <PageFaq page="associations" />
+        <JsonLd build={associationList} />
       </main>
       <SiteFooter />
     </>

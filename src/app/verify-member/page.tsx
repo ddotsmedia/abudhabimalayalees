@@ -1,7 +1,8 @@
+import { pageMetadata } from '@/lib/page-metadata';
 import { StaticPage } from '@/components/static-page';
 import { CheckMemberForm } from '@/components/member-access/check-member-form';
 
-export const metadata = { title: 'Check a member | Abudhabi Malayalees', robots: { index: false, follow: false } };
+export const metadata = pageMetadata({ title: 'Check a member', description: 'Partner shops can check an Abudhabi Malayalees member card number.', path: '/verify-member', noindex: true });
 
 export default function VerifyMemberPage() {
   return (
