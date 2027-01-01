@@ -2,6 +2,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import type { db as Db } from '@/server/db';
 import { admGroupRegistrations } from '@/server/db/schema';
+import { sendWelcomeMessage } from '@/lib/ddotscrm';
 
 /** Compared as text: a new version starts a few seconds before its database update, when this status name may not exist yet. */
 export const notRejected = sql`${admGroupRegistrations.status}::text <> 'rejected'`;
@@ -37,7 +38,7 @@ export async function linkMembership(db: typeof Db, userId: string, memberNo: nu
  * Someone else's number is never given out: the name must match.
  */
 export async function registerGroupMember(db: typeof Db, d: Details, userId: string | null): Promise<Membership> {
-  return db.transaction(async (tx) => {
+  const membership = await db.transaction(async (tx): Promise<Membership> => {
     // Two taps on "submit" at the same moment must not create two numbers.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'adm-member:' + d.whatsappNumber}))`);
     if (userId) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'adm-member-user:' + userId}))`);
@@ -59,4 +60,7 @@ export async function registerGroupMember(db: typeof Db, d: Details, userId: str
       .returning({ id: admGroupRegistrations.id, memberNo: admGroupRegistrations.memberNo });
     return { ...created, alreadyRegistered: false, savedToProfile: !!userId && !mine };
   });
+  // Only once per number, after it is really saved. Not awaited: the person should not wait for WhatsApp.
+  if (!membership.alreadyRegistered) void sendWelcomeMessage({ ...d, memberNo: membership.memberNo });
+  return membership;
 }
