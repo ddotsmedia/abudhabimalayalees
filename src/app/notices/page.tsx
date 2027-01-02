@@ -12,7 +12,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { NoticeRemove } from '@/components/community/notice-form';
 import { Pager } from '@/components/ui/pager';
 
-export const metadata = pageMetadata({ title: 'Community Notices', description: 'Announcements, condolences and lost and found notices from the Malayalee community in Abu Dhabi. Each one is checked before it is shown.', path: '/notices' });
+export const metadata = pageMetadata({ title: 'Community Notices', description: 'Announcements, condolences, lost and found and service requests from the Malayalee community in Abu Dhabi. Each one is checked before it is shown.', path: '/notices' });
 
 const STATE = { approved: ['On the website', 'bg-[#e3f5ea] text-[#0b6b3a]'], pending: ['Waiting for our check', 'bg-[#fff0dc] text-[#8a4b00]'], rejected: ['Not on the website', 'bg-[#fdecec] text-[#7a1414]'] } as const;
 const CHIP = 'inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium whitespace-nowrap';
@@ -34,7 +34,7 @@ export default async function NoticesPage({ searchParams }: { searchParams: Prom
           <div className="mx-auto w-full max-w-4xl px-4 sm:px-6">
             <p lang="ml" className="font-semibold text-[#f2c14e]">കൂട്ടായ്മയുടെ അറിയിപ്പുകൾ</p>
             <h1 className="mt-3 font-heading text-3xl leading-tight font-bold sm:text-5xl">Community notices</h1>
-            <p className="mt-4 max-w-2xl text-lg text-[#c9d0ec]">Announcements, condolences, and things lost or found. Free, and checked by our team first.</p>
+            <p className="mt-4 max-w-2xl text-lg text-[#c9d0ec]">Announcements, condolences, things lost or found, and services people need. Free, and checked by our team first.</p>
             <Link href="/notices/new" className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#f2b33d] px-6 font-semibold text-[#1a1300] hover:bg-[#f2c14e]"><Megaphone className="size-5" aria-hidden="true" /> Send a notice</Link>
           </div>
         </section>

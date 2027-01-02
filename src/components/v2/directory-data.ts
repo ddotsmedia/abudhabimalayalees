@@ -1,13 +1,14 @@
 import { socialLinks } from '@/server/db/schema/social-links';
 import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/server/db';
+import { isOpenBusiness } from '@/lib/business-hours';
 import { businesses, businessCategories, businessReviews } from '@/server/db/schema';
 import { BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
 
 export const PAGE_SIZE = 12;
 export type Sort = 'recommended' | 'newest' | 'az';
 export type View = 'grid' | 'list' | 'map';
-export type DirectoryParams = { search?: string; area?: string; category?: string; verified?: boolean; sort: Sort; view: View; page: number };
+export type DirectoryParams = { search?: string; area?: string; category?: string; verified?: boolean; open?: boolean; wa?: boolean; sort: Sort; view: View; page: number };
 
 const LEGACY: Record<string, string> = { healthcare: 'medical', medical: 'medical', restaurant: 'restaurant' };
 
@@ -21,6 +22,8 @@ export function parseParams(sp: Record<string, string | string[] | undefined>): 
     area: one('area')?.slice(0, 120),
     category: one('category')?.slice(0, 160),
     verified: one('verified') === '1',
+    open: one('open') === '1',
+    wa: one('wa') === '1',
     sort: sort === 'newest' || sort === 'az' ? sort : 'recommended',
     view: view === 'list' || view === 'map' ? view : 'grid',
     page: Number.isInteger(page) && page > 0 ? page : 1,
@@ -60,6 +63,12 @@ export async function getDirectory(p: DirectoryParams) {
   if (p.area) filters.push(ilike(businesses.area, p.area.replace(/[%_]/g, '\\$&')));
   if (p.verified) filters.push(eq(businesses.verificationStatus, 'verified'));
   if (p.category) filters.push(await categoryFilter(p.category));
+  if (p.wa) filters.push(sql`coalesce(${businesses.whatsapp}, '') ~ '[0-9]'`);
+  if (p.open) {
+    const all = await db.select({ id: businesses.id, hours: businesses.structuredHours, holidays: businesses.holidayHours }).from(businesses).where(published);
+    const ids = all.filter((b) => isOpenBusiness(b.hours, b.holidays)).map((b) => b.id);
+    filters.push(ids.length ? inArray(businesses.id, ids) : sql`false`);
+  }
   const where = and(...filters);
 
   const order = p.sort === 'newest' ? [desc(businesses.createdAt)] : p.sort === 'az' ? [asc(businesses.name)] : [desc(businesses.isFeatured), desc(sql`${businesses.verificationStatus} = 'verified'`), desc(businesses.createdAt)];
@@ -70,7 +79,7 @@ export async function getDirectory(p: DirectoryParams) {
       .select({
         id: businesses.id, name: businesses.name, description: businesses.description, category: businesses.category, categoryId: businesses.categoryId, area: businesses.area, emirate: businesses.emirate,
         phone: businesses.phone, whatsapp: businesses.whatsapp, logoUrl: businesses.logoUrl, coverImageUrl: businesses.coverImageUrl,
-        latitude: businesses.latitude, longitude: businesses.longitude, createdAt: businesses.createdAt, isFeatured: businesses.isFeatured,
+        latitude: businesses.latitude, longitude: businesses.longitude, createdAt: businesses.createdAt, isFeatured: businesses.isFeatured, hours: businesses.structuredHours, holidays: businesses.holidayHours,
         verified: sql<boolean>`${businesses.verificationStatus} = 'verified'`,
       })
       .from(businesses)
@@ -99,7 +108,7 @@ export async function getDirectory(p: DirectoryParams) {
   });
 
   const activeCategory = p.category ? catRows.find((c) => c.slug === p.category)?.name ?? p.category : undefined;
-  return { total, rows, hasCoords: withCoords > 0, areas: areaRows.map((a) => a.area as string), tiles, featured, activeCategory };
+  return { total, rows: rows.map(({ hours, holidays, ...r }) => ({ ...r, openNow: isOpenBusiness(hours, holidays) })), hasCoords: withCoords > 0, areas: areaRows.map((a) => a.area as string), tiles, featured, activeCategory };
 }
 
 export async function getBusinessProfile(id: string) {
