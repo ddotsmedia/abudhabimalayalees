@@ -13,6 +13,7 @@ export * from './job-extras';
 export * from './llh-registrations';
 export * from './classifieds';
 export * from './adm-group-registrations';
+export * from './member-requests';
 export * from './classified-ratings';
 export * from './favorites';
 export * from './saved-searches';

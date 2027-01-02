@@ -38,7 +38,8 @@ export function MemberStatus({ status }: { status: string }) {
 export function MembershipNumberSection() {
   const utils = trpc.useUtils();
   const mine = trpc.admGroupRegistrations.mine.useQuery();
-  const claim = trpc.admGroupRegistrations.claim.useMutation({ onSuccess: () => utils.admGroupRegistrations.mine.invalidate() });
+  const waiting = trpc.admGroupRegistrations.linkWaiting.useQuery();
+  const claim = trpc.admGroupRegistrations.claim.useMutation({ onSuccess: () => Promise.all([utils.admGroupRegistrations.mine.invalidate(), utils.admGroupRegistrations.linkWaiting.invalidate()]) });
   const [adding, setAdding] = useState(false);
   const [number, setNumber] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
@@ -80,7 +81,9 @@ export function MembershipNumberSection() {
     <section aria-labelledby="membership-heading" className="rounded-2xl border-[1.5px] border-[#f2c14e] bg-card p-5">
       <h2 id="membership-heading" className="font-heading text-lg font-semibold text-foreground">Your membership number</h2>
       <p className="mt-1 text-sm text-text-secondary">One permanent number for you. You need it for the LLH privilege card.</p>
-      {claim.data?.memberNo === null ? (
+      {claim.data?.waiting || waiting.data ? (
+        <p role="status" className="mt-3 rounded-xl bg-[#fff0dc] p-4 text-sm text-[#5c3200]">Waiting for approval. Our team will check with you on your WhatsApp number, then your membership appears here.</p>
+      ) : claim.data?.memberNo === null ? (
         <Link href="/adm-group-registration" className={buttonVariants({ className: 'mt-4 min-h-11' })}>Fill in the short form to get it</Link>
       ) : showForm ? (
         <form onSubmit={submit} className="mt-4 flex flex-col gap-3">
@@ -97,7 +100,7 @@ export function MembershipNumberSection() {
       ) : (
         <div className="mt-4 flex flex-wrap gap-2">
           {remembered?.whatsappNumber && (
-            <Button onClick={() => claim.mutate({ membershipNumber: formatMemberNo(remembered.memberNo), whatsappNumber: remembered.whatsappNumber })} disabled={claim.isPending} className="min-h-11">
+            <Button onClick={() => claim.mutate({ membershipNumber: formatMemberNo(remembered.memberNo), whatsappNumber: remembered.whatsappNumber, editKey: remembered.editToken })} disabled={claim.isPending} className="min-h-11">
               Save {formatMemberNo(remembered.memberNo)} to my account
             </Button>
           )}

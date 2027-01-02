@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, desc, eq } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { admGroupRegistrations, llhRegistrations, registrationEvents, members, networkProfiles } from '@/server/db/schema';
+import { admGroupRegistrations, llhRegistrations, registrationEvents, members, networkProfiles, memberRequests } from '@/server/db/schema';
 import type { db as Db } from '@/server/db';
 import { prefillFrom } from '@/lib/network-prefill';
 import { KERALA_DISTRICT_VALUES, llhStatusEnum } from '@/server/db/schema/enums';
@@ -141,14 +141,21 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
         if (!guesses.allowed) throw tooMany(guesses.retryAfterSeconds);
         const [row] = await ctx.db.select({ id: admGroupRegistrations.id }).from(admGroupRegistrations).where(and(eq(admGroupRegistrations.memberNo, memberNo), eq(admGroupRegistrations.whatsappNumber, phone))).limit(1);
         if (!row) throw noMatch;
-        return editMember(ctx.db, row.id, { ...input.changes, whatsappNumber: undefined }, null);
+        // The two numbers are not proof enough to change anything: an admin checks with the member first.
+        const changes = Object.fromEntries(Object.entries(input.changes).filter(([k, v]) => v && k !== 'whatsappNumber')) as Record<string, string>;
+        if (Object.keys(changes).length === 0) return { memberNo, changed: false, waiting: false };
+        await ctx.db.transaction(async (tx) => {
+          await tx.delete(memberRequests).where(and(eq(memberRequests.kind, 'edit'), eq(memberRequests.registrationId, row.id)));
+          await tx.insert(memberRequests).values({ kind: 'edit', registrationId: row.id, changes });
+        });
+        return { memberNo, changed: false, waiting: true };
       }
 
       const id = (input.token && readEditToken(input.token)) || (ctx.userId ? (await findMembership(ctx.db, ctx.userId))?.id : null);
       if (!id) throw new TRPCError({ code: 'NOT_FOUND', message: 'Registration not found' });
       const whatsappNumber = input.changes.whatsappNumber ? normalizeUaeWhatsapp(input.changes.whatsappNumber) : undefined;
       if (whatsappNumber === null) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Enter the WhatsApp number as +9715xxxxxxxx.' });
-      return editMember(ctx.db, id, { ...input.changes, whatsappNumber }, null);
+      return { ...(await editMember(ctx.db, id, { ...input.changes, whatsappNumber }, null)), waiting: false };
     }),
 
   /** The signed-in person's own membership, for the profile, the dashboard and the card form. */
@@ -160,13 +167,16 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
     return { rejection: own?.note ?? null, cardRejection: card?.note ?? null, memberNo: member.memberNo, whatsappNumber: member.whatsappNumber, cardApplied: !!card, status: member.status, cardStatus: card?.status ?? null, fullName: member.fullName, cardCode: member.cardCode, since: member.since, network: await networkState(ctx.db, ctx.userId, member.id) };
   }),
 
+  /** Is the signed-in person waiting for an admin to link their membership? */
+  linkWaiting: protectedProcedure.query(async ({ ctx }) => (await ctx.db.$count(memberRequests, and(eq(memberRequests.kind, 'link'), eq(memberRequests.userId, ctx.userId)))) > 0),
+
   /**
    * From the profile. With a number and its WhatsApp number: ties an existing membership to the account (same check as the card form).
    * Without: finds the person's number, or gives them one, from the details they signed up with.
    */
   claim: protectedProcedure
-    .input(z.object({ membershipNumber: z.string().trim().max(20), whatsappNumber: z.string().trim().max(20) }).optional())
-    .mutation(async ({ ctx, input }) => {
+    .input(z.object({ membershipNumber: z.string().trim().max(20), whatsappNumber: z.string().trim().max(20), editKey: z.string().max(200).optional() }).optional())
+    .mutation(async ({ ctx, input }): Promise<{ memberNo: number | null; waiting?: boolean }> => {
     const limit = await checkRateLimit(`adm-group:claim:user:${ctx.userId}`, GENERAL_LIMIT, WINDOW_SECONDS);
     if (!limit.allowed) throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: `Too many attempts. Please try again in about ${formatRetryAfter(limit.retryAfterSeconds)}.` });
     const mine = await findMembership(ctx.db, ctx.userId);
@@ -174,19 +184,20 @@ export const admGroupRegistrationsRouter = createTRPCRouter({
     if (input) {
       const memberNo = parseMemberNo(input.membershipNumber);
       const phone = normalizeUaeWhatsapp(input.whatsappNumber);
-      const linked = memberNo && phone ? await linkMembership(ctx.db, ctx.userId, memberNo, phone) : null;
+      const linked = memberNo && phone ? await linkMembership(ctx.db, ctx.userId, memberNo, phone, input.editKey) : null;
       if (!linked) throw new TRPCError({ code: 'NOT_FOUND', message: 'This membership number and WhatsApp number do not match our records.' });
-      return { memberNo: linked.memberNo };
+      return linked.waiting ? { memberNo: null, waiting: true } : { memberNo: linked.memberNo };
     }
     const [me] = await ctx.db.select().from(members).where(eq(members.userId, ctx.userId)).limit(1);
     const whatsappNumber = normalizeUaeWhatsapp(me?.whatsapp ?? '') ?? normalizeUaeWhatsapp(me?.phone ?? '');
     // Not enough on the account (for example a Google sign-up): the page sends them to the registration form.
     if (!me || !whatsappNumber || !me.uaeArea || !(KERALA_DISTRICT_VALUES as readonly string[]).includes(me.keralaDistrict ?? '')) return { memberNo: null };
-    const { memberNo, savedToProfile } = await registerGroupMember(
+    const { memberNo, savedToProfile, linkWaiting } = await registerGroupMember(
       ctx.db,
       { fullName: me.name.slice(0, 200), whatsappNumber, uaeLocation: me.uaeArea, keralaLocation: me.keralaDistrict!, profession: (me.occupation || 'Not given').slice(0, 150) },
       ctx.userId
     );
+    if (linkWaiting) return { memberNo: null, waiting: true };
     if (!savedToProfile) throw new TRPCError({ code: 'CONFLICT', message: 'This number is already saved in another account.' });
     return { memberNo };
     }),

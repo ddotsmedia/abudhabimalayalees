@@ -80,7 +80,8 @@ export function EditRegistrationForm() {
   if (save.data) {
     return (
       <div className={cn(PANEL, 'px-[18px] py-[22px] md:p-8')}>
-        <h2 ref={doneRef} tabIndex={-1} className="font-heading text-[1.625rem] leading-tight font-semibold text-foreground outline-none">{save.data.changed ? 'Changes saved' : 'Nothing was changed'}</h2>
+        <h2 ref={doneRef} tabIndex={-1} className="font-heading text-[1.625rem] leading-tight font-semibold text-foreground outline-none">{save.data.waiting ? 'Sent for approval' : save.data.changed ? 'Changes saved' : 'Nothing was changed'}</h2>
+        {save.data.waiting && <p className="mt-2 text-text-secondary">Our team will check with you on WhatsApp before saving the changes.</p>}
         <p className="mt-2 text-text-secondary">Your membership number is the same: <strong data-testid="member-number" className="text-foreground">{formatMemberNo(save.data.memberNo)}</strong></p>
         <Link href="/" className={cn(buttonVariants({ variant: 'outline' }), 'mt-6 min-h-12')}>Home page</Link>
       </div>

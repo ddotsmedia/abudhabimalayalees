@@ -58,6 +58,8 @@ GitHub secrets: VPS_HOST, VPS_USER, VPS_PORT, VPS_SSH_KEY, NEXT_PUBLIC_* build v
 - `backup.yml` (03:00 Dubai): pg_dump + uploads, verified, age-encrypted, files `adm-backup-<date>-*` in the private release `backups` (30 days). `monitor.yml` (15 min): health/home/redirects/cert, one `ops` issue. `rollback.yml`: Actions → Rollback → tag (empty = `.previous`).
 
 ### Restore
+While the repository is public, no backup goes to GitHub: the encrypted files are kept on the server for 7 days in `/opt/ADM/backups/<date>/` (not off-site).
+
 1. Download the `adm-backup-<date>-*` files (Releases → Website backups).
 2. Decrypt with the private key (kept off-repo): `age -d -i age-backup.key -o db.dump db.dump.age` (same for `uploads.tar.gz.age`, `checksums.txt.age`); check `sha256sum -c checksums.txt`.
 3. DB: `docker exec -i adm-db pg_restore -U adm_user -d abudhabimalayalees --clean --if-exists < db.dump`. Uploads: `tar -xzf uploads.tar.gz -C /opt/ADM`.

@@ -166,7 +166,9 @@ test('the LLH badge belongs to the right person, and members see their own statu
   const api = await request.newContext({ baseURL: BASE, extraHTTPHeaders: { origin: BASE, 'x-real-ip': fakeIp() } });
   const user = await createUser(api, 'reviewmember');
   const member = await loginContext(browser, user);
-  expect((await trpc(member, 'admGroupRegistrations.claim', { membershipNumber: String(plain.member_no), whatsappNumber: phone(1) })).ok).toBe(true);
+  expect((await trpc(member, 'admGroupRegistrations.claim', { membershipNumber: String(plain.member_no), whatsappNumber: phone(1) })).data).toMatchObject({ waiting: true });
+  const [asked] = await sql`select id from member_requests where registration_id = ${plain.id}`;
+  expect((await trpc(boss.request, 'approvals.decide', { kind: 'membership', id: asked.id, approve: true })).ok).toBe(true);
   const page = await member.newPage();
   await page.goto(`${BASE}/my-card`);
   await expect(page.getByTestId('member-status')).toHaveText('Waiting for approval');

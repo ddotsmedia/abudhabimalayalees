@@ -193,7 +193,9 @@ function getPgErrorCode(err: unknown): string | undefined {
 // of them, not a gap where the alternates leak through unblanked.
 // `website`/`address`/`postalAddress` stay ungated, same posture this
 // function already had for those fields (never blanked here).
-function toDetail(row: typeof businesses.$inferSelect, isAuthed: boolean) {
+function toDetail(full: typeof businesses.$inferSelect, isAuthed: boolean) {
+  // The admin team's private notes never leave the server here.
+  const row = { ...full, verificationNotes: null, verifiedByAdminId: null };
   if (isAuthed) return { ...row, contactInfoVisible: true as const };
   return {
     ...row,
