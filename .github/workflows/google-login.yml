@@ -16,7 +16,7 @@ jobs:
     environment: production
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check the keys
         env:
           GOOGLE_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
