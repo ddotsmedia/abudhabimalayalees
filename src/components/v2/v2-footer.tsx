@@ -36,7 +36,7 @@ export function V2Footer() {
             <Image src="/ddotsmedia-mark.svg" alt="" width={27} height={32} unoptimized className="h-8 w-auto" />
             <span className="flex flex-col leading-tight">
               <span className="text-[11px]">Built &amp; managed by</span>
-              <span className="text-sm font-semibold text-white">Ddotsmedia Technologies LLC</span>
+              <span className="bg-gradient-to-r from-[#38bdf8] via-[#a78bfa] to-[#f472b6] bg-clip-text text-sm font-semibold text-transparent">Ddotsmedia Technologies LLC</span>
             </span>
             <ArrowUpRight className="size-4 text-v2-gold" aria-hidden="true" />
           </a>
