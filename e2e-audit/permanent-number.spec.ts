@@ -61,7 +61,20 @@ test('a member from before keeps the same number when it is added to the profile
   await expect(page.getByText('do not match our records')).toBeVisible();
   await page.locator('#claim-whatsapp').fill(whatsappNumber);
   await page.getByRole('button', { name: 'Save to my profile' }).click();
+  // Knowing the two numbers is not enough: the account gets nothing until an admin approves.
+  await expect(page.getByText('Waiting for approval')).toBeVisible();
+  await expect(page.getByTestId('member-number')).toHaveCount(0);
+  expect((await trpc(ctx.request, 'admGroupRegistrations.openForEdit', {})).data ?? null).toBeNull();
+  expect((await trpc(ctx.request, 'admGroupRegistrations.edit', { changes: { whatsappNumber: '+971501112223' } }, { ip: fakeIp() })).ok).toBe(false);
+  const boss = await loginContext(browser, await createUser(api, 'permboss', 'admin'));
+  const admin = await boss.newPage();
+  await admin.goto(`${BASE}/admin/approvals`, { waitUntil: 'networkidle' });
+  await expect(admin.getByText(`Link ${shown(memberNo)} to a website account`)).toBeVisible();
+  const [asked] = await sql`select r.id from member_requests r join adm_group_registrations g on g.id = r.registration_id where g.member_no = ${memberNo}`;
+  expect((await trpc(boss.request, 'approvals.decide', { kind: 'membership', id: asked.id, approve: true })).ok).toBe(true);
+  await page.reload({ waitUntil: 'networkidle' });
   await expect(page.getByTestId('member-number')).toHaveText(shown(memberNo));
+  await boss.close();
 
   // Another account cannot take it.
   const other = await loginContext(browser, await createUser(api, 'permoth'));

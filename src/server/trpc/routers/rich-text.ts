@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { createTRPCRouter, protectedProcedure, publicProcedure } from '@/server/trpc/trpc';
+import { createTRPCRouter, protectedProcedure } from '@/server/trpc/trpc';
 import { uploadBuffer } from '@/lib/storage';
 import { suggestContinuation, checkGrammar, adjustTone } from '@/lib/ai/rich-text-assist';
 import { checkRateLimit } from '@/lib/rate-limit';
@@ -55,24 +55,24 @@ export const richTextRouter = createTRPCRouter({
   // itself already gates. Each degrades to `{ text: null }` when
   // ANTHROPIC_API_KEY is unset, exactly like every other AI feature in
   // this app — that's expected on this deployment, not a gap.
-  assistContinue: publicProcedure
+  assistContinue: protectedProcedure
     .input(z.object({ text: z.string().trim().max(4000) }))
     .mutation(async ({ ctx, input }) => {
-      await enforceAiRateLimit('rich-text', ctx.clientIp ?? 'unknown');
+      await enforceAiRateLimit('rich-text', ctx.userId);
       return { text: await suggestContinuation(input.text) };
     }),
 
-  assistGrammar: publicProcedure
+  assistGrammar: protectedProcedure
     .input(z.object({ text: z.string().trim().min(1).max(4000) }))
     .mutation(async ({ ctx, input }) => {
-      await enforceAiRateLimit('rich-text', ctx.clientIp ?? 'unknown');
+      await enforceAiRateLimit('rich-text', ctx.userId);
       return { text: await checkGrammar(input.text) };
     }),
 
-  assistTone: publicProcedure
+  assistTone: protectedProcedure
     .input(z.object({ text: z.string().trim().min(1).max(4000), tone: z.enum(['professional', 'friendly', 'concise']) }))
     .mutation(async ({ ctx, input }) => {
-      await enforceAiRateLimit('rich-text', ctx.clientIp ?? 'unknown');
+      await enforceAiRateLimit('rich-text', ctx.userId);
       return { text: await adjustTone(input.text, input.tone) };
     }),
 });

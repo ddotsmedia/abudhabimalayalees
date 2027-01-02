@@ -1,5 +1,6 @@
 'use client';
 
+import { recallMember } from '@/lib/member-number';
 import { RETRY_ON_RESTART } from '@/lib/retry-on-restart';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
@@ -138,7 +139,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
           return;
         }
       }
-      await register.mutateAsync({ name: name.trim(), mobile, uaeArea: area as (typeof UAE_AREA_VALUES)[number], homeCountry: country.trim(), homeState: homeState.trim(), homePlace: place.trim(), memberType: type as MemberType, profession: profession.trim() || undefined, businessName: businessName.trim() || undefined, consent: true });
+      await register.mutateAsync({ name: name.trim(), mobile, uaeArea: area as (typeof UAE_AREA_VALUES)[number], homeCountry: country.trim(), homeState: homeState.trim(), homePlace: place.trim(), memberType: type as MemberType, profession: profession.trim() || undefined, businessName: businessName.trim() || undefined, consent: true, editKey: recallMember()?.editToken });
       setDone(true);
     } catch (err) {
       if (err instanceof TRPCClientError && err.data?.code === 'CONFLICT') setErrors({ mobile: mobileTaken });

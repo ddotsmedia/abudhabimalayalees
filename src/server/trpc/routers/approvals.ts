@@ -6,8 +6,9 @@ import { TRPCError } from '@trpc/server';
 import { and, asc, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { adminProcedure, createTRPCRouter } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
-import { admGroupRegistrations, businesses, businessQa, businessReviews, classifieds, communityAnswers, communityNotices, communityQuestions, events, jobReports, jobs, members, networkPosts, networkProfiles, networkReports, organisations, user, type OrganisationDetails } from '@/server/db/schema';
+import { admGroupRegistrations, businesses, businessQa, businessReviews, classifieds, communityAnswers, communityNotices, communityQuestions, events, jobReports, jobs, memberRequests, members, networkPosts, networkProfiles, networkReports, organisations, user, type OrganisationDetails } from '@/server/db/schema';
 import { formatMemberNo } from '@/lib/member-number';
+import { editMember } from '@/server/member-edit';
 import { contactDetails, topicOf } from '@/lib/ask-topics';
 import { noticeKind } from '@/lib/notice-kinds';
 import { submitToIndexNow } from '@/lib/indexnow';
@@ -38,17 +39,19 @@ const waiting = {
   question: () => and(eq(businessQa.status, 'pending'), isNotNull(businessQa.answerText)),
   review: () => inArray(businessReviews.moderationStatus, ['pending', 'flagged']),
 };
-const KINDS = ['job', 'listing', 'event', 'organisation', 'ask', 'answer', 'notice', 'profile', 'report', 'post', 'question', 'review', 'jobReport'] as const;
+const KINDS = ['job', 'listing', 'event', 'organisation', 'ask', 'answer', 'notice', 'profile', 'report', 'post', 'question', 'review', 'jobReport', 'membership'] as const;
 type Kind = (typeof KINDS)[number];
 
 export type WaitingPost = { kind: Kind; id: string; title: string; facts: string[]; text: string; photos: string[]; warning: string | null; by: string; at: Date };
 
 /** Where an approved post shows. A business review or answer changes a page listed by the admin button. */
 const publicPages = (kind: Kind, id: string): string[] =>
-  ({ job: [`/jobs/${id}`, '/jobs'], listing: [`/classifieds/${id}`, '/classifieds'], event: [`/events/${id}`, '/events'], organisation: ['/associations'], ask: ['/ask'], answer: ['/ask'], notice: ['/notices'], profile: [], report: [], post: [], question: [], review: [], jobReport: [] })[kind];
+  ({ job: [`/jobs/${id}`, '/jobs'], listing: [`/classifieds/${id}`, '/classifieds'], event: [`/events/${id}`, '/events'], organisation: ['/associations'], ask: ['/ask'], answer: ['/ask'], notice: ['/notices'], profile: [], report: [], post: [], question: [], review: [], jobReport: [], membership: [] })[kind];
 
 const FIELD: Record<keyof OrganisationDetails, string> = { name: 'Name', kind: 'Kind', area: 'Area', about: 'About', contactPerson: 'Contact person', phone: 'Mobile', email: 'Email', website: 'Website', showContact: 'Show phone and email' };
 const shown = (v: string | boolean | null) => (v === true ? 'yes' : v === false ? 'no' : v || 'nothing');
+
+const CHANGE: Record<string, string> = { fullName: 'Name', uaeLocation: 'Lives in', keralaLocation: 'Home', homeCountry: 'Home country', homeState: 'Home state', profession: 'Job' };
 
 export async function countWaitingPosts(db: typeof Db): Promise<number> {
   const counts = await Promise.all([
@@ -66,7 +69,8 @@ export async function countWaitingPosts(db: typeof Db): Promise<number> {
     db.$count(businessReviews, waiting.review()),
     db.select({ id: jobReports.id }).from(jobReports).innerJoin(jobs, eq(jobs.id, jobReports.jobId)).where(waiting.jobReport()).then((r) => r.length),
   ]);
-  return counts.reduce((a, b) => a + b, 0);
+  const requests = await db.$count(memberRequests);
+  return requests + counts.reduce((a, b) => a + b, 0);
 }
 
 const words = (s: string) => s.replace(/[_-]/g, ' ').replace(/^./, (c) => c.toUpperCase());
@@ -75,6 +79,13 @@ const facts = (...f: (string | null | undefined | false)[]) => f.filter((x): x i
 
 export const approvalsRouter = createTRPCRouter({
   list: adminProcedure.query(async ({ ctx: { db } }): Promise<WaitingPost[]> => {
+    const requests = await db
+      .select({ p: memberRequests, m: admGroupRegistrations, by: user.name, email: user.email })
+      .from(memberRequests)
+      .innerJoin(admGroupRegistrations, eq(admGroupRegistrations.id, memberRequests.registrationId))
+      .leftJoin(user, eq(user.id, memberRequests.userId))
+      .orderBy(asc(memberRequests.createdAt))
+      .limit(LIMIT);
     const by = { by: user.name };
     const [j, l, e, o, q, r, asked, answered, noticed, joined, reported, written] = await Promise.all([
       db.select({ p: jobs, ...by }).from(jobs).leftJoin(user, eq(user.id, jobs.posterId)).where(waiting.job()).orderBy(asc(jobs.createdAt)).limit(LIMIT),
@@ -136,6 +147,17 @@ export const approvalsRouter = createTRPCRouter({
       ...q.map(({ p, business, by }) => ({ ...base, kind: 'question' as const, id: p.id, title: p.question, facts: facts(`Asked to ${business}`), text: `Answer: ${p.answerText}`, by: by ?? 'Unknown', at: p.answeredAt ?? p.createdAt })),
       ...r.map(({ p, business, by }) => ({ ...base, kind: 'review' as const, id: p.id, title: `${p.rating} of 5 stars for ${business}`, facts: [], text: p.reviewText ?? '(no text)', warning: p.moderationStatus === 'flagged' ? 'The automatic check marked this review. Check it carefully.' : null, by: by ?? 'Unknown', at: p.createdAt })),
     ];
+    all.push(...requests.map(({ p, m, by, email }) => ({
+      ...base,
+      kind: 'membership' as const,
+      id: p.id,
+      title: p.kind === 'link' ? `Link ${formatMemberNo(m.memberNo)} to a website account` : `Change details of ${formatMemberNo(m.memberNo)}`,
+      facts: [m.fullName, `WhatsApp ${m.whatsappNumber}`, ...(email ? [`Account email ${email}`] : [])],
+      text: p.kind === 'link' ? `The account "${by ?? 'Unknown'}" says it is this member.` : Object.entries(p.changes ?? {}).map(([k, v]) => `${CHANGE[k] ?? k}: ${m[k as keyof typeof m] ?? 'nothing'} → ${v}`).join('\n'),
+      warning: 'Approve only after checking with the member on the WhatsApp number shown.',
+      by: by ?? 'Someone not signed in',
+      at: p.createdAt,
+    })));
     return all.sort((a, b) => a.at.getTime() - b.at.getTime());
   }),
 
@@ -146,7 +168,24 @@ export const approvalsRouter = createTRPCRouter({
       const { db } = ctx;
       const now = new Date();
       let done: { owner: string | null; title: string } | undefined;
-      if (kind === 'job') {
+      if (kind === 'membership') {
+        done = await db.transaction(async (tx) => {
+          const [req] = await tx.delete(memberRequests).where(eq(memberRequests.id, id)).returning();
+          if (!req) return undefined;
+          if (approve && req.kind === 'edit') {
+            const [before] = await tx.select({ status: admGroupRegistrations.status }).from(admGroupRegistrations).where(eq(admGroupRegistrations.id, req.registrationId));
+            await editMember(tx as unknown as typeof db, req.registrationId, req.changes ?? {}, ctx.userId);
+            // A corrected rejected registration goes back to the waiting list, to be approved there.
+            if (before?.status === 'rejected') await tx.update(admGroupRegistrations).set({ status: 'pending' }).where(eq(admGroupRegistrations.id, req.registrationId));
+          }
+          if (approve && req.kind === 'link' && req.userId) {
+            const [other] = await tx.select({ id: admGroupRegistrations.id }).from(admGroupRegistrations).where(eq(admGroupRegistrations.userId, req.userId));
+            const linked = other ? [] : await tx.update(admGroupRegistrations).set({ userId: req.userId }).where(and(eq(admGroupRegistrations.id, req.registrationId), sql`${admGroupRegistrations.userId} is null`)).returning({ id: admGroupRegistrations.id });
+            if (!linked.length) throw new TRPCError({ code: 'CONFLICT', message: 'This account or membership is already linked. Reject this request.' });
+          }
+          return { owner: req.userId, title: req.kind === 'link' ? 'your membership link' : 'your changes' };
+        });
+      } else if (kind === 'job') {
         [done] = await db.update(jobs).set({ status: approve ? 'published' : 'closed', updatedAt: now }).where(and(eq(jobs.id, id), waiting.job())).returning({ owner: jobs.posterId, title: jobs.title });
         if (done && approve) void indexJob(id);
       } else if (kind === 'listing') {

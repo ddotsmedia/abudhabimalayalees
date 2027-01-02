@@ -54,7 +54,10 @@ test('on another device the two numbers are needed, nothing saved is shown, and 
   await page.locator('#whatsapp').fill(r.whatsappNumber);
   await page.locator('#area').fill('Baniyas');
   await page.locator('form button[type="submit"]').click();
-  await expect(page.getByTestId('member-number')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sent for approval' })).toBeVisible();
+  expect((await member(r.id)).uae_location).toBe('Musaffah'); // two numbers alone change nothing
+  const [asked] = await sql`select id from member_requests where registration_id = ${r.id}`;
+  expect((await trpc(boss, 'approvals.decide', { kind: 'membership', id: asked.id, approve: true })).ok).toBe(true);
   const m = await member(r.id);
   expect([m.full_name, m.uae_location, m.status]).toEqual(['Edit Person', 'Baniyas', 'completed']); // a new place needs no new check
   expect((await cardOf(r.id)).uae_location).toBe('Baniyas');

@@ -14913,3 +14913,7 @@ Owner asked after people from outside Kerala picked a Kerala district. Forms acc
 ## SEO/AEO/GEO round 2 (2027-01-02)
 
 Page answers live in src/content/page-faqs.ts (also in FAQ data, /llms.txt and /llms-full.txt): keep them true when rules change. New: /llms-full.txt, /feed.xml, associations list data. Google shows FAQ rich results mainly for government and health sites, so the answers are for AI assistants and readers.
+
+## Member requests (2027-01-02)
+- Linking an account to an existing membership, and changing details with number + WhatsApp only, now wait in Admin > Approvals. Immediate linking only with the registering device's edit key or a confirmed phone.
+- Backups: while the repository is public they stay on the server (/opt/ADM/backups, 7 days, encrypted). Not off-site.

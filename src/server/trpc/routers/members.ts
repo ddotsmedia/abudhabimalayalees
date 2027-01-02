@@ -1016,6 +1016,8 @@ export const membersRouter = createTRPCRouter({
         memberType: z.enum(['professional', 'business_owner', 'housewife', 'student']),
         profession: z.string().trim().max(150).optional(),
         businessName: z.string().trim().max(200).optional(),
+        /** The edit key of a registration made on this device: proof that it is theirs. */
+        editKey: z.string().max(200).optional(),
         consent: z.literal(true),
       })
     )
@@ -1044,7 +1046,8 @@ export const membersRouter = createTRPCRouter({
       const membership = await registerGroupMember(
         ctx.db,
         { fullName: input.name.slice(0, 200), whatsappNumber: phone, uaeLocation: input.uaeArea, keralaLocation: home, homeCountry: input.homeCountry, homeState: input.homeState, profession: occupation },
-        ctx.userId
+        ctx.userId,
+        input.editKey
       ).catch((err) => {
         if (err instanceof TRPCError && err.code === 'CONFLICT') return null;
         throw err;
