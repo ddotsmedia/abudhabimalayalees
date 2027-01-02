@@ -5,7 +5,7 @@ import { v2FontVars } from '@/components/v2/fonts';
 
 const COLS = [
   { title: 'Explore', links: [['Businesses', '/business-directory'], ['Jobs', '/jobs'], ['Events', '/events'], ['Info Hub', '/info'], ['NORKA help', '/norka'], ['Rooms for rent', '/rooms'], ['News', '/news']] },
-  { title: 'Community', links: [['Community', '/community'], ['Group registration', '/adm-group-registration'], ['LLH Privilege Card', '/adm-llh-privilege-card'], ['My details', '/my-details'], ['Find my number', '/find-my-number'], ['Privilege cards', '/privilege-cards'], ['Membership', '/membership'], ['Support partners', '/partners'], ['Associations', '/associations'], ['About us', '/about'], ['Contact', '/contact']] },
+  { title: 'Community', links: [['Community', '/community'], ['Group registration', '/adm-group-registration'], ['LLH Privilege Card', '/adm-llh-privilege-card'], ['My details', '/my-details'], ['Find my number', '/find-my-number'], ['Privilege cards', '/privilege-cards'], ['Membership', '/membership'], ['Support partners', '/partners'], ['Associations', '/associations'], ['About us', '/about'], ['Suggestions', '/suggestions'], ['Contact', '/contact']] },
   { title: 'Legal', links: [['Privacy policy', '/privacy'], ['Terms of service', '/terms']] },
 ] as const;
 
@@ -36,7 +36,7 @@ export function V2Footer() {
             <Image src="/ddotsmedia-mark.svg" alt="" width={27} height={32} unoptimized className="h-8 w-auto" />
             <span className="flex flex-col leading-tight">
               <span className="text-[11px]">Built &amp; managed by</span>
-              <span className="text-sm font-semibold text-white">Ddotsmedia Technologies LLC</span>
+              <span className="bg-gradient-to-r from-[#38bdf8] via-[#a78bfa] to-[#f472b6] bg-clip-text text-sm font-semibold text-transparent">Ddotsmedia Technologies LLC</span>
             </span>
             <ArrowUpRight className="size-4 text-v2-gold" aria-hidden="true" />
           </a>

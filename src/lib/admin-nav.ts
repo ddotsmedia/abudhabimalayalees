@@ -1,4 +1,4 @@
-import { Handshake, ClipboardCheck, TicketPercent, BarChart3, Users, Building2, Briefcase, Images, CalendarDays, CreditCard, Tag, Newspaper, BookOpen, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, ScrollText, Mail, FileBarChart, Settings, IdCard, Download, WifiOff, LayoutDashboard, MessageSquareWarning, FileText, Megaphone, Send, type LucideIcon } from 'lucide-react';
+import { Lightbulb, Handshake, ClipboardCheck, TicketPercent, BarChart3, Users, Building2, Briefcase, Images, CalendarDays, CreditCard, Tag, Newspaper, BookOpen, UserPlus, ShieldCheck, Upload, Sparkles, SearchCheck, TrendingDown, BadgeCheck, ScrollText, Mail, FileBarChart, Settings, IdCard, Download, WifiOff, LayoutDashboard, MessageSquareWarning, FileText, Megaphone, Send, type LucideIcon } from 'lucide-react';
 
 export type AdminNavGroup = 'Overview' | 'Registrations' | 'Community' | 'Content' | 'Tools' | 'Insights' | 'System';
 /** Which waiting count (adminDashboard.pending) the menu shows beside the item. */
@@ -9,6 +9,7 @@ export type AdminNavItem = { label: string; href: string; icon: LucideIcon; grou
 export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: 'Dashboard', href: '/admin', icon: LayoutDashboard, group: 'Overview' },
   { label: 'Approvals', href: '/admin/approvals', icon: ClipboardCheck, group: 'Overview', pending: 'posts' },
+  { label: 'Suggestions', href: '/admin/suggestions', icon: Lightbulb, group: 'Overview' },
   { label: 'Analytics', href: '/admin/analytics', icon: BarChart3, group: 'Overview' },
 
   { label: 'Group Members', href: '/admin/adm-group-registrations', icon: UserPlus, group: 'Registrations', pending: 'group' },

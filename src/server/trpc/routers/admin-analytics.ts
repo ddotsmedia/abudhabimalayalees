@@ -1,6 +1,7 @@
-import { sql, count, gte } from 'drizzle-orm';
+import { sql, count, gte, and, desc, ne } from 'drizzle-orm';
+import { z } from 'zod';
 import { createTRPCRouter, adminProcedure } from '@/server/trpc/trpc';
-import { user, businesses, jobs, members, memberViewLog, profileViews, skillEndorsements, businessFavorites, businessReviews, jobApplicationClicks, transactions } from '@/server/db/schema';
+import { user, businesses, jobs, members, memberViewLog, profileViews, skillEndorsements, businessFavorites, businessReviews, jobApplicationClicks, transactions, pageViews, visitorDays } from '@/server/db/schema';
 import { UAE_AREA_VALUES, UAE_EMIRATE_VALUES, BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
 
 // Admin Panel Upgrade — real growth/engagement analytics for
@@ -10,6 +11,20 @@ import { UAE_AREA_VALUES, UAE_EMIRATE_VALUES, BUSINESS_CATEGORY_VALUES } from '@
 // procedure set in this app to answer "how is X trending," not just
 // "how many X exist right now."
 export const adminAnalyticsRouter = createTRPCRouter({
+  /** Our own cookie-free visit counts, for today or the last 7 or 30 days (UAE days). */
+  getVisitors: adminProcedure.input(z.object({ days: z.union([z.literal(1), z.literal(7), z.literal(30)]) })).query(async ({ ctx, input }) => {
+    const since = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date(Date.now() - (input.days - 1) * 86_400_000));
+    const views = sql<number>`coalesce(sum(${pageViews.views}), 0)::int`;
+    const recent = gte(pageViews.day, since);
+    const [[total], [people], pages, sources] = await Promise.all([
+      ctx.db.select({ n: views }).from(pageViews).where(recent),
+      ctx.db.select({ n: count() }).from(visitorDays).where(gte(visitorDays.day, since)),
+      ctx.db.select({ path: pageViews.path, n: views }).from(pageViews).where(recent).groupBy(pageViews.path).orderBy(desc(views)).limit(12),
+      ctx.db.select({ source: pageViews.source, n: views }).from(pageViews).where(and(recent, ne(pageViews.source, 'inside'))).groupBy(pageViews.source).orderBy(desc(views)),
+    ]);
+    return { views: total.n, visitors: people.n, pages, sources };
+  }),
+
   // 30-day daily new-user signups (real `user.createdAt`, not
   // `members.createdAt` — a member row can be admin-imported with no
   // real signup event, per Registration Phase 7.3, so it's not a

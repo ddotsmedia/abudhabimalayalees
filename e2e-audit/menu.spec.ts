@@ -14,7 +14,7 @@ test('phone: bottom bar and the list of all pages', async ({ page }) => {
     if (!(await dialog.isVisible())) await all.click();
     await expect(dialog).toBeVisible({ timeout: 1500 });
   }).toPass({ timeout: 30_000 });
-  await expect(dialog.getByRole('navigation', { name: 'All pages' }).getByRole('link')).toHaveCount(20);
+  await expect(dialog.getByRole('navigation', { name: 'All pages' }).getByRole('link')).toHaveCount(21);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(all).toBeFocused();
@@ -42,7 +42,7 @@ test('computer: the All pages panel', async ({ page }) => {
     if (!(await panel.isVisible())) await button.click();
     await expect(panel).toBeVisible({ timeout: 1500 });
   }).toPass({ timeout: 30_000 });
-  await expect(panel.getByRole('link')).toHaveCount(20);
+  await expect(panel.getByRole('link')).toHaveCount(21);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await button.click();
@@ -52,4 +52,14 @@ test('computer: the All pages panel', async ({ page }) => {
   await panel.getByRole('link', { name: 'Support partners' }).click();
   await expect(page).toHaveURL(/\/partners$/, { timeout: 30_000 });
   await expect(panel).toHaveCount(0);
+});
+
+test('phone: Businesses is one tap away on the home page and the bottom bar', async ({ page }) => {
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 760 });
+    await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('navigation', { name: 'Quick links' }).getByRole('link', { name: 'Businesses' })).toBeInViewport();
+    await expect(page.locator('[data-bottom-bar]').getByRole('link', { name: 'Businesses' })).toBeVisible();
+    expect(await hasHorizontalOverflow(page), `${width}px`).toBe(false);
+  }
 });

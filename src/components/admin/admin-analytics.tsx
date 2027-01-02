@@ -11,6 +11,7 @@ import { Users, Building2, Briefcase, Eye, Award, Heart, TrendingUp, MapPin, Sto
 import { trpc } from '@/lib/trpc/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { VisitorStats } from '@/components/admin/visitor-stats';
 
 // Tree-shaken echarts core — only the chart/component types this file
 // actually uses, registered once at module scope. Imported from
@@ -351,6 +352,8 @@ export function AdminAnalytics() {
     <div className="px-4 py-8 sm:px-6 sm:py-10">
       <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Analytics</h1>
       <p className="mt-1 text-sm text-text-secondary">Growth and engagement trends across the community.</p>
+
+      <VisitorStats />
 
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Card className="rounded-lg shadow-sm ring-border">

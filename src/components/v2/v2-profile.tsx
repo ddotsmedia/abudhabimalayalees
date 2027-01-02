@@ -8,6 +8,8 @@ import { InquiryButton } from '@/components/business-directory/inquiry-button';
 import { BusinessServicesDisplay } from '@/components/business-directory/business-services-display';
 import { BusinessReviewsSection } from '@/components/business-directory/business-reviews-section';
 import { v2FontVars } from '@/components/v2/fonts';
+import { headers } from 'next/headers';
+import { auth } from '@/lib/auth';
 import { ShareButton } from '@/components/ui/share-button';
 import { BusinessVideoPlayer } from '@/components/business-directory/business-video-player';
 import { AMENITY_LABELS, type Amenity } from '@/lib/business-amenities';
@@ -36,6 +38,8 @@ export async function V2Profile({ id }: { id: string }) {
   const data = await getBusinessProfile(id);
   if (!data) notFound();
   const { b, agg, similar, social } = data;
+  const session = await auth.api.getSession({ headers: await headers() });
+  const canPrint = !!session && (session.user.id === b.ownerId || session.user.role === 'admin');
   const amenities = (b.amenities ?? []).filter((a): a is Amenity => a in AMENITY_LABELS);
   const gallery = b.gallery ?? [];
   const today = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Dubai' })).getDay();
@@ -83,6 +87,7 @@ export async function V2Profile({ id }: { id: string }) {
             {tel && <a href={`tel:${tel}`} className={`${btn} border border-[#cbd3e3]`}><Phone className="size-4" aria-hidden="true" />Call</a>}
             {mapsUrl && <a href={mapsUrl} className={`${btn} border border-[#cbd3e3]`}><Navigation className="size-4" aria-hidden="true" />Directions</a>}
             <ShareButton url={`${getSiteUrl()}/business-directory/${b.id}`} title={b.name} text={`${b.name} on Abudhabi Malayalees`} />
+            {canPrint && <Link href={`/business-directory/${b.id}/poster`} className={`${btn} border border-[#cbd3e3]`}>QR poster</Link>}
             <InquiryButton businessId={b.id} businessName={b.name} whatsapp={b.whatsapp} source="business_page" />
           </div>
         </div>

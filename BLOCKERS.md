@@ -14916,4 +14916,4 @@ Page answers live in src/content/page-faqs.ts (also in FAQ data, /llms.txt and /
 
 ## Member requests (2027-01-02)
 - Linking an account to an existing membership, and changing details with number + WhatsApp only, now wait in Admin > Approvals. Immediate linking only with the registering device's edit key or a confirmed phone.
-- Backups: while the repository is public they stay on the server (/opt/ADM/backups, 7 days, encrypted). Not off-site.
+- Backups: while the repository is public they stay on the server (~/adm-backups of the deploy user, 7 days, encrypted). Not off-site.

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  BedDouble, BriefcaseBusiness, CalendarDays, Flag, Globe, Handshake, Heart, HeartPulse, House, IdCard, Images, Info, LayoutGrid,
+  BedDouble, BriefcaseBusiness, CalendarDays, Flag, Globe, Handshake, Heart, Lightbulb, HeartPulse, House, IdCard, Images, Info, LayoutGrid,
   LogOut, Mail, MessageCircle, Phone, Newspaper, Plane, Search, ShoppingBag, Store, Users, UsersRound, X, MessagesSquare, Megaphone, type LucideIcon,
 } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
@@ -53,6 +53,7 @@ const GROUPS: { label: string; tone: string; items: { label: string; href: strin
   ] },
   { label: 'About', tone: 'bg-[#ece9fb] text-[#4a3d8f]', items: [
     { label: 'About us', href: '/about', icon: Heart },
+    { label: 'Suggestions', href: '/suggestions', icon: Lightbulb },
     { label: 'Contact', href: '/contact', icon: Mail },
   ] },
 ];
@@ -66,9 +67,9 @@ const UNLISTED = [
 ];
 const BOTTOM = [
   { label: 'Home', href: '/', icon: House },
-  { label: 'Events', href: '/events', icon: CalendarDays },
+  { label: 'Businesses', href: '/business-directory', icon: Store },
   { label: 'Jobs', href: '/jobs', icon: BriefcaseBusiness },
-  { label: 'LLH card', href: '/adm-llh-privilege-card', icon: IdCard },
+  { label: 'Events', href: '/events', icon: CalendarDays },
 ];
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex="-1"])';

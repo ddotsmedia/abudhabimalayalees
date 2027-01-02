@@ -69,15 +69,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # A public repository must not hold member data, even encrypted. Keep the encrypted copy on the server instead
-          # (7 days, only this project's folder, and only with at least 5 GB free). It is not an off-site backup.
+          # (7 days, in adm-backups/ under the deploy user's home folder, and only with at least 5 GB free). It is not an off-site backup.
           if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" != "true" ]; then
             S="ssh -i key -p $PORT_ -o StrictHostKeyChecking=accept-new $USER_@$HOST"
-            free=$($S "df -Pk /opt/ADM | awk 'NR==2{print \$4}'")
+            free=$($S "df -Pk . | awk 'NR==2{print \$4}'")
             [ "$free" -gt 5242880 ] || { echo "::error::less than 5 GB free on the server, backup not stored"; exit 1; }
-            $S "umask 077; mkdir -p /opt/ADM/backups/$STAMP"
-            tar -C out -cf - . | $S "tar -C /opt/ADM/backups/$STAMP -xf -"
-            for f in out/*.age; do [ "$($S "stat -c %s /opt/ADM/backups/$STAMP/$(basename "$f")")" = "$(stat -c %s "$f")" ] || { echo "::error::$f was not stored correctly"; exit 1; }; done
-            $S "find /opt/ADM/backups -mindepth 1 -maxdepth 1 -type d -name '20??-??-??' -mtime +7 -exec rm -rf {} +"
+            $S "umask 077; mkdir -p adm-backups/$STAMP"
+            tar -C out -cf - . | $S "tar -C adm-backups/$STAMP -xf -"
+            for f in out/*.age; do [ "$($S "stat -c %s adm-backups/$STAMP/$(basename "$f")")" = "$(stat -c %s "$f")" ] || { echo "::error::$f was not stored correctly"; exit 1; }; done
+            $S "find adm-backups -mindepth 1 -maxdepth 1 -type d -name '20??-??-??' -mtime +7 -exec rm -rf {} +"
             echo "PUBLIC_REPO=1" >> "$GITHUB_ENV"
             echo "::warning::repository is public: the encrypted backup is on the server only, not off-site"
             exit 0
