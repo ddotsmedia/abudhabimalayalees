@@ -67,9 +67,9 @@ const UNLISTED = [
 ];
 const BOTTOM = [
   { label: 'Home', href: '/', icon: House },
-  { label: 'Events', href: '/events', icon: CalendarDays },
+  { label: 'Businesses', href: '/business-directory', icon: Store },
   { label: 'Jobs', href: '/jobs', icon: BriefcaseBusiness },
-  { label: 'LLH card', href: '/adm-llh-privilege-card', icon: IdCard },
+  { label: 'Events', href: '/events', icon: CalendarDays },
 ];
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex="-1"])';
