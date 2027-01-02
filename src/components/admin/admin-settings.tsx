@@ -30,7 +30,7 @@ function RateLimitEditor({ value, onChange }: { value: string; onChange: (v: str
     // fall through with zeros — an admin overwriting a malformed value
   }
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Input
         type="number"
         min={1}
@@ -87,8 +87,24 @@ function SettingField({ setting }: { setting: SettingRow }) {
         )}
       </div>
 
-      {setting.type === 'boolean' ? (
-        <div className="flex items-center gap-2">
+      {setting.type === 'select' ? (
+        <select
+          aria-label={setting.label}
+          className="h-9 w-fit rounded-md border border-input bg-background px-3 text-sm"
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            update.mutate({ key: setting.key, value: e.target.value });
+          }}
+        >
+          {setting.options?.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      ) : setting.type === 'boolean' ? (
+        <div className="flex flex-wrap items-center gap-2">
           <Checkbox
             id={setting.key}
             checked={value === 'true'}
@@ -133,7 +149,7 @@ function SettingField({ setting }: { setting: SettingRow }) {
           </Button>
         </div>
       ) : (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Input
             value={value}
             onChange={(e) => {

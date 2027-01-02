@@ -6,17 +6,9 @@ export const metadata = {
 };
 
 export default function BusinessesAdminPage() {
-  // TODO: Add Clerk auth check
-  // const { userId } = await auth();
-  // if (!userId) {
-  //   redirect("/sign-in");
-  // }
-
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
-      <div className="max-w-7xl mx-auto px-4">
-        <BusinessApprovalsPanel />
-      </div>
+    <div className="px-4 py-8 sm:px-6 sm:py-10">
+      <BusinessApprovalsPanel />
     </div>
   );
 }

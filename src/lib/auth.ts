@@ -2,13 +2,16 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { emailOTP, phoneNumber, twoFactor, captcha } from 'better-auth/plugins';
 import { createAuthMiddleware, APIError } from 'better-auth/api';
+import { createHash } from 'node:crypto';
+import { redis } from '@/lib/redis';
 import { Resend } from 'resend';
 import { eq } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { user, session, account, verification, members, twoFactor as twoFactorTable } from '@/server/db/schema';
 import { sendMessage, isWhatsAppConfigured } from '@/lib/whatsapp';
 import { sendSms, isSmsConfigured } from '@/lib/sms';
-import { checkConfigurableRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+import { checkConfigurableRateLimit, checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+import { isTrustedPhotoUrl } from '@/lib/upload-url';
 import { getClientIp } from '@/lib/get-client-ip';
 import { enqueueSignupCampaigns } from '@/server/jobs/email-campaigns';
 
@@ -26,6 +29,18 @@ const extraTrustedOrigins = (process.env.EXTRA_TRUSTED_ORIGINS ?? '')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
+
+/** When email or SMS is not set up. The link or code itself is shown only on a developer's machine, never in the live log. */
+function logUnsent(what: string, to: string, secret: string) {
+  if (process.env.NODE_ENV === 'production') console.error(`[auth] ${what} not sent: no sending service is set up`);
+  else console.log(`[auth] ${what} for ${to}: ${secret}`);
+}
+
+const LOGIN_WINDOW_SECONDS = 15 * 60;
+const loginKeys = (email: string, ip: string) => {
+  const who = createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 32);
+  return { fromHere: `login:${who}:${ip}`, everywhere: `login:${who}` };
+};
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -56,10 +71,12 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
+    // A new password signs out every other device.
+    revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
       if (resend) {
         await resend.emails.send({
-          from: 'Abu Dhabi Malayalees <no-reply@abudhabimalayalees.com>',
+          from: 'Abudhabi Malayalees <no-reply@abudhabimalayalees.com>',
           to: user.email,
           subject: 'Reset your password',
           html: `<p>Click the link below to reset your password:</p><p><a href="${url}">${url}</a></p>`,
@@ -67,7 +84,7 @@ export const auth = betterAuth({
       } else {
         // Resend stub — no API key yet (see BLOCKERS.md). Log the reset
         // link so the forgot-password flow is still testable locally.
-        console.log(`[auth] Password reset requested for ${user.email}: ${url}`);
+        logUnsent('Password reset', user.email, url);
       }
     },
   },
@@ -97,7 +114,10 @@ export const auth = betterAuth({
   // no `user.image`, so they fall through this untouched. See BLOCKERS.md #104.
   databaseHooks: {
     user: {
+      // A photo address sent with a sign-up or account update is dropped unless it is a sign-in provider's photo.
+      update: { before: async (data) => ({ data: { ...data, ...(data.image && !isTrustedPhotoUrl(data.image) ? { image: null } : {}) } }) },
       create: {
+        before: async (newUser) => ({ data: { ...newUser, image: newUser.image && isTrustedPhotoUrl(newUser.image) ? newUser.image : null } }),
         after: async (createdUser) => {
           // Registration Phase 8.5 task 2 — unconditional, unlike the
           // avatar-sync block below: both email/password and OAuth
@@ -150,7 +170,7 @@ export const auth = betterAuth({
         if (type !== 'email-verification') return;
         if (resend) {
           await resend.emails.send({
-            from: 'Abu Dhabi Malayalees <no-reply@abudhabimalayalees.com>',
+            from: 'Abudhabi Malayalees <no-reply@abudhabimalayalees.com>',
             to: email,
             subject: 'Verify your email',
             html: `<p>Your verification code is:</p><p style="font-size:28px;font-weight:700;letter-spacing:0.25em">${otp}</p><p>This code expires in 15 minutes.</p>`,
@@ -158,7 +178,7 @@ export const auth = betterAuth({
         } else {
           // Resend stub — no API key yet (see BLOCKERS.md). Log the code so
           // the verify-email flow is still testable locally.
-          console.log(`[auth] Email verification OTP for ${email}: ${otp}`);
+          logUnsent('Email verification code', email, otp);
         }
       },
     }),
@@ -175,10 +195,10 @@ export const auth = betterAuth({
       expiresIn: 15 * 60,
       phoneNumberValidator: (phone) => /^\+971[0-9]{9}$/.test(phone),
       async sendOTP({ phoneNumber: to, code }) {
-        const message = `Your Abu Dhabi Malayalees verification code is ${code}. It expires in 15 minutes.`;
+        const message = `Your Abudhabi Malayalees verification code is ${code}. It expires in 15 minutes.`;
         if (isWhatsAppConfigured() && (await sendMessage(to, message))) return;
         if (isSmsConfigured() && (await sendSms(to, message))) return;
-        console.log(`[auth] Phone verification OTP for ${to}: ${code}`);
+        logUnsent('Phone verification code', to, code);
       },
     }),
     // Registration Phase 1.4 — MFA (TOTP + backup codes). Official
@@ -200,7 +220,7 @@ export const auth = betterAuth({
     // login flow only ever checks TOTP or a backup code, so an SMS-as-2FA
     // channel would be unused surface area, not a real requirement.
     twoFactor({
-      issuer: 'Abu Dhabi Malayalees',
+      issuer: 'Abudhabi Malayalees',
       allowPasswordless: true,
     }),
     // Registration Phase 8.4 task 2 — official `captcha` plugin rather
@@ -236,16 +256,30 @@ export const auth = betterAuth({
   // this app.
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
-      if (ctx.path !== '/sign-up/email') return;
+      if (ctx.path !== '/sign-up/email' && ctx.path !== '/sign-in/email') return;
       const rawHeaders = ctx.request?.headers ?? ctx.headers;
       const headers = rawHeaders instanceof Headers ? rawHeaders : new Headers(rawHeaders as HeadersInit | undefined);
       const ip = getClientIp(headers);
+      if (ctx.path === '/sign-in/email') {
+        // Password guessing: 10 tries for one account from one place, 50 from everywhere. A correct password resets both.
+        const keys = loginKeys(String(ctx.body?.email ?? ''), ip);
+        const here = await checkRateLimit(keys.fromHere, 10, LOGIN_WINDOW_SECONDS);
+        const all = here.allowed ? await checkRateLimit(keys.everywhere, 50, LOGIN_WINDOW_SECONDS) : here;
+        if (!all.allowed) throw new APIError('TOO_MANY_REQUESTS', { message: `Too many wrong passwords. Try again in ${formatRetryAfter(all.retryAfterSeconds)}, or reset your password.` });
+        return;
+      }
       const { allowed, retryAfterSeconds } = await checkConfigurableRateLimit('register', `register:${ip}`, 3, 60 * 60);
       if (!allowed) {
         throw new APIError('TOO_MANY_REQUESTS', {
           message: `Too many registration attempts from this network. Try again in ${formatRetryAfter(retryAfterSeconds)}.`,
         });
       }
+    }),
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== '/sign-in/email' || !ctx.context.returned || ctx.context.returned instanceof APIError) return;
+      const rawHeaders = ctx.request?.headers ?? ctx.headers;
+      const keys = loginKeys(String(ctx.body?.email ?? ''), getClientIp(new Headers(rawHeaders as HeadersInit | undefined)));
+      await redis.del(keys.fromHere, keys.everywhere);
     }),
   },
   // Better Auth ships its own built-in rate limiter (enabled by default
@@ -263,6 +297,10 @@ export const auth = betterAuth({
   rateLimit: {
     customRules: {
       '/sign-up/email': false,
+      // Read-only session lookup, called by every page load (and by the whole page at once on shared
+      // IPs: office/mobile NAT, or a proxy that hides the client IP). Limiting it caused 429s during normal
+      // browsing and left the UI without a session. Auth-changing endpoints keep their limits.
+      '/get-session': false,
     },
   },
   secret: process.env.BETTER_AUTH_SECRET,

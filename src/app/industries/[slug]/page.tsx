@@ -9,6 +9,7 @@ import { getServerCaller } from '@/lib/trpc/server';
 import { BusinessCard } from '@/components/business-directory/business-card';
 import { CardCarousel } from '@/components/directory/card-carousel';
 import { ProductCard } from '@/components/business-directory/products-grid';
+import { pageMetadata } from '@/lib/page-metadata';
 import { slugify } from '@/lib/emirate-slug';
 import { buildIndustryCollectionSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 
@@ -20,22 +21,17 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const caller = await getServerCaller();
   const page = await caller.pages.getIndustryPage({ industrySlug: slug });
-  if (!page) return { title: 'Industry | Abu Dhabi Malayalees' };
+  if (!page) return { title: 'Industry | Abudhabi Malayalees' };
 
-  const title = `${page.industry.name} Suppliers in UAE | Abu Dhabi Malayalees`;
+  const title = `${page.industry.name} Suppliers in UAE | Abudhabi Malayalees`;
   const description =
-    page.industry.description ?? `Discover ${page.industry.name} businesses and suppliers across the UAE on Abu Dhabi Malayalees.`;
+    page.industry.description ?? `Discover ${page.industry.name} businesses and suppliers across the UAE on Abudhabi Malayalees.`;
 
   // Task 5's own explicit "og:title, og:description" ask -- no page in
   // this app sets Open Graph fields yet (checked before writing this),
   // so this is a genuinely new addition, not a reuse of an existing
   // pattern.
-  return {
-    title,
-    description,
-    openGraph: { title, description, type: 'website' },
-    alternates: { canonical: `/industries/${slug}` },
-  };
+  return pageMetadata({ title, description, path: `/industries/${slug}`, noindex: page.stats.businessCount === 0 });
 }
 
 export default async function IndustryPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -73,7 +69,7 @@ export default async function IndustryPage({ params }: { params: Promise<{ slug:
           </h1>
           {industry.description && <p className="mx-auto mt-2 max-w-2xl text-text-secondary">{industry.description}</p>}
           <Link href={searchHref}>
-            <Button className="mt-5 bg-gold text-foreground hover:bg-gold/85">
+            <Button className="mt-5 bg-gold text-gold-foreground hover:bg-gold/85">
               <Search className="size-4" />
               Search {industry.name} businesses
             </Button>
@@ -84,11 +80,11 @@ export default async function IndustryPage({ params }: { params: Promise<{ slug:
           {/* Task 3's own "industry stats (# of businesses, # of products)." */}
           <div className="mb-10 grid grid-cols-2 gap-4 sm:max-w-md">
             <div className="rounded-lg border border-border bg-card p-4 text-center">
-              <p className="font-heading text-2xl font-semibold text-gold">{stats.businessCount}</p>
+              <p className="text-2xl font-semibold text-gold">{stats.businessCount}</p>
               <p className="text-sm text-text-secondary">Business{stats.businessCount === 1 ? '' : 'es'}</p>
             </div>
             <div className="rounded-lg border border-border bg-card p-4 text-center">
-              <p className="font-heading text-2xl font-semibold text-gold">{stats.productCount}</p>
+              <p className="text-2xl font-semibold text-gold">{stats.productCount}</p>
               <p className="text-sm text-text-secondary">Product{stats.productCount === 1 ? '' : 's'}</p>
             </div>
           </div>

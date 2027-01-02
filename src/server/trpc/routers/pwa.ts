@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { createTRPCRouter, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { pushSubscriptions, pwaInstallEvents, pwaOfflineSessions } from '@/server/db/schema';
+import { TRPCError } from '@trpc/server';
 import { isPushConfigured } from '@/lib/push-notifications';
+import { isAllowedPushEndpoint } from '@/lib/push-endpoint';
 
 const STATS_WINDOW_DAYS = 30;
 
@@ -23,6 +25,10 @@ export const pwaRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      // SSRF guard: the server later POSTs to this URL, so only real browser push services are accepted.
+      if (!isAllowedPushEndpoint(input.endpoint)) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Unsupported push endpoint' });
+      }
       // Upsert on the real unique key (`endpoint`) — re-subscribing the
       // same browser (e.g. after a permission reset) reactivates the
       // existing row instead of erroring on the unique constraint or

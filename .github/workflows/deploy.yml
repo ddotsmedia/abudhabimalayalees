@@ -21,14 +21,19 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.33.0
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The router tests need a live database, so they are not part of this quick check.
+      - name: Unit tests
+        run: pnpm test --exclude 'src/server/trpc/routers/__tests__/**'
+        env:
+          DATABASE_URL: postgresql://unused:unused@127.0.0.1:1/unused
+          REDIS_URL: redis://127.0.0.1:1
+          BETTER_AUTH_SECRET: unit-tests-only-not-a-real-secret
       - name: tsc ratchet (error count must not exceed .github/tsc-baseline)
         run: |
           pnpm exec tsc --noEmit > tsc.log 2>&1 || true
@@ -46,7 +51,7 @@ jobs:
       - uses: actions/checkout@v4
       - id: vars
         run: echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v3
         if: github.event_name != 'pull_request'
         with:
@@ -77,6 +82,17 @@ jobs:
             docker history --no-trunc=false --format '{{.Size}}\t{{.CreatedBy}}' "$IMAGE:${{ github.sha }}" | sort -hr | head -10
             echo "::error::Image exceeds 400MB"; exit 1
           fi
+      - name: Smoke test image (must start and answer HTTP)
+        run: |
+          docker run --rm --entrypoint node "$IMAGE:${{ github.sha }}" -v
+          docker run -d --name smoke -p 3000:3000             -e DATABASE_URL=postgresql://x:x@127.0.0.1:1/x -e REDIS_URL=redis://127.0.0.1:1             -e BETTER_AUTH_SECRET=smoke-test-secret-not-used -e BETTER_AUTH_URL=http://localhost:3000             "$IMAGE:${{ github.sha }}"
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health || true)
+            # 200 or 503 both prove the server is up (no DB here); 000 = not listening
+            [ "$code" = 200 ] || [ "$code" = 503 ] && { echo "smoke ok ($code)"; exit 0; }
+            sleep 2
+          done
+          docker logs smoke | tail -20; echo "::error::image did not start"; exit 1
       - name: Push
         if: github.event_name != 'pull_request'
         run: |
@@ -93,7 +109,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Skip if a newer main commit exists
+        id: fresh
+        run: |
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$head" != "${{ github.sha }}" ]; then echo "::notice::Superseded by $head; deploying it instead of ${{ github.sha }}"; echo stale=true >> "$GITHUB_OUTPUT"; fi
       - name: Deploy over SSH
+        if: steps.fresh.outputs.stale != 'true'
         env:
           SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           HOST: ${{ secrets.VPS_HOST }}

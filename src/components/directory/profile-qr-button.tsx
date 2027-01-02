@@ -23,7 +23,7 @@ type QrTarget = { memberId: string } | { businessId: string };
 // whoever I choose," unlike ListingQrCode's `wa.me/<phone>` (Classifieds
 // Phase 7), which messages one fixed seller.
 function buildShareWaLink(label: string, url: string): string {
-  const text = `Check out ${label} on Abu Dhabi Malayalees: ${url}`;
+  const text = `Check out ${label} on Abudhabi Malayalees: ${url}`;
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
@@ -54,7 +54,7 @@ export function ProfileQrButton({ target, label }: { target: QrTarget; label: st
         aria-label="Show QR code"
         // SEO Phase 6.2 task 4 -- was size-9 (36px), under the 48px
         // minimum touch-target size; icon stays size-4.
-        className="flex size-12 items-center justify-center rounded-full bg-card/90 text-foreground shadow-sm backdrop-blur transition-colors hover:bg-gold hover:text-foreground"
+        className="flex size-12 items-center justify-center rounded-full bg-card/90 text-foreground shadow-sm backdrop-blur transition-colors hover:bg-gold hover:text-gold-foreground"
       >
         <QrCode className="size-4" />
       </button>
@@ -85,7 +85,7 @@ export function ProfileQrButton({ target, label }: { target: QrTarget; label: st
               <Button
                 type="button"
                 disabled={!data}
-                className="flex-1 bg-gold text-foreground hover:bg-gold/85"
+                className="flex-1 bg-gold text-gold-foreground hover:bg-gold/85"
                 render={<a href={data ? buildShareWaLink(label, data.url) : undefined} target="_blank" rel="noopener noreferrer" />}
               >
                 <MessageCircle className="size-3.5" />

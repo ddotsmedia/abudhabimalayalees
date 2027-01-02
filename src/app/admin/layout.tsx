@@ -1,10 +1,11 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import Link from 'next/link';
 import type { Metadata } from 'next';
-import { Toaster } from 'sonner';
 import { auth } from '@/lib/auth';
-import { AdminSidebar } from '@/components/admin/admin-sidebar';
+import { AdminSidebar, AdminTopbar } from '@/components/admin/admin-sidebar';
 import { AdminCommandPalette } from '@/components/admin/command-palette';
+import { v2FontVars } from '@/components/v2/fonts';
 import { AdminLiveSync } from '@/components/admin/admin-live-sync';
 
 // SEO Phase 1.1 task 2 — ONE shared metadata entry covering all 15
@@ -18,7 +19,7 @@ import { AdminLiveSync } from '@/components/admin/admin-live-sync';
 // `robots` field via Next's metadata inheritance, same as any other
 // nested layout/page metadata pair in the App Router. See BLOCKERS.md.
 export const metadata: Metadata = {
-  title: 'Admin | Abu Dhabi Malayalees',
+  title: 'Admin | Abudhabi Malayalees',
   robots: { index: false, follow: false },
 };
 
@@ -40,16 +41,24 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   return (
-    <div className="flex min-h-screen flex-col sm:flex-row">
+    <div className={`${v2FontVars} admin-ui flex min-h-screen`}>
       <AdminSidebar />
-      <main className="min-w-0 flex-1 bg-background">{children}</main>
+      <div className="flex min-w-0 flex-1 flex-col bg-background">
+        <AdminTopbar name={session.user.name} email={session.user.email} />
+        {!session.user.twoFactorEnabled && (
+          <p className="border-b border-[#f2c14e] bg-[#fff8e1] px-4 py-2.5 text-sm text-[#4a3500]">
+            Protect the members&apos; details: turn on two-step sign-in for this admin account.{' '}
+            <Link href="/account/security" className="font-semibold underline">Turn it on</Link>
+          </p>
+        )}
+        <main className="min-w-0 flex-1">{children}</main>
+      </div>
       {/* Admin Panel Upgrade V2 — layered on top of the real auth gate
           above, not a replacement for it. Toaster/CommandPalette are
           both 'use client' components imported into this server
           layout, same pattern as every other client-in-server-tree
           component elsewhere in this app. */}
       <AdminCommandPalette />
-      <Toaster position="top-right" richColors />
       <AdminLiveSync />
     </div>
   );

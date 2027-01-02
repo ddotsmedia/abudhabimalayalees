@@ -1,106 +1,88 @@
-import type { Metadata } from 'next';
-import { HeartPulse, ShieldCheck, Users } from 'lucide-react';
+import { pageMetadata } from '@/lib/page-metadata';
+import Image from 'next/image';
+import Link from 'next/link';
+import { Check } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
+import { v2FontVars } from '@/components/v2/fonts';
 import { SiteFooter } from '@/components/site-footer';
 import { LlhRegistrationForm } from '@/components/llh/llh-registration-form';
 import { LlhFaq } from '@/components/llh/llh-faq';
-import { RegisterNowButton } from '@/components/llh/register-now-button';
+import { LLH_FAQ } from '@/content/llh-faq';
+import { JsonLd } from '@/components/seo/json-ld';
+import { buildFaqSchema } from '@/lib/schema';
 
-export const metadata: Metadata = {
-  title: 'Abudhabi Malayalees - LLH Privilege Card Registration',
-  description: 'Exclusive healthcare benefits for Abu Dhabi Malayalees.',
-};
+export const metadata = pageMetadata({
+  title: 'LLH Privilege Card 2027',
+  description: 'Apply for the LLH Privilege Card. Free healthcare discount card for Abudhabi Malayalees members. One card covers the whole family.',
+  path: '/adm-llh-privilege-card',
+});
 
-// LLH Privilege Card Registration — Modern UI Redesign v2. Green
-// (`success` token, #2E7D32) rather than this app's usual gold, per the
-// task's literal theme ask — see llh-registration-form.tsx's own comment.
-// v2 task 2's own literal "Remove benefits grid" — the standalone Card
-// Benefits section (and its now-unused `llh-benefits-grid.tsx`) is gone;
-// the hero below carries the "what you get" messaging instead (card
-// highlight + eligibility), per this task's own literal copy.
+const FACTS = ['Free for group members', 'One card per family', 'Discounts under hospital policy'] as const;
+
+// 2027 redesign: navy, gold and LLH blue are taken from the card emblem and are specific to this page.
 export default function LlhRegistrationPage() {
   return (
     <>
       <SiteHeader />
-      <main className="flex flex-1 flex-col bg-background">
+      <main className={`${v2FontVars} flex flex-1 flex-col bg-background`}>
         {/* Modern UI Redesign v2 (contact-number prompt) — a slim,
             page-local bar rather than a SiteHeader change, since that
             component is shared site-wide and this contact number is
-            specific to LLH registration. `wa.me/<digits>` matches every
-            other WhatsApp deep-link in this app (business-directory
-            contact-card.tsx, classifieds listing-qr-code.tsx, etc.). */}
+            specific to LLH registration. Calls only: the owner cannot
+            answer WhatsApp messages from everybody. */}
         <div className="border-b border-border bg-card px-4 py-2.5 sm:px-6">
-          <div className="mx-auto flex w-full max-w-5xl justify-center sm:justify-end">
+          <div className="mx-auto flex w-full max-w-5xl flex-wrap justify-center gap-x-6 sm:justify-end">
+            <Link href="/my-details" className="flex min-h-11 items-center text-sm font-semibold text-[#0b4da2] underline dark:text-[#7fb0f5]">View or edit my details</Link>
             <a
-              href={`https://wa.me/971509379212?text=${encodeURIComponent('Hi, I have a question about the LLH Privilege Card.')}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-sm font-medium text-success hover:underline"
+              href="tel:+971509379212"
+              className="flex min-h-11 items-center gap-1.5 text-sm font-medium text-[#0b4da2] hover:underline dark:text-[#7fb0f5]"
             >
               For enquiries: 📞 +971 50 937 9212
             </a>
           </div>
         </div>
 
-        <section className="bg-success/5 px-4 py-14 sm:px-6 sm:py-20">
-          <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-4 text-center">
-            <span className="flex size-14 items-center justify-center rounded-full bg-success/15">
-              <HeartPulse className="size-7 text-success" strokeWidth={1.75} />
-            </span>
-            <h1 className="font-heading text-3xl font-semibold text-foreground sm:text-4xl">
-              LLH Privilege Card
-            </h1>
-            <p className="max-w-xl text-text-secondary sm:text-lg">
-              Exclusive healthcare benefits for Abu Dhabi Malayalees
-            </p>
-            <span className="rounded-full bg-success px-4 py-1.5 text-sm font-medium text-success-foreground shadow-sm">
-              Discounts as per hospital policy
-            </span>
-            <RegisterNowButton
-              targetId="register"
-              className="mt-2 rounded-lg bg-success px-5 py-2.5 text-sm font-medium text-success-foreground shadow-sm transition-colors hover:bg-success/90"
+        <section className="bg-[#04042b] text-white">
+          <div className="mx-auto grid w-full max-w-[1080px] items-center gap-6 px-5 pt-7 pb-24 text-center md:grid-cols-[minmax(0,1fr)_300px] md:gap-12 md:px-6 md:pt-12 md:pb-32 md:text-left">
+            <Image
+              src="/llh-emblem-2027.jpg"
+              alt="Abudhabi Malayalees and LLH Hospital Privilege Card 2027"
+              width={300}
+              height={300}
+              priority
+              className="mx-auto size-52 rounded-full md:order-last md:size-[300px]"
             />
-
-            <div className="mt-6 grid w-full grid-cols-1 gap-4 text-left sm:grid-cols-2">
-              <div className="flex gap-3 rounded-2xl border border-border bg-card p-5 shadow-sm">
-                <ShieldCheck className="size-5 shrink-0 text-success" strokeWidth={1.75} />
-                <div>
-                  <p className="font-heading font-semibold text-foreground">Eligibility</p>
-                  <p className="mt-1 text-sm text-text-secondary">
-                    Abu Dhabi resident visa holder with Emirates ID and valid insurance.
-                  </p>
-                </div>
-              </div>
-              <div className="flex gap-3 rounded-2xl border border-success/20 bg-success/5 p-5 shadow-sm">
-                <Users className="size-5 shrink-0 text-success" strokeWidth={1.75} />
-                <div>
-                  <p className="font-heading font-semibold text-foreground">One card per family</p>
-                  <p className="mt-1 text-sm text-text-secondary">
-                    No need for individual registration of family members.
-                  </p>
-                </div>
-              </div>
+            <div>
+              <h1 className="font-heading text-[2.125rem] leading-tight font-semibold text-balance md:text-[2.875rem]">
+                LLH Privilege Card 2027
+              </h1>
+              <p className="mx-auto mt-4 max-w-[46ch] text-[#c9d0ec] md:mx-0 md:text-lg">
+                Health benefits for Abudhabi Malayalees. Apply with your membership number. One card covers the whole family.
+              </p>
+              <ul className="mt-6 flex flex-wrap justify-center gap-x-7 gap-y-2.5 text-[15px] md:justify-start">
+                {FACTS.map((fact) => (
+                  <li key={fact} className="flex items-center gap-2">
+                    <Check className="size-[18px] text-[#f2c14e]" strokeWidth={3} aria-hidden="true" />
+                    {fact}
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </section>
 
-        <section id="register" className="scroll-mt-6 px-4 py-14 sm:px-6">
-          <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
-            <div className="text-center">
-              <h2 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Register in 3 Steps</h2>
-              <p className="mt-1 text-text-secondary">
-                Our community team will follow up with you directly once your registration is confirmed.
-              </p>
-            </div>
+        <section id="register" className="scroll-mt-6 bg-[#f5f7fc] px-4 pb-14 md:px-6 dark:bg-background">
+          <div className="mx-auto -mt-16 w-full max-w-[1080px] md:-mt-[72px]">
             <LlhRegistrationForm />
           </div>
         </section>
 
-        <section className="bg-success/5 px-4 py-14 sm:px-6">
+        <section className="bg-background px-4 py-14 sm:px-6">
           <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
             <div className="text-center">
-              <h2 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Frequently Asked Questions</h2>
+              <h2 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Common questions</h2>
             </div>
+            <JsonLd build={() => buildFaqSchema(LLH_FAQ.map((f) => ({ question: f.question, answerText: f.answer })))} />
             <LlhFaq />
           </div>
         </section>

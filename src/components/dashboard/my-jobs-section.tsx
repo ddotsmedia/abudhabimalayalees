@@ -25,7 +25,7 @@ type MyJob = {
   expiresAt: string | Date | null;
 };
 
-const STATUS_LABELS: Record<string, string> = { draft: 'Draft', published: 'Published', closed: 'Closed', expired: 'Expired' };
+const STATUS_LABELS: Record<string, string> = { draft: 'Waiting for approval', published: 'Published', closed: 'Not public', expired: 'Expired' };
 
 // Same reasoning as MyClassifiedsSection's displayStatus — jobs.status
 // doesn't flip to 'expired' on its own either, so a published post past
@@ -50,6 +50,10 @@ export function MyJobsSection() {
     onSuccess: () => utils.jobs.myListings.invalidate(),
   });
 
+  const closeJob = trpc.jobs.close.useMutation({
+    onSuccess: () => utils.jobs.myListings.invalidate(),
+  });
+
   if (isLoading) {
     return (
       <div className="flex flex-col gap-2">
@@ -65,7 +69,7 @@ export function MyJobsSection() {
       <div className="flex flex-col items-center gap-3 py-16 text-center">
         <Briefcase className="size-10 text-text-secondary" strokeWidth={1.5} />
         <p className="text-text-secondary">You haven&apos;t posted any jobs yet.</p>
-        <Button render={<Link href="/jobs/new" />} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button render={<Link href="/jobs/new" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
           Post a job
         </Button>
       </div>
@@ -95,6 +99,14 @@ export function MyJobsSection() {
                 <Button variant="outline" size="sm" render={<Link href={`/jobs/${job.id}`} />}>
                   View
                 </Button>
+                <Button variant="outline" size="sm" render={<Link href={`/jobs/${job.id}/applicants`} />}>
+                  Applicants
+                </Button>
+                {(status === 'published' || status === 'draft') && (
+                  <Button variant="outline" size="sm" disabled={closeJob.isPending} onClick={() => { if (confirm(`Mark "${job.title}" as filled? It leaves the jobs page.`)) closeJob.mutate({ id: job.id }); }}>
+                    Position filled
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" onClick={() => setEditing(job)}>
                   <Pencil className="size-3.5" />
                   Edit
@@ -171,7 +183,7 @@ export function MyJobsSection() {
 
               {updateJob.error && <p className="text-sm text-error">{updateJob.error.message}</p>}
 
-              <Button type="submit" disabled={updateJob.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={updateJob.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {updateJob.isPending ? 'Saving...' : 'Save changes'}
               </Button>
             </form>

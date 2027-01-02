@@ -1,8 +1,9 @@
+import { stripTags } from '@/lib/strip-tags';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, count, desc, eq, gte, ilike, isNull, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, ilike, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { jobs, businesses, members, jobApplicationClicks } from '@/server/db/schema';
+import { jobs, businesses, members, jobApplicationClicks, jobApplications, jobReports, jobAlerts, networkProfiles } from '@/server/db/schema';
 import {
   JOB_TYPE_VALUES,
   JOB_REMOTE_VALUES,
@@ -14,18 +15,41 @@ import {
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
 import { checkFirstJobApplicationAchievement, checkJobPostedAchievement } from '@/lib/achievements';
 import { resolveRichTextFields } from '@/lib/sanitize-html';
-import { indexJob, deleteJobFromIndex } from '@/lib/algolia';
+import { deleteJobFromIndex } from '@/lib/algolia';
 import { logSearchAnalytics } from '@/lib/search-analytics';
+import { httpUrlSchema } from '@/lib/http-url';
+import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+import { normalizeUaeMobile } from '@/lib/uae-phone';
+import { sendNotification } from '@/lib/notifications';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
+// Spam control on public posting (REGISTRATION-AUDIT job-posting :: f). Per user,
+// hourly. Admins are not exempt on purpose: a compromised admin account is a
+// spam vector too, and posting volume here is never legitimately high.
+const CREATE_LIMIT = 5;
+const CREATE_WINDOW_SECONDS = 60 * 60;
+/** A job without a closing date stops showing after this long. */
+const DEFAULT_OPEN_DAYS = 60;
+
+const uaeMobile = z.string().trim().max(30).transform((v, c) => {
+  const n = normalizeUaeMobile(v);
+  if (n) return n;
+  c.addIssue({ code: 'custom', message: 'Enter a UAE mobile number, like 050 123 4567.' });
+  return z.NEVER;
+});
+
+async function limit(key: string, max: number) {
+  const r = await checkRateLimit(`jobs:${key}`, max, CREATE_WINDOW_SECONDS);
+  if (!r.allowed) throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: `Please try again in about ${formatRetryAfter(r.retryAfterSeconds)}.` });
+}
 
 // Same contactInfoVisible pattern as Phase 3/4 (members/businesses) — the
 // contact-sensitive field here is applyEmail (legacy Job.js has no
 // phone/whatsapp field at all; see BLOCKERS.md Phase 5).
 function toDetail(row: typeof jobs.$inferSelect, isAuthed: boolean) {
   if (isAuthed) return { ...row, contactInfoVisible: true as const };
-  return { ...row, applyEmail: null, contactInfoVisible: false as const };
+  return { ...row, applyEmail: null, applyPhone: null, contactInfoVisible: false as const };
 }
 
 const notExpired = or(isNull(jobs.expiresAt), gte(jobs.expiresAt, new Date()));
@@ -102,10 +126,13 @@ export const jobsRouter = createTRPCRouter({
       const [row] = await ctx.db
         .select()
         .from(jobs)
-        .where(and(eq(jobs.id, input.id), eq(jobs.status, 'published'), notExpired))
+        .where(eq(jobs.id, input.id))
         .limit(1);
 
-      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
+      // The person who posted it, and admins, can also open a job that is waiting or closed.
+      const isPublic = row?.status === 'published' && (!row.expiresAt || row.expiresAt > new Date());
+      const isOwnerOrAdmin = !!row && !!ctx.userId && (row.posterId === ctx.userId || ctx.session?.user?.role === 'admin');
+      if (!row || (!isPublic && !isOwnerOrAdmin)) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
 
       // views is display-only, no dedup/rate-limit — matches legacy's plain counter.
       await ctx.db
@@ -137,6 +164,7 @@ export const jobsRouter = createTRPCRouter({
 
       return {
         ...toDetail(row, !!ctx.session?.user),
+        isMine: row.posterId === ctx.userId,
         companyBusinessId: matchedBusiness?.id ?? null,
         companyBusinessLogoUrl: matchedBusiness?.logoUrl ?? null,
       };
@@ -145,15 +173,15 @@ export const jobsRouter = createTRPCRouter({
   create: protectedProcedure
     .input(
       z.object({
-        title: z.string().trim().min(2).max(200),
-        company: z.string().trim().min(2).max(200),
+        title: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)),
+        company: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)),
         area: z.string().trim().min(1).max(120).default('Abu Dhabi'),
         employmentType: z.enum(JOB_TYPE_VALUES).default('full_time'),
         remoteType: z.enum(JOB_REMOTE_VALUES).default('onsite'),
         industry: z.string().trim().max(80).optional(),
         experienceLevel: z.enum(JOB_EXPERIENCE_LEVEL_VALUES).default('any'),
         skills: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
-        description: z.string().trim().min(20).max(8000),
+        description: z.string().max(9000).transform(stripTags).pipe(z.string().trim().min(20).max(8000)),
         // PWA & Rich Text Phase 3 — same optional/additive/authoritative-
         // when-present contract as businesses.ts's own `descriptionHtml`.
         descriptionHtml: z.string().max(20000).optional(),
@@ -162,19 +190,30 @@ export const jobsRouter = createTRPCRouter({
         salaryCurrency: z.enum(['AED', 'USD', 'INR']).default('AED'),
         salaryPeriod: z.enum(['hour', 'month', 'year']).default('month'),
         salaryVisible: z.boolean().default(false),
-        applyMethod: z.enum(['internal', 'email', 'external_url']).default('internal'),
+        applyMethod: z.enum(jobApplyMethodEnum.enumValues).default('internal'),
+        applyPhone: uaeMobile.optional(),
         applyEmail: z.string().trim().email().optional(),
-        applyUrl: z.string().trim().url().optional(),
+        applyUrl: httpUrlSchema.optional(),
         expiresAt: z.string().datetime().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if (input.applyMethod === 'phone' && !input.applyPhone) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Add the number applicants should contact.' });
+      const rateLimit = await checkRateLimit(`jobs:create:user:${ctx.userId}`, CREATE_LIMIT, CREATE_WINDOW_SECONDS);
+      if (!rateLimit.allowed) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: `You've posted the maximum number of jobs for now. Please try again in about ${formatRetryAfter(rateLimit.retryAfterSeconds)}.`,
+        });
+      }
+
       const { plain: descriptionPlain, html: descriptionHtml } = resolveRichTextFields(input.description, input.descriptionHtml, 8000);
 
       const [created] = await ctx.db
         .insert(jobs)
         .values({
           posterId: ctx.userId,
+          status: 'draft', // waiting for an admin
           title: input.title,
           company: input.company,
           area: input.area,
@@ -193,7 +232,8 @@ export const jobsRouter = createTRPCRouter({
           applyMethod: input.applyMethod,
           applyEmail: input.applyEmail ?? null,
           applyUrl: input.applyUrl ?? null,
-          expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+          applyPhone: input.applyPhone ?? null,
+          expiresAt: input.expiresAt ? new Date(input.expiresAt) : new Date(Date.now() + DEFAULT_OPEN_DAYS * 86_400_000),
         })
         .returning({ id: jobs.id });
 
@@ -204,7 +244,6 @@ export const jobsRouter = createTRPCRouter({
       // checkBusinessListedAchievement call site.
       const [posterMember] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
       if (posterMember) await checkJobPostedAchievement(ctx.db, posterMember.id);
-      void indexJob(created.id);
       return created;
     }),
 
@@ -232,15 +271,15 @@ export const jobsRouter = createTRPCRouter({
     .input(
       z.object({
         id: z.string().uuid(),
-        title: z.string().trim().min(2).max(200).optional(),
-        company: z.string().trim().min(2).max(200).optional(),
+        title: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)).optional(),
+        company: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)).optional(),
         area: z.string().trim().min(1).max(120).optional(),
         employmentType: z.enum(JOB_TYPE_VALUES).optional(),
         remoteType: z.enum(JOB_REMOTE_VALUES).optional(),
         industry: z.string().trim().max(80).nullable().optional(),
         experienceLevel: z.enum(JOB_EXPERIENCE_LEVEL_VALUES).optional(),
         skills: z.array(z.string().trim().min(1).max(40)).max(20).nullable().optional(),
-        description: z.string().trim().min(20).max(8000).optional(),
+        description: z.string().max(9000).transform(stripTags).pipe(z.string().trim().min(20).max(8000)).optional(),
         // PWA & Rich Text Phase 3 — same "only touched when actually
         // sent" patch semantics as businesses.updateMyBusiness's own
         // `descriptionHtml` handling below.
@@ -250,7 +289,7 @@ export const jobsRouter = createTRPCRouter({
         salaryVisible: z.boolean().optional(),
         applyMethod: z.enum(jobApplyMethodEnum.enumValues).optional(),
         applyEmail: z.string().trim().email().nullable().optional(),
-        applyUrl: z.string().trim().url().nullable().optional(),
+        applyUrl: httpUrlSchema.nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -267,12 +306,13 @@ export const jobsRouter = createTRPCRouter({
 
       const [updated] = await ctx.db
         .update(jobs)
-        .set({ ...patch, ...richTextPatch, updatedAt: new Date() })
+        // A changed job is checked again before it is public.
+        .set({ ...patch, ...richTextPatch, status: 'draft', updatedAt: new Date() })
         .where(and(eq(jobs.id, id), eq(jobs.posterId, ctx.userId)))
         .returning();
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
-      void indexJob(updated.id);
+      void deleteJobFromIndex(updated.id);
       return updated;
     }),
 
@@ -293,6 +333,7 @@ export const jobsRouter = createTRPCRouter({
   // Admin-only — role==='admin' enforced by adminProcedure itself (Phase 7
   // task 7). Sees every status, not just published + not-expired.
   //
+  // Members' new and changed jobs are 'draft' until an admin approves them (approvals.ts). Old note:
   // No separate approve/reject moderation queue: checked the legacy Job.js
   // model directly — its `status` enum is exactly ['draft', 'published',
   // 'closed', 'expired'], matching what was already ported here, no
@@ -335,15 +376,15 @@ export const jobsRouter = createTRPCRouter({
     .input(
       z.object({
         id: z.string().uuid(),
-        title: z.string().trim().min(2).max(200).optional(),
-        company: z.string().trim().min(2).max(200).optional(),
+        title: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)).optional(),
+        company: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)).optional(),
         area: z.string().trim().min(1).max(120).optional(),
         employmentType: z.enum(JOB_TYPE_VALUES).optional(),
         remoteType: z.enum(JOB_REMOTE_VALUES).optional(),
         industry: z.string().trim().max(80).nullable().optional(),
         experienceLevel: z.enum(JOB_EXPERIENCE_LEVEL_VALUES).optional(),
         skills: z.array(z.string().trim().min(1).max(40)).max(20).nullable().optional(),
-        description: z.string().trim().min(20).max(8000).optional(),
+        description: z.string().max(9000).transform(stripTags).pipe(z.string().trim().min(20).max(8000)).optional(),
         salaryMin: z.number().int().min(0).nullable().optional(),
         salaryMax: z.number().int().min(0).nullable().optional(),
         salaryCurrency: z.enum(['AED', 'USD', 'INR']).optional(),
@@ -351,7 +392,7 @@ export const jobsRouter = createTRPCRouter({
         salaryVisible: z.boolean().optional(),
         applyMethod: z.enum(jobApplyMethodEnum.enumValues).optional(),
         applyEmail: z.string().trim().email().nullable().optional(),
-        applyUrl: z.string().trim().url().nullable().optional(),
+        applyUrl: httpUrlSchema.nullable().optional(),
         status: z.enum(jobStatusEnum.enumValues).optional(),
       })
     )
@@ -401,5 +442,58 @@ export const jobsRouter = createTRPCRouter({
       // comment on why there's no confirmed-application concept here).
       await checkFirstJobApplicationAchievement(ctx.db, memberRow.id);
       return { tracked: true as const };
+    }),
+
+  /** The poster marks the position filled. The job leaves the public board. */
+  close: protectedProcedure.input(z.object({ id: z.string().uuid() })).mutation(async ({ ctx, input }) => {
+    const [row] = await ctx.db.update(jobs).set({ status: 'closed', updatedAt: new Date() }).where(and(eq(jobs.id, input.id), eq(jobs.posterId, ctx.userId), ne(jobs.status, 'closed'))).returning({ id: jobs.id });
+    if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
+    void deleteJobFromIndex(row.id);
+    return row;
+  }),
+
+  /** What the signed-in member can do on one job: their profile for applying, and whether they applied. */
+  myApplication: protectedProcedure.input(z.object({ jobId: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const [[profile], [applied]] = await Promise.all([
+      ctx.db.select({ approvedAt: networkProfiles.approvedAt, status: networkProfiles.status }).from(networkProfiles).where(eq(networkProfiles.userId, ctx.userId)).limit(1),
+      ctx.db.select({ id: jobApplications.id }).from(jobApplications).where(and(eq(jobApplications.jobId, input.jobId), eq(jobApplications.userId, ctx.userId))).limit(1),
+    ]);
+    const state = !profile ? ('none' as const) : profile.approvedAt && profile.status !== 'rejected' ? ('ready' as const) : ('waiting' as const);
+    return { profile: state, applied: !!applied };
+  }),
+
+  sendApplication: protectedProcedure.input(z.object({ jobId: z.string().uuid(), agree: z.literal(true) })).mutation(async ({ ctx, input }) => {
+    await limit(`apply:${ctx.userId}`, 20);
+    const [job] = await ctx.db.select({ posterId: jobs.posterId, title: jobs.title }).from(jobs).where(and(eq(jobs.id, input.jobId), eq(jobs.status, 'published'), eq(jobs.applyMethod, 'internal'), notExpired!)).limit(1);
+    if (!job || job.posterId === ctx.userId) throw new TRPCError({ code: 'NOT_FOUND', message: 'This job is not open for applications.' });
+    const [profile] = await ctx.db.select({ id: networkProfiles.id }).from(networkProfiles).where(and(eq(networkProfiles.userId, ctx.userId), isNotNull(networkProfiles.approvedAt), ne(networkProfiles.status, 'rejected'))).limit(1);
+    if (!profile) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Your network profile must be approved first.' });
+    const [added] = await ctx.db.insert(jobApplications).values({ jobId: input.jobId, userId: ctx.userId }).onConflictDoNothing().returning({ id: jobApplications.id });
+    if (added) {
+      const [poster] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, job.posterId)).limit(1);
+      if (poster) await sendNotification(ctx.db, { memberId: poster.id, type: 'message', title: `New applicant: ${job.title}`.slice(0, 200), content: null, link: `/jobs/${input.jobId}/applicants` }).catch((err) => console.error('Applicant notice failed:', err instanceof Error ? err.message : 'unknown error'));
+    }
+    return { ok: true };
+  }),
+
+  withdraw: protectedProcedure.input(z.object({ jobId: z.string().uuid() })).mutation(async ({ ctx, input }) => {
+    await ctx.db.delete(jobApplications).where(and(eq(jobApplications.jobId, input.jobId), eq(jobApplications.userId, ctx.userId)));
+    return { ok: true };
+  }),
+
+  report: protectedProcedure.input(z.object({ jobId: z.string().uuid(), reason: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(5).max(300)) })).mutation(async ({ ctx, input }) => {
+    await limit(`report:${ctx.userId}`, 5);
+    const [job] = await ctx.db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.id, input.jobId), eq(jobs.status, 'published'))).limit(1);
+    if (!job) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });
+    await ctx.db.insert(jobReports).values({ jobId: job.id, reporterId: ctx.userId, reason: input.reason }).onConflictDoNothing();
+    return { ok: true };
+  }),
+
+  setAlert: protectedProcedure
+    .input(z.object({ industry: z.string().max(80), employmentType: z.enum(['', ...JOB_TYPE_VALUES]) }).nullable())
+    .mutation(async ({ ctx, input }) => {
+      if (!input) await ctx.db.delete(jobAlerts).where(eq(jobAlerts.userId, ctx.userId));
+      else await ctx.db.insert(jobAlerts).values({ userId: ctx.userId, ...input }).onConflictDoUpdate({ target: jobAlerts.userId, set: input });
+      return { ok: true };
     }),
 });

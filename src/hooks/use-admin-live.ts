@@ -29,11 +29,17 @@ export function useAdminLive() {
       utils.adminAnalytics.getJobPostings.invalidate();
       utils.adminAnalytics.getEngagementSummary.invalidate();
       utils.adminAnalytics.getMarketplaceVolume.invalidate();
-      utils.admin.dashboardCounts.invalidate();
+      utils.adminDashboard.invalidate();
     });
     source.onerror = () => setConnected(false);
 
+    // Browsers allow only 6 connections per host over HTTP/1.1; a lingering stream (bfcache, hidden tab)
+    // would starve page requests such as /api/auth/get-session. Release it as soon as the page is hidden.
+    const close = () => source.close();
+    window.addEventListener('pagehide', close);
+
     return () => {
+      window.removeEventListener('pagehide', close);
       source.close();
       setConnected(false);
     };

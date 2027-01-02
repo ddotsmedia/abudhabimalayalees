@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
-import { createTRPCRouter, protectedProcedure, publicProcedure } from '@/server/trpc/trpc';
+import { createTRPCRouter, protectedProcedure, publicProcedure, ownMemberProcedure } from '@/server/trpc/trpc';
 import { members, businesses } from '@/server/db/schema';
 
 // Animations & Real-time Phase 1 — "online status"/"last seen." No
@@ -34,7 +34,7 @@ export const presenceRouter = createTRPCRouter({
   // default to publicly visible; this doesn't leak anything beyond
   // "recently active or not," no different from an ordinary chat app's
   // online dot).
-  getStatus: publicProcedure
+  getStatus: ownMemberProcedure
     .input(z.object({ memberId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const [row] = await ctx.db.select({ lastActiveAt: members.lastActiveAt }).from(members).where(eq(members.id, input.memberId)).limit(1);

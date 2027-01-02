@@ -1,7 +1,10 @@
+import { assertMyUpload } from '@/lib/upload-owner';
+import { assertNewBusinessContact, lastNine } from '@/server/duplicates';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, lte, ne, or, sql } from 'drizzle-orm';
+import { MAX_GALLERY_PHOTOS } from '@/lib/photo-file';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { db } from '@/server/db';
 import { businesses, businessDocuments, businessLocations, businessOwners, licenses, businessReviews, businessQa, user, caseStudies, services, servicePhotos, serviceAvailability, serviceBookings, members, certifications, products, quoteRequests, quotes, productCategories, businessGoogleProfile, businessFavorites, businessCategories, businessRegistrationDrafts, businessAttributeBadges, reviewHelpfulVotes, businessProfileViews, type LegalAgreements } from '@/server/db/schema';
@@ -9,16 +12,17 @@ import { timeToMinutes, generateSlots, dayOfWeekFromDateString } from '@/lib/ser
 import { BUSINESS_CATEGORY_VALUES, businessStatusEnum, BUSINESS_TYPE_VALUES, BUSINESS_VERIFICATION_LEVEL_VALUES, businessDocumentTypeEnum, SUPPLIER_TYPE_VALUES, CERTIFICATE_CATEGORY_VALUES, MOQ_UNIT_VALUES, UAE_EMIRATE_VALUES, BUSINESS_OWNER_DESIGNATION_VALUES, PRICE_TIER_VALUES } from '@/server/db/schema/enums';
 import { AMENITY_VALUES } from '@/lib/business-amenities';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
-import { runOcr } from '@/lib/ocr';
+import { savePrivateFile, PrivateUploadError, signedPrivateUrl } from '@/lib/private-storage';
 import { suggestBusinessCategory } from '@/lib/ai/business-category-suggester';
+import { enforceAiRateLimit } from '@/lib/ai-rate-limit';
 import { suggestBusinessCategoryFromTree, type CategoryLeaf } from '@/lib/ai/business-category-tree-suggester';
 import { generateBusinessDescription as generateBusinessDescriptionAi } from '@/lib/ai/business-description-generator';
-import { isValidEmiratesId } from '@/lib/emirates-id-validation';
 import { isValidIban } from '@/lib/iban-validation';
 import { encryptVaultString } from '@/lib/vault-encryption';
 import { isValidUaeLicenseNumberFormat, normalizeLicenseNumber } from '@/lib/uae-license-number';
 import { isSimilarName } from '@/lib/string-similarity';
 import { indexBusiness, deleteBusinessFromIndex } from '@/lib/algolia';
+import { BUSINESS_VERIFICATION_STATUS_VALUES } from '@/server/db/schema/enums';
 import { resolveRichTextFields } from '@/lib/sanitize-html';
 import { mapCategoryTreeToLegacy } from '@/lib/business-category-tree-legacy-map';
 import { setBusinessBadge } from '@/lib/badges';
@@ -26,7 +30,6 @@ import { recomputeVerificationLevel } from '@/lib/verification-level';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { verifyCaptcha, isCaptchaConfigured } from '@/lib/hcaptcha';
 import { computeReviewRiskScore, pickFlaggedReason, formatModerationNotes, LOW_RISK_THRESHOLD, HIGH_RISK_THRESHOLD } from '@/lib/review-spam-detection';
-import { enqueueAutoApprove } from '@/server/jobs/review-moderation';
 import { sendNotification } from '@/lib/notifications';
 import { sendEmail } from '@/lib/email';
 import { sendMessage as sendWhatsApp, isWhatsAppConfigured } from '@/lib/whatsapp';
@@ -40,6 +43,8 @@ import { awardBadgesForUser } from '@/lib/badges/award-engine';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
+const REVIEW_SUBMIT_LIMIT = 10;
+const REVIEW_SUBMIT_WINDOW_SECONDS = 60 * 60;
 const MAX_LICENSE_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 // Advanced Business Directory Listing Page -- owner-editable structured
@@ -188,7 +193,9 @@ function getPgErrorCode(err: unknown): string | undefined {
 // of them, not a gap where the alternates leak through unblanked.
 // `website`/`address`/`postalAddress` stay ungated, same posture this
 // function already had for those fields (never blanked here).
-function toDetail(row: typeof businesses.$inferSelect, isAuthed: boolean) {
+function toDetail(full: typeof businesses.$inferSelect, isAuthed: boolean) {
+  // The admin team's private notes never leave the server here.
+  const row = { ...full, verificationNotes: null, verifiedByAdminId: null };
   if (isAuthed) return { ...row, contactInfoVisible: true as const };
   return {
     ...row,
@@ -572,11 +579,13 @@ export const businessesRouter = createTRPCRouter({
       // path alone can reveal upload timing) is only the owner's
       // business.
       const documents = isOwner
-        ? await ctx.db
-            .select({ id: businessDocuments.id, documentType: businessDocuments.documentType, fileUrl: businessDocuments.fileUrl, uploadDate: businessDocuments.uploadDate })
-            .from(businessDocuments)
-            .where(eq(businessDocuments.businessId, input.businessId))
-            .orderBy(desc(businessDocuments.uploadDate))
+        ? (
+            await ctx.db
+              .select({ id: businessDocuments.id, documentType: businessDocuments.documentType, fileUrl: businessDocuments.fileUrl, uploadDate: businessDocuments.uploadDate })
+              .from(businessDocuments)
+              .where(eq(businessDocuments.businessId, input.businessId))
+              .orderBy(desc(businessDocuments.uploadDate))
+          ).map((d) => ({ ...d, fileUrl: signedPrivateUrl(d.fileUrl, ctx.userId ?? '') ?? '' }))
         : [];
 
       return {
@@ -629,15 +638,17 @@ export const businessesRouter = createTRPCRouter({
           throw new TRPCError({ code: 'PAYLOAD_TOO_LARGE', message: 'Each file must be 10MB or smaller' });
         }
 
-        const ext = doc.file.contentType === 'image/png' ? 'png' : 'jpg';
-        const key = `business-documents/${randomUUID()}.${ext}`;
-        const fileUrl = await uploadBuffer(buffer, key, doc.file.contentType);
-
-        const ocrFields = doc.documentType === 'license' ? (await runOcr(buffer)).fields : undefined;
+        let fileUrl: string;
+        try {
+          fileUrl = (await savePrivateFile(buffer, { folder: 'business-documents', maxBytes: MAX_LICENSE_UPLOAD_BYTES, allowed: ['image/jpeg', 'image/png'] })).ref;
+        } catch (e) {
+          if (e instanceof PrivateUploadError) throw new TRPCError({ code: e.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'BAD_REQUEST', message: e.message });
+          throw e;
+        }
 
         const [row] = await ctx.db
           .insert(businessDocuments)
-          .values({ businessId: input.businessId, documentType: doc.documentType, fileUrl, ocrExtractedData: ocrFields })
+          .values({ businessId: input.businessId, documentType: doc.documentType, fileUrl })
           .returning();
         inserted.push(row);
       }
@@ -1077,7 +1088,9 @@ export const businessesRouter = createTRPCRouter({
 
       const { plain: descriptionPlain, html: descriptionHtml } = resolveRichTextFields(input.description, input.descriptionHtml, 4000);
 
-      const [result] = await ctx.db
+      const [result] = await ctx.db.transaction(async (tx) => {
+        await assertNewBusinessContact(tx, input);
+        return tx
         .insert(businesses)
         .values({
           ownerId: ctx.userId,
@@ -1106,6 +1119,7 @@ export const businessesRouter = createTRPCRouter({
           verificationStatus: 'pending',
         })
         .returning();
+      });
       // Profile Enhancement Phase 2.6 — "Business Owner".
       await awardBadgesForUser(ctx.db, ctx.userId);
       // Engagement Phase 5, re-prompted — task's own "Business listing
@@ -1132,7 +1146,8 @@ export const businessesRouter = createTRPCRouter({
   // account registration form the same way `search.parseNaturalLanguageQuery`
   // is public, and there's nothing per-caller-sensitive about classifying
   // a plain business name string.
-  suggestCategory: publicProcedure.input(z.object({ name: z.string().trim().min(1).max(200) })).query(async ({ input }) => {
+  suggestCategory: publicProcedure.input(z.object({ name: z.string().trim().min(1).max(200) })).query(async ({ ctx, input }) => {
+    await enforceAiRateLimit('business-category', ctx.clientIp ?? 'unknown');
     return suggestBusinessCategory(input.name);
   }),
 
@@ -1250,6 +1265,7 @@ export const businessesRouter = createTRPCRouter({
   // hierarchical tree and returns a leaf id the new `CategoryTreeSelect`
   // can actually select. Public, same posture as `suggestCategory`.
   suggestBusinessCategory: publicProcedure.input(z.object({ name: z.string().trim().min(1).max(200) })).query(async ({ ctx, input }) => {
+    await enforceAiRateLimit('business-category-tree', ctx.clientIp ?? 'unknown');
     const rows = await ctx.db.select({ id: businessCategories.id, name: businessCategories.name, parentId: businessCategories.parentId }).from(businessCategories);
     const byId = new Map(rows.map((r) => [r.id, r]));
     const hasChildren = new Set(rows.filter((r) => r.parentId).map((r) => r.parentId!));
@@ -1277,7 +1293,8 @@ export const businessesRouter = createTRPCRouter({
   // business (or even the account, in the pre-auth case) exists.
   generateBusinessDescription: publicProcedure
     .input(z.object({ category: z.string().trim().min(1).max(200), name: z.string().trim().min(1).max(200) }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      await enforceAiRateLimit('business-description', ctx.clientIp ?? 'unknown');
       const description = await generateBusinessDescriptionAi(input.category, input.name);
       return { description };
     }),
@@ -1491,6 +1508,15 @@ export const businessesRouter = createTRPCRouter({
         richTextPatch.description = description || null;
       }
 
+      // Only a changed number or email is checked, so older repeats never block an ordinary edit.
+      const [current] = await ctx.db.select().from(businesses).where(and(eq(businesses.id, id), eq(businesses.ownerId, ctx.userId))).limit(1);
+      if (current) {
+        const changed = (next: string | undefined, old: string | null) => (next !== undefined && lastNine(next) !== lastNine(old ?? '') ? next : null);
+        const email = patch.email !== undefined && patch.email.toLowerCase() !== (current.email ?? '').toLowerCase() ? patch.email : null;
+        const contact = { phone: changed(patch.phone, current.phone), alternatePhone: changed(patch.alternatePhone, current.alternatePhone), whatsapp: changed(patch.whatsapp, current.whatsapp), email };
+        await ctx.db.transaction((tx) => assertNewBusinessContact(tx, contact, id));
+      }
+
       const [updated] = await ctx.db
         .update(businesses)
         .set({ ...patch, ...richTextPatch, updatedAt: new Date() })
@@ -1534,6 +1560,26 @@ export const businessesRouter = createTRPCRouter({
   // cover-image pattern — logo has no member-side equivalent, so the
   // member/business `target` union there would be pure unused surface
   // area here.
+  addPhoto: protectedProcedure.input(z.object({ businessId: z.string().uuid(), file: businessImageInputSchema })).mutation(async ({ ctx, input }) => {
+    const [business] = await ctx.db.select({ ownerId: businesses.ownerId, gallery: businesses.gallery }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+    if (business.ownerId !== ctx.userId && ctx.session.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+    if ((business.gallery?.length ?? 0) >= MAX_GALLERY_PHOTOS) throw new TRPCError({ code: 'BAD_REQUEST', message: `A business can have up to ${MAX_GALLERY_PHOTOS} photos.` });
+    const url = await uploadBusinessContentImage(input.file, 'gallery');
+    await ctx.db.update(businesses).set({ gallery: sql`coalesce(${businesses.gallery}, '[]'::jsonb) || ${JSON.stringify([url])}::jsonb`, updatedAt: new Date() }).where(eq(businesses.id, input.businessId));
+    return { url };
+  }),
+
+  removePhoto: protectedProcedure.input(z.object({ businessId: z.string().uuid(), url: z.string().max(500) })).mutation(async ({ ctx, input }) => {
+    const [business] = await ctx.db.select({ ownerId: businesses.ownerId, gallery: businesses.gallery }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+    if (business.ownerId !== ctx.userId && ctx.session.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
+    if (!business.gallery?.includes(input.url)) throw new TRPCError({ code: 'NOT_FOUND', message: 'Photo not found' });
+    await ctx.db.update(businesses).set({ gallery: business.gallery.filter((u) => u !== input.url), updatedAt: new Date() }).where(eq(businesses.id, input.businessId));
+    await deleteStoredFile(input.url);
+    return { removed: true };
+  }),
+
   uploadLogo: protectedProcedure
     .input(
       z.object({
@@ -1693,7 +1739,8 @@ export const businessesRouter = createTRPCRouter({
           longitude: businesses.longitude,
         })
         .from(businesses)
-        .where(eq(businesses.id, input.businessId))
+        // An unpublished listing shows its contact details to its owner only.
+        .where(and(eq(businesses.id, input.businessId), ctx.userId ? or(eq(businesses.status, 'published'), eq(businesses.ownerId, ctx.userId)) : eq(businesses.status, 'published')))
         .limit(1);
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
 
@@ -1741,6 +1788,9 @@ export const businessesRouter = createTRPCRouter({
         .where(eq(businesses.id, input.businessId))
         .limit(1);
 
+      await assertMyUpload(ctx.userId, input.videoUrl, existing?.videoUrl);
+      await assertMyUpload(ctx.userId, input.videoThumbnailUrl, existing?.videoThumbnailUrl);
+
       const [updated] = await ctx.db
         .update(businesses)
         .set({
@@ -1757,8 +1807,8 @@ export const businessesRouter = createTRPCRouter({
       // Only reachable once `updated` is truthy, which proves `existing`
       // (read a moment earlier, same businessId) really was this caller's
       // own row — safe to delete.
-      if (existing?.videoUrl) await deleteStoredFile(existing.videoUrl);
-      if (existing?.videoThumbnailUrl) await deleteStoredFile(existing.videoThumbnailUrl);
+      if (existing?.videoUrl && existing.videoUrl !== input.videoUrl) await deleteStoredFile(existing.videoUrl, 'businesses/videos/');
+      if (existing?.videoThumbnailUrl && existing.videoThumbnailUrl !== input.videoThumbnailUrl) await deleteStoredFile(existing.videoThumbnailUrl, 'businesses/videos/');
       return updated;
     }),
 
@@ -1778,8 +1828,8 @@ export const businessesRouter = createTRPCRouter({
         .returning();
 
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
-      if (existing?.videoUrl) await deleteStoredFile(existing.videoUrl);
-      if (existing?.videoThumbnailUrl) await deleteStoredFile(existing.videoThumbnailUrl);
+      if (existing?.videoUrl) await deleteStoredFile(existing.videoUrl, 'businesses/videos/');
+      if (existing?.videoThumbnailUrl) await deleteStoredFile(existing.videoThumbnailUrl, 'businesses/videos/');
       return updated;
     }),
 
@@ -1891,7 +1941,8 @@ export const businessesRouter = createTRPCRouter({
       if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
       if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
 
-      return ctx.db.select().from(businessDocuments).where(eq(businessDocuments.businessId, input.businessId)).orderBy(desc(businessDocuments.uploadDate));
+      const rows = await ctx.db.select().from(businessDocuments).where(eq(businessDocuments.businessId, input.businessId)).orderBy(desc(businessDocuments.uploadDate));
+      return rows.map((d) => ({ ...d, fileUrl: signedPrivateUrl(d.fileUrl, ctx.userId) ?? '' }));
     }),
 
   // Step 4's "I confirm this data is correct" checkbox. Owner-only;
@@ -1915,21 +1966,6 @@ export const businessesRouter = createTRPCRouter({
       const [updated] = await ctx.db.update(businessDocuments).set({ ownerConfirmed: true }).where(eq(businessDocuments.id, input.documentId)).returning();
       return updated;
     }),
-
-  // Business Registration Steps 3-4 — Step 3's "real-time uniqueness
-  // check" for email, mirroring `checkNameAvailability`'s own posture: a
-  // debounced UX hint only, not a hard constraint (`businesses.email` has
-  // no unique index — two businesses can legitimately share a contact
-  // inbox, e.g. a shared reception desk). Scoped to published businesses,
-  // same as the name check.
-  checkEmailAvailability: publicProcedure.input(z.object({ email: z.string().trim().email() })).query(async ({ ctx, input }) => {
-    const [existing] = await ctx.db
-      .select({ id: businesses.id })
-      .from(businesses)
-      .where(and(ilike(businesses.email, input.email.trim()), eq(businesses.status, 'published')))
-      .limit(1);
-    return { available: !existing };
-  }),
 
   // Step 3's "auto-formatting" phone input. Public — same "just a format
   // check, nothing sensitive" posture as `validateLicenseNumber`.
@@ -2090,12 +2126,6 @@ export const businessesRouter = createTRPCRouter({
         businessId: z.string().uuid(),
         fullName: z.string().trim().max(200).optional(),
         nationality: z.string().trim().max(100).optional(),
-        emiratesId: z
-          .string()
-          .trim()
-          .max(20)
-          .optional()
-          .refine((v) => !v || isValidEmiratesId(v), { message: 'Enter a valid Emirates ID — 784-YYYY-NNNNNNN-N.' }),
         dateOfBirth: dateInputSchema.optional(),
         designation: z.enum(BUSINESS_OWNER_DESIGNATION_VALUES).optional(),
         contactPhone: z.string().trim().max(40).optional(),
@@ -2142,20 +2172,6 @@ export const businessesRouter = createTRPCRouter({
       const { bankAccountNumberCiphertext, bankIbanCiphertext, ...returned } = row;
       return { ...returned, bankAccountNumberSet: !!bankAccountNumberCiphertext, bankIbanSet: !!bankIbanCiphertext };
     }),
-
-  // Step 5 — "Show extracted data for confirmation" checkbox, same
-  // "owner confirms, no admin gate" posture as `confirmDocumentData`
-  // above (this is the owner's OWN identity data, not a business
-  // compliance document an admin reviews).
-  confirmOwnerIdData: protectedProcedure.input(z.object({ businessId: z.string().uuid() })).mutation(async ({ ctx, input }) => {
-    const [business] = await ctx.db.select({ ownerId: businesses.ownerId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
-    if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
-    if (business.ownerId !== ctx.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your business' });
-
-    const [row] = await ctx.db.update(businessOwners).set({ idOwnerConfirmed: true, updatedAt: new Date() }).where(eq(businessOwners.businessId, input.businessId)).returning();
-    if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Upload an ID document first.' });
-    return row;
-  }),
 
   // Step 5 — "Signature Upload... Option 1: Draw... Option 2: Upload."
   // Both options converge on one stored image + this one mutation — a
@@ -2471,17 +2487,45 @@ export const businessesRouter = createTRPCRouter({
   // to published — adminUpdate exposes that as a normal field edit, no
   // dedicated approve/reject procedure invented (Phase 7 task 5,
   // BLOCKERS.md).
+  // Publish / unpublish one or many businesses (including admin-imported drafts). Audit-logged by adminProcedure.
+  adminSetPublished: adminProcedure
+    .input(z.object({ ids: z.array(z.string().uuid()).min(1).max(200), published: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const updated = await ctx.db
+        .update(businesses)
+        .set({ status: input.published ? 'published' : 'draft', updatedAt: new Date() })
+        .where(inArray(businesses.id, input.ids))
+        .returning({ id: businesses.id });
+      for (const row of updated) void indexBusiness(row.id);
+      return { updated: updated.length };
+    }),
+
+  // The whole listing, published or not, so an admin can read it before approving.
+  adminPreview: adminProcedure.input(z.object({ id: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const [business] = await ctx.db.select().from(businesses).where(eq(businesses.id, input.id)).limit(1);
+    if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
+    const [owner] = business.ownerId ? await ctx.db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, business.ownerId)).limit(1) : [];
+    return { business, owner: owner ?? null };
+  }),
+
   adminList: adminProcedure
     .input(
       z.object({
         page: z.number().int().min(1).default(1),
         search: z.string().trim().max(100).optional(),
+        status: z.enum(['draft', 'published']).optional(),
+        verification: z.enum(BUSINESS_VERIFICATION_STATUS_VALUES).optional(),
       })
     )
     .query(async ({ ctx, input }) => {
-      const where = input.search
+      const textWhere = input.search
         ? or(ilike(businesses.name, `%${input.search}%`), ilike(businesses.area, `%${input.search}%`))
         : undefined;
+      const where = and(
+        textWhere,
+        input.status ? eq(businesses.status, input.status) : undefined,
+        input.verification ? eq(businesses.verificationStatus, input.verification) : undefined
+      );
 
       const [rows, totalRows] = await Promise.all([
         ctx.db
@@ -2650,6 +2694,16 @@ export const businessesRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      // Per-user review spam control (REGISTRATION-AUDIT FIX-PLAN 5): 10/hour.
+      // Checked before any lookup so a scripted loop burns the budget fast.
+      const reviewRateLimit = await checkRateLimit(`business-review:user:${ctx.userId}`, REVIEW_SUBMIT_LIMIT, REVIEW_SUBMIT_WINDOW_SECONDS);
+      if (!reviewRateLimit.allowed) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: `You've submitted too many reviews recently. Please try again in about ${formatRetryAfter(reviewRateLimit.retryAfterSeconds)}.`,
+        });
+      }
+
       const [business] = await ctx.db.select({ ownerId: businesses.ownerId, name: businesses.name }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
       if (!business) throw new TRPCError({ code: 'NOT_FOUND', message: 'Business not found' });
       if (business.ownerId === ctx.userId) {
@@ -2736,7 +2790,6 @@ export const businessesRouter = createTRPCRouter({
         throw err;
       }
 
-      if (score < LOW_RISK_THRESHOLD) await enqueueAutoApprove(result.id);
       // Profile Enhancement Phase 2.6 — "Helpful" keys off reviews
       // written (business_reviews + classified_ratings combined).
       await awardBadgesForUser(ctx.db, ctx.userId);
@@ -2746,30 +2799,7 @@ export const businessesRouter = createTRPCRouter({
       // moderation approval — same posture as the notification below.
       if (reviewerMember) await checkFirstReviewAchievement(ctx.db, reviewerMember.id);
 
-      // Animations & Real-time Phase 1 — the one notification type the
-      // brief named that this app genuinely had no coverage for ("new
-      // review on business"). Fires on submission, not on approval —
-      // consistent with `profile_view`'s own "notify immediately on the
-      // real action" posture, and it avoids duplicating this same call
-      // across three separate places a review can become approved
-      // (this mutation's own auto-approve enqueue, the auto-approve
-      // worker, and admin.approveReview). Silently skipped if the owner
-      // never completed a member profile (business.ownerId with no
-      // matching members row) — there's nowhere to deliver it. See
-      // BLOCKERS.md #244.
-      if (business.ownerId) {
-        const [ownerMember] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, business.ownerId)).limit(1);
-        if (ownerMember) {
-          await sendNotification(ctx.db, {
-            memberId: ownerMember.id,
-            type: 'review',
-            actorName: reviewerUser.name,
-            title: `${reviewerUser.name} left a ${input.rating}-star review on ${business.name}`,
-            content: input.reviewText || null,
-            link: `/business-directory/${input.businessId}`,
-          });
-        }
-      }
+      // The owner is told only after an admin approves the review (see lib/review-notify.ts).
 
       return result;
     }),
@@ -3132,13 +3162,13 @@ export const businessesRouter = createTRPCRouter({
 
       const [updated] = await ctx.db
         .update(businessQa)
-        .set({ answerText: input.answerText, answeredByUserId: ctx.userId, answeredAt: new Date() })
+        .set({ answerText: input.answerText, answeredByUserId: ctx.userId, answeredAt: new Date(), status: 'pending' })
         .where(eq(businessQa.id, input.id))
         .returning();
       return updated;
     }),
 
-  // Public, answered-only — task 3's own "exclude unanswered questions"
+  // Public, approved by an admin, answered-only — task 3's own "exclude unanswered questions"
   // (this is also the exact set the FAQPage schema on the /qa page
   // reads, see BLOCKERS.md). Unanswered questions are only ever visible
   // to the business owner, via `getMyBusinessQuestions` below.
@@ -3148,7 +3178,7 @@ export const businessesRouter = createTRPCRouter({
       return ctx.db
         .select({ id: businessQa.id, question: businessQa.question, answerText: businessQa.answerText, answeredAt: businessQa.answeredAt })
         .from(businessQa)
-        .where(and(eq(businessQa.businessId, input.businessId), isNotNull(businessQa.answerText)))
+        .where(and(eq(businessQa.businessId, input.businessId), isNotNull(businessQa.answerText), eq(businessQa.status, 'approved')))
         .orderBy(desc(businessQa.answeredAt));
     }),
 

@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { ReferenceSubmitForm } from '@/components/profile/reference-submit-form';
 
-export const metadata: Metadata = { title: 'Submit a Reference | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Submit a Reference | Abudhabi Malayalees' };
 
 // Advanced Security Phase 4, re-prompted — Feature 3's public,
 // unauthenticated referee-facing page. No auth check anywhere in this

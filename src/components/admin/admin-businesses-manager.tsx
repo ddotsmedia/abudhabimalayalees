@@ -1,7 +1,9 @@
 'use client';
 
+import { showDate } from '@/lib/show-date';
 import { useEffect, useState } from 'react';
-import { Search, Pencil, Trash2, Building2, ShieldCheck } from 'lucide-react';
+import { Pager } from '@/components/ui/pager';
+import { Search, Pencil, Trash2, Building2, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ColumnDef } from '@tanstack/react-table';
 import { trpc } from '@/lib/trpc/client';
@@ -89,6 +91,8 @@ export function AdminBusinessesManager() {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'published' | 'pending'>('all');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Business | null>(null);
   const [reviewingLicense, setReviewingLicense] = useState<Business | null>(null);
   const [reviewingVerification, setReviewingVerification] = useState<Business | null>(null);
@@ -102,7 +106,24 @@ export function AdminBusinessesManager() {
     return () => clearTimeout(id);
   }, [searchInput]);
 
-  const { data, isLoading } = trpc.businesses.adminList.useQuery({ page, search: search || undefined });
+  const { data, isLoading } = trpc.businesses.adminList.useQuery({
+    page,
+    search: search || undefined,
+    status: statusFilter === 'draft' || statusFilter === 'published' ? statusFilter : undefined,
+    verification: statusFilter === 'pending' ? 'pending' : undefined,
+  });
+  const setPublished = trpc.businesses.adminSetPublished.useMutation({
+    onSuccess: (r, vars) => {
+      utils.businesses.adminList.invalidate();
+      setSelected(new Set());
+      toast.success(`${r.updated} business${r.updated === 1 ? '' : 'es'} ${vars.published ? 'published' : 'unpublished'}`);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const pageIds = (data?.items ?? []).map((b) => b.id);
+  const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+  const toggleOne = (id: string) => setSelected((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(pageIds));
 
   const updateBusiness = trpc.businesses.adminUpdate.useMutation({
     onSuccess: () => {
@@ -124,6 +145,12 @@ export function AdminBusinessesManager() {
   // Splits the old single crammed status line (category · area · status
   // · verification · tier · license) into real columns.
   const columns: ColumnDef<Business, unknown>[] = [
+    {
+      id: 'select',
+      header: () => <input type="checkbox" aria-label="Select all on this page" checked={allSelected} onChange={toggleAll} className="size-4" />,
+      enableSorting: false,
+      cell: ({ row }) => <input type="checkbox" aria-label={`Select ${row.original.name}`} checked={selected.has(row.original.id)} onChange={() => toggleOne(row.original.id)} className="size-4" />,
+    },
     {
       id: 'name',
       accessorKey: 'name',
@@ -184,6 +211,10 @@ export function AdminBusinessesManager() {
               <ShieldCheck className="size-3.5" />
               Compliance
             </Button>
+            <Button variant="outline" size="sm" disabled={setPublished.isPending} onClick={() => setPublished.mutate({ ids: [b.id], published: b.status !== 'published' })}>
+              {b.status === 'published' ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+              {b.status === 'published' ? 'Unpublish' : 'Publish'}
+            </Button>
             <Button variant="outline" size="sm" onClick={() => setEditing(b)}>
               <Pencil className="size-3.5" />
               Edit
@@ -224,25 +255,26 @@ export function AdminBusinessesManager() {
         />
       </div>
 
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <label htmlFor="biz-status-filter" className="text-sm text-text-secondary">Show</label>
+        <select id="biz-status-filter" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value as typeof statusFilter); setPage(1); setSelected(new Set()); }} className="h-10 rounded-lg border border-border bg-card px-3 text-sm">
+          <option value="all">All businesses</option>
+          <option value="pending">Awaiting review</option>
+          <option value="draft">Drafts (not public)</option>
+          <option value="published">Published</option>
+        </select>
+        {selected.size > 0 && (
+          <>
+            <span className="text-sm text-text-secondary">{selected.size} selected</span>
+            <Button size="sm" disabled={setPublished.isPending} onClick={() => setPublished.mutate({ ids: [...selected], published: true })}>Publish selected</Button>
+            <Button size="sm" variant="outline" disabled={setPublished.isPending} onClick={() => setPublished.mutate({ ids: [...selected], published: false })}>Unpublish selected</Button>
+          </>
+        )}
+      </div>
+
       <AdminDataTable columns={columns} data={data?.items ?? []} loading={isLoading} emptyMessage="No businesses match." emptyIcon={Building2} exportFilename="businesses" />
 
-      {data && data.totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-3">
-          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-            Previous
-          </Button>
-          <span className="text-sm text-text-secondary">
-            Page {data.page} of {data.totalPages}
-          </span>
-          <Button
-            variant="outline"
-            disabled={page >= data.totalPages}
-            onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
-          >
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} />}
 
       <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
         {editing && (
@@ -286,7 +318,7 @@ export function AdminBusinessesManager() {
                     value={editing.category}
                     onValueChange={(v) => v && setEditing({ ...editing, category: v as Business['category'] })}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Category" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -304,7 +336,7 @@ export function AdminBusinessesManager() {
                     value={editing.status}
                     onValueChange={(v) => v && setEditing({ ...editing, status: v as Business['status'] })}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Status" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -384,7 +416,7 @@ export function AdminBusinessesManager() {
 
               {updateBusiness.error && <p className="text-sm text-error">{updateBusiness.error.message}</p>}
 
-              <Button type="submit" disabled={updateBusiness.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={updateBusiness.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {updateBusiness.isPending ? 'Saving...' : 'Save changes'}
               </Button>
             </form>
@@ -481,7 +513,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
           {VERIFICATION_LEVEL_LABELS[business.verificationLevel]}
         </span>
         {business.verificationCheckedAt && (
-          <span className="text-xs text-text-secondary"> (checked {new Date(business.verificationCheckedAt).toLocaleDateString()})</span>
+          <span className="text-xs text-text-secondary"> (checked {showDate(new Date(business.verificationCheckedAt))})</span>
         )}
       </p>
       <p className="text-xs text-text-secondary">
@@ -493,7 +525,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
           <p className="font-medium text-foreground">Business address</p>
           <p className="text-text-secondary">
             {business.addressVerifiedAt
-              ? `Verified ${new Date(business.addressVerifiedAt).toLocaleDateString()} (site visit / ID check)`
+              ? `Verified ${showDate(new Date(business.addressVerifiedAt))} (site visit / ID check)`
               : 'Not yet verified'}
           </p>
         </div>
@@ -509,7 +541,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
         ) : (
           <Button
             size="sm"
-            className="bg-gold text-foreground hover:bg-gold/85"
+            className="bg-gold text-gold-foreground hover:bg-gold/85"
             disabled={setAddressVerification.isPending}
             onClick={() => setAddressVerification.mutate({ businessId: business.id, verified: true })}
           >
@@ -536,7 +568,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
         {business.verificationStatus === 'suspended' && (
           <Button
             disabled={setSuspension.isPending}
-            className="bg-gold text-foreground hover:bg-gold/85"
+            className="bg-gold text-gold-foreground hover:bg-gold/85"
             onClick={() => setSuspension.mutate({ businessId: business.id, suspended: false, notes: notes.trim() || undefined })}
           >
             Reactivate
@@ -553,7 +585,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
             </Button>
             <Button
               disabled={verifyBusiness.isPending}
-              className="bg-gold text-foreground hover:bg-gold/85"
+              className="bg-gold text-gold-foreground hover:bg-gold/85"
               onClick={() => verifyBusiness.mutate({ businessId: business.id, approved: true, notes: notes.trim() || undefined })}
             >
               Approve
@@ -658,7 +690,7 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
                   <p className="font-medium text-foreground">{license.licenseNumber}</p>
                   <p className="text-text-secondary">
                     {license.issuer ?? 'Issuer not provided'}
-                    {license.expiryDate ? ` · Expires ${new Date(license.expiryDate).toLocaleDateString()}` : ''}
+                    {license.expiryDate ? ` · Expires ${showDate(new Date(license.expiryDate))}` : ''}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-2">
@@ -670,7 +702,7 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
                     <Button
                       size="sm"
                       disabled={verifyLicense.isPending}
-                      className="bg-gold text-foreground hover:bg-gold/85"
+                      className="bg-gold text-gold-foreground hover:bg-gold/85"
                       onClick={() => verifyLicense.mutate({ licenseId: license.id, isVerified: true })}
                     >
                       Approve
@@ -697,9 +729,8 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
                 <img src={doc.fileUrl} alt={`${doc.documentType} upload`} className="h-24 w-24 shrink-0 rounded object-cover" />
                 <div className="min-w-0 text-xs text-text-secondary">
                   <p className="font-medium text-foreground">
-                    {doc.documentType} · {new Date(doc.uploadDate).toLocaleDateString()}
+                    {doc.documentType} · {showDate(new Date(doc.uploadDate))}
                   </p>
-                  <p className="mt-1 break-words">OCR read: {JSON.stringify(doc.ocrExtractedData)}</p>
                 </div>
               </li>
             ))}

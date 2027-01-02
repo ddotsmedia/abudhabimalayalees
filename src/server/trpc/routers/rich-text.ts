@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { createTRPCRouter, protectedProcedure, publicProcedure } from '@/server/trpc/trpc';
+import { createTRPCRouter, protectedProcedure } from '@/server/trpc/trpc';
 import { uploadBuffer } from '@/lib/storage';
 import { suggestContinuation, checkGrammar, adjustTone } from '@/lib/ai/rich-text-assist';
+import { checkRateLimit } from '@/lib/rate-limit';
+import { enforceAiRateLimit } from '@/lib/ai-rate-limit';
 
 // PWA & Rich Text Phase 3 — the new shared `RichTextEditor`'s image
 // insertion needs one upload endpoint usable from all 4 integration
@@ -33,7 +35,9 @@ export const richTextRouter = createTRPCRouter({
         dataBase64: z.string().min(1),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      const limit = await checkRateLimit(`rich-text:image:user:${ctx.userId}`, 60, 24 * 60 * 60);
+      if (!limit.allowed) throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: 'Too many images for today. Please try again tomorrow.' });
       const buffer = Buffer.from(input.dataBase64, 'base64');
       if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Image is empty' });
       if (buffer.length > MAX_IMAGE_BYTES) {
@@ -51,15 +55,24 @@ export const richTextRouter = createTRPCRouter({
   // itself already gates. Each degrades to `{ text: null }` when
   // ANTHROPIC_API_KEY is unset, exactly like every other AI feature in
   // this app — that's expected on this deployment, not a gap.
-  assistContinue: publicProcedure
+  assistContinue: protectedProcedure
     .input(z.object({ text: z.string().trim().max(4000) }))
-    .mutation(async ({ input }) => ({ text: await suggestContinuation(input.text) })),
+    .mutation(async ({ ctx, input }) => {
+      await enforceAiRateLimit('rich-text', ctx.userId);
+      return { text: await suggestContinuation(input.text) };
+    }),
 
-  assistGrammar: publicProcedure
+  assistGrammar: protectedProcedure
     .input(z.object({ text: z.string().trim().min(1).max(4000) }))
-    .mutation(async ({ input }) => ({ text: await checkGrammar(input.text) })),
+    .mutation(async ({ ctx, input }) => {
+      await enforceAiRateLimit('rich-text', ctx.userId);
+      return { text: await checkGrammar(input.text) };
+    }),
 
-  assistTone: publicProcedure
+  assistTone: protectedProcedure
     .input(z.object({ text: z.string().trim().min(1).max(4000), tone: z.enum(['professional', 'friendly', 'concise']) }))
-    .mutation(async ({ input }) => ({ text: await adjustTone(input.text, input.tone) })),
+    .mutation(async ({ ctx, input }) => {
+      await enforceAiRateLimit('rich-text', ctx.userId);
+      return { text: await adjustTone(input.text, input.tone) };
+    }),
 });

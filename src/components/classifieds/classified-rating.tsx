@@ -31,7 +31,7 @@ export function StarRow({
           type="button"
           disabled={!interactive}
           onClick={() => onChange?.(n)}
-          className={interactive ? 'cursor-pointer' : 'cursor-default'}
+          className={interactive ? 'grid min-h-11 min-w-10 cursor-pointer place-items-center' : 'cursor-default'}
           aria-label={interactive ? `Rate ${n} star${n > 1 ? 's' : ''}` : undefined}
         >
           <Star className={`${size} ${n <= value ? 'fill-gold text-gold' : 'text-border'}`} strokeWidth={1.5} />
@@ -85,7 +85,7 @@ function ReviewForm({
         type="submit"
         size="sm"
         disabled={rating < 1 || addRating.isPending}
-        className="w-fit bg-gold text-foreground hover:bg-gold/85"
+        className="w-fit bg-gold text-gold-foreground hover:bg-gold/85"
       >
         {addRating.isPending ? 'Saving...' : myRating ? 'Update review' : 'Submit review'}
       </Button>
@@ -121,7 +121,7 @@ export function ClassifiedRating({ listingId, isOwner }: { listingId: string; is
 
       {isOwner ? null : !session?.user ? (
         <p className="text-sm text-text-secondary">
-          <Link href={`/login?redirect=/classifieds/${listingId}`} className="text-gold hover:underline">
+          <Link href={`/login?redirect=/classifieds/${listingId}`} className="inline-flex min-h-11 items-center text-gold hover:underline">
             Sign in
           </Link>{' '}
           to leave a review.

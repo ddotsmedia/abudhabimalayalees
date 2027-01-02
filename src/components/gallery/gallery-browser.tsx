@@ -1,15 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import Image from 'next/image';
 import { Images, Tag } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
+import type { RouterOutputs } from '@/lib/trpc/types';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Button } from '@/components/ui/button';
 import { GalleryLightbox, GalleryImagePlaceholder } from '@/components/gallery/gallery-lightbox';
 
-export function GalleryBrowser() {
+export function GalleryBrowser({ initial }: { initial: RouterOutputs['gallery']['list'] }) {
   const [tagInput, setTagInput] = useState('');
   const [tag, setTag] = useState('');
   const [page, setPage] = useState(1);
@@ -27,7 +28,7 @@ export function GalleryBrowser() {
   const { data, isLoading, isFetching } = trpc.gallery.list.useQuery({
     page,
     tag: tag || undefined,
-  });
+  }, { initialData: page === 1 && !tag ? initial : undefined });
 
   const items = data?.items ?? [];
 
@@ -114,27 +115,7 @@ export function GalleryBrowser() {
             onClose={() => setLightboxIndex(null)}
           />
 
-          {data && data.totalPages > 1 && (
-            <div className="mt-8 flex items-center justify-center gap-3">
-              <Button
-                variant="outline"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-text-secondary">
-                Page {data.page} of {data.totalPages}
-              </span>
-              <Button
-                variant="outline"
-                disabled={page >= data.totalPages}
-                onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} className="mt-8" />}
         </>
       )}
     </div>

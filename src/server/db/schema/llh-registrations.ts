@@ -1,5 +1,6 @@
-import { pgTable, uuid, varchar, timestamp, unique } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, timestamp } from 'drizzle-orm/pg-core';
 import { llhStatusEnum } from './enums';
+import { admGroupRegistrations } from './adm-group-registrations';
 
 // Registrations of community interest in the LLH hospital-partnership
 // program. No legacy source exists for this — the old site was fully
@@ -19,14 +20,16 @@ export const llhRegistrations = pgTable(
   'llh_registrations',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    // The group member this card application belongs to. Empty for applications made before membership numbers.
+    groupRegistrationId: uuid('group_registration_id').references(() => admGroupRegistrations.id, { onDelete: 'set null' }),
     fullName: varchar('full_name', { length: 200 }).notNull(),
     whatsappNumber: varchar('whatsapp_number', { length: 20 }).notNull(),
-    emiratesIdNumber: varchar('emirates_id_number', { length: 20 }).notNull(),
+    // NOTE: DB column `emirates_id_number` (now nullable, migration 0105) is deliberately absent here: the app no longer
+    // collects, reads or writes Emirates IDs. The column and its unique constraint are dropped in the separate purge migration.
     uaeLocation: varchar('uae_location', { length: 120 }).notNull(),
     keralaLocation: varchar('kerala_location', { length: 120 }).notNull(),
     status: llhStatusEnum('status').notNull().default('pending'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
-  },
-  (table) => [unique('llh_registrations_emirates_id_number_unique').on(table.emiratesIdNumber)]
+  }
 );

@@ -1,5 +1,6 @@
 'use client';
 
+import { ROOM_REFUSED, ROOM_RULES } from '@/lib/room-rules';
 import { useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
@@ -8,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import { ConsentCheckbox } from '@/components/consent-checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CLASSIFIED_CATEGORY_LABELS, CLASSIFIED_CATEGORY_VALUES, CLASSIFIED_CONDITION_LABELS } from '@/components/classifieds/classified-constants';
 import { CLASSIFIED_CONDITION_VALUES, UAE_AREA_VALUES } from '@/server/db/schema/enums';
@@ -84,19 +86,22 @@ function uploadVideoWithProgress(file: File, onProgress: (pct: number) => void):
 type PendingPhoto = { file: File; previewUrl: string; dataBase64: string; altText: string };
 type PendingVideo = { file: File; previewUrl: string };
 
-export function PostClassifiedForm() {
+export function PostClassifiedForm({ initialCategory = 'for-sale' }: { initialCategory?: (typeof CLASSIFIED_CATEGORY_VALUES)[number] }) {
   const router = useRouter();
   const createClassified = trpc.classifieds.create.useMutation();
   const [formError, setFormError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<(typeof CLASSIFIED_CATEGORY_VALUES)[number]>('for-sale');
+  const [category, setCategory] = useState<(typeof CLASSIFIED_CATEGORY_VALUES)[number]>(initialCategory);
+  const [roomConfirmed, setRoomConfirmed] = useState(false);
+  const isRoom = category === 'rooms';
   const [condition, setCondition] = useState<(typeof CLASSIFIED_CONDITION_VALUES)[number]>('used');
   const [price, setPrice] = useState('');
   const [description, setDescription] = useState('');
   const [uaeArea, setUaeArea] = useState<(typeof UAE_AREA_VALUES)[number] | ''>('');
   const [contactPhone, setContactPhone] = useState('');
+  const [consent, setConsent] = useState(false);
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
   const [video, setVideo] = useState<PendingVideo | null>(null);
   const [videoUploadPct, setVideoUploadPct] = useState<number | null>(null);
@@ -193,6 +198,14 @@ export function PostClassifiedForm() {
       setFormError('Add a contact phone number.');
       return;
     }
+    if (isRoom && !roomConfirmed) {
+      setFormError('Please confirm the room rules.');
+      return;
+    }
+    if (!consent) {
+      setFormError('Please accept the Privacy Policy to continue.');
+      return;
+    }
     if (photos.some((p) => p.altText.trim().length === 0)) {
       setFormError('Add alt text describing each photo before posting.');
       return;
@@ -221,6 +234,8 @@ export function PostClassifiedForm() {
           altText: p.altText.trim(),
         })),
         videoUrl,
+        roomConfirmed: isRoom ? roomConfirmed : undefined,
+        consent: true,
       });
       router.push(`/classifieds/${result.id}`);
     } catch (err) {
@@ -241,7 +256,7 @@ export function PostClassifiedForm() {
         <div className="flex flex-col gap-1.5">
           <Label>Category</Label>
           <Select value={category} onValueChange={(v) => v && setCategory(v as typeof category)}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger aria-label="Category" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -253,10 +268,10 @@ export function PostClassifiedForm() {
             </SelectContent>
           </Select>
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className={isRoom ? 'hidden' : 'flex flex-col gap-1.5'}>
           <Label>Condition</Label>
           <Select value={condition} onValueChange={(v) => v && setCondition(v as typeof condition)}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger aria-label="Condition" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -269,7 +284,7 @@ export function PostClassifiedForm() {
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="price">Price (AED, optional)</Label>
+          <Label htmlFor="price">{isRoom ? 'Rent per month (AED, optional)' : 'Price (AED, optional)'}</Label>
           <Input id="price" type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Leave blank if not applicable" />
         </div>
       </div>
@@ -278,7 +293,7 @@ export function PostClassifiedForm() {
         <div className="flex flex-col gap-1.5">
           <Label>Area</Label>
           <Select value={uaeArea} onValueChange={(v) => v && setUaeArea(v as typeof uaeArea)}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger aria-label="Area" className="w-full">
               <SelectValue placeholder="Choose an area" />
             </SelectTrigger>
             <SelectContent>
@@ -390,12 +405,25 @@ export function PostClassifiedForm() {
         )}
       </div>
 
-      {formError && <p className="text-sm text-error">{formError}</p>}
+      {isRoom && (
+        <div className="rounded-xl border border-[#f2c14e] bg-[#fff8e1] p-4 text-sm text-[#4a3500]">
+          <ul className="list-disc space-y-1 pl-5">{ROOM_RULES.map((r) => <li key={r}>{r}</li>)}</ul>
+          <p className="mt-2">{ROOM_REFUSED}</p>
+          <label className="mt-3 flex min-h-11 items-center gap-2 font-semibold">
+            <input id="room-confirm" type="checkbox" className="size-5" checked={roomConfirmed} onChange={(e) => setRoomConfirmed(e.target.checked)} /> I confirm all of this is true
+          </label>
+          <p>An admin checks the room before it appears.</p>
+        </div>
+      )}
+
+      <ConsentCheckbox id="classified-consent" checked={consent} onChange={setConsent} purpose="to publish this listing, including my contact phone number" />
+
+      {formError && <p role="alert" className="text-sm text-error">{formError}</p>}
 
       <Button
         type="submit"
         disabled={createClassified.isPending || videoUploadPct != null}
-        className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
+        className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
       >
         {videoUploadPct != null ? `Uploading video... ${videoUploadPct}%` : createClassified.isPending ? 'Posting...' : 'Post listing'}
       </Button>

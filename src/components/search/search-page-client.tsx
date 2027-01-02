@@ -30,13 +30,12 @@ function NativeSearchResults({ query }: { query: string }) {
   const enabled = query.trim().length >= 2;
   const businessQuery = trpc.search.advancedSearch.useQuery({ searchQuery: query, page: 1 }, { enabled });
   const jobQuery = trpc.jobs.list.useQuery({ search: query, page: 1 }, { enabled });
-  const memberQuery = trpc.members.list.useQuery({ search: query, page: 1 }, { enabled });
 
   if (!enabled) {
     return <p className="py-16 text-center text-sm text-text-secondary">Type at least 2 characters to search.</p>;
   }
 
-  const loading = businessQuery.isFetching || jobQuery.isFetching || memberQuery.isFetching;
+  const loading = businessQuery.isFetching || jobQuery.isFetching;
 
   return (
     <div className="space-y-10">
@@ -52,7 +51,7 @@ function NativeSearchResults({ query }: { query: string }) {
           {businessQuery.data && businessQuery.data.total > 0 && (
             <Link
               href={`/business-directory/search?q=${encodeURIComponent(query)}`}
-              className="text-sm text-primary hover:underline"
+              className="inline-flex min-h-11 items-center text-sm text-primary hover:underline"
             >
               View all {businessQuery.data.total} →
             </Link>
@@ -81,7 +80,7 @@ function NativeSearchResults({ query }: { query: string }) {
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-heading text-lg font-semibold text-foreground">Jobs</h2>
           {jobQuery.data && jobQuery.data.total > 0 && (
-            <Link href={`/jobs?search=${encodeURIComponent(query)}`} className="text-sm text-primary hover:underline">
+            <Link href={`/jobs?search=${encodeURIComponent(query)}`} className="inline-flex min-h-11 items-center text-sm text-primary hover:underline">
               View all {jobQuery.data.total} →
             </Link>
           )}
@@ -101,31 +100,6 @@ function NativeSearchResults({ query }: { query: string }) {
         </div>
       </section>
 
-      <section>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-heading text-lg font-semibold text-foreground">Members</h2>
-          {memberQuery.data && memberQuery.data.total > 0 && (
-            <Link href={`/directory?search=${encodeURIComponent(query)}`} className="text-sm text-primary hover:underline">
-              View all {memberQuery.data.total} →
-            </Link>
-          )}
-        </div>
-        {memberQuery.data && memberQuery.data.items.length === 0 && (
-          <p className="text-sm text-text-secondary">No members match &quot;{query}&quot;.</p>
-        )}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {memberQuery.data?.items.slice(0, 6).map((m) => (
-            <Link
-              key={m.id}
-              href={`/directory/${m.id}`}
-              className="block rounded-lg border border-border p-4 transition-colors hover:border-primary"
-            >
-              <span className="font-medium text-foreground">{m.name}</span>
-              {m.occupation && <p className="mt-1 text-sm text-text-secondary">{m.occupation}</p>}
-            </Link>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }
@@ -163,7 +137,7 @@ export function SearchPageClient() {
           <input
             value={rawQuery}
             onChange={(e) => setRawQuery(e.target.value)}
-            placeholder="Search businesses, jobs, members..."
+            placeholder="Search businesses and jobs..."
             className="w-full rounded-lg border border-border bg-background py-2.5 pr-4 pl-10 text-sm text-foreground outline-none focus:border-primary"
           />
         </div>

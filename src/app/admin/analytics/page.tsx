@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { AdminAnalytics } from '@/components/admin/admin-analytics';
 
-export const metadata: Metadata = { title: 'Analytics | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Analytics | Abudhabi Malayalees' };
 
 export default function AdminAnalyticsPage() {
   return <AdminAnalytics />;

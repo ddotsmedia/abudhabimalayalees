@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Multi-stage: deps -> builder -> runner (only runner ships)
-FROM node:22-alpine AS base
-RUN npm install -g pnpm@10.33.0 && apk add --no-cache libc6-compat
+FROM node:26-alpine AS base
+RUN npm install -g pnpm@12.26.0 && apk add --no-cache libc6-compat
 WORKDIR /app
 
 FROM base AS deps
@@ -35,6 +35,7 @@ RUN DATABASE_URL=postgresql://build:build@localhost:5432/build \
     pnpm build \
  && ESB=$(ls node_modules/.pnpm/esbuild@*/node_modules/esbuild/bin/esbuild | head -1) \
  && $ESB src/server/db/migrate.ts --bundle --platform=node --format=cjs --outfile=migrate.cjs \
+ && $ESB src/server/db/migrate-private-uploads.ts --bundle --platform=node --format=cjs --alias:@=./src --external:sharp --outfile=migrate-private.cjs \
  && rm -f .next/standalone/src/server/db/migrations/meta/*_snapshot.json \
  && for d in .next/standalone/node_modules/.pnpm/@img+sharp-libvips-linuxmusl-x64@*; do \
       n=$(basename "$d"); \
@@ -44,7 +45,7 @@ RUN DATABASE_URL=postgresql://build:build@localhost:5432/build \
 
 # Runner: plain alpine + only the node binary (drops npm/yarn from the base image)
 FROM alpine:3.22 AS runner
-RUN apk add --no-cache libstdc++ && adduser -D -u 1000 node
+RUN apk add --no-cache libstdc++ libatomic && adduser -D -u 1000 node
 COPY --from=base /usr/local/bin/node /usr/local/bin/node
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
@@ -52,8 +53,9 @@ COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/migrate.cjs ./migrate.cjs
+COPY --from=builder --chown=node:node /app/migrate-private.cjs ./migrate-private.cjs
 COPY --from=builder --chown=node:node /mig ./src/server/db/migrations
-RUN mkdir -p public/uploads && chown node:node public/uploads
+RUN mkdir -p public/uploads private-uploads && chown node:node public/uploads private-uploads
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \

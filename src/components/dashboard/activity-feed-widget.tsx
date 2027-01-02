@@ -101,7 +101,7 @@ function ActivityRow({ item }: { item: ActivityItem }) {
         <span className="font-medium">{item.memberName}</span> achieved {item.achievement}
       </>
     );
-    href = `/directory`;
+    href = '/community';
   }
 
   return (

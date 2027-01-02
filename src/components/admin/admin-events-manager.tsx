@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, type FormEvent } from 'react';
+import { Pager } from '@/components/ui/pager';
 import { Search, Pencil, Trash2, CalendarDays, Upload } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
@@ -13,7 +14,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { EVENT_CATEGORY_LABELS, formatEventDate } from '@/components/events/event-card';
 
-const CATEGORY_VALUES = ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'other'] as const;
+const CATEGORY_VALUES = ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'networking', 'other'] as const;
 const EVENT_TYPE_VALUES = ['online', 'offline', 'hybrid'] as const;
 const STATUS_VALUES = ['draft', 'published', 'cancelled', 'completed'] as const;
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;
@@ -157,7 +158,7 @@ export function AdminEventsManager() {
           <div className="flex flex-col gap-1.5">
             <Label>Category</Label>
             <Select value={category} onValueChange={(v) => v && setCategory(v as typeof category)}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger aria-label="Category" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -191,7 +192,7 @@ export function AdminEventsManager() {
           <div className="flex flex-col gap-1.5">
             <Label>Type</Label>
             <Select value={eventType} onValueChange={(v) => v && setEventType(v as typeof eventType)}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger aria-label="Type" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -221,7 +222,7 @@ export function AdminEventsManager() {
           <div className="flex flex-col gap-1.5">
             <Label>Status</Label>
             <Select value={status} onValueChange={(v) => v && setStatus(v as typeof status)}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger aria-label="Status" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -264,7 +265,7 @@ export function AdminEventsManager() {
         <Button
           type="submit"
           disabled={createEvent.isPending}
-          className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
+          className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
         >
           <Upload className="size-4" />
           {createEvent.isPending ? 'Creating...' : 'Create event'}
@@ -330,19 +331,7 @@ export function AdminEventsManager() {
         </div>
       )}
 
-      {data && data.totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-3">
-          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-            Previous
-          </Button>
-          <span className="text-sm text-text-secondary">
-            Page {data.page} of {data.totalPages}
-          </span>
-          <Button variant="outline" disabled={page >= data.totalPages} onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}>
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} />}
 
       <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
         {editing && (
@@ -405,7 +394,7 @@ export function AdminEventsManager() {
                 <div className="flex flex-col gap-1.5">
                   <Label>Category</Label>
                   <Select value={editing.category} onValueChange={(v) => v && setEditing({ ...editing, category: v as EventRow['category'] })}>
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Category" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -420,7 +409,7 @@ export function AdminEventsManager() {
                 <div className="flex flex-col gap-1.5">
                   <Label>Status</Label>
                   <Select value={editing.status} onValueChange={(v) => v && setEditing({ ...editing, status: v as EventRow['status'] })}>
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Status" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -452,7 +441,7 @@ export function AdminEventsManager() {
 
               {updateEvent.error && <p className="text-sm text-error">{updateEvent.error.message}</p>}
 
-              <Button type="submit" disabled={updateEvent.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={updateEvent.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {updateEvent.isPending ? 'Saving...' : 'Save changes'}
               </Button>
             </form>

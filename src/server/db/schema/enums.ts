@@ -10,7 +10,7 @@ export const userRoleEnum = pgEnum('user_role', ['member', 'admin']);
 export const postCategoryEnum = pgEnum('post_category', ['news', 'events', 'announcements', 'general', 'partnership']);
 export const postStatusEnum = pgEnum('post_status', ['draft', 'published', 'archived']);
 
-export const eventCategoryEnum = pgEnum('event_category', ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'other']);
+export const eventCategoryEnum = pgEnum('event_category', ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'networking', 'other']);
 export const eventTypeEnum = pgEnum('event_type', ['online', 'offline', 'hybrid']);
 export const eventStatusEnum = pgEnum('event_status', ['draft', 'published', 'cancelled', 'completed']);
 
@@ -176,13 +176,13 @@ export const JOB_EXPERIENCE_LEVEL_VALUES = ['entry', 'mid', 'senior', 'executive
 export const jobExperienceLevelEnum = pgEnum('job_experience_level', JOB_EXPERIENCE_LEVEL_VALUES);
 
 export const jobSalaryPeriodEnum = pgEnum('job_salary_period', ['hour', 'month', 'year']);
-export const jobApplyMethodEnum = pgEnum('job_apply_method', ['internal', 'email', 'external_url']);
+export const jobApplyMethodEnum = pgEnum('job_apply_method', ['internal', 'email', 'external_url', 'phone']);
 export const jobStatusEnum = pgEnum('job_status', ['draft', 'published', 'closed', 'expired']);
 
 // No legacy source exists for this one — the old site was fully removed
 // from the VPS before this feature was built (see BLOCKERS.md). Field
 // list confirmed directly with the user instead of guessed.
-export const LLH_STATUS_VALUES = ['pending', 'contacted', 'completed'] as const;
+export const LLH_STATUS_VALUES = ['pending', 'contacted', 'completed', 'rejected'] as const;
 export const llhStatusEnum = pgEnum('llh_status', LLH_STATUS_VALUES);
 // llhGenderEnum removed 2026-07-10 — gender dropped from the corrected
 // 5-field requirement (see BLOCKERS.md).
@@ -195,7 +195,7 @@ export const llhStatusEnum = pgEnum('llh_status', LLH_STATUS_VALUES);
 // compete with it. 'services' alone still covers the classic classifieds
 // use case a structured job board doesn't fit — one-off gigs, tutoring,
 // domestic help, home services. See BLOCKERS.md.
-export const CLASSIFIED_CATEGORY_VALUES = ['for-sale', 'wanted', 'rent', 'services', 'other'] as const;
+export const CLASSIFIED_CATEGORY_VALUES = ['for-sale', 'wanted', 'rent', 'services', 'other', 'rooms'] as const;
 export const classifiedCategoryEnum = pgEnum('classified_category', CLASSIFIED_CATEGORY_VALUES);
 
 export const CLASSIFIED_STATUS_VALUES = ['active', 'expired', 'sold'] as const;

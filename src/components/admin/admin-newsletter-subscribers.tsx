@@ -1,8 +1,10 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import Papa from 'papaparse';
-import { Mail, UploadCloud, Trash2, Download, ChevronLeft, ChevronRight } from 'lucide-react';
+import { neutralizeCsvFormula } from '@/lib/csv';
+import { Mail, UploadCloud, Trash2, Download } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +15,7 @@ function formatDate(d: Date | string) {
 }
 
 function downloadCsv(filename: string, rows: { email: string; name: string | null; subscribedAt: Date | string; unsubscribedAt: Date | string | null }[]) {
-  const csv = Papa.unparse(rows.map((r) => ({ email: r.email, name: r.name ?? '', subscribed_at: formatDate(r.subscribedAt), status: r.unsubscribedAt ? 'unsubscribed' : 'active' })));
+  const csv = Papa.unparse(rows.map((r) => ({ email: neutralizeCsvFormula(r.email), name: neutralizeCsvFormula(r.name ?? ''), subscribed_at: formatDate(r.subscribedAt), status: r.unsubscribedAt ? 'unsubscribed' : 'active' })));
   const blob = new Blob([csv], { type: 'text/csv' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -148,19 +150,8 @@ export function AdminNewsletterSubscribers() {
               </tbody>
             </table>
           </div>
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-text-secondary">
-              Page {data.page} of {totalPages} · {data.total} total
-            </p>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                <ChevronLeft className="size-3.5" />
-              </Button>
-              <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
-                <ChevronRight className="size-3.5" />
-              </Button>
-            </div>
-          </div>
+          <Pager page={page} totalPages={totalPages} onPage={setPage} />
+              <p className="text-center text-xs text-text-secondary">{data.total} total</p>
         </>
       )}
     </div>

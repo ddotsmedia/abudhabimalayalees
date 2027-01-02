@@ -40,7 +40,7 @@ export function PriceHeatmap() {
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Select value={category ?? 'all'} onValueChange={(v) => setCategory(!v || v === 'all' ? undefined : v)}>
-          <SelectTrigger className="h-10 w-full rounded-lg bg-card">
+          <SelectTrigger aria-label="Any category" className="h-10 w-full rounded-lg bg-card">
             <SelectValue placeholder="Any category" />
           </SelectTrigger>
           <SelectContent>
@@ -53,7 +53,7 @@ export function PriceHeatmap() {
           </SelectContent>
         </Select>
         <Select value={uaeArea ?? 'all'} onValueChange={(v) => setUaeArea(!v || v === 'all' ? undefined : v)}>
-          <SelectTrigger className="h-10 w-full rounded-lg bg-card">
+          <SelectTrigger aria-label="Any area" className="h-10 w-full rounded-lg bg-card">
             <SelectValue placeholder="Any area" />
           </SelectTrigger>
           <SelectContent>

@@ -165,7 +165,7 @@ function RecommendationCard({ item, onDismiss }: { item: RecommendationItem; onD
           </div>
         )}
 
-        <Button size="sm" render={<Link href={href} />} className="mt-1 w-fit bg-gold text-foreground hover:bg-gold/85">
+        <Button size="sm" render={<Link href={href} />} className="mt-1 w-fit bg-gold text-gold-foreground hover:bg-gold/85">
           {item.type === 'connection' ? 'View Profile' : item.type === 'event' ? 'View Event' : `View ${item.type === 'job' ? 'Job' : 'Business'}`}
         </Button>
       </CardContent>

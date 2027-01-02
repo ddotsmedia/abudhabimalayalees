@@ -1,5 +1,6 @@
 'use client';
 
+import { showDate } from '@/lib/show-date';
 import { useState } from 'react';
 import { Sparkles, Trash2 } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
@@ -127,7 +128,7 @@ export function AdminFeaturedBusinessesManager() {
         <Label className="flex flex-col items-start gap-1">
           Feature type
           <Select value={featuredType} onValueChange={(v) => v && setFeaturedType(v as FeaturedType)}>
-            <SelectTrigger className="h-9 w-full rounded-lg bg-background text-sm">
+            <SelectTrigger aria-label="Feature type" className="h-9 w-full rounded-lg bg-background text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -144,7 +145,7 @@ export function AdminFeaturedBusinessesManager() {
           <Label className="flex flex-col items-start gap-1">
             Category
             <Select value={categoryId ?? ''} onValueChange={(v) => setCategoryId(v || undefined)}>
-              <SelectTrigger className="h-9 w-full rounded-lg bg-background text-sm">
+              <SelectTrigger aria-label="Select category" className="h-9 w-full rounded-lg bg-background text-sm">
                 <SelectValue placeholder="Select category" />
               </SelectTrigger>
               <SelectContent>
@@ -174,7 +175,7 @@ export function AdminFeaturedBusinessesManager() {
         <Button
           type="submit"
           disabled={!selectedBusiness || (featuredType === 'category_page' && !categoryId) || create.isPending}
-          className="self-start bg-gold text-foreground hover:bg-gold/85"
+          className="self-start bg-gold text-gold-foreground hover:bg-gold/85"
         >
           {create.isPending ? 'Adding...' : 'Add featured slot'}
         </Button>
@@ -197,8 +198,8 @@ export function AdminFeaturedBusinessesManager() {
                   </p>
                   <p className="text-xs text-text-secondary">
                     {FEATURED_TYPE_LABELS[f.featuredType]}
-                    {f.categoryName ? ` — ${f.categoryName}` : ''} &middot; {new Date(f.startDate).toLocaleDateString()} to{' '}
-                    {new Date(f.endDate).toLocaleDateString()}
+                    {f.categoryName ? ` — ${f.categoryName}` : ''} &middot; {showDate(new Date(f.startDate))} to{' '}
+                    {showDate(new Date(f.endDate))}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">

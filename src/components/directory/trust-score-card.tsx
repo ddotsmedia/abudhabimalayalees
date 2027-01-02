@@ -1,8 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
-import { ChevronDown, Trophy } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { cn } from '@/lib/utils';
 
@@ -80,9 +79,6 @@ export function TrustScoreCard({ memberId }: { memberId: string }) {
         </dl>
       )}
 
-      <Link href="/leaderboard/trust" className="flex items-center gap-1 text-xs font-medium text-gold hover:underline">
-        <Trophy className="size-3.5" /> View leaderboard
-      </Link>
     </div>
   );
 }

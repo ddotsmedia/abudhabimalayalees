@@ -233,3 +233,97 @@
     animation: none;
   }
 }
+
+/* UI v2 tokens (namespaced; v1 untouched) */
+@theme {
+  --color-v2-brand: #1f4fd8;
+  --color-v2-brand-hover: #163ba6;
+  --color-v2-navy: #0e1b3d;
+  --color-v2-ink: #0f172a;
+  --color-v2-muted: #5b6478;
+  --color-v2-ground: #f6f7fb;
+  --color-v2-line: #e4e8f1;
+  --color-v2-green: #0e7a53;
+  --color-v2-green-tint: #e7f5ee;
+  --color-v2-gold: #f2b33d;
+  --color-v2-gold-tint: #fff4dc;
+  --color-v2-teal: #0b6e7a;
+  --color-v2-teal-hover: #085560;
+  --color-v2-teal-tint: #e3f4f6;
+  --color-v2-red: #b42318;
+}
+.v2-head { font-family: var(--v2-head), system-ui, sans-serif; }
+.v2-body { font-family: var(--v2-body), system-ui, sans-serif; }
+.v2-ml { font-family: var(--v2-ml), system-ui, sans-serif; }
+/* Page change (template.tsx): opacity only, see the note there. */
+@keyframes page-fade { from { opacity: 0; } }
+.page-fade { animation: page-fade 0.25s ease-out; }
+@media (prefers-reduced-motion: reduce) { .page-fade { animation: none; } }
+/* The phone bottom bar (v2-header.tsx): page content and other bottom-fixed parts stay above it. */
+:root { --bottom-bar: 0px; }
+@media screen and (max-width: 1023.98px) {
+  :root:has([data-bottom-bar]) { --bottom-bar: calc(61px + env(safe-area-inset-bottom)); }
+  :root:has([data-bottom-bar]) body { padding-bottom: var(--bottom-bar); }
+}
+/* Phones and tablets: buttons and boxes big enough for a finger, letters big enough to read, and at least 16px in
+   boxes, because an iPhone zooms the page in when the letters are smaller. Outside a layer, so it wins over size classes. */
+@media screen and (max-width: 1023.98px) {
+  [data-slot='button'], [data-slot='select-trigger'], [data-slot='input']:not([type='checkbox'], [type='radio']), select { min-height: 44px; }
+  [data-slot='button'] { min-width: 44px; }
+  button.text-xs, button.text-sm { min-height: 44px; }
+  input:not([type='checkbox'], [type='radio'], .text-lg, .text-xl, .text-2xl, .text-3xl), select, textarea { font-size: 16px; }
+  input[type='checkbox'], input[type='radio'] { min-width: 24px; min-height: 24px; }
+  .text-\[10px\], .text-\[11px\] { font-size: 12px; }
+}
+.v2-wrap { max-width: 1200px; margin-inline: auto; padding-inline: 24px; }
+.v2-card { background: #fff; border: 1px solid var(--color-v2-line); border-radius: 16px; }
+
+/* UI v2 — pages that keep their existing markup (forms, login, members, news, info hub, admin…) take the v2 colours,
+   fonts and corners from these variables, so the whole site matches when v2 is on. Nothing here applies to v1. */
+html[data-ui='v2'],
+html:has(.admin-ui) {
+  --background: #f6f7fb;
+  --foreground: #0f172a;
+  --card-foreground: #0f172a;
+  --popover-foreground: #0f172a;
+  --primary: #1f4fd8;
+  --secondary: #163ba6;
+  --accent: #e6f0ff;
+  --accent-foreground: #0f172a;
+  --muted: #eef1f6;
+  --muted-foreground: #5b6478;
+  --text-secondary: #5b6478;
+  --border: #e4e8f1;
+  --input: #cbd3e3;
+  --ring: #1f4fd8;
+  --gold: #1f4fd8;
+  --gold-secondary: #163ba6;
+  --gold-text: #1f4fd8;
+  --success: #0e7a53;
+  --error: #b42318;
+  --destructive: #b42318;
+  --font-playfair: var(--v2-head), system-ui, sans-serif;
+}
+html:has(.admin-ui) {
+  --font-playfair: var(--font-inter), system-ui, sans-serif;
+}
+.admin-ui {
+  --font-playfair: var(--v2-head), system-ui, sans-serif;
+}
+html[data-ui='v2'] .font-heading,
+html:has(.admin-ui) .font-heading {
+  font-weight: 700;
+}
+/* Page title strip on list pages: same look as the v2 Businesses page. */
+html[data-ui='v2'] main > .border-b.bg-card.text-center:first-child {
+  background: #eef3ff;
+}
+
+/* Malayalam pages: one readable typeface for text and headings, with room for tall and deep letters. */
+main:lang(ml),
+main:lang(ml) :is(.font-heading, button, input) {
+  font-family: var(--font-inter), var(--v2-ml), system-ui, sans-serif;
+}
+main:lang(ml) :is(h1, h2, h3, p, li, label, button, a) {
+  line-height: 1.6;
+}

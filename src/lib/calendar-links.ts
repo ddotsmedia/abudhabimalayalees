@@ -40,7 +40,7 @@ export function buildIcsContent(event: CalendarEventInput, uid: string): string 
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Abu Dhabi Malayalees//Booking//EN',
+    'PRODID:-//Abudhabi Malayalees//Booking//EN',
     'BEGIN:VEVENT',
     `UID:${uid}`,
     `DTSTAMP:${toCompactUtc(new Date())}`,

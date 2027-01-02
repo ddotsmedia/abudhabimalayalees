@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import path from 'node:path';
+import { isTrustedPhotoUrl, uploadDiskPath } from '@/lib/upload-url';
 import type { Metadata } from 'next';
 import sharp from 'sharp';
 import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
@@ -80,14 +80,10 @@ import type { Locale } from '@/lib/i18n/dictionaries';
 
 const TITLE_MAX = 59; // "< 60 chars"
 const DESCRIPTION_MAX = 159; // "< 160 chars"
-const SITE_NAME = 'Abu Dhabi Malayalees';
+const SITE_NAME = 'Abudhabi Malayalees';
 const TITLE_SUFFIX = ` - ${SITE_NAME}`;
 const ELLIPSIS = '…';
 
-// SEO Phase 7.4 — real handle this brief supplies; Phase 1.3 deliberately
-// left `twitter:creator` unset for the opposite reason (no real handle
-// existed at the time). Twitter's own accepted format includes the `@`.
-const TWITTER_CREATOR = '@abudhabimalayalees';
 
 // SEO Phase 7.4 — Facebook/OpenGraph's own documented `og:locale` format
 // (language_TERRITORY, not a bare BCP-47 tag). English-only site
@@ -108,6 +104,8 @@ const OG_LOCALE_MAP: Record<Locale, string> = {
 // one, even for a page that's otherwise fully indexable.
 const DEFAULT_ROBOTS: NonNullable<Metadata['robots']> = { index: true, follow: true, 'max-image-preview': 'large' };
 const NOT_FOUND_ROBOTS: NonNullable<Metadata['robots']> = { index: false, follow: false };
+/** A list with nothing in it: visitors can open it, search engines skip it until it has content. */
+const EMPTY_ROBOTS: NonNullable<Metadata['robots']> = { index: false, follow: true };
 
 // Business Directory Phase 8.1's own VerificationTierBadge keeps its
 // TIER_LABELS module-private (not exported) — duplicating these 3 short
@@ -138,7 +136,7 @@ function truncate(text: string, max: number): string {
   return cut.trimEnd() + ELLIPSIS;
 }
 
-// Builds "[Name] - Abu Dhabi Malayalees" (task 3's own literal dash
+// Builds "[Name] - Abudhabi Malayalees" (task 3's own literal dash
 // format), guaranteeing the result stays under TITLE_MAX even for a
 // pathologically long name — the suffix is reserved space-first so it
 // survives truncation rather than being the part that gets cut, e.g. a
@@ -287,11 +285,11 @@ function getFallbackImage(): OgImage {
 async function readImageDimensions(url: string): Promise<{ width: number; height: number } | null> {
   try {
     let buffer: Buffer;
-    if (url.startsWith('/uploads/')) {
-      const filePath = path.join(process.cwd(), 'public', url);
+    const filePath = uploadDiskPath(url);
+    if (filePath) {
       buffer = await readFile(filePath);
-    } else if (/^https?:\/\//i.test(url)) {
-      const res = await fetch(url);
+    } else if (isTrustedPhotoUrl(url)) {
+      const res = await fetch(url, { redirect: 'error' });
       if (!res.ok) return null;
       buffer = Buffer.from(await res.arrayBuffer());
     } else {
@@ -511,13 +509,12 @@ function buildTwitter(input: {
 }): NonNullable<Metadata['twitter']> {
   const resolvedImage = resolveSocialImage(input.image);
   return {
-    card: input.image ? 'summary_large_image' : 'summary',
+    card: 'summary_large_image', // the fallback image is 1200x630 too
     title: input.title,
     description: input.description,
     images: [resolvedImage],
     // SEO Phase 7.4 — see the module-level comment: Phase 1.3 left this
     // unset because no real handle existed; this brief supplies one.
-    creator: TWITTER_CREATOR,
   };
 }
 
@@ -650,6 +647,7 @@ export type PageMetadataInput =
   | {
       pageType: 'categoryDetail';
       name: string;
+      empty?: boolean;
       description: string | null;
       path: string;
       locale?: Locale;
@@ -734,7 +732,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
       const bio =
         input.companyDescription?.trim() ||
         input.description?.trim() ||
-        `${categoryLabel} business in ${input.emirate}.`;
+        `${input.name} is a ${categoryLabel.toLowerCase()} business in ${input.emirate}, listed on Abudhabi Malayalees.`;
 
       const title = buildTitle(input.name);
       const description = buildDescription(bio, `Services in ${input.emirate}.`);
@@ -768,7 +766,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // public <meta> tag — but composing a body from occupation-only
         // data (which the page DOES show for a restricted profile) is
         // still real, not fabricated.
-        const body = occupationLine ?? 'Community member profile on Abu Dhabi Malayalees.';
+        const body = occupationLine ?? 'Community member profile on Abudhabi Malayalees.';
         const title = buildTitle(input.name);
         const description = truncateDescription(body);
         return {
@@ -782,7 +780,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         };
       }
 
-      const body = input.bio?.trim() || occupationLine || `${input.name}'s member profile on Abu Dhabi Malayalees.`;
+      const body = input.bio?.trim() || occupationLine || `${input.name}'s member profile on Abudhabi Malayalees.`;
       const title = buildTitle(input.name);
       const description = buildDescription(body, input.uaeArea ? `Based in ${input.uaeArea}.` : '');
       return {
@@ -825,7 +823,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
       return {
         title,
         description,
-        keywords: buildKeywords('Classifieds', 'Buy and Sell', 'Abu Dhabi Malayalees', 'UAE'),
+        keywords: buildKeywords('Classifieds', 'Buy and Sell', 'Abudhabi Malayalees', 'UAE'),
         openGraph: buildOpenGraph({ title, description, path: '/classifieds', image: null, type: 'website' }),
         twitter: buildTwitter({ title, description, image: null }),
         // SEO Phase 1.3 task 4 — the one confirmed real pagination case
@@ -868,12 +866,12 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
     }
 
     case 'jobsList': {
-      const title = truncateTitle(`Jobs Board${TITLE_SUFFIX}`);
-      const description = truncateDescription('Job openings posted by the Malayalee community in Abu Dhabi.');
+      const title = truncateTitle(`Jobs in Abu Dhabi${TITLE_SUFFIX}`);
+      const description = truncateDescription('Job openings in Abu Dhabi shared by the Malayalee community. Search by role, company and area, and post a vacancy for free.');
       return {
         title,
         description,
-        keywords: buildKeywords('Jobs', 'Job Board', 'Careers', 'Abu Dhabi Malayalees'),
+        keywords: buildKeywords('Jobs', 'Job Board', 'Careers', 'Abudhabi Malayalees'),
         openGraph: buildOpenGraph({ title, description, path: '/jobs', image: null, type: 'website' }),
         twitter: buildTwitter({ title, description, image: null }),
         // /jobs-browser.tsx's own `page` state has no URL sync at all
@@ -913,12 +911,12 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
     }
 
     case 'eventsList': {
-      const title = truncateTitle(`Events${TITLE_SUFFIX}`);
-      const description = truncateDescription('Cultural nights, festivals and community gatherings hosted by Abu Dhabi Malayalees.');
+      const title = truncateTitle(`Malayalee Events in Abu Dhabi${TITLE_SUFFIX}`);
+      const description = truncateDescription('Cultural nights, festivals and community gatherings hosted by Abudhabi Malayalees.');
       return {
         title,
         description,
-        keywords: buildKeywords('Events', 'Community Events', 'Abu Dhabi Malayalees', 'UAE'),
+        keywords: buildKeywords('Events', 'Community Events', 'Abudhabi Malayalees', 'UAE'),
         openGraph: buildOpenGraph({ title, description, path: '/events', image: null, type: 'website' }),
         twitter: buildTwitter({ title, description, image: null }),
         // events-browser.tsx's own `page` state has no URL sync (same
@@ -937,7 +935,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
       return {
         title,
         description,
-        keywords: buildKeywords(input.name, 'Business Directory', 'Abu Dhabi Malayalees'),
+        keywords: buildKeywords(input.name, 'Business Directory', 'Abudhabi Malayalees'),
         // No image field exists on categories at all (checked) — always
         // the shared generated fallback.
         openGraph: buildOpenGraph({ title, description, path: input.path, image: null, type: 'website', locale: input.locale }),
@@ -948,7 +946,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         // otherwise from what that page's own generateMetadata already
         // hand-set before this migration.
         alternates: { canonical: toAbsoluteUrl(input.path), languages: buildHreflangAlternates(input.path) },
-        robots: DEFAULT_ROBOTS,
+        robots: input.empty ? EMPTY_ROBOTS : DEFAULT_ROBOTS,
       };
     }
 
@@ -979,20 +977,20 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
       // The static community homepage — this is not a business page, so
       // no business name/category is invented here, just the real
       // community-directory content this app actually is.
-      // Fix Site Metadata task — was `Abu Dhabi Malayalees Community${TITLE_SUFFIX}`,
-      // which rendered as "Abu Dhabi Malayalees Community - Abu Dhabi
+      // Fix Site Metadata task — was `Abudhabi Malayalees${TITLE_SUFFIX}`,
+      // which rendered as "Abudhabi Malayalees - Abu Dhabi
       // Malayalees" (confirmed live via curl before this change) since
       // TITLE_SUFFIX already appends SITE_NAME — redundant on the one
       // page that IS the site. SITE_NAME alone, no suffix, matches this
       // task's literal target title exactly.
-      const title = truncateTitle(SITE_NAME);
+      const title = truncateTitle(`${SITE_NAME}: Jobs, Businesses & Community`);
       const description = truncateDescription(
-        'Directory, classifieds, jobs, news, and events for the Malayalee community in Abu Dhabi, UAE.'
+        'Free community website for Malayalees in Abu Dhabi: jobs, Kerala businesses, healthcare, events, classifieds and guides. Join and get your membership number.'
       );
       return {
         title,
         description,
-        keywords: buildKeywords('Abu Dhabi Malayalees', 'Malayalee community UAE', 'Kerala community Abu Dhabi', 'Abu Dhabi directory'),
+        keywords: buildKeywords('Abudhabi Malayalees', 'Malayalee community UAE', 'Kerala community Abu Dhabi', 'Abu Dhabi directory'),
         openGraph: buildOpenGraph({ title, description, path: '/', image: null, type: 'website' }),
         twitter: buildTwitter({ title, description, image: null }),
         // `toAbsoluteUrl('/')` — `getSiteUrl()` (no trailing slash, per
@@ -1039,8 +1037,8 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
       // canonical work surfaced — see BLOCKERS.md), so this is new
       // content, not a reformat of a pre-existing object the way
       // memberList above is.
-      const title = truncateTitle(`Business Directory${TITLE_SUFFIX}`);
-      const description = truncateDescription('Discover Malayalee-owned businesses and services across Abu Dhabi.');
+      const title = truncateTitle(`Malayalee Businesses${TITLE_SUFFIX}`);
+      const description = truncateDescription('Find Malayalee businesses in Abu Dhabi: restaurants, groceries, typing centres, clinics, salons and more. Call, WhatsApp or get directions.');
       return {
         title,
         description,
@@ -1085,7 +1083,7 @@ export function getPageMetadata(input: PageMetadataInput): PageMetadataResult {
         openGraph: buildOpenGraph({ title, description, path: input.path, image: null, type: 'website', locale: input.locale }),
         twitter: buildTwitter({ title, description, image: null }),
         alternates: { canonical: toAbsoluteUrl(input.path), languages: buildHreflangAlternates(input.path) },
-        robots: DEFAULT_ROBOTS,
+        robots: input.totalCount === 0 ? EMPTY_ROBOTS : DEFAULT_ROBOTS,
       };
     }
 

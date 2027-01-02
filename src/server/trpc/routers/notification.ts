@@ -21,7 +21,10 @@ export const notificationRouter = createTRPCRouter({
   getNotifications: protectedProcedure
     .input(z.object({ limit: z.number().int().min(1).max(100).default(20), offset: z.number().int().min(0).default(0) }))
     .query(async ({ ctx, input }) => {
-      const memberId = await resolveOwnMemberId(ctx.db, ctx.userId);
+      // a signed-in user without a member profile simply has no notifications (was NOT_FOUND -> 404 in the bell)
+      const [own] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
+      if (!own) return { notifications: [], unreadCount: 0 };
+      const memberId = own.id;
       const where = and(eq(notifications.memberId, memberId), isNull(notifications.deletedAt));
 
       const [rows, [{ unread }]] = await Promise.all([

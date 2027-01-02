@@ -146,7 +146,7 @@ function CaseStudyForm({ businessId, onCreated }: { businessId: string; onCreate
 
       {(error || createCaseStudy.error) && <p className="text-sm text-error">{error ?? createCaseStudy.error?.message}</p>}
 
-      <Button type="submit" disabled={createCaseStudy.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+      <Button type="submit" disabled={createCaseStudy.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
         {createCaseStudy.isPending ? 'Submitting...' : 'Submit for approval'}
       </Button>
     </form>
@@ -162,7 +162,7 @@ function BusinessCaseStudySection({ business }: { business: MyBusiness }) {
     <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-heading text-lg font-semibold text-foreground">{business.name}</h2>
-        <Button size="sm" onClick={() => setOpen(true)} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button size="sm" onClick={() => setOpen(true)} className="bg-gold text-gold-foreground hover:bg-gold/85">
           <Plus className="size-4" />
           New Case Study
         </Button>
@@ -220,7 +220,7 @@ export function BusinessCaseStudiesManager() {
       <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
         <BookOpen className="size-8 text-text-secondary" strokeWidth={1.5} />
         <p className="text-text-secondary">You don&apos;t have any registered businesses yet.</p>
-        <Button render={<Link href="/business-register" />} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button render={<Link href="/business-register" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
           Register a business
         </Button>
       </div>

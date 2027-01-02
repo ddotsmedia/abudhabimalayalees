@@ -51,7 +51,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const caller = await getServerCaller();
   const member = await caller.members.getById({ id }).catch((err) => {
-    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    if (err instanceof TRPCError && (err.code === 'NOT_FOUND' || err.code === 'BAD_REQUEST')) return null;
     throw err;
   });
   if (!member) return getPageMetadata({ pageType: 'notFound', entityLabel: 'Profile' });
@@ -81,7 +81,7 @@ export default async function MemberDetailPage({
   const [caller, session] = await Promise.all([getServerCaller(), auth.api.getSession({ headers: requestHeaders })]);
 
   const member = await caller.members.getById({ id }).catch((err) => {
-    if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
+    if (err instanceof TRPCError && (err.code === 'NOT_FOUND' || err.code === 'BAD_REQUEST')) return null;
     throw err;
   });
 
@@ -163,7 +163,7 @@ export default async function MemberDetailPage({
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
           <div className="flex items-center justify-between">
-            <Link href="/directory" className="text-sm text-gold hover:underline">
+            <Link href="/directory" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
               &larr; Back to directory
             </Link>
             <ProfileQrButton target={{ memberId: member.id }} label={member.name} />
@@ -194,7 +194,7 @@ export default async function MemberDetailPage({
                 )}
               </div>
               {member.isFeatured && (
-                <span className="absolute -top-1 -right-1 flex size-6 items-center justify-center rounded-full bg-gold text-foreground">
+                <span className="absolute -top-1 -right-1 flex size-6 items-center justify-center rounded-full bg-gold text-gold-foreground">
                   <Star className="size-3.5" fill="currentColor" strokeWidth={0} />
                 </span>
               )}
@@ -204,7 +204,7 @@ export default async function MemberDetailPage({
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <h1 className="font-heading text-2xl font-semibold text-foreground">{member.name}</h1>
                 {member.careerLevel && (
-                  <span className="rounded-full bg-gold px-2 py-0.5 text-xs font-medium text-foreground">
+                  <span className="rounded-full bg-gold px-2 py-0.5 text-xs font-medium text-gold-foreground">
                     {CAREER_LEVEL_LABELS[member.careerLevel as CareerLevel]}
                   </span>
                 )}
@@ -275,7 +275,7 @@ export default async function MemberDetailPage({
             {!member.restricted && member.uaeArea && (
               <Link
                 href={`/directory?area=${encodeURIComponent(member.uaeArea)}`}
-                className="text-sm font-medium text-gold hover:underline"
+                className="inline-flex min-h-11 items-center text-sm font-medium text-gold hover:underline"
               >
                 See all members in {member.uaeArea}
               </Link>
@@ -324,7 +324,7 @@ export default async function MemberDetailPage({
                       : 'This profile is only visible to signed-in members.'}
                   </span>
                   {!hasSession && (
-                    <Button render={<Link href={`/login?redirect=/directory/${member.id}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+                    <Button render={<Link href={`/login?redirect=/directory/${member.id}`} />} className="bg-gold text-gold-foreground hover:bg-gold/85">
                       Sign in
                     </Button>
                   )}
@@ -349,7 +349,7 @@ export default async function MemberDetailPage({
                     <Lock className="size-4" />
                     Sign in to view contact information
                   </span>
-                  <Button render={<Link href={`/login?redirect=/directory/${member.id}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+                  <Button render={<Link href={`/login?redirect=/directory/${member.id}`} />} className="bg-gold text-gold-foreground hover:bg-gold/85">
                     Sign in
                   </Button>
                 </div>

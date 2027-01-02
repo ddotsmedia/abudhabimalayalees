@@ -1,0 +1,1 @@
+ALTER TABLE "members" ADD COLUMN "registration_type" varchar(20);

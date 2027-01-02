@@ -93,7 +93,7 @@ function BusinessBookingsSection({ business }: { business: MyBusiness }) {
                     <div className="flex shrink-0 items-center gap-2">
                       <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_COLORS[b.status]}`}>{b.status}</span>
                       {b.status === 'pending' && (
-                        <Button size="sm" disabled={isPending} onClick={() => confirmBooking.mutate({ id: b.id })} className="bg-gold text-foreground hover:bg-gold/85">
+                        <Button size="sm" disabled={isPending} onClick={() => confirmBooking.mutate({ id: b.id })} className="bg-gold text-gold-foreground hover:bg-gold/85">
                           Confirm
                         </Button>
                       )}
@@ -139,7 +139,7 @@ export function BusinessBookingsManager() {
       <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
         <CalendarCheck className="size-8 text-text-secondary" strokeWidth={1.5} />
         <p className="text-text-secondary">You don&apos;t have any registered businesses yet.</p>
-        <Button render={<Link href="/business-register" />} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button render={<Link href="/business-register" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
           Register a business
         </Button>
       </div>

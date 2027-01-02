@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { BookmarkPlus, History, Layers, List, Map as MapIcon, Mic, Scale, Search, Settings, Sparkles, Store, Trash2, X } from 'lucide-react';
+import { BookmarkPlus, History, Layers, List, Map as MapIcon, Scale, Search, Settings, Sparkles, Store, Trash2, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { authClient } from '@/lib/auth-client';
 import { Input } from '@/components/ui/input';
@@ -16,7 +16,6 @@ import { AdvancedBusinessCard, TEAL, type AdvancedBusinessCardData } from '@/com
 import { BusinessDirectoryMap } from '@/components/business-directory/business-directory-map';
 import { SUPPLIER_TYPE_ICONS, SUPPLIER_TYPE_LABELS } from '@/components/business-directory/supplier-type-badges';
 import { AMENITY_LABELS, AMENITY_VALUES, type Amenity } from '@/lib/business-amenities';
-import { CATEGORY_LABELS } from '@/components/business-directory/business-card';
 import { UAE_EMIRATE_VALUES, SUPPLIER_TYPE_VALUES, type UaeEmirate, type SupplierType, type BUSINESS_CATEGORY_VALUES } from '@/server/db/schema/enums';
 import { emirateToSlug, slugToEmirate } from '@/lib/emirate-slug';
 
@@ -99,7 +98,6 @@ export function AdvancedSearchBrowser() {
   // from `categorySlugs`'s own product taxonomy -- see search.ts's own
   // header comment) -- no sidebar facet of its own in this phase, same
   // "AI-only for now" scope this session's own BLOCKERS.md documents.
-  const [aiCategory, setAiCategory] = useState<(typeof BUSINESS_CATEGORY_VALUES)[number] | undefined>();
 
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<AdvancedBusinessCardData[]>([]);
@@ -123,25 +121,7 @@ export function AdvancedSearchBrowser() {
   // so the toggle mutation's own result is tracked here instead of
   // relying on a re-fetch to reconcile every accumulated page.
   const [favoriteOverrides, setFavoriteOverrides] = useState<Record<string, boolean>>({});
-  const [aiQuery, setAiQuery] = useState('');
-  const [aiNotice, setAiNotice] = useState<string | null>(null);
-  const [listening, setListening] = useState(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
-  // Deferred-items follow-up -- voice search. Feature-detected once on
-  // mount rather than gating render on `typeof window` every render;
-  // Safari/older browsers only ship the vendor-prefixed constructor
-  // (same reasoning `share-button.tsx`'s own `navigator.share` feature
-  // check already establishes elsewhere in this app), and this API has
-  // no server-render equivalent at all, so the mic button is simply
-  // absent rather than shown-then-broken when unsupported.
-  const speechRecognitionRef = useRef<SpeechRecognitionInstance | null>(null);
-  // Lazy initializer (not an effect) -- this repo's own
-  // `react-hooks/set-state-in-effect` rule rejects a synchronous
-  // setState in an effect body; feature detection has nothing to
-  // "synchronize with an external system" over time, it just needs to
-  // run once before first render.
-  const [voiceSupported] = useState(() => typeof window !== 'undefined' && !!(window.SpeechRecognition || window.webkitSpeechRecognition));
-
   useEffect(() => {
     const id = setTimeout(() => {
       setQ(qInput);
@@ -179,7 +159,7 @@ export function AdvancedSearchBrowser() {
   // not inside a useEffect body -- this repo's `react-hooks/set-state-in-effect`
   // lint rule rejects the latter (hit repeatedly this session, see
   // BLOCKERS.md's established fixes).
-  const filtersKey = JSON.stringify([q, categorySlugs, emirate, supplierTypes, sortBy, minRating, priceRange, amenities, openNow, verifiedOnly, aiCategory]);
+  const filtersKey = JSON.stringify([q, categorySlugs, emirate, supplierTypes, sortBy, minRating, priceRange, amenities, openNow, verifiedOnly]);
   const [prevFiltersKey, setPrevFiltersKey] = useState(filtersKey);
   if (filtersKey !== prevFiltersKey) {
     setPrevFiltersKey(filtersKey);
@@ -195,7 +175,6 @@ export function AdvancedSearchBrowser() {
     sortBy,
     lat: coords?.lat,
     lng: coords?.lng,
-    category: aiCategory,
     minRating,
     priceRange,
     amenities: amenities.length > 0 ? amenities : undefined,
@@ -260,7 +239,7 @@ export function AdvancedSearchBrowser() {
   // (nothing worth remembering).
   useEffect(() => {
     if (!data || data.page !== 1 || !session?.user) return;
-    const hasFilter = !!(q || categorySlugs.length > 0 || emirate || supplierTypes.length > 0 || minRating || priceRange || amenities.length > 0 || openNow || verifiedOnly || aiCategory);
+    const hasFilter = !!(q || categorySlugs.length > 0 || emirate || supplierTypes.length > 0 || minRating || priceRange || amenities.length > 0 || openNow || verifiedOnly);
     if (!hasFilter) return;
     logSearch.mutate({
       searchQuery: q || undefined,
@@ -270,7 +249,6 @@ export function AdvancedSearchBrowser() {
         emirate,
         supplierTypes: supplierTypes.length > 0 ? (supplierTypes as SupplierType[]) : undefined,
         sortBy,
-        category: aiCategory,
         minRating,
         priceRange,
         amenities: amenities.length > 0 ? amenities : undefined,
@@ -287,7 +265,6 @@ export function AdvancedSearchBrowser() {
       utils.businesses.getMyFavoriteIds.invalidate();
     },
   });
-  const parseQuery = trpc.search.parseNaturalLanguageQuery.useMutation();
 
   function applySuggestion(s: { categorySlug: string; emirate: string }) {
     setCategorySlugs([s.categorySlug]);
@@ -303,7 +280,6 @@ export function AdvancedSearchBrowser() {
     setEmirate(f.emirate);
     setSupplierTypes(f.supplierTypes ?? []);
     setSortBy(f.sortBy ?? 'relevance');
-    setAiCategory(f.category);
     setMinRating(f.minRating as (typeof MIN_RATING_VALUES)[number] | undefined);
     setPriceRange(f.priceRange);
     setAmenities((f.amenities as Amenity[]) ?? []);
@@ -322,7 +298,6 @@ export function AdvancedSearchBrowser() {
         emirate,
         supplierTypes: supplierTypes.length > 0 ? (supplierTypes as SupplierType[]) : undefined,
         sortBy,
-        category: aiCategory,
         minRating,
         priceRange,
         amenities: amenities.length > 0 ? amenities : undefined,
@@ -330,74 +305,6 @@ export function AdvancedSearchBrowser() {
         verifiedOnly: verifiedOnly || undefined,
       },
     });
-  }
-
-  // Task's own "AI understands intent, location, category, time" search
-  // bar. Degrades to a plain keyword search (same as typing directly
-  // into the main box) whenever the AI call itself returns `null` --
-  // see search.ts's own parseNaturalLanguageQuery comment. Extracted
-  // from the form's own submit handler so the voice-search mic button
-  // below can feed a recognized transcript through the exact same path
-  // -- `aiQuery` state update is async, so a transcript string is passed
-  // straight through here rather than relying on a state read.
-  async function runAiSearch(query: string) {
-    if (!query) return;
-    setAiNotice(null);
-    const parsed = await parseQuery.mutateAsync({ query });
-    if (!parsed) {
-      setQInput(query);
-      setQ(query);
-      setAiNotice('AI search isn’t configured right now -- searched as plain keywords instead.');
-      return;
-    }
-    setQInput(parsed.searchQuery ?? '');
-    setQ(parsed.searchQuery ?? '');
-    if (parsed.category) setAiCategory(parsed.category);
-    if (parsed.openNow) setOpenNow(true);
-    if (parsed.amenities.length > 0) setAmenities((prev) => [...new Set([...prev, ...(parsed.amenities as Amenity[])])]);
-    if (parsed.minRating != null) {
-      const nearest = MIN_RATING_VALUES.reduce((best, v) => (Math.abs(v - parsed.minRating!) < Math.abs(best - parsed.minRating!) ? v : best));
-      setMinRating(nearest);
-    }
-    setAiNotice(
-      `Searched for "${query}"${parsed.category ? ` in ${CATEGORY_LABELS[parsed.category] ?? parsed.category}` : ''}${parsed.openNow ? ', open now' : ''}${parsed.amenities.length > 0 ? `, with ${parsed.amenities.map((a) => AMENITY_LABELS[a as Amenity]).join(', ')}` : ''}.`
-    );
-  }
-
-  function onAiSearchSubmit(e: FormEvent) {
-    e.preventDefault();
-    void runAiSearch(aiQuery.trim());
-  }
-
-  // Deferred-items follow-up -- voice search. Starts the browser's own
-  // speech recognizer, feeds the recognized transcript into `aiQuery`
-  // (so the visitor sees what was heard, same as if they'd typed it)
-  // and straight into `runAiSearch`. No server-side speech-to-text --
-  // the Web Speech API's recognition itself already runs client-side
-  // (task's own "Use Web Speech API (client-side) for speech-to-text").
-  function onVoiceSearchClick() {
-    if (listening) {
-      speechRecognitionRef.current?.stop();
-      return;
-    }
-    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Ctor) return;
-    const recognition = new Ctor();
-    recognition.lang = 'en-US';
-    recognition.interimResults = false;
-    recognition.continuous = false;
-    recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript ?? '';
-      if (transcript) {
-        setAiQuery(transcript);
-        void runAiSearch(transcript);
-      }
-    };
-    recognition.onerror = () => setListening(false);
-    recognition.onend = () => setListening(false);
-    speechRecognitionRef.current = recognition;
-    setListening(true);
-    recognition.start();
   }
 
   function toggleCompare(id: string) {
@@ -417,7 +324,6 @@ export function AdvancedSearchBrowser() {
   const priceRangeFacets = data?.facets.priceRanges;
 
   const activeFilterChips: { key: string; label: string; onRemove: () => void }[] = [
-    ...(aiCategory ? [{ key: 'aiCategory', label: CATEGORY_LABELS[aiCategory] ?? aiCategory, onRemove: () => setAiCategory(undefined) }] : []),
     ...(minRating ? [{ key: 'rating', label: `${minRating}+ stars`, onRemove: () => setMinRating(undefined) }] : []),
     ...(priceRange ? [{ key: 'price', label: priceRange, onRemove: () => setPriceRange(undefined) }] : []),
     ...(openNow ? [{ key: 'openNow', label: 'Open now', onRemove: () => setOpenNow(false) }] : []),
@@ -428,39 +334,6 @@ export function AdvancedSearchBrowser() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 lg:flex-row">
       <div className="flex-1">
-        {/* AI natural-language search bar -- task's own "AI-Powered Smart
-            Filtering." Separate from the plain keyword box below so a
-            visitor can still type a literal keyword search without
-            invoking the AI parse round-trip. */}
-        <form onSubmit={onAiSearchSubmit} className="mb-3 flex items-center gap-2 rounded-lg border p-1.5" style={{ borderColor: `${TEAL}55` }}>
-          <Sparkles className="ml-2 size-4 shrink-0" style={{ color: TEAL }} />
-          <Input
-            value={aiQuery}
-            onChange={(e) => setAiQuery(e.target.value)}
-            placeholder='Try "cozy cafes open now in Dubai with WiFi"'
-            className="h-9 flex-1 border-0 bg-transparent shadow-none focus-visible:ring-0"
-          />
-          {voiceSupported && (
-            <button
-              type="button"
-              onClick={onVoiceSearchClick}
-              aria-label={listening ? 'Stop voice search' : 'Search by voice'}
-              aria-pressed={listening}
-              className="flex size-9 shrink-0 items-center justify-center rounded-full"
-              style={listening ? { backgroundColor: TEAL, color: 'white' } : { color: TEAL }}
-            >
-              <Mic className={`size-4 ${listening ? 'animate-pulse' : ''}`} />
-            </button>
-          )}
-          <Button type="submit" disabled={parseQuery.isPending || !aiQuery.trim()} className="text-white hover:opacity-90" style={{ backgroundColor: TEAL }}>
-            {parseQuery.isPending ? 'Thinking...' : 'AI Search'}
-          </Button>
-        </form>
-        {listening && <p className="mb-4 text-xs text-text-secondary">Listening...</p>}
-        {aiNotice && (
-          <p className="mb-4 rounded-md bg-muted px-3 py-2 text-xs text-text-secondary">{aiNotice}</p>
-        )}
-
         <div className="relative mb-3">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-secondary" />
           <Input
@@ -550,7 +423,7 @@ export function AdvancedSearchBrowser() {
               setSortBy(v as SortBy);
             }}
           >
-            <SelectTrigger className="h-10 w-full rounded-lg bg-card sm:w-56">
+            <SelectTrigger aria-label="Sort by" className="h-10 w-full rounded-lg bg-card sm:w-56">
               <SelectValue placeholder="Sort by" />
             </SelectTrigger>
             <SelectContent>
@@ -619,7 +492,6 @@ export function AdvancedSearchBrowser() {
               categorySlugs: categorySlugs.length > 0 ? categorySlugs : undefined,
               emirate,
               supplierTypes: supplierTypes.length > 0 ? (supplierTypes as SupplierType[]) : undefined,
-              category: aiCategory,
               minRating,
               priceRange,
               amenities: amenities.length > 0 ? amenities : undefined,
@@ -828,7 +700,7 @@ export function AdvancedSearchBrowser() {
           that same feature -- select while browsing, instead of
           picking from a single business's own "Compare" dialog. */}
       {compareMode && compareIds.length > 0 && (
-        <div className="fixed inset-x-4 bottom-4 z-20 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border bg-card p-3 shadow-lg sm:inset-x-auto sm:right-6" style={{ borderColor: TEAL }}>
+        <div className="fixed inset-x-4 bottom-[calc(1rem+var(--bottom-bar))] z-20 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border bg-card p-3 shadow-lg sm:inset-x-auto sm:right-6" style={{ borderColor: TEAL }}>
           <div className="flex items-center gap-1.5 text-sm text-foreground">
             <Layers className="size-4" style={{ color: TEAL }} />
             {compareIds.length} selected

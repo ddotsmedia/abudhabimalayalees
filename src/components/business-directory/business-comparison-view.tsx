@@ -232,7 +232,7 @@ function BusinessComparisonTable({ businesses }: { businesses: ComparisonBusines
                     '—'
                   )
                 ) : (
-                  <Link href={`/business-directory/${b.id}`} className="text-gold hover:underline">
+                  <Link href={`/business-directory/${b.id}`} className="inline-flex min-h-11 items-center text-gold hover:underline">
                     Sign in to view
                   </Link>
                 )}
@@ -359,7 +359,7 @@ function BusinessComparisonCards({ businesses }: { businesses: ComparisonBusines
                       '—'
                     )
                   ) : (
-                    <Link href={`/business-directory/${b.id}`} className="text-gold hover:underline">
+                    <Link href={`/business-directory/${b.id}`} className="inline-flex min-h-11 items-center text-gold hover:underline">
                       Sign in to view
                     </Link>
                   )}

@@ -1,3 +1,4 @@
+import { publicMemberWhere } from '@/lib/member-privacy';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
@@ -49,7 +50,6 @@ const POINTS_SAME_CATEGORY = 2;
 // applies here identically, so recommendations/trending never surface a
 // members-only or private profile a given viewer couldn't already see on
 // the plain directory browse.
-const publicMemberWhere = and(eq(members.showOnDirectory, true), eq(members.isPubliclyVisible, true), eq(members.profileVisibility, 'public'));
 
 export const discoveryRouter = createTRPCRouter({
   // Task 2 — "takes user_id/business_id" as a union, same target-union

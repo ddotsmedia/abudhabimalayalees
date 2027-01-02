@@ -1,15 +1,17 @@
-import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
+import { getServerCaller } from '@/lib/trpc/server';
 import { NewsBrowser } from '@/components/news/news-browser';
 
-export const metadata: Metadata = {
-  title: 'News | Abu Dhabi Malayalees',
-  description: 'Community announcements, event recaps, and partnership news.',
-  alternates: { canonical: '/news' },
-};
+export const metadata = pageMetadata({
+  title: 'Malayalee News in Abu Dhabi',
+  description: 'Announcements, event reports and news for the Malayalee community in Abu Dhabi.',
+  path: '/news',
+});
 
-export default function NewsPage() {
+export default async function NewsPage() {
+  const initial = await (await getServerCaller()).news.list({ page: 1 });
   return (
     <>
       <SiteHeader />
@@ -20,7 +22,7 @@ export default function NewsPage() {
             Community announcements, event recaps, and partnership news.
           </p>
         </div>
-        <NewsBrowser />
+        <NewsBrowser initial={initial} />
       </main>
       <SiteFooter />
     </>

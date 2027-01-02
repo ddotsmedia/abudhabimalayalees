@@ -59,7 +59,7 @@ function SimilarProfileCard({ profile }: { profile: SimilarProfileData }) {
           <div className="flex flex-wrap items-center justify-center gap-1.5">
             <h3 className="font-heading text-sm font-semibold text-foreground">{profile.name}</h3>
             {profile.careerLevel && (
-              <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.6rem] font-medium text-foreground">
+              <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.6rem] font-medium text-gold-foreground">
                 {CAREER_LEVEL_LABELS[profile.careerLevel as CareerLevel]}
               </span>
             )}
@@ -69,7 +69,7 @@ function SimilarProfileCard({ profile }: { profile: SimilarProfileData }) {
         <span className="rounded-full border border-gold/30 bg-gold/10 px-2 py-0.5 text-[0.65rem] font-medium text-foreground/90">
           {profile.similarityScore}% match
         </span>
-        <Link href={href} className="text-xs font-medium text-gold hover:underline">
+        <Link href={href} className="inline-flex min-h-11 items-center text-xs font-medium text-gold hover:underline">
           View Profile
         </Link>
       </CardContent>

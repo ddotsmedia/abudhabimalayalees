@@ -9,7 +9,7 @@
 // tsc/lint (neither flags this). Pure constants and functions with no
 // hooks live here instead, importable from both server and client
 // code. See BLOCKERS.md.
-export const CLASSIFIED_CATEGORY_VALUES = ['for-sale', 'wanted', 'rent', 'services', 'other'] as const;
+export const CLASSIFIED_CATEGORY_VALUES = ['for-sale', 'wanted', 'rent', 'services', 'other', 'rooms'] as const;
 
 export const CLASSIFIED_CATEGORY_LABELS: Record<string, string> = {
   'for-sale': 'For Sale',
@@ -17,6 +17,7 @@ export const CLASSIFIED_CATEGORY_LABELS: Record<string, string> = {
   rent: 'Rent',
   services: 'Services',
   other: 'Other',
+  rooms: 'Rooms for rent',
 };
 
 export const CLASSIFIED_CONDITION_LABELS: Record<string, string> = {

@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from 'next';
+import { AutoShrinkUploads } from '@/components/auto-shrink-uploads';
+import { Toaster } from 'sonner';
 import { Playfair_Display, Inter } from 'next/font/google';
 import { TRPCProvider } from '@/lib/trpc/client';
 import { LocaleProvider } from '@/lib/i18n/context';
@@ -6,8 +8,13 @@ import { getServerLocale, dirForLocale } from '@/lib/i18n/server';
 import { SkipToContentLink } from '@/components/skip-to-content-link';
 import { ThemeProvider } from '@/components/theme-provider';
 import { WebVitalsReporter } from '@/components/web-vitals-reporter';
+import { VisitCounter } from '@/components/visit-counter';
 import { PwaInstallTracker } from '@/components/pwa/pwa-install-tracker';
 import { getPageMetadata } from '@/lib/metadata';
+import { getSetting } from '@/lib/settings';
+import { verificationCode } from '@/lib/site-verification';
+import { v2FontVars } from '@/components/v2/fonts';
+import { SiteNoticeBar } from '@/components/site-notice-bar';
 import './globals.css';
 
 const playfair = Playfair_Display({
@@ -34,8 +41,15 @@ const inter = Inter({
 // `viewport` below, not here — Next 13.4+ moved it out of the
 // `Metadata` type entirely; setting it on `metadata` is a silent no-op
 // in this Next version.
-export const metadata: Metadata = {
-  ...getPageMetadata({ pageType: 'homepage' }),
+// The homepage's canonical and og:url are left out here and set in app/page.tsx. Every page without its own
+// metadata inherits this object, so keeping them would tell search engines and link previews that those pages
+// are copies of the homepage.
+const siteMetadata = getPageMetadata({ pageType: 'homepage' });
+
+const baseMetadata: Metadata = {
+  ...siteMetadata,
+  alternates: undefined,
+  openGraph: { ...siteMetadata.openGraph, url: undefined },
   manifest: '/manifest.json',
   icons: {
     icon: [
@@ -45,6 +59,12 @@ export const metadata: Metadata = {
     apple: '/icons/apple-touch-icon.png',
   },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const read = (key: string) => getSetting(key).then(verificationCode, () => null);
+  const [google, bing] = await Promise.all([read('site_config:google_verification'), read('site_config:bing_verification')]);
+  return { ...baseMetadata, verification: { ...(google ? { google } : {}), ...(bing ? { other: { 'msvalidate.01': bing } } : {}) } };
+}
 
 // This app's real `--gold` brand token (#0066CC, see globals.css), not
 // the brief's own literal `#0EA5A5` teal placeholder — same "use the
@@ -65,16 +85,22 @@ export default async function RootLayout({
     <html
       lang={locale}
       dir={dirForLocale(locale)}
-      className={`${playfair.variable} ${inter.variable} h-full antialiased`}
+      data-ui="v2"
+      className={`${playfair.variable} ${inter.variable} ${v2FontVars} h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col bg-background">
-        <ThemeProvider>
+        <ThemeProvider forcedTheme="light">
           <TRPCProvider>
             <LocaleProvider initialLocale={locale}>
+              <link rel="alternate" type="application/rss+xml" title="Abudhabi Malayalees news and events" href="/feed.xml" />
               <SkipToContentLink />
+              <SiteNoticeBar />
+              <AutoShrinkUploads />
+              <Toaster position="top-center" richColors />
               {children}
               <WebVitalsReporter />
+              <VisitCounter />
               <PwaInstallTracker />
             </LocaleProvider>
           </TRPCProvider>

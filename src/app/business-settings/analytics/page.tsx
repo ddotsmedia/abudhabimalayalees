@@ -6,7 +6,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessAnalyticsManager } from '@/components/business-directory/business-analytics-manager';
 
-export const metadata: Metadata = { title: 'Analytics | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Analytics | Abudhabi Malayalees' };
 
 // FEATURE: Business Analytics Dashboard — same real Server Component
 // session check + "/business-settings/<feature>" sub-route convention

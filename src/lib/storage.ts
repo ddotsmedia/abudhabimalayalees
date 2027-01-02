@@ -48,7 +48,7 @@ export async function uploadRemoteImage(sourceUrl: string, key: string): Promise
 
 // For admin browser uploads (Phase 7) — raw bytes rather than a remote URL.
 export async function uploadBuffer(buffer: Buffer, key: string, contentType: string): Promise<string> {
-  const processedBuffer = isCompressibleImage(contentType) ? await compressImage(buffer) : buffer;
+  const processedBuffer = isCompressibleImage(contentType) ? await compressImage(buffer, key.startsWith('tour-scenes/') ? 4096 : undefined) : buffer;
 
   const driver = getDriver();
   if (driver === 'r2') {
@@ -63,7 +63,9 @@ export async function uploadBuffer(buffer: Buffer, key: string, contentType: str
 // Best-effort cleanup when an admin deletes a record — only the local
 // driver currently supports this (see @/lib/local-storage); a no-op for
 // R2/hotlink URLs is intentional, not a gap to close here.
-export async function deleteStoredFile(url: string): Promise<void> {
+// With `folder`, only a file in that upload folder is removed: use it when the saved address may have come from a person.
+export async function deleteStoredFile(url: string, folder = ''): Promise<void> {
+  if (!url.startsWith(`/uploads/${folder}`) || url.includes('..')) return;
   await deleteLocalFileIfOwned(url);
 }
 

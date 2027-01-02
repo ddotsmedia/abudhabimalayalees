@@ -1,6 +1,7 @@
 'use client';
 
 import { type ColumnDef, flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable, type SortingState } from '@tanstack/react-table';
+import { escapeCsvCell } from '@/lib/csv';
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, Download, Search } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -69,7 +70,7 @@ export function AdminDataTable<TData>({
 
   const exportCsv = () => {
     const visibleColumns = table.getVisibleLeafColumns().filter((c) => c.id !== 'actions');
-    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const esc = (v: unknown) => escapeCsvCell(v, { quoteAll: true });
     const header = visibleColumns.map((c) => esc(c.id)).join(',');
     const body = table
       .getFilteredRowModel()
@@ -128,7 +129,7 @@ export function AdminDataTable<TData>({
                   return (
                     <th key={header.id} className="px-4 py-3 text-left font-medium whitespace-nowrap text-text-secondary">
                       {header.isPlaceholder ? null : sortable ? (
-                        <button type="button" onClick={header.column.getToggleSortingHandler()} className="flex items-center gap-1 hover:text-foreground">
+                        <button type="button" onClick={header.column.getToggleSortingHandler()} className="flex min-h-11 items-center gap-1 hover:text-foreground">
                           {flexRender(header.column.columnDef.header, header.getContext())}
                           {sorted === 'asc' ? <ArrowUp className="size-3.5" /> : sorted === 'desc' ? <ArrowDown className="size-3.5" /> : <ArrowUpDown className="size-3.5 opacity-40" />}
                         </button>

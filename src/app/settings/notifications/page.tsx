@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { NotificationPreferencesForm } from '@/components/notifications/notification-preferences-form';
 
-export const metadata: Metadata = { title: 'Notification Preferences | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Notification Preferences | Abudhabi Malayalees' };
 
 export default function NotificationSettingsPage() {
   return (

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import { Search, Pencil, Trash2, Users, UserRound, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -17,6 +18,7 @@ import { UAE_AREA_VALUES } from '@/server/db/schema/enums';
 import { CAREER_LEVEL_LABELS, type CareerLevel } from '@/lib/career-level';
 import { ComplianceCheckList } from '@/components/admin/compliance-check-list';
 import { AdminDataTable } from '@/components/admin/admin-data-table';
+import { ExportButtons } from '@/components/admin/export-buttons';
 
 const MEMBERSHIP_TYPE_VALUES = ['general', 'life', 'honorary'] as const;
 const MEMBERSHIP_STATUS_VALUES = ['active', 'inactive', 'pending'] as const;
@@ -101,7 +103,7 @@ export function AdminMembersManager() {
               <p className="flex flex-wrap items-center gap-1.5 truncate font-medium text-foreground">
                 {m.name}
                 {m.careerLevel && (
-                  <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-foreground">{CAREER_LEVEL_LABELS[m.careerLevel]}</span>
+                  <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-gold-foreground">{CAREER_LEVEL_LABELS[m.careerLevel]}</span>
                 )}
               </p>
               <p className="truncate text-xs text-text-secondary">{m.email ?? 'no email'}</p>
@@ -163,10 +165,15 @@ export function AdminMembersManager() {
 
   return (
     <div className="px-4 py-8 sm:px-6 sm:py-10">
-      <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Members</h1>
-      <p className="mt-1 text-sm text-text-secondary">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Website Accounts</h1>
+          <p className="mt-1 text-sm text-text-secondary">
         {data ? `${data.total} total` : 'Loading...'} — self-registered via sign-up, edit or remove here.
       </p>
+        </div>
+        <ExportButtons list="website-accounts" />
+      </div>
 
       <div className="relative mt-6 max-w-sm">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-secondary" />
@@ -179,25 +186,9 @@ export function AdminMembersManager() {
         />
       </div>
 
-      <AdminDataTable columns={columns} data={data?.items ?? []} loading={isLoading} emptyMessage="No members match." emptyIcon={Users} exportFilename="members" />
+      <AdminDataTable columns={columns} data={data?.items ?? []} loading={isLoading} emptyMessage="No members match." emptyIcon={Users} />
 
-      {data && data.totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-3">
-          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-            Previous
-          </Button>
-          <span className="text-sm text-text-secondary">
-            Page {data.page} of {data.totalPages}
-          </span>
-          <Button
-            variant="outline"
-            disabled={page >= data.totalPages}
-            onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
-          >
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} />}
 
       <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
         {editing && (
@@ -278,7 +269,7 @@ export function AdminMembersManager() {
                     value={editing.uaeArea ?? undefined}
                     onValueChange={(v) => setEditing({ ...editing, uaeArea: (v as Member['uaeArea']) ?? null })}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="UAE Area" className="w-full">
                       <SelectValue placeholder="None" />
                     </SelectTrigger>
                     <SelectContent>
@@ -296,7 +287,7 @@ export function AdminMembersManager() {
                     value={editing.membershipStatus}
                     onValueChange={(v) => v && setEditing({ ...editing, membershipStatus: v as Member['membershipStatus'] })}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Membership status" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -315,7 +306,7 @@ export function AdminMembersManager() {
                   value={editing.membershipType}
                   onValueChange={(v) => v && setEditing({ ...editing, membershipType: v as Member['membershipType'] })}
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger aria-label="Membership type" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -371,7 +362,7 @@ export function AdminMembersManager() {
 
               {updateMember.error && <p className="text-sm text-error">{updateMember.error.message}</p>}
 
-              <Button type="submit" disabled={updateMember.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={updateMember.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {updateMember.isPending ? 'Saving...' : 'Save changes'}
               </Button>
             </form>

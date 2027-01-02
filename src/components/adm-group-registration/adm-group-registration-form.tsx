@@ -1,157 +1,281 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { CheckCircle2, MessageCircle, Phone } from 'lucide-react';
+import { RETRY_ON_RESTART } from '@/lib/retry-on-restart';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
 import { trpc } from '@/lib/trpc/client';
+import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { ConsentCheckbox } from '@/components/consent-checkbox';
+import { CONSENT_ERROR, ConsentText, FIELD, FIELD_LABEL, FieldError, PANEL, PRIMARY, WHATSAPP_ERROR, WhatsappField, serverError } from '@/components/registration/fields';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
-import { PrivacyNotice } from '@/components/privacy-notice';
+import { formatMemberNo, rememberMember } from '@/lib/member-number';
+import { LOCATION_MAX } from '@/lib/llh-options';
+import { HOME_MAX, formatHome } from '@/lib/home';
 
-// Confirmation WhatsApp number for the community team — see BLOCKERS.md.
-const CONFIRMATION_WHATSAPP_NUMBER = '971509379212';
+type FieldKey = 'fullName' | 'whatsapp' | 'area' | 'country' | 'state' | 'place' | 'profession' | 'consent';
+type Errors = Partial<Record<FieldKey, string>>;
 
-function buildConfirmationWaLink(name: string, profession: string): string {
-  const text = `Hi, I just registered for ADM group membership. Name: ${name}, Profession: ${profession}`;
-  return `https://wa.me/${CONFIRMATION_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
-}
+const NO_SIGNS = 'Please remove the < and > signs.';
+const NAME_MISMATCH = 'This WhatsApp number is registered under a different name. Enter the same name as before, or send us a WhatsApp message.';
+const plain = (v: string) => v.replace(/[<>]/g, '').trim();
 
 export function AdmGroupRegistrationForm() {
-  const submit = trpc.admGroupRegistrations.create.useMutation();
-  const [formError, setFormError] = useState<string | null>(null);
-
+  const submit = trpc.admGroupRegistrations.create.useMutation(RETRY_ON_RESTART);
+  const utils = trpc.useUtils();
+  const [errors, setErrors] = useState<Errors>({});
   const [fullName, setFullName] = useState('');
-  const [whatsappDigits, setWhatsappDigits] = useState('');
-  const [uaeLocation, setUaeLocation] = useState('');
-  const [keralaLocation, setKeralaLocation] = useState('');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
+  const [area, setArea] = useState('');
+  const [country, setCountry] = useState('');
+  const [homeState, setHomeState] = useState('');
+  const [place, setPlace] = useState('');
   const [profession, setProfession] = useState('');
+  const [consent, setConsent] = useState(false);
+  const uaeLocation = plain(area);
+  const home = { country: plain(country), state: plain(homeState), place: plain(place) };
+  const clearError = (key: FieldKey) => setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
 
-  const onWhatsappChange = (raw: string) => {
-    const digits = raw.replace(/\D/g, '');
-    // Accept +971…, 971…, or local 05X… (leading 0 dropped; +971 prefix is fixed in the UI).
-    const withoutCountryCode = digits.startsWith('971')
-      ? digits.slice(3)
-      : digits.startsWith('0')
-        ? digits.slice(1)
-        : digits;
-    setWhatsappDigits(withoutCountryCode.slice(0, 9));
-  };
-
-  const onSubmit = async (e: FormEvent) => {
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    setFormError(null);
-
-    if (fullName.trim().length < 2 || !uaeLocation.trim() || !keralaLocation.trim() || !profession.trim()) {
-      setFormError('Fill in your name, UAE location, Kerala location, and profession.');
+    if (submit.isPending) return;
+    const found: Errors = {};
+    if (fullName.trim().length < 2) found.fullName = 'Enter your full name.';
+    else if (/[<>]/.test(fullName)) found.fullName = NO_SIGNS;
+    if (!normalizeUaeWhatsapp(whatsappNumber)) found.whatsapp = WHATSAPP_ERROR;
+    if (uaeLocation.length < 2) found.area = 'Enter the area where you live.';
+    if (home.country.length < 2) found.country = 'Enter your home country.';
+    if (home.state.length < 2) found.state = 'Enter your home state.';
+    if (home.place.length < 2) found.place = 'Enter your home town or village.';
+    if (profession.trim().length < 2) found.profession = 'Enter your job, or business, or housewife.';
+    else if (/[<>]/.test(profession)) found.profession = NO_SIGNS;
+    if (!consent) found.consent = CONSENT_ERROR;
+    setErrors(found);
+    const first = (Object.keys(found) as FieldKey[])[0];
+    if (first) {
+      document.getElementById(first === 'consent' ? 'adm-consent' : first)?.focus();
       return;
     }
-    const whatsappNumber = `+971${whatsappDigits}`;
-    if (!normalizeUaeWhatsapp(whatsappNumber)) {
-      setFormError('Mobile number must be in a format +971501234567 — enter your 9-digit UAE mobile number after the +971 prefix.');
-      return;
-    }
-
-    try {
-      await submit.mutateAsync({
-        fullName: fullName.trim(),
-        whatsappNumber,
-        uaeLocation: uaeLocation.trim(),
-        keralaLocation: keralaLocation.trim(),
-        profession: profession.trim(),
-      });
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not submit. Check your inputs.');
-    }
+    submit.mutate(
+      { fullName: fullName.trim(), whatsappNumber, uaeLocation, keralaLocation: formatHome(home), homeCountry: home.country, homeState: home.state, profession: profession.trim(), consent: true },
+      {
+        onSuccess: ({ memberNo, editToken }) => {
+          rememberMember(memberNo, whatsappNumber, editToken ?? undefined);
+          void utils.admGroupRegistrations.mine.invalidate();
+        },
+      }
+    );
   };
 
-  if (submit.isSuccess && submit.data) {
-    const waLink = buildConfirmationWaLink(submit.data.fullName, submit.data.profession);
-    return (
-      <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
-        <CheckCircle2 className="size-10 text-gold" strokeWidth={1.5} />
-        <p className="font-heading text-lg font-semibold text-foreground">Registration received</p>
-        <p className="text-sm text-text-secondary">
-          Thank you for registering for ADM group membership. Confirm with our community team on WhatsApp to
-          finish the process.
-        </p>
-        <div className="mt-2 flex w-full items-start gap-3 rounded-xl border border-gold/40 bg-gold/10 p-4 text-left">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gold text-foreground">
-            <Phone className="size-4" />
-          </span>
-          <div className="flex min-w-0 flex-col gap-1">
-            <p className="text-xs font-semibold tracking-wider text-gold uppercase">Before sending your message</p>
-            <p className="text-sm text-text-secondary">Please save this number in your phone:</p>
-            <a
-              href={`tel:+${CONFIRMATION_WHATSAPP_NUMBER}`}
-              className="font-heading text-xl font-bold tracking-wide text-foreground hover:text-gold"
-            >
-              +971 50 937 9212
-            </a>
-          </div>
-        </div>
-        <Button
-          render={<a href={waLink} target="_blank" rel="noopener noreferrer" />}
-          className="mt-2 w-full bg-[#25D366] text-white hover:bg-[#25D366]/85 sm:w-auto"
-        >
-          <MessageCircle className="size-4" />
-          Message us on WhatsApp to confirm
-        </Button>
-      </div>
-    );
+  if (submit.data) {
+    return <SuccessPanel memberNo={submit.data.memberNo} alreadyRegistered={submit.data.alreadyRegistered} name={fullName.trim()} savedToProfile={submit.data.savedToProfile} groupUrl={submit.data.groupUrl} />;
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="fullName">Full name</Label>
-        <Input id="fullName" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+    <form onSubmit={onSubmit} noValidate className={cn(PANEL, 'flex flex-col gap-5 px-[18px] py-[22px] md:p-8')}>
+      <p className="text-[15px] text-text-secondary">Registered before? <Link href="/edit-registration" className="font-semibold text-[#0b4da2] underline">Edit your details</Link>{' · '}<Link href="/find-my-number" className="font-semibold text-[#0b4da2] underline">Forgot your number?</Link></p>
+      <div>
+        <Label htmlFor="fullName" className={FIELD_LABEL}>Full name</Label>
+        <Input
+          id="fullName"
+          autoComplete="name"
+          maxLength={200}
+          value={fullName}
+          onChange={(e) => {
+            setFullName(e.target.value);
+            clearError('fullName');
+          }}
+          aria-invalid={!!errors.fullName}
+          aria-describedby={errors.fullName ? 'fullName-err fullName-hint' : 'fullName-hint'}
+          className={FIELD}
+        />
+        <p id="fullName-hint" className="mt-1.5 text-[13px] text-text-secondary">Write your full name as on your Emirates ID.</p>
+        <FieldError id="fullName-err">{errors.fullName}</FieldError>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="whatsapp">WhatsApp number</Label>
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 shrink-0 items-center rounded-lg border border-input bg-muted px-2.5 text-base text-foreground md:text-sm">
-            +971
-          </span>
-          <Input
-            id="whatsapp"
-            type="tel"
-            inputMode="numeric"
-            value={whatsappDigits}
-            onChange={(e) => onWhatsappChange(e.target.value)}
-            placeholder="501234567"
-            maxLength={9}
-            required
-          />
-        </div>
-        <p className="text-xs text-text-secondary">
-          UAE mobile number — enter as 050 123 4567 or +971 50 123 4567.
-        </p>
+      <WhatsappField
+        value={whatsappNumber}
+        onChange={(d) => {
+          setWhatsappNumber(d);
+          clearError('whatsapp');
+        }}
+        error={errors.whatsapp}
+        hint="Use the number you normally use."
+      />
+
+      <div>
+        <Label htmlFor="area" className={FIELD_LABEL}>Area where you live in Abu Dhabi</Label>
+        <Input
+          id="area"
+          maxLength={LOCATION_MAX}
+          value={area}
+          onChange={(e) => {
+            setArea(e.target.value);
+            clearError('area');
+          }}
+          aria-invalid={!!errors.area}
+          aria-describedby={errors.area ? 'area-err' : undefined}
+          className={FIELD}
+        />
+        <FieldError id="area-err">{errors.area}</FieldError>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="uaeLocation">Where do you live in the UAE?</Label>
-          <Input id="uaeLocation" value={uaeLocation} onChange={(e) => setUaeLocation(e.target.value)} placeholder="e.g. Musaffah, Abu Dhabi" required />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="keralaLocation">Native place in Kerala</Label>
-          <Input id="keralaLocation" value={keralaLocation} onChange={(e) => setKeralaLocation(e.target.value)} placeholder="e.g. Thrissur" required />
-        </div>
+      <div>
+        <Label htmlFor="country" className={FIELD_LABEL}>Home country</Label>
+        <Input
+          id="country"
+          autoComplete="off"
+          maxLength={HOME_MAX.country}
+          value={country}
+          onChange={(e) => {
+            setCountry(e.target.value);
+            clearError('country');
+          }}
+          aria-invalid={!!errors.country}
+          aria-describedby={errors.country ? 'country-err country-hint' : 'country-hint'}
+          className={FIELD}
+        />
+        <p id="country-hint" className="mt-1.5 text-[13px] text-text-secondary">Type the country shown on your passport.</p>
+        <FieldError id="country-err">{errors.country}</FieldError>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="profession">Profession</Label>
-        <Input id="profession" value={profession} onChange={(e) => setProfession(e.target.value)} placeholder="e.g. Accountant" required />
+      <div>
+        <Label htmlFor="state" className={FIELD_LABEL}>Home state</Label>
+        <Input
+          id="state"
+          autoComplete="off"
+          maxLength={HOME_MAX.state}
+          value={homeState}
+          onChange={(e) => {
+            setHomeState(e.target.value);
+            clearError('state');
+          }}
+          aria-invalid={!!errors.state}
+          aria-describedby={errors.state ? 'state-err' : undefined}
+          className={FIELD}
+        />
+        <FieldError id="state-err">{errors.state}</FieldError>
       </div>
 
-      {formError && <p className="text-sm text-error">{formError}</p>}
+      <div>
+        <Label htmlFor="place" className={FIELD_LABEL}>Home town or village</Label>
+        <Input
+          id="place"
+          autoComplete="off"
+          maxLength={HOME_MAX.place}
+          value={place}
+          onChange={(e) => {
+            setPlace(e.target.value);
+            clearError('place');
+          }}
+          aria-invalid={!!errors.place}
+          aria-describedby={errors.place ? 'place-err' : undefined}
+          className={FIELD}
+        />
+        <FieldError id="place-err">{errors.place}</FieldError>
+      </div>
 
-      <PrivacyNotice />
-      <Button type="submit" disabled={submit.isPending} className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
-        {submit.isPending ? 'Submitting...' : 'Submit registration'}
+      <div>
+        <Label htmlFor="profession" className={FIELD_LABEL}>Job / business / housewife</Label>
+        <Input
+          id="profession"
+          maxLength={150}
+          value={profession}
+          onChange={(e) => {
+            setProfession(e.target.value);
+            clearError('profession');
+          }}
+          aria-invalid={!!errors.profession}
+          aria-describedby={errors.profession ? 'profession-err' : undefined}
+          className={FIELD}
+        />
+        <FieldError id="profession-err">{errors.profession}</FieldError>
+      </div>
+
+      <ConsentCheckbox
+        id="adm-consent"
+        checked={consent}
+        onChange={(v) => {
+          setConsent(v);
+          clearError('consent');
+        }}
+        error={errors.consent}
+      >
+        <ConsentText purpose="for group membership" />
+      </ConsentCheckbox>
+      {submit.error && <p role="alert" className="text-sm text-error">{submit.error.data?.code === 'CONFLICT' ? NAME_MISMATCH : serverError(submit.error.data?.code)}</p>}
+      <Button type="submit" disabled={submit.isPending} className={cn(PRIMARY, 'sm:self-start')}>
+        {submit.isPending ? 'Sending…' : 'Register and get your number'}
       </Button>
     </form>
+  );
+}
+
+function SuccessPanel({ memberNo, alreadyRegistered, name, savedToProfile, groupUrl }: { memberNo: number; alreadyRegistered: boolean; name: string; savedToProfile: boolean; groupUrl: string }) {
+  const number = formatMemberNo(memberNo);
+  const [copyLabel, setCopyLabel] = useState('Copy number');
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => headingRef.current?.focus(), []);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(number);
+      setCopyLabel('Copied');
+    } catch {
+      setCopyLabel('Could not copy. Please write it down');
+    }
+  };
+
+  const wide = 'h-auto min-h-12 w-full py-2.5 text-center text-base font-semibold whitespace-normal';
+  return (
+    <div className={cn(PANEL, 'px-[18px] py-[22px] md:p-8')}>
+      <h2 ref={headingRef} tabIndex={-1} className="scroll-mt-40 font-heading text-[1.625rem] leading-tight font-semibold text-foreground outline-none">
+        {alreadyRegistered ? 'You are already a member' : 'Registration complete'}
+      </h2>
+      <p className="mt-1.5 text-text-secondary">This is your permanent membership number.{' '}
+        {savedToProfile ? (
+          <>You can always see it in your <Link href="/profile" className="font-semibold text-[#0b4da2] underline">profile</Link>.</>
+        ) : (
+          'Take a screenshot or copy it.'
+        )}
+      </p>
+
+      <div className="mx-auto mt-6 flex max-w-[420px] items-center gap-4 rounded-2xl border-[1.5px] border-[#f2c14e] bg-[linear-gradient(120deg,#04042b_0_52%,#0a2f7c_100%)] p-5 text-white">
+        <Image src="/brand-mark.webp" alt="" width={64} height={64} className="size-16 shrink-0 object-contain" />
+        <div className="min-w-0">
+          <p className="text-[13px] text-[#c9d0ec]">Abudhabi Malayalees member</p>
+          <p data-testid="member-number" className="text-[1.75rem] leading-tight font-bold tracking-wide text-[#f2c14e]">{number}</p>
+          <p className="truncate font-semibold">{name}</p>
+        </div>
+      </div>
+
+      <div className="mt-6 flex flex-col gap-2.5">
+        <Button type="button" variant="outline" onClick={copy} className={wide}>
+          <span aria-live="polite">{copyLabel}</span>
+        </Button>
+        {!savedToProfile && (
+          <Link href="/register" className={cn(buttonVariants({ variant: 'outline' }), wide)}>Create your login</Link>
+        )}
+        <Link href="/adm-llh-privilege-card#register" className={cn(buttonVariants(), wide, 'bg-[#0b4da2] text-white hover:bg-[#083c80]')}>
+          Apply for the LLH Privilege Card
+        </Link>
+        <a
+          href={groupUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={cn(buttonVariants(), wide, 'bg-[#137a3d] text-white hover:bg-[#0f6231]')}
+        >
+          Join the WhatsApp group
+        </a>
+        <Link href="/network/profile" className={cn(buttonVariants({ variant: 'outline' }), wide)}>Create a professional profile</Link>
+        <Link href="/edit-registration" className={cn(buttonVariants({ variant: 'outline' }), wide)}>Edit your details</Link>
+        <a href="/api/contact-card" download className={cn(buttonVariants({ variant: 'outline' }), wide)}>
+          Save our number
+        </a>
+      </div>
+    </div>
   );
 }

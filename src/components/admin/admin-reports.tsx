@@ -61,7 +61,7 @@ export function AdminReports() {
         <div className="flex-1">
           <label className="mb-1 block text-xs font-medium text-text-secondary">Report</label>
           <Select value={reportType} onValueChange={(v) => setReportType(v as ReportType)}>
-            <SelectTrigger className="h-10 w-full rounded-lg bg-background">
+            <SelectTrigger aria-label="Report" className="h-10 w-full rounded-lg bg-background">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

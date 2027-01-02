@@ -1,3 +1,4 @@
+import { rememberUpload } from '@/lib/upload-owner';
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
@@ -63,5 +64,6 @@ export async function POST(request: Request) {
   const key = `classifieds/${randomUUID()}.${ext}`;
   const url = await uploadBuffer(buffer, key, file.type);
 
+  await rememberUpload(session.user.id, url);
   return NextResponse.json({ url });
 }

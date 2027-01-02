@@ -1,308 +1,291 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { CheckCircle2, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
+import { RETRY_ON_RESTART } from '@/lib/retry-on-restart';
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { authClient } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc/client';
+import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { normalizeEmiratesId, normalizeUaeWhatsapp } from '@/lib/llh-validation';
-import { PrivacyNotice } from '@/components/privacy-notice';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { ConsentCheckbox } from '@/components/consent-checkbox';
+import { CONSENT_ERROR, ConsentText, FIELD, FIELD_LABEL, FieldError, PANEL, PRIMARY, WHATSAPP_ERROR, WhatsappField, serverError } from '@/components/registration/fields';
+import { formatWhatsappInput, normalizeUaeWhatsapp } from '@/lib/llh-validation';
+import { formatMemberNo, parseMemberNo, recallMember } from '@/lib/member-number';
 
-// LLH Privilege Card Registration — Modern UI Redesign. Still exactly the
-// same 5 fields as before (2026-07-10's own "no email/DOB/gender/notes"
-// correction still applies — this task only asked for a UI redesign, not
-// a schema/field change) and the same `llhRegistrations.create` mutation
-// with identical validation messages; only the presentation changed, split
-// across 3 steps with a review screen before submit. Green (`--success`,
-// #2E7D32) rather than this app's usual gold, per the task's own literal
-// theme ask — reuses the existing design-system token instead of a new
-// hardcoded hex, same "no ad-hoc brand color" precedent as Registration
-// Phase 6.2's cover-banner gradient.
-const STEPS = ['Personal Details', 'Contact & Location', 'Review & Submit'] as const;
+// Only group members can apply. Name and places come from the member's group registration on the server.
+// The eligibility ticks are a self-check in the browser; they are never sent or stored.
+const ELIGIBILITY = [
+  'I have an Abu Dhabi residence visa',
+  'I have an Emirates ID',
+  'I have valid health insurance',
+] as const;
+
+type FieldKey = 'memberNo' | 'whatsapp' | 'eligibility' | 'consent';
+type Errors = Partial<Record<FieldKey, string>>;
+const FOCUS_ID: Record<FieldKey, string> = { memberNo: 'memberNo', whatsapp: 'whatsapp', eligibility: 'eligibility-0', consent: 'llh-consent' };
 
 export function LlhRegistrationForm() {
-  const submit = trpc.llhRegistrations.create.useMutation();
-  const [step, setStep] = useState(0);
-  const [formError, setFormError] = useState<string | null>(null);
+  const submit = trpc.llhRegistrations.create.useMutation(RETRY_ON_RESTART);
+  const [errors, setErrors] = useState<Errors>({});
+  const [memberNo, setMemberNo] = useState('');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
+  const [eligible, setEligible] = useState<boolean[]>(ELIGIBILITY.map(() => false));
+  const [consent, setConsent] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const done = submit.isSuccess;
 
-  const [fullName, setFullName] = useState('');
-  const [whatsappDigits, setWhatsappDigits] = useState('');
-  const [emiratesIdNumber, setEmiratesIdNumber] = useState('');
-  const [uaeLocation, setUaeLocation] = useState('');
-  const [keralaLocation, setKeralaLocation] = useState('');
+  useEffect(() => {
+    if (done) headingRef.current?.focus();
+  }, [done]);
 
-  const onWhatsappChange = (raw: string) => {
-    const digits = raw.replace(/\D/g, '');
-    // If the user pastes a full number (with or without the +971), strip
-    // the country code back off — the prefix is fixed in the UI already.
-    // Accept +971…, 971…, or local 05X… (leading 0 dropped; +971 prefix is fixed in the UI).
-    const withoutCountryCode = digits.startsWith('971')
-      ? digits.slice(3)
-      : digits.startsWith('0')
-        ? digits.slice(1)
-        : digits;
-    setWhatsappDigits(withoutCountryCode.slice(0, 9));
+  // The number is filled in from the account when signed in, otherwise from this device.
+  const { data: session } = authClient.useSession();
+  const mine = trpc.admGroupRegistrations.mine.useQuery(undefined, { enabled: !!session?.user });
+  const own = mine.data;
+  const typed = useRef(false);
+  const [filledIn, setFilledIn] = useState(false);
+  useEffect(() => {
+    const known = own ?? recallMember();
+    if (!known || typed.current) return;
+    setFilledIn(true);
+    setMemberNo(formatMemberNo(known.memberNo));
+    setWhatsappNumber(formatWhatsappInput(known.whatsappNumber));
+  }, [own]);
+
+  const clearError = (key: FieldKey) => {
+    if (submit.error) submit.reset();
+    setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
   };
 
-  const validateStep1 = (): string | null => {
-    if (fullName.trim().length < 2) return 'Enter your full name as it appears on your Emirates ID.';
-    if (!normalizeEmiratesId(emiratesIdNumber)) return 'Enter a valid Emirates ID in the format 784-YYYY-XXXXXXX-X.';
-    return null;
-  };
-
-  const validateStep2 = (): string | null => {
-    const whatsappNumber = `+971${whatsappDigits}`;
-    if (!normalizeUaeWhatsapp(whatsappNumber)) {
-      return 'Mobile number must be in a format +971501234567 — enter your 9-digit UAE mobile number after the +971 prefix.';
-    }
-    if (!uaeLocation.trim()) return 'Enter where you live in the UAE.';
-    if (!keralaLocation.trim()) return 'Enter your native place in Kerala.';
-    return null;
-  };
-
-  const goNext = () => {
-    const error = step === 0 ? validateStep1() : validateStep2();
-    if (error) {
-      setFormError(error);
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (submit.isPending) return;
+    const found: Errors = {};
+    if (!parseMemberNo(memberNo)) found.memberNo = 'Enter your membership number. Example: ADM-00012.';
+    if (!normalizeUaeWhatsapp(whatsappNumber)) found.whatsapp = WHATSAPP_ERROR;
+    if (!eligible.every(Boolean)) found.eligibility = 'Tick all three to continue. If one does not apply to you, send us a WhatsApp message.';
+    if (!consent) found.consent = CONSENT_ERROR;
+    setErrors(found);
+    const first = (Object.keys(found) as FieldKey[])[0];
+    if (first) {
+      document.getElementById(FOCUS_ID[first])?.focus();
       return;
     }
-    setFormError(null);
-    setStep((s) => Math.min(s + 1, STEPS.length - 1));
+    submit.mutate({ membershipNumber: memberNo, whatsappNumber, consent: true });
   };
 
-  const goBack = () => {
-    setFormError(null);
-    setStep((s) => Math.max(s - 1, 0));
-  };
-
-  const onSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setFormError(null);
-
-    const whatsappNumber = `+971${whatsappDigits}`;
-    try {
-      await submit.mutateAsync({
-        fullName: fullName.trim(),
-        whatsappNumber,
-        emiratesIdNumber: emiratesIdNumber.trim(),
-        uaeLocation: uaeLocation.trim(),
-        keralaLocation: keralaLocation.trim(),
-      });
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not submit. Check your inputs.');
-    }
-  };
-
-  if (submit.isSuccess) {
-    return (
-      <div className="flex flex-col items-center gap-4 rounded-2xl border border-success/20 bg-success/5 p-8 text-center shadow-sm sm:p-10">
-        <span className="flex size-16 items-center justify-center rounded-full bg-success/15">
-          <CheckCircle2 className="size-10 text-success" strokeWidth={1.5} />
-        </span>
-        <div>
-          <p className="font-heading text-xl font-semibold text-foreground">Registration received.</p>
-          <p className="mt-1 text-sm text-text-secondary">
-            It will take 2-3 weeks for approval from hospital. We&apos;ll contact you via WhatsApp (+971
-            {whatsappDigits}) with updates.
-          </p>
-        </div>
-        <div className="w-full rounded-xl border border-border bg-card p-4 text-left text-sm text-text-secondary">
-          <p className="font-medium text-foreground">Good to know</p>
-          <ul className="mt-2 flex flex-col gap-1.5">
-            <li>• Keep your Emirates ID handy when you collect or activate your card.</li>
-            <li>• This one card covers your whole family — no need to register anyone else.</li>
-          </ul>
-        </div>
-      </div>
-    );
-  }
+  // Scroll margin clears the sticky site header when the heading takes focus.
+  const heading = 'scroll-mt-40 font-heading text-[1.625rem] leading-tight font-semibold text-foreground outline-none';
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-6 rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
-      <StepIndicator currentStep={step} />
-
-      {step === 0 && (
-        <div className="flex flex-col gap-5">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="fullName">Full name (as per Emirates ID)</Label>
-            <Input id="fullName" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Anoop Kumar Nair" required />
-            <p className="text-xs text-text-secondary">Enter your name exactly as printed on your Emirates ID.</p>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="emiratesId">Emirates ID number</Label>
-            <Input
-              id="emiratesId"
-              value={emiratesIdNumber}
-              onChange={(e) => setEmiratesIdNumber(e.target.value)}
-              placeholder="784-YYYY-XXXXXXX-X"
-              required
-            />
-            <p className="text-xs text-text-secondary">15 digits, starting with 784. Dashes are optional.</p>
-          </div>
-        </div>
-      )}
-
-      {step === 1 && (
-        <div className="flex flex-col gap-5">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="whatsapp">WhatsApp number</Label>
-            <div className="flex items-center gap-2">
-              <span className="flex h-8 shrink-0 items-center rounded-lg border border-input bg-muted px-2.5 text-base text-foreground md:text-sm">
-                +971
-              </span>
-              <Input
-                id="whatsapp"
-                type="tel"
-                inputMode="numeric"
-                value={whatsappDigits}
-                onChange={(e) => onWhatsappChange(e.target.value)}
-                placeholder="501234567"
-                maxLength={9}
-                required
-              />
-            </div>
-            <p className="text-xs text-text-secondary">
-              UAE mobile numbers — enter as 050 123 4567 or +971 50 123 4567. We&apos;ll contact you here.
+    <div className="grid grid-cols-1 items-start gap-7 md:grid-cols-[minmax(0,1fr)_320px] lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className={cn(PANEL, 'min-w-0 px-[18px] py-[22px] md:p-8')}>
+        {done ? (
+          <SuccessPanel headingRef={headingRef} headingClass={heading} groupUrl={submit.data.groupUrl} />
+        ) : (
+          <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+            <p className="rounded-[10px] bg-[#eaf2fd] px-4 py-3 text-[15px] font-medium text-[#0a3a7c]">
+              The Abudhabi Malayalees admin team checks and approves applications.
             </p>
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="uaeLocation">Where do you live in the UAE?</Label>
-              <Input id="uaeLocation" value={uaeLocation} onChange={(e) => setUaeLocation(e.target.value)} placeholder="e.g. Musaffah, Abu Dhabi" required />
+            <h2 className={heading}>Apply with your membership number</h2>
+            {!filledIn && (
+            <div className="flex flex-col gap-3 rounded-xl border border-[#f2c14e] bg-[#fff9e8] p-4 text-[#1b1b3a] sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-[15px]">
+                <strong className="block">No number, or forgot it?</strong>
+                Register as a group member first. It is free.
+              </p>
+              <Link href="/adm-group-registration" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-[#04042b] px-4 text-[15px] font-semibold text-white hover:bg-[#0a2f7c]">
+                Get a number
+              </Link>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="keralaLocation">Native place in Kerala</Label>
-              <Input id="keralaLocation" value={keralaLocation} onChange={(e) => setKeralaLocation(e.target.value)} placeholder="e.g. Thrissur" required />
+            )}
+
+            <div>
+              <Label htmlFor="memberNo" className={FIELD_LABEL}>Membership number</Label>
+              <Input
+                id="memberNo"
+                autoComplete="off"
+                autoCapitalize="characters"
+                maxLength={20}
+                value={memberNo}
+                onChange={(e) => {
+                  typed.current = true;
+                  setMemberNo(e.target.value);
+                  clearError('memberNo');
+                }}
+                placeholder="ADM-00012"
+                aria-invalid={!!errors.memberNo}
+                aria-describedby={errors.memberNo ? 'memberNo-err' : undefined}
+                className={FIELD}
+              />
+              <FieldError id="memberNo-err">{errors.memberNo}</FieldError>
             </div>
-          </div>
-        </div>
-      )}
 
-      {step === 2 && (
-        <ReviewStep
-          fullName={fullName}
-          whatsappDigits={whatsappDigits}
-          emiratesIdNumber={emiratesIdNumber}
-          uaeLocation={uaeLocation}
-          keralaLocation={keralaLocation}
-          onEditStep={setStep}
-        />
-      )}
+            <WhatsappField
+              value={whatsappNumber}
+              onChange={(d) => {
+                typed.current = true;
+                setWhatsappNumber(d);
+                clearError('whatsapp');
+              }}
+              error={errors.whatsapp}
+              hint="The number used for group registration."
+            />
+            <p className="-mt-2 text-[15px] text-text-secondary">Name or place wrong? <Link href="/edit-registration" className="font-semibold text-[#0b4da2] underline">Edit your details</Link></p>
 
-      {formError && (
-        <p role="alert" className="text-sm text-error">
-          {formError}
-        </p>
-      )}
-      {submit.error && !formError && (
-        <p role="alert" className="text-sm text-error">
-          {submit.error.message}
-        </p>
-      )}
+            <fieldset aria-describedby={errors.eligibility ? 'eligibility-err' : undefined}>
+              <legend className="mb-1.5 text-[15px] font-semibold text-foreground">Are you eligible to apply?</legend>
+              <p className="mb-2.5 text-[13px] text-text-secondary">Tick all three. We do not ask for ID numbers.</p>
+              <div className="flex flex-col gap-2.5">
+                {ELIGIBILITY.map((text, i) => (
+                  <label
+                    key={text}
+                    htmlFor={`eligibility-${i}`}
+                    className={cn(
+                      'flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] border px-3.5 py-3 text-foreground',
+                      eligible[i] ? 'border-success bg-success/5' : 'border-border'
+                    )}
+                  >
+                    <input
+                      id={`eligibility-${i}`}
+                      type="checkbox"
+                      checked={eligible[i]}
+                      aria-invalid={!!errors.eligibility && !eligible[i]}
+                      onChange={(e) => {
+                        const { checked } = e.target;
+                        setEligible((prev) => prev.map((v, j) => (j === i ? checked : v)));
+                        clearError('eligibility');
+                      }}
+                      className="size-5 shrink-0 accent-success"
+                    />
+                    {text}
+                  </label>
+                ))}
+              </div>
+              <FieldError id="eligibility-err">{errors.eligibility}</FieldError>
+            </fieldset>
 
-      <PrivacyNotice />
-      <div className="flex items-center justify-between gap-3">
-        {step > 0 ? (
-          <Button type="button" variant="outline" onClick={goBack} disabled={submit.isPending}>
-            <ChevronLeft className="size-4" />
-            Back
-          </Button>
-        ) : (
-          <span />
-        )}
-
-        {step < STEPS.length - 1 ? (
-          <Button type="button" onClick={goNext} className="bg-success text-success-foreground hover:bg-success/90">
-            Next
-            <ChevronRight className="size-4" />
-          </Button>
-        ) : (
-          <Button type="submit" disabled={submit.isPending} className="bg-success text-success-foreground hover:bg-success/90">
-            {submit.isPending ? 'Submitting...' : 'Submit registration'}
-          </Button>
+            <ConsentCheckbox
+              id="llh-consent"
+              checked={consent}
+              onChange={(v) => {
+                setConsent(v);
+                clearError('consent');
+              }}
+              error={errors.consent}
+            >
+              <ConsentText purpose="for my Privilege Card application" />
+            </ConsentCheckbox>
+            {submit.error && <p role="alert" className="text-sm text-error">{serverError(submit.error.data?.code)}</p>}
+            <Button type="submit" disabled={submit.isPending} className={cn(PRIMARY, 'sm:self-start')}>
+              {submit.isPending ? 'Sending…' : 'Send application'}
+            </Button>
+          </form>
         )}
       </div>
-    </form>
+
+      <aside className="flex min-w-0 flex-col gap-5 md:sticky md:top-24">
+        <div className="mx-auto w-full max-w-[380px]">
+          <SampleCard />
+          <p className="mt-2 text-center text-[13px] text-text-secondary md:text-left">
+            This is only a sample. You get the real card after approval.
+          </p>
+        </div>
+        <div className={cn(PANEL, 'hidden p-[22px] md:block')}>
+          <h2 className="mb-3.5 font-heading text-[1.1875rem] font-semibold text-foreground">How to apply</h2>
+          <Timeline />
+        </div>
+      </aside>
+    </div>
   );
 }
 
-function StepIndicator({ currentStep }: { currentStep: number }) {
+function SampleCard() {
   return (
-    <ol className="flex items-center" aria-label="Registration steps">
-      {STEPS.map((label, i) => {
-        const isComplete = i < currentStep;
-        const isActive = i === currentStep;
-        return (
-          <li key={label} className="flex flex-1 items-center last:flex-none">
-            <div className="flex flex-col items-center gap-1.5">
-              <span
-                className={`flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-medium ${
-                  isComplete
-                    ? 'bg-success text-success-foreground'
-                    : isActive
-                      ? 'border-2 border-success text-success'
-                      : 'border-2 border-border text-text-secondary'
-                }`}
-              >
-                {isComplete ? <CheckCircle2 className="size-4" /> : i + 1}
-              </span>
-              <span className={`hidden text-xs font-medium sm:block ${isActive || isComplete ? 'text-foreground' : 'text-text-secondary'}`}>
-                {label}
-              </span>
-            </div>
-            {i < STEPS.length - 1 && <span className={`mx-2 h-0.5 flex-1 ${isComplete ? 'bg-success' : 'bg-border'}`} />}
-          </li>
-        );
-      })}
+    <div
+      aria-hidden="true"
+      className="flex aspect-[1.586] flex-col justify-between overflow-hidden rounded-2xl border-[1.5px] border-[#f2c14e] bg-[linear-gradient(120deg,#04042b_0_52%,#0a2f7c_100%)] px-5 py-[18px] text-white"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <Image src="/llh-emblem-2027.jpg" alt="" width={92} height={92} className="size-[92px] rounded-full" />
+        <div className="text-right">
+          <p className="font-heading text-[1.625rem] leading-none font-semibold text-[#f2c14e]">2027</p>
+          <p className="mt-1 text-xs font-medium text-[#c9d0ec]">Privilege Card</p>
+        </div>
+      </div>
+      <p className="truncate text-lg font-semibold">Your name</p>
+    </div>
+  );
+}
+
+function Timeline({ done = 0 }: { done?: number }) {
+  const items = [
+    ['Join the group', 'Register free and get your number'],
+    ['Apply for the card', 'Use your membership number'],
+    ['Check and approval', 'Abudhabi Malayalees admin team'],
+    ['WhatsApp update', 'We announce it in our WhatsApp group'],
+  ] as const;
+  return (
+    <ol>
+      {items.map(([title, detail], i) => (
+        <li key={title} className="relative pb-[18px] pl-[30px] last:pb-0">
+          {i < items.length - 1 && <span aria-hidden="true" className="absolute top-[22px] -bottom-0.5 left-[9px] w-0.5 bg-border" />}
+          <span
+            aria-hidden="true"
+            className={cn('absolute top-1.5 left-1 size-3 rounded-full border-2', i < done ? 'border-success bg-success' : 'border-[#0b4da2] bg-card')}
+          />
+          <p className="font-semibold text-foreground">{title}</p>
+          <p className="text-sm text-text-secondary">{detail}</p>
+        </li>
+      ))}
     </ol>
   );
 }
 
-function ReviewStep({
-  fullName,
-  whatsappDigits,
-  emiratesIdNumber,
-  uaeLocation,
-  keralaLocation,
-  onEditStep,
-}: {
-  fullName: string;
-  whatsappDigits: string;
-  emiratesIdNumber: string;
-  uaeLocation: string;
-  keralaLocation: string;
-  onEditStep: (step: number) => void;
-}) {
-  const rows: { label: string; value: string; step: number }[] = [
-    { label: 'Full name', value: fullName, step: 0 },
-    { label: 'Emirates ID', value: emiratesIdNumber, step: 0 },
-    { label: 'WhatsApp', value: `+971${whatsappDigits}`, step: 1 },
-    { label: 'UAE location', value: uaeLocation, step: 1 },
-    { label: 'Kerala native place', value: keralaLocation, step: 1 },
-  ];
+function SuccessPanel({ headingRef, headingClass, groupUrl }: { headingRef: RefObject<HTMLHeadingElement | null>; headingClass: string; groupUrl: string }) {
+  const [shareLabel, setShareLabel] = useState('Share with friends');
 
+  const share = async () => {
+    const url = `${window.location.origin}${window.location.pathname}`;
+    if (navigator.share) {
+      // Rejects when the person closes the share sheet; nothing to report.
+      await navigator.share({ title: 'LLH Privilege Card 2027', url }).catch(() => undefined);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareLabel('Link copied');
+    } catch {
+      setShareLabel('Could not copy the link');
+    }
+  };
+
+  const wide = 'h-auto min-h-12 w-full py-2.5 text-center text-base font-semibold whitespace-normal';
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm text-text-secondary">Please review your details before submitting.</p>
-      <div className="flex flex-col divide-y divide-border rounded-xl border border-border">
-        {rows.map((row) => (
-          <div key={row.label} className="flex items-center justify-between gap-3 px-4 py-3">
-            <div className="min-w-0">
-              <p className="text-xs text-text-secondary">{row.label}</p>
-              <p className="truncate text-sm font-medium text-foreground">{row.value || '—'}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onEditStep(row.step)}
-              className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-success hover:bg-success/10"
-            >
-              <Pencil className="size-3" />
-              Edit
-            </button>
-          </div>
-        ))}
+    <div>
+      <h2 ref={headingRef} tabIndex={-1} className={headingClass}>Application received</h2>
+      <p className="mt-1.5 text-text-secondary">Thank you. Join our WhatsApp group for updates.</p>
+      <div className="mt-6 mb-7 flex flex-col gap-2.5">
+        <a
+          href={groupUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={cn(buttonVariants(), wide, 'bg-[#137a3d] text-white hover:bg-[#0f6231]')}
+        >
+          Join the WhatsApp group
+        </a>
+        <a href="/api/contact-card" download className={cn(buttonVariants({ variant: 'outline' }), wide)}>
+          Save our number
+        </a>
+        <Button type="button" variant="outline" onClick={share} className={wide}>
+          <span aria-live="polite">{shareLabel}</span>
+        </Button>
       </div>
+      <h3 className="mb-3.5 font-heading text-[1.1875rem] font-semibold text-foreground">What happens next?</h3>
+      <Timeline done={2} />
     </div>
   );
 }

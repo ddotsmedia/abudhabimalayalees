@@ -7,7 +7,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessServicesManager } from '@/components/business-directory/business-services-manager';
 
-export const metadata: Metadata = { title: 'Business Services | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Business Services | Abudhabi Malayalees' };
 
 // Business Directory Phase 2.1 task 3's own literal
 // "/business-settings/services" — same real Server Component session
@@ -27,7 +27,7 @@ export default async function BusinessServicesSettingsPage() {
           <div>
             <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Services & Products</h1>
             <p className="mt-1 text-text-secondary">Add, edit, or remove the services and products listed on your business profile.</p>
-            <Link href="/business-settings" className="mt-1 inline-block text-sm text-gold hover:underline">
+            <Link href="/business-settings" className="inline-flex min-h-11 items-center mt-1 text-sm text-gold hover:underline">
               Back to business settings &rarr;
             </Link>
           </div>

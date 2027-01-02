@@ -1,15 +1,15 @@
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
+import { and, eq, like } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { APIError } from 'better-auth/api';
 import { createTRPCRouter, protectedProcedure, publicProcedure } from '@/server/trpc/trpc';
 import { auth } from '@/lib/auth';
-import { user, members } from '@/server/db/schema';
+import { user, members, verification } from '@/server/db/schema';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { isWhatsAppConfigured } from '@/lib/whatsapp';
 import { isSmsConfigured } from '@/lib/sms';
-import { uploadBuffer } from '@/lib/storage';
 import { SUPPORTED_RESUME_MIME_TYPES, parseResumeFile } from '@/lib/resume-parser';
+import { savePrivateFile, PrivateUploadError, signedPrivateUrl, MIME_DOCX } from '@/lib/private-storage';
 
 const uaePhoneSchema = z
   .string()
@@ -25,14 +25,14 @@ const SEND_WINDOW_SECONDS = 60;
 const PARSE_RESUME_LIMIT = 5;
 const PARSE_RESUME_WINDOW_SECONDS = 60 * 60;
 const MAX_RESUME_BYTES = 8 * 1024 * 1024;
-const RESUME_MIME_TO_EXT: Record<string, string> = {
-  'application/pdf': 'pdf',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-};
 
 export const authRouter = createTRPCRouter({
+  /** After a lost phone or a shared computer: every device asks for the code again. */
+  forgetTrustedDevices: protectedProcedure.mutation(async ({ ctx }) => {
+    await ctx.db.delete(verification).where(and(eq(verification.value, ctx.userId), like(verification.identifier, 'trust-device-%')));
+    return { ok: true };
+  }),
+
   // Thin wrapper around Better Auth's `phone-number` plugin rather than a
   // direct client call to its own endpoint (Registration Phase 1.3): the
   // plugin's built-in rate limit is a flat 10/60s across all its routes
@@ -84,23 +84,8 @@ export const authRouter = createTRPCRouter({
       return { verified: true };
     }),
 
-  // Advanced Professional Registration Form — Step 3's "Email... editable,
-  // duplicate check." Better Auth's own `signUp.email` already rejects a
-  // duplicate at real submit time (a hard, authoritative check); this is
-  // purely a debounced real-time hint while typing, same "nice-to-have
-  // UX on top of an already-enforced constraint" posture as
-  // checkHandleAvailability (members.ts) already establishes for profile
-  // handles. Public — asked before an account exists. Suggested
-  // alternatives (task's own "suggestions: string[]") were scope-trimmed:
-  // there's no existing "similar email" generator anywhere in this app
-  // and inventing one (initials/numbers/etc) is a low-value guess; see
-  // BLOCKERS.md.
-  checkEmailAvailability: publicProcedure
-    .input(z.object({ email: z.string().trim().email() }))
-    .query(async ({ ctx, input }) => {
-      const [existing] = await ctx.db.select({ id: user.id }).from(user).where(eq(user.email, input.email.toLowerCase())).limit(1);
-      return { available: !existing };
-    }),
+  // NOTE: there is intentionally no public "is this email registered?" procedure — it was an account-enumeration oracle.
+  // Duplicates are reported only by Better Auth's own sign-up (captcha + 3/hour/IP limit).
 
   // Advanced Professional Registration Form — Step 2's "Resume/CV
   // Upload... AI extraction." Protected: by the time the wizard reaches
@@ -131,13 +116,21 @@ export const authRouter = createTRPCRouter({
       if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'File is empty' });
       if (buffer.length > MAX_RESUME_BYTES) throw new TRPCError({ code: 'PAYLOAD_TOO_LARGE', message: 'Resume must be 8MB or smaller' });
 
-      const ext = RESUME_MIME_TO_EXT[input.contentType];
-      const key = `resumes/${ctx.userId}-${Date.now()}.${ext}`;
-      const resumeUrl = await uploadBuffer(buffer, key, input.contentType);
+      let resumeRef: string;
+      let detectedMime: string;
+      try {
+        const saved = await savePrivateFile(buffer, { folder: 'resumes', maxBytes: MAX_RESUME_BYTES, allowed: ['application/pdf', MIME_DOCX, 'image/jpeg', 'image/png'] });
+        resumeRef = saved.ref;
+        detectedMime = saved.mime;
+      } catch (e) {
+        if (e instanceof PrivateUploadError) throw new TRPCError({ code: e.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'BAD_REQUEST', message: e.message });
+        throw e;
+      }
 
-      await ctx.db.update(members).set({ resumeUrl, resumeParsedAt: new Date() }).where(eq(members.userId, ctx.userId));
+      await ctx.db.update(members).set({ resumeUrl: resumeRef, resumeParsedAt: new Date() }).where(eq(members.userId, ctx.userId));
 
-      const result = await parseResumeFile(buffer, input.contentType);
+      const resumeUrl = signedPrivateUrl(resumeRef, ctx.userId) ?? '';
+      const result = await parseResumeFile(buffer, detectedMime as (typeof SUPPORTED_RESUME_MIME_TYPES)[number]);
       if (!result) return { resumeUrl, extracted: null, confidence: null };
       return { resumeUrl, extracted: result.extracted, confidence: result.confidence };
     }),

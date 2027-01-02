@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { sql, and, asc, desc, count, eq, gt, inArray, isNull, or } from 'drizzle-orm';
-import { createTRPCRouter, publicProcedure, protectedProcedure } from '@/server/trpc/trpc';
+import { createTRPCRouter, ownMemberProcedure, protectedProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
 import { verificationBadges, user, account, userComplianceStatus, members, businesses, socialLinks, memberSkills, userPreferences, profileAiSuggestions, type ProfileSuggestion, personalityProfiles, careerTimeline, badges, memberBadges } from '@/server/db/schema';
 import { BADGE_TYPE_VALUES, SOCIAL_PLATFORM_VALUES, LOCALE_VALUES, CAREER_LEVEL_VALUES, TIMELINE_ENTRY_TYPE_VALUES } from '@/server/db/schema/enums';
@@ -13,6 +13,7 @@ import { computeCompletenessScore, buildCompletenessBreakdown, MAX_ACHIEVABLE_CO
 import { computeBusinessCompletenessScore, buildBusinessCompletenessBreakdown, MAX_ACHIEVABLE_BUSINESS_COMPLETENESS } from '@/lib/business-completeness';
 import { isAiConfigured, generateProfileSuggestions, buildProfileSnapshot } from '@/lib/ai/profile-optimizer';
 import { generateProfileSummary } from '@/lib/ai/profile-summary';
+import { enforceAiRateLimit } from '@/lib/ai-rate-limit';
 import { computeSkillRecommendations } from '@/lib/skill-recommendations';
 import { calculateAndLogProfileStrength } from '@/lib/profile-strength';
 import { exportProfile, EXPORT_FORMAT_VALUES } from '@/lib/profile-export';
@@ -139,7 +140,7 @@ export const profileRouter = createTRPCRouter({
   // `members.userId`), a business's by `businessId`. Neither directory
   // page ever needs both in one call, hence the union input rather than
   // two separate procedures.
-  getVerifications: publicProcedure
+  getVerifications: ownMemberProcedure
     .input(z.union([z.object({ userId: z.string().trim().min(1) }), z.object({ businessId: z.string().uuid() })]))
     .query(async ({ ctx, input }) => {
       if ('userId' in input) {
@@ -234,7 +235,7 @@ export const profileRouter = createTRPCRouter({
       // request, a real bug caught during this phase's own live
       // verification (see BLOCKERS.md).
       const memberId = input.target === 'member' ? await resolveOwnMemberId(ctx.db, ctx.userId) : null;
-      if (input.target === 'business') await assertOwnsBusiness(ctx.db, input.businessId, ctx.userId);
+      if (input.target === 'business' && ctx.session.user.role !== 'admin') await assertOwnsBusiness(ctx.db, input.businessId, ctx.userId);
 
       const buffer = Buffer.from(input.file.dataBase64, 'base64');
       if (buffer.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Cover photo is empty' });
@@ -280,7 +281,7 @@ export const profileRouter = createTRPCRouter({
       return result;
     }
 
-    await assertOwnsBusiness(ctx.db, input.businessId, ctx.userId);
+    if (ctx.session.user.role !== 'admin') await assertOwnsBusiness(ctx.db, input.businessId, ctx.userId);
     const [existing] = await ctx.db.select({ coverImageUrl: businesses.coverImageUrl }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
     const [result] = await ctx.db
       .update(businesses)
@@ -355,7 +356,7 @@ export const profileRouter = createTRPCRouter({
 
   // Public — same visibility tier as the rest of a directory listing's
   // identity fields (photo, cover image); not gated by profile_visibility.
-  getSocialLinks: publicProcedure
+  getSocialLinks: ownMemberProcedure
     .input(z.union([z.object({ memberId: z.string().uuid() }), z.object({ businessId: z.string().uuid() })]))
     .query(async ({ ctx, input }) => {
       if ('memberId' in input) {
@@ -384,7 +385,7 @@ export const profileRouter = createTRPCRouter({
   // "@" prefix (`/[handle]`, confirmed against directory/[id]/page.tsx's
   // own shareUrl construction); an "@"-prefixed URL would just 404, so
   // this follows the real route instead. See BLOCKERS.md.
-  generateQR: publicProcedure
+  generateQR: ownMemberProcedure
     .input(z.union([z.object({ memberId: z.string().uuid() }), z.object({ businessId: z.string().uuid() })]))
     .query(async ({ ctx, input }) => {
       const host = ctx.headers?.get('host') ?? 'abudhabimalayalees.com';
@@ -556,6 +557,7 @@ export const profileRouter = createTRPCRouter({
     const snapshot = await buildProfileSnapshot(ctx.db, memberRow.id);
     if (!snapshot) return { hasProfile: false as const, configured: true as const, suggestions: [] as ProfileSuggestion[], generatedAt: null };
 
+    await enforceAiRateLimit('profile-suggestions', ctx.userId);
     const suggestions = await generateProfileSuggestions(snapshot);
     const generatedAt = new Date();
     await ctx.db
@@ -633,6 +635,7 @@ export const profileRouter = createTRPCRouter({
       const snapshot = await buildProfileSnapshot(ctx.db, memberRow.id);
       if (!snapshot) throw new TRPCError({ code: 'NOT_FOUND', message: 'Complete your profile first.' });
 
+      await enforceAiRateLimit('profile-summary', ctx.userId);
       const summary = await generateProfileSummary({
         careerLevel: input?.careerLevel ?? snapshot.careerLevel,
         occupation: snapshot.occupation,
@@ -790,7 +793,7 @@ export const profileRouter = createTRPCRouter({
   // getSocialLinks/getVerifications above: /profile/quiz gates this by
   // it being the signed-in member's own memberId, /directory/[id] gates
   // it behind `member.restricted` at the page level.
-  getPersonalityProfile: publicProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
+  getPersonalityProfile: ownMemberProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
     const [row] = await ctx.db.select().from(personalityProfiles).where(eq(personalityProfiles.memberId, input.memberId)).limit(1);
     return row ?? null;
   }),
@@ -883,7 +886,7 @@ export const profileRouter = createTRPCRouter({
 
   // Public — same "gated by the caller, not the procedure" shape as
   // getPersonalityProfile/getSocialLinks above.
-  getTimeline: publicProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
+  getTimeline: ownMemberProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
     return ctx.db.select().from(careerTimeline).where(eq(careerTimeline.memberId, input.memberId)).orderBy(desc(careerTimeline.startDate));
   }),
 
@@ -893,7 +896,7 @@ export const profileRouter = createTRPCRouter({
   // catalog for display fields) — unearned badges + progress is a
   // separate, protected-only procedure below, since "how close am I"
   // is self-only, not public information about another member.
-  getBadges: publicProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
+  getBadges: ownMemberProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
     return ctx.db
       .select({ id: badges.id, name: badges.name, description: badges.description, icon: badges.icon, category: badges.category, tier: badges.tier, earnedAt: memberBadges.earnedAt })
       .from(memberBadges)

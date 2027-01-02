@@ -1,3 +1,4 @@
+import { stripTags } from '@/lib/strip-tags';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, count, desc, eq } from 'drizzle-orm';
@@ -46,7 +47,7 @@ export const inquiriesRouter = createTRPCRouter({
         email: z.string().trim().email().max(120),
         phone: z.string().trim().min(1).max(40),
         company: z.string().trim().max(200).optional(),
-        message: z.string().trim().min(1).max(2000),
+        message: z.string().max(3000).transform(stripTags).pipe(z.string().trim().min(1).max(2000)),
         source: z.enum(INQUIRY_SOURCE_VALUES).default('business_page'),
       })
     )
@@ -106,7 +107,7 @@ export const inquiriesRouter = createTRPCRouter({
         if (owner?.email) {
           const subject = `New inquiry for ${business.name}`;
           const html = `
-            <p>You have a new inquiry on Abu Dhabi Malayalees for <strong>${escapeHtml(business.name)}</strong>.</p>
+            <p>You have a new inquiry on Abudhabi Malayalees for <strong>${escapeHtml(business.name)}</strong>.</p>
             <p><strong>From:</strong> ${escapeHtml(input.name)} (${escapeHtml(input.email)}, ${escapeHtml(input.phone)})</p>
             ${input.company ? `<p><strong>Company:</strong> ${escapeHtml(input.company)}</p>` : ''}
             <p><strong>Message:</strong><br/>${escapeHtml(input.message).replace(/\n/g, '<br/>')}</p>

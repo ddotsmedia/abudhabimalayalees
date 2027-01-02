@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { MessageSquarePlus } from 'lucide-react';
+import { MessageCircle, MessageSquarePlus } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -50,12 +50,14 @@ export function InquiryButton({
   productId,
   productName,
   source: baseSource,
+  whatsapp,
 }: {
   businessId: string;
   businessName: string;
   productId?: string;
   productName?: string;
   source: InquirySource;
+  whatsapp?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
@@ -93,10 +95,30 @@ export function InquiryButton({
     setOpen(true);
   }
 
+  // A business with a WhatsApp number is contacted there directly. The message form is only for older
+  // listings that never gave one.
+  const digits = whatsapp?.replace(/\D/g, '');
+  const about = productName ? ` I am asking about ${productName}.` : '';
+  const waHref = digits ? `https://wa.me/${digits}?text=${encodeURIComponent(`Hi, I found ${businessName} on Abudhabi Malayalees.${about}`)}` : null;
+
+  if (waHref) {
+    return (
+      <>
+        <div className="fixed inset-x-0 bottom-(--bottom-bar) z-30 border-t border-border bg-card p-3 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
+          <a href={waHref} target="_blank" rel="noopener noreferrer" className="flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-[#128C7E] px-4 text-sm font-semibold text-white sm:w-auto">
+            <MessageCircle className="size-4" aria-hidden="true" />
+            WhatsApp
+          </a>
+        </div>
+        <div className="h-16 sm:hidden" aria-hidden />
+      </>
+    );
+  }
+
   return (
     <>
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card p-3 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
-        <Button type="button" className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto" onClick={openDialog}>
+      <div className="fixed inset-x-0 bottom-(--bottom-bar) z-30 border-t border-border bg-card p-3 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
+        <Button type="button" className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto" onClick={openDialog}>
           <MessageSquarePlus className="size-4" />
           Contact Supplier
         </Button>
@@ -145,7 +167,7 @@ export function InquiryButton({
 
               {submitInquiry.error && <p className="text-sm text-error">{submitInquiry.error.message}</p>}
 
-              <Button type="submit" disabled={submitInquiry.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={submitInquiry.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {submitInquiry.isPending ? 'Sending...' : 'Send Message'}
               </Button>
             </form>

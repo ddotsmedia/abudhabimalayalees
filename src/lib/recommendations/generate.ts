@@ -1,3 +1,4 @@
+import { publicMemberWhere } from '@/lib/member-privacy';
 import { and, eq, gte, inArray, isNull, or } from 'drizzle-orm';
 import type { db as Db } from '@/server/db';
 import {
@@ -14,7 +15,6 @@ import { scoreJob, scoreBusiness, scoreConnection, scoreEvent, type MemberProfil
 
 const LIMIT_PER_TYPE = 10;
 
-const publicMemberWhere = and(eq(members.showOnDirectory, true), eq(members.isPubliclyVisible, true), eq(members.profileVisibility, 'public'));
 
 type SharedCandidates = Awaited<ReturnType<typeof loadSharedCandidates>>;
 

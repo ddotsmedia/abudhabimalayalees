@@ -1,3 +1,4 @@
+import { publicMemberWhere } from '@/lib/member-privacy';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
@@ -8,6 +9,7 @@ import { UAE_EMIRATE_VALUES, SUPPLIER_TYPE_VALUES, BUSINESS_CATEGORY_VALUES } fr
 import { AMENITY_VALUES } from '@/lib/business-amenities';
 import { nowInUae, computeHoursStatus } from '@/lib/business-hours';
 import { parseBusinessSearchQuery } from '@/lib/ai/business-search-parser';
+import { enforceAiRateLimit } from '@/lib/ai-rate-limit';
 import { logSearchAnalytics } from '@/lib/search-analytics';
 
 // Advanced Business Directory Listing Page — task's own literal price
@@ -166,7 +168,7 @@ function ratingAtLeastCondition(dbClient: typeof db, threshold: number) {
     dbClient
       .select({ businessId: businessReviews.businessId })
       .from(businessReviews)
-      .where(eq(businessReviews.businessId, businesses.id))
+      .where(and(eq(businessReviews.businessId, businesses.id), eq(businessReviews.moderationStatus, 'approved')))
       .groupBy(businessReviews.businessId)
       .having(sql`avg(${businessReviews.rating}) >= ${threshold}`)
   );
@@ -674,7 +676,8 @@ export const searchRouter = createTRPCRouter({
   // keyword search unchanged.
   parseNaturalLanguageQuery: publicProcedure
     .input(z.object({ query: z.string().trim().min(1).max(300) }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      await enforceAiRateLimit('search-parse', ctx.clientIp ?? 'unknown');
       const parsed = await parseBusinessSearchQuery(input.query);
       if (!parsed) return null;
 
@@ -813,9 +816,7 @@ export const searchRouter = createTRPCRouter({
         .from(members)
         .where(
           and(
-            eq(members.showOnDirectory, true),
-            eq(members.isPubliclyVisible, true),
-            eq(members.profileVisibility, 'public'),
+            publicMemberWhere,
             or(ilike(members.name, term), ilike(members.occupation, term))!
           )
         )

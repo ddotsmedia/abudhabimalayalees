@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Download, Smartphone } from 'lucide-react';
 import { getServerCaller } from '@/lib/trpc/server';
 
-export const metadata: Metadata = { title: 'PWA Install Stats | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'PWA Install Stats | Abudhabi Malayalees' };
 
 // PWA & Rich Text Phase 3 admin stats — a genuine Server Component
 // reading `pwa_install_events` directly (same posture as the SEO Audit

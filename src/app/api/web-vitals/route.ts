@@ -1,3 +1,5 @@
+import { checkRateLimit } from '@/lib/rate-limit';
+import { getClientIp } from '@/lib/get-client-ip';
 import { db } from '@/server/db';
 import { webVitalsLog } from '@/server/db/schema';
 
@@ -25,12 +27,13 @@ const MAX_PATH_LENGTH = 500;
 // never surface as a real error to the reporting client (which can't
 // read the response anyway).
 export async function POST(req: Request) {
+  // Anyone can post here, so one visitor cannot fill the database.
+  if (!(await checkRateLimit(`beacon:vitals:${getClientIp(req.headers)}`, 120, 60 * 60).catch(() => ({ allowed: false }))).allowed) return new Response(null, { status: 204 });
   const metric = (await req.json().catch(() => null)) as WebVitalMetric | null;
-  if (!metric || typeof metric.value !== 'number' || !metric.name) {
+  if (!metric || typeof metric.value !== 'number' || typeof metric.name !== 'string' || !metric.name) {
     return new Response(null, { status: 204 });
   }
 
-  console.log(`[web-vitals] ${metric.name}=${metric.value.toFixed(2)} rating=${metric.rating ?? 'n/a'} id=${metric.id}`);
 
   try {
     await db.insert(webVitalsLog).values({

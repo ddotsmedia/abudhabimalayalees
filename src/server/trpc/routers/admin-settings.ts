@@ -45,6 +45,10 @@ export const adminSettingsRouter = createTRPCRouter({
       }
     }
 
+    if (def.type === 'select' && !def.options?.some((o) => o.value === input.value)) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: 'Invalid option.' });
+    }
+
     await setSetting(def.key, input.value, def.category, ctx.userId);
     return { success: true };
   }),

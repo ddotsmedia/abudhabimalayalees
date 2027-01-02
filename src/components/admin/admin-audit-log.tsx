@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { ScrollText, Monitor, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Pager } from '@/components/ui/pager';
+import { ScrollText, Monitor } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
@@ -66,7 +66,7 @@ export function AdminAuditLog() {
                 setPage(1);
               }}
             >
-              <SelectTrigger className="h-10 w-full rounded-lg bg-card sm:w-56">
+              <SelectTrigger aria-label="Any router" className="h-10 w-full rounded-lg bg-card sm:w-56">
                 <SelectValue placeholder="Any router" />
               </SelectTrigger>
               <SelectContent>
@@ -121,19 +121,8 @@ export function AdminAuditLog() {
                 </table>
               </div>
 
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-text-secondary">
-                  Page {data.page} of {totalPages} · {data.total} total
-                </p>
-                <div className="flex gap-2">
-                  <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                    <ChevronLeft className="size-3.5" />
-                  </Button>
-                  <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
-                    <ChevronRight className="size-3.5" />
-                  </Button>
-                </div>
-              </div>
+              <Pager page={page} totalPages={totalPages} onPage={setPage} />
+              <p className="text-center text-xs text-text-secondary">{data.total} total</p>
             </>
           )}
         </div>

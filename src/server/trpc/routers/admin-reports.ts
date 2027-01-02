@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { and, desc, eq, gte, inArray, lte, type Column, type SQL } from 'drizzle-orm';
 import { renderToBuffer } from '@react-pdf/renderer';
 import Papa from 'papaparse';
+import { neutralizeCsvFormula } from '@/lib/csv';
 import ExcelJS from 'exceljs';
 import { createTRPCRouter, adminProcedure } from '@/server/trpc/trpc';
 import { members, businesses, jobs, transactions, classifieds, user } from '@/server/db/schema';
@@ -156,7 +157,7 @@ export const adminReportsRouter = createTRPCRouter({
       const dateStamp = new Date().toISOString().slice(0, 10);
 
       if (input.format === 'csv') {
-        const csv = Papa.unparse({ fields: columns.map((c) => c.label), data: rows.map((r) => columns.map((c) => r[c.key] ?? '')) });
+        const csv = Papa.unparse({ fields: columns.map((c) => c.label), data: rows.map((r) => columns.map((c) => neutralizeCsvFormula(String(r[c.key] ?? '')))) });
         return { filename: `${input.reportType}-report-${dateStamp}.csv`, mimeType: 'text/csv', content: csv, encoding: 'utf8' as const };
       }
 

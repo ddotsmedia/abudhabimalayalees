@@ -21,7 +21,7 @@ export async function sendEmail({ to, subject, html }: { to: string; subject: st
     return;
   }
   await resend.emails.send({
-    from: 'Abu Dhabi Malayalees <no-reply@abudhabimalayalees.com>',
+    from: 'Abudhabi Malayalees <no-reply@abudhabimalayalees.com>',
     to,
     subject,
     html,

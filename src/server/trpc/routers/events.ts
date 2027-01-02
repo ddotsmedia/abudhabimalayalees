@@ -3,10 +3,15 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, gte, ilike, lt, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { events, user } from '@/server/db/schema';
+import { events, organisations } from '@/server/db/schema';
 import { eventCategoryEnum, eventTypeEnum, eventStatusEnum } from '@/server/db/schema/enums';
 import { uploadBuffer, guessImageExtension, deleteStoredFile } from '@/lib/storage';
 import { awardBadgesForUser } from '@/lib/badges/award-engine';
+import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
+
+// Member event submissions: per user, hourly (REGISTRATION-AUDIT FIX-PLAN 5).
+const CREATE_LIMIT = 5;
+const CREATE_WINDOW_SECONDS = 60 * 60;
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -98,16 +103,11 @@ export const eventsRouter = createTRPCRouter({
   getById: publicProcedure
     .input(z.object({ id: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
-      // SEO Phase 7.5 — left-joined onto `user` for a real
-      // `organizerName` (see schema.ts's own `buildEventSchema` comment
-      // on why this is the real event creator, not a fabricated stand-in
-      // for the site itself). Left join, not inner — defensive only;
-      // `organizerId` is `notNull` + cascade-on-delete, so a live
-      // event's referenced user row always exists in practice.
+      // The organiser is an approved organisation or nobody: members' names are never public.
       const [row] = await ctx.db
-        .select({ event: events, organizerName: user.name })
+        .select({ event: events, organizerName: organisations.name, organisationSlug: organisations.slug })
         .from(events)
-        .leftJoin(user, eq(user.id, events.organizerId))
+        .leftJoin(organisations, and(eq(organisations.id, events.organisationId), eq(organisations.status, 'approved')))
         .where(and(eq(events.id, input.id), eq(events.status, 'published')))
         .limit(1);
 
@@ -118,7 +118,7 @@ export const eventsRouter = createTRPCRouter({
         .set({ views: sql`${events.views} + 1` })
         .where(eq(events.id, input.id));
 
-      return { ...toDetail(row.event, !!ctx.session?.user), organizerName: row.organizerName ?? null };
+      return { ...toDetail(row.event, !!ctx.session?.user), organizerName: row.organizerName ?? null, organisationSlug: row.organisationSlug ?? null };
     }),
 
   // Any signed-in member can create, matching the legacy site's own access
@@ -147,15 +147,34 @@ export const eventsRouter = createTRPCRouter({
         priceAmount: z.number().min(0).optional(),
         priceCurrency: z.enum(['AED', 'USD', 'INR']).default('AED'),
         tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+        /** Post in the name of the member's own approved organisation. */
+        asOrganisation: z.boolean().default(false),
+      }).refine((d) => new Date(d.endDate).getTime() >= new Date(d.startDate).getTime(), {
+        message: 'End date must be on or after the start date.',
+        path: ['endDate'],
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const slug = `${input.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${randomUUID().slice(0, 8)}`;
+      const rateLimit = await checkRateLimit(`events:create:user:${ctx.userId}`, CREATE_LIMIT, CREATE_WINDOW_SECONDS);
+      if (!rateLimit.allowed) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: `You've submitted the maximum number of events for now. Please try again in about ${formatRetryAfter(rateLimit.retryAfterSeconds)}.`,
+        });
+      }
+
+      const [org] = input.asOrganisation
+        ? await ctx.db.select({ id: organisations.id }).from(organisations).where(and(eq(organisations.ownerId, ctx.userId), eq(organisations.status, 'approved'))).limit(1)
+        : [];
+      if (input.asOrganisation && !org) throw new TRPCError({ code: 'FORBIDDEN', message: 'Your organisation is not approved yet.' });
+
+      const slug =`${input.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${randomUUID().slice(0, 8)}`;
 
       const [created] = await ctx.db
         .insert(events)
         .values({
           organizerId: ctx.userId,
+          organisationId: org?.id ?? null,
           title: input.title,
           slug,
           description: input.description,

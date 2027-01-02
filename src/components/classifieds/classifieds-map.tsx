@@ -88,7 +88,7 @@ function ListingPreviewCard({ item, onClose }: { item: MapListing; onClose: () =
           </span>
         )}
         {price && <p className="text-sm font-medium text-gold-text">{price}</p>}
-        <Link href={`/classifieds/${item.id}`} className="mt-1 text-sm font-medium text-gold-text underline underline-offset-2">
+        <Link href={`/classifieds/${item.id}`} className="inline-flex min-h-11 items-center mt-1 text-sm font-medium text-gold-text underline underline-offset-2">
           View full listing
         </Link>
       </div>

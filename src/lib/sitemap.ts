@@ -1,6 +1,8 @@
-import { eq, and, gte, or, isNull } from 'drizzle-orm';
+import { publicMemberWhere } from '@/lib/member-privacy';
+import { eq, and, desc, gte, inArray, or, isNull } from 'drizzle-orm';
 import { db } from '@/server/db';
-import { businesses, products, productCategories, industries, classifieds, posts, jobs, members, events } from '@/server/db/schema';
+import { businesses, products, productCategories, classifieds, posts, jobs, members, events, infoArticles, communityQuestions } from '@/server/db/schema';
+import { getServerCaller } from '@/lib/trpc/server';
 
 // Business Directory Phase 13.2 — shared data-fetching for every
 // sitemap surface (the combined `/sitemap.xml`, the hand-rolled
@@ -27,7 +29,7 @@ export type SitemapCategoryEntry = { slug: string };
 export type SitemapIndustryEntry = { slug: string };
 export type SitemapProductEntry = { businessId: string; productId: string; updatedAt: Date };
 export type SitemapClassifiedEntry = { id: string; updatedAt: Date };
-export type SitemapNewsEntry = { slug: string; updatedAt: Date };
+export type SitemapNewsEntry = { slug: string; title: string; updatedAt: Date };
 // SEO Phase 7.6 — jobs has no image column at all (checked jobs.ts
 // directly before assuming one — the brief's own <image:image> ask
 // only applies "where there's a real field", and there isn't one
@@ -53,7 +55,7 @@ export async function getSitemapBusinesses(): Promise<SitemapBusinessEntry[]> {
     .select({ id: businesses.id, updatedAt: businesses.updatedAt, logoUrl: businesses.logoUrl, name: businesses.name })
     .from(businesses)
     .where(eq(businesses.status, 'published'));
-  return rows;
+  return rows.map((r) => ({ ...r, logoUrl: r.logoUrl && absolute(r.logoUrl) }));
 }
 
 // Every product category, all 3 levels — `/categories/[slug]` renders
@@ -65,18 +67,67 @@ export async function getSitemapBusinesses(): Promise<SitemapBusinessEntry[]> {
 // this phase or any prior one, so `createdAt` would never actually
 // reflect a modification — omitted rather than fabricated, same
 // posture as Business Directory Phase 11.1's "don't fake categories."
+/** Only categories with an active product in them or below them: most of the tree is empty, and empty pages hurt the whole site. */
 export async function getSitemapCategories(): Promise<SitemapCategoryEntry[]> {
-  const rows = await db.select({ slug: productCategories.slug }).from(productCategories);
-  return rows;
+  const [tree, used] = await Promise.all([
+    db.select({ id: productCategories.id, parentId: productCategories.parentId, slug: productCategories.slug }).from(productCategories),
+    db
+      .selectDistinct({ id: products.categoryId })
+      .from(products)
+      .innerJoin(businesses, eq(products.businessId, businesses.id))
+      .where(and(eq(products.isActive, true), eq(businesses.status, 'published'))),
+  ]);
+  return keepUsedBranches(tree, used.map((u) => u.id)).map((c) => ({ slug: c.slug }));
+}
+
+export function keepUsedBranches<T extends { id: string; parentId: string | null }>(tree: T[], usedIds: (string | null)[]): T[] {
+  const byId = new Map(tree.map((c) => [c.id, c]));
+  const keep = new Set<string>();
+  for (const start of usedIds) {
+    for (let c = start ? byId.get(start) : undefined; c && !keep.has(c.id); c = c.parentId ? byId.get(c.parentId) : undefined) keep.add(c.id);
+  }
+  return tree.filter((c) => keep.has(c.id));
+}
+
+export async function hasProducts(categoryIds: string[]): Promise<boolean> {
+  if (categoryIds.length === 0) return false;
+  const [row] = await db
+    .select({ id: products.id })
+    .from(products)
+    .innerJoin(businesses, eq(products.businessId, businesses.id))
+    .where(and(inArray(products.categoryId, categoryIds), eq(products.isActive, true), eq(businesses.status, 'published')))
+    .limit(1);
+  return !!row;
 }
 
 // Same reasoning as categories — `industries` also has only
 // `createdAt`, not `updatedAt` (see industries.ts), so `lastmod` is
 // omitted here too rather than fabricated.
 export async function getSitemapIndustries(): Promise<SitemapIndustryEntry[]> {
-  const rows = await db.select({ slug: industries.slug }).from(industries);
-  return rows;
+  const list = await (await getServerCaller()).pages.listIndustries();
+  return list.filter((i) => i.businessCount > 0).map((i) => ({ slug: i.slug }));
 }
+
+export async function getSitemapInfo() {
+  return db
+    .select({ slug: infoArticles.slug, category: infoArticles.category, title: infoArticles.title, updatedAt: infoArticles.updatedAt })
+    .from(infoArticles)
+    .where(eq(infoArticles.status, 'published'))
+    .orderBy(desc(infoArticles.publishedAt));
+}
+
+/** Questions the community asked and an admin approved. */
+export async function getSitemapQuestions() {
+  return db.select({ slug: communityQuestions.slug, title: communityQuestions.title, at: communityQuestions.createdAt }).from(communityQuestions).where(eq(communityQuestions.status, 'approved')).orderBy(desc(communityQuestions.createdAt)).limit(5000);
+}
+
+/** Fixed public pages, for both sitemaps. */
+export const SITEMAP_PAGES = [
+  '/adm-group-registration', '/adm-llh-privilege-card', '/jobs', '/business-directory', '/healthcare', '/events', '/community', '/classifieds', '/news', '/info', '/norka', '/travel', '/ask', '/notices', '/associations', '/register-organisation', '/partners', '/rooms',
+  '/gallery', '/membership', '/about', '/contact', '/suggestions', '/privacy', '/terms',
+] as const;
+
+const absolute = (url: string) => (/^https?:/i.test(url) ? url : `${getSiteUrl()}${url.startsWith('/') ? '' : '/'}${url}`);
 
 // Every publicly-viewable product: `isActive` on the product itself
 // AND its parent business is `status: 'published'` — a product can't
@@ -120,9 +171,10 @@ export async function getSitemapClassifieds(): Promise<SitemapClassifiedEntry[]>
 // publish bumps `updatedAt` but not `publishedAt`).
 export async function getSitemapNews(): Promise<SitemapNewsEntry[]> {
   const rows = await db
-    .select({ slug: posts.slug, updatedAt: posts.updatedAt })
+    .select({ slug: posts.slug, title: posts.title, updatedAt: posts.updatedAt })
     .from(posts)
-    .where(eq(posts.status, 'published'));
+    .where(eq(posts.status, 'published'))
+    .orderBy(desc(posts.publishedAt));
   return rows;
 }
 
@@ -163,7 +215,7 @@ export async function getSitemapMembers(): Promise<SitemapMemberEntry[]> {
   const rows = await db
     .select({ id: members.id, profileHandle: members.profileHandle, updatedAt: members.updatedAt, photo: members.photo, name: members.name })
     .from(members)
-    .where(and(eq(members.showOnDirectory, true), eq(members.isPubliclyVisible, true), eq(members.profileVisibility, 'public')));
+    .where(publicMemberWhere);
   return rows;
 }
 
@@ -189,7 +241,7 @@ export async function getSitemapEvents(): Promise<SitemapEventEntry[]> {
     .select({ id: events.id, updatedAt: events.updatedAt, featuredImage: events.featuredImage, title: events.title })
     .from(events)
     .where(eq(events.status, 'published'));
-  return rows;
+  return rows.map((r) => ({ ...r, featuredImage: r.featuredImage && absolute(r.featuredImage) }));
 }
 
 // --- Hand-rolled XML building, shared by `/sitemap_index.xml` and its

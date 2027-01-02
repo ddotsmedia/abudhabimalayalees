@@ -8,7 +8,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { getServerCaller } from '@/lib/trpc/server';
 
-export const metadata: Metadata = { title: 'Case Studies | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Case Studies | Abudhabi Malayalees' };
 
 // Business Directory Phase 1.4 task 3 — public, published-only list.
 export default async function CaseStudiesPage({ params }: { params: Promise<{ id: string }> }) {
@@ -28,7 +28,7 @@ export default async function CaseStudiesPage({ params }: { params: Promise<{ id
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">
-          <Link href={`/business-directory/${id}`} className="text-sm text-gold hover:underline">
+          <Link href={`/business-directory/${id}`} className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
             &larr; Back to {business.name}
           </Link>
           <h1 className="mt-4 font-heading text-2xl font-semibold text-foreground sm:text-3xl">Case Studies</h1>

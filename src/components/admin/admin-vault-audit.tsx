@@ -1,6 +1,8 @@
 'use client';
 
+import { showDate, showDateTime } from '@/lib/show-date';
 import { useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import { ShieldCheck, FileText } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
@@ -64,8 +66,8 @@ export function AdminVaultAudit() {
                     {item.ownerLabel} <span className="text-text-secondary">({item.ownerKind})</span>
                   </p>
                   <p className="truncate text-sm text-text-secondary">
-                    {DOCUMENT_TYPE_LABELS[item.documentType]} · Uploaded {new Date(item.uploadedAt).toLocaleDateString()}
-                    {item.expiresAt && ` · Expires ${new Date(item.expiresAt).toLocaleDateString()}`}
+                    {DOCUMENT_TYPE_LABELS[item.documentType]} · Uploaded {showDate(new Date(item.uploadedAt))}
+                    {item.expiresAt && ` · Expires ${showDate(new Date(item.expiresAt))}`}
                     {' · '}
                     {item.accessLog.length} access{item.accessLog.length === 1 ? '' : 'es'}
                   </p>
@@ -80,19 +82,7 @@ export function AdminVaultAudit() {
         </div>
       )}
 
-      {data && data.totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-3">
-          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-            Previous
-          </Button>
-          <span className="text-sm text-text-secondary">
-            Page {data.page} of {data.totalPages}
-          </span>
-          <Button variant="outline" disabled={page >= data.totalPages} onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}>
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} />}
 
       <Dialog open={!!viewingLog} onOpenChange={(open) => !open && setViewingLog(null)}>
         {viewingLog && (
@@ -106,7 +96,7 @@ export function AdminVaultAudit() {
                   <li key={i} className="rounded-lg border border-border p-3 text-sm">
                     <p className="font-medium text-foreground">{entry.userLabel}</p>
                     <p className="text-text-secondary">
-                      {entry.action} · {new Date(entry.accessedAt).toLocaleString()} · {entry.ip}
+                      {entry.action} · {showDateTime(new Date(entry.accessedAt))} · {entry.ip}
                     </p>
                   </li>
                 ))}

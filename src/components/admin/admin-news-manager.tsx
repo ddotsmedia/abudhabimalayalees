@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, type FormEvent } from 'react';
+import { Pager } from '@/components/ui/pager';
 import { Pencil, Trash2, Newspaper, Upload } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Input } from '@/components/ui/input';
@@ -166,7 +167,7 @@ export function AdminNewsManager() {
           <div className="flex flex-col gap-1.5">
             <Label>Category</Label>
             <Select value={category} onValueChange={(v) => v && setCategory(v as typeof category)}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger aria-label="Category" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -181,7 +182,7 @@ export function AdminNewsManager() {
           <div className="flex flex-col gap-1.5">
             <Label>Status</Label>
             <Select value={status} onValueChange={(v) => v && setStatus(v as typeof status)}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger aria-label="Status" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -211,7 +212,7 @@ export function AdminNewsManager() {
         <Button
           type="submit"
           disabled={createPost.isPending}
-          className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
+          className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
         >
           <Upload className="size-4" />
           {createPost.isPending ? 'Saving...' : status === 'published' ? 'Publish post' : 'Save draft'}
@@ -266,19 +267,7 @@ export function AdminNewsManager() {
         </div>
       )}
 
-      {data && data.totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-3">
-          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-            Previous
-          </Button>
-          <span className="text-sm text-text-secondary">
-            Page {data.page} of {data.totalPages}
-          </span>
-          <Button variant="outline" disabled={page >= data.totalPages} onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}>
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} />}
 
       <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
         {editing && (
@@ -330,7 +319,7 @@ export function AdminNewsManager() {
                 <div className="flex flex-col gap-1.5">
                   <Label>Category</Label>
                   <Select value={editing.category} onValueChange={(v) => v && setEditing({ ...editing, category: v as NewsRow['category'] })}>
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Category" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -345,7 +334,7 @@ export function AdminNewsManager() {
                 <div className="flex flex-col gap-1.5">
                   <Label>Status</Label>
                   <Select value={editing.status} onValueChange={(v) => v && setEditing({ ...editing, status: v as NewsRow['status'] })}>
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Status" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -361,7 +350,7 @@ export function AdminNewsManager() {
 
               {updatePost.error && <p className="text-sm text-error">{updatePost.error.message}</p>}
 
-              <Button type="submit" disabled={updatePost.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={updatePost.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {updatePost.isPending ? 'Saving...' : 'Save changes'}
               </Button>
             </form>

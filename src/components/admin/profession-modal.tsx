@@ -118,7 +118,7 @@ export function ProfessionModal({
           <div className="flex flex-col gap-1.5">
             <Label>Category</Label>
             <Select value={value.category} onValueChange={(v) => v && setValue((val) => ({ ...val, category: v as ProfessionCategory }))}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger aria-label="Category" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -170,7 +170,7 @@ export function ProfessionModal({
 
           {error && <p className="text-sm text-error">{error}</p>}
 
-          <Button type="submit" disabled={isSubmitting} className="bg-gold text-foreground hover:bg-gold/85">
+          <Button type="submit" disabled={isSubmitting} className="bg-gold text-gold-foreground hover:bg-gold/85">
             {isSubmitting ? 'Saving...' : initialValue ? 'Save changes' : 'Add profession'}
           </Button>
         </form>

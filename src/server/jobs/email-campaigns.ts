@@ -65,8 +65,8 @@ export async function sendWelcomeEmail(userId: string): Promise<{ sent: boolean 
   const completeProfileUrl = `${appUrl()}/complete-profile`;
   const { subject, html } = await resolveTemplate(
     'welcome',
-    `Welcome to Abu Dhabi Malayalees, ${u.name}!`,
-    `<p>Hi {{name}},</p><p>Welcome to the Abu Dhabi Malayalees community! Let's get your profile set up so other members can find and connect with you.</p><p><a href="{{url}}">Complete your profile &rarr;</a></p>`,
+    `Welcome to Abudhabi Malayalees, ${u.name}!`,
+    `<p>Hi {{name}},</p><p>Welcome to the Abudhabi Malayalees community! Let's get your profile set up so other members can find and connect with you.</p><p><a href="{{url}}">Complete your profile &rarr;</a></p>`,
     { name: u.name, url: completeProfileUrl }
   );
   await sendEmail({ to: u.email, subject, html: `${html}${unsubscribeFooter(userId)}` });
@@ -107,7 +107,7 @@ export async function sendIncompleteProfileReminder(userId: string): Promise<{ s
   const { subject, html } = await resolveTemplate(
     'profile_incomplete',
     `Your profile is ${score}% complete — finish it to get discovered`,
-    `<p>Hi {{name}},</p><p>Your Abu Dhabi Malayalees profile is only {{score}}% complete. Members with a complete profile get discovered more often in the directory.</p><p><a href="{{url}}">Finish your profile &rarr;</a></p>`,
+    `<p>Hi {{name}},</p><p>Your Abudhabi Malayalees profile is only {{score}}% complete. Members with a complete profile get discovered more often in the directory.</p><p><a href="{{url}}">Finish your profile &rarr;</a></p>`,
     { name: u.name, url: completeProfileUrl, score: String(score) }
   );
   await sendEmail({ to: u.email, subject, html: `${html}${unsubscribeFooter(userId)}` });
@@ -144,7 +144,7 @@ export async function sendProfileStrengthMilestoneEmail(userId: string, mileston
   await sendEmail({
     to: u.email,
     subject: `Your profile is ${milestone}% complete!`,
-    html: `<p>Hi ${u.name},</p><p>Nice work — your Abu Dhabi Malayalees profile just reached ${score}% strength. A more complete profile gets discovered more often by other members and businesses.</p><p><a href="${profileUrl}">Keep going &rarr;</a></p>${unsubscribeFooter(userId)}`,
+    html: `<p>Hi ${u.name},</p><p>Nice work — your Abudhabi Malayalees profile just reached ${score}% strength. A more complete profile gets discovered more often by other members and businesses.</p><p><a href="${profileUrl}">Keep going &rarr;</a></p>${unsubscribeFooter(userId)}`,
   });
   await logSend(userId, campaignType);
   return { sent: true };

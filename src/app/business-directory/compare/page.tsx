@@ -7,7 +7,7 @@ import { getServerCaller } from '@/lib/trpc/server';
 import { BusinessComparisonView, type ComparisonBusiness } from '@/components/business-directory/business-comparison-view';
 import { ComparisonPdfButton } from '@/components/business-directory/comparison-pdf-button';
 
-export const metadata: Metadata = { title: 'Compare Businesses | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Compare Businesses | Abudhabi Malayalees' };
 
 // Business Directory Phase 13.1 task 2 -- "reads the `businesses` query
 // param (comma-separated UUIDs, expects 2-3), calls
@@ -47,7 +47,7 @@ export default async function CompareBusinessesPage({
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
-          <Link href="/business-directory" className="text-sm text-gold hover:underline">
+          <Link href="/business-directory" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
             &larr; Back to business directory
           </Link>
           <div className="mt-4 flex flex-wrap items-start justify-between gap-3">

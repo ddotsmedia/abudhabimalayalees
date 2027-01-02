@@ -7,7 +7,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CitationTrackerManager } from '@/components/business-directory/citation-tracker-manager';
 
-export const metadata: Metadata = { title: 'Citation Tracker | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Citation Tracker | Abudhabi Malayalees' };
 
 // SEO Phase 7.7 — same real Server Component session check as every
 // other /business-settings/* page (see business-settings/verification/
@@ -29,7 +29,7 @@ export default async function BusinessCitationsSettingsPage() {
               Track your business&apos;s listings on Google Maps, Apple Maps, Yandex Maps, Waze, and major social/review
               directories — consistent citations across the web are a real local-SEO ranking signal.
             </p>
-            <Link href="/business-settings" className="mt-1 inline-block text-sm text-gold hover:underline">
+            <Link href="/business-settings" className="inline-flex min-h-11 items-center mt-1 text-sm text-gold hover:underline">
               Back to business settings &rarr;
             </Link>
           </div>

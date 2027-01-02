@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, index } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, timestamp, index, varchar } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { businesses } from './businesses';
 
@@ -35,6 +35,8 @@ export const businessQa = pgTable(
     answerText: text('answer_text'),
     answeredByUserId: text('answered_by_user_id').references(() => user.id, { onDelete: 'set null' }),
     answeredAt: timestamp('answered_at'),
+    // 'pending' | 'approved' | 'rejected'. An answered question is public only when an admin approved it.
+    status: varchar('status', { length: 10 }).notNull().default('pending'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   (table) => [

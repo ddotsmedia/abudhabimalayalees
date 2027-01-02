@@ -1,5 +1,15 @@
 import { createTRPCRouter, createCallerFactory } from '@/server/trpc/trpc';
 import { authRouter } from '@/server/trpc/routers/auth';
+import { partnersRouter } from '@/server/trpc/routers/partners';
+import { privilegeCardsRouter } from '@/server/trpc/routers/privilege-cards';
+import { organisationsRouter } from '@/server/trpc/routers/organisations';
+import { askRouter } from '@/server/trpc/routers/ask';
+import { networkRouter } from '@/server/trpc/routers/network';
+import { suggestionsRouter } from '@/server/trpc/routers/suggestions';
+import { noticesRouter } from '@/server/trpc/routers/notices';
+import { approvalsRouter } from '@/server/trpc/routers/approvals';
+import { registrationsAdminRouter } from '@/server/trpc/routers/registrations-admin';
+import { offersRouter } from '@/server/trpc/routers/offers';
 import { healthRouter } from '@/server/trpc/routers/health';
 import { membersRouter } from '@/server/trpc/routers/members';
 import { businessesRouter } from '@/server/trpc/routers/businesses';
@@ -31,10 +41,12 @@ import { feedRouter } from '@/server/trpc/routers/feed';
 import { verificationRouter } from '@/server/trpc/routers/verification';
 import { refereeRouter } from '@/server/trpc/routers/reference';
 import { notificationRouter } from '@/server/trpc/routers/notification';
+import { adminDashboardRouter } from '@/server/trpc/routers/admin-dashboard';
 import { adminAnalyticsRouter } from '@/server/trpc/routers/admin-analytics';
 import { adminAuditRouter } from '@/server/trpc/routers/admin-audit';
 import { adminNewsletterRouter } from '@/server/trpc/routers/admin-newsletter';
 import { adminReportsRouter } from '@/server/trpc/routers/admin-reports';
+import { adminExportsRouter } from '@/server/trpc/routers/admin-exports';
 import { adminSettingsRouter } from '@/server/trpc/routers/admin-settings';
 import { professionsRouter } from '@/server/trpc/routers/professions';
 import { seoRouter } from '@/server/trpc/routers/seo';
@@ -45,7 +57,7 @@ import { bookmarksRouter } from '@/server/trpc/routers/bookmarks';
 import { adminBusinessBadgesRouter } from '@/server/trpc/routers/admin-business-badges';
 import { businessToursRouter } from '@/server/trpc/routers/business-tours';
 import { businessAnalyticsRouter } from '@/server/trpc/routers/business-analytics';
-import { recommendationsRouter } from '@/server/trpc/routers/recommendations';
+import { infoRouter } from '@/server/trpc/routers/info';
 
 export const appRouter = createTRPCRouter({
   wishlist: wishlistRouter,
@@ -59,6 +71,16 @@ export const appRouter = createTRPCRouter({
   events: eventsRouter,
   llhRegistrations: llhRegistrationsRouter,
   classifieds: classifiedsRouter,
+  offers: offersRouter,
+  approvals: approvalsRouter,
+  ask: askRouter,
+  network: networkRouter,
+  notices: noticesRouter,
+  suggestions: suggestionsRouter,
+  partners: partnersRouter,
+  privilegeCards: privilegeCardsRouter,
+  organisations: organisationsRouter,
+  registrationsAdmin: registrationsAdminRouter,
   news: newsRouter,
   admGroupRegistrations: admGroupRegistrationsRouter,
   profile: profileRouter,
@@ -80,10 +102,12 @@ export const appRouter = createTRPCRouter({
   verification: verificationRouter,
   referee: refereeRouter,
   notification: notificationRouter,
+  adminDashboard: adminDashboardRouter,
   adminAnalytics: adminAnalyticsRouter,
   adminAudit: adminAuditRouter,
   adminNewsletter: adminNewsletterRouter,
   adminReports: adminReportsRouter,
+  adminExports: adminExportsRouter,
   adminSettings: adminSettingsRouter,
   professions: professionsRouter,
   seo: seoRouter,
@@ -94,7 +118,7 @@ export const appRouter = createTRPCRouter({
   adminBusinessBadges: adminBusinessBadgesRouter,
   businessTours: businessToursRouter,
   businessAnalytics: businessAnalyticsRouter,
-  recommendations: recommendationsRouter,
+  info: infoRouter,
 });
 
 export type AppRouter = typeof appRouter;

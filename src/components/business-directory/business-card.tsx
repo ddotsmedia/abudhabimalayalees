@@ -22,6 +22,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
+import WishlistButton from '@/components/business/wishlist';
 import { ReviewBadgeIcons } from '@/components/business-directory/review-badges';
 import { CredentialsBadgesCompact, type PartialCredentialsSummaryData } from '@/components/business-directory/credentials-badges';
 import type { ReviewBadge } from '@/server/db/schema/businesses';
@@ -127,10 +128,11 @@ function BusinessCardImpl({ business, featuredRibbon, index }: { business: Busin
       style={style}
       className="relative overflow-hidden rounded-lg shadow-sm ring-border transition-transform animate-in fade-in slide-in-from-bottom-2 fill-mode-backwards duration-300 hover:-translate-y-0.5 hover:shadow-md">
       {featuredRibbon && (
-        <span className="absolute top-0 left-0 z-10 rounded-br-lg bg-gold px-2 py-0.5 text-[10px] font-semibold tracking-wide text-foreground uppercase">
+        <span className="absolute top-0 left-0 z-10 rounded-br-lg bg-gold px-2 py-0.5 text-[10px] font-semibold tracking-wide text-gold-foreground uppercase">
           Featured
         </span>
       )}
+      <WishlistButton id={business.id} name={business.name} variant="overlay" />
       <Link href={`/business-directory/${business.id}`}>
         <CardContent className="flex flex-col items-center gap-3 py-6 text-center">
           <div className="relative">
@@ -144,7 +146,7 @@ function BusinessCardImpl({ business, featuredRibbon, index }: { business: Busin
               )}
             </div>
             {business.isFeatured && (
-              <span className="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full bg-gold text-foreground">
+              <span className="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full bg-gold text-gold-foreground">
                 <Star className="size-3" fill="currentColor" strokeWidth={0} />
               </span>
             )}
