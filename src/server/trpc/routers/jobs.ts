@@ -21,6 +21,8 @@ import { httpUrlSchema } from '@/lib/http-url';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
 import { normalizeUaeMobile } from '@/lib/uae-phone';
 import { sendNotification } from '@/lib/notifications';
+import { enforceAiRateLimit } from '@/lib/ai-rate-limit';
+import { extractJob } from '@/lib/ai/job-extractor';
 
 const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
@@ -169,6 +171,15 @@ export const jobsRouter = createTRPCRouter({
         companyBusinessLogoUrl: matchedBusiness?.logoUrl ?? null,
       };
     }),
+
+  // Reads a pasted job message with AI. `job` is null when AI is off or fails; the page then uses its own rules.
+  readMessage: protectedProcedure.input(z.object({ message: z.string().trim().min(10).max(5000) })).mutation(async ({ ctx, input }) => {
+    await enforceAiRateLimit('job-fill', ctx.userId);
+    // The free plan is shared by everyone, so one person gets a few reads a day.
+    const day = await checkRateLimit(`ai:job-fill:day:${ctx.userId}`, 5, 24 * 60 * 60);
+    if (!day.allowed) return { job: null };
+    return { job: await extractJob(input.message) };
+  }),
 
   create: protectedProcedure
     .input(

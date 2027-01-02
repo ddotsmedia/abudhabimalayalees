@@ -23,20 +23,26 @@ export const JOB_TEMPLATES: JobTemplate[] = [
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const list = (heading: string, items: string[]) => (items.length ? `<h3>${heading}</h3><ul>${items.map((i) => `<li>${escapeHtml(i)}</li>`).join('')}</ul>` : '');
 
+/** Description HTML from plain parts. Everything is escaped. */
+export function jobHtml(f: { intro: string; duties: string[]; needs: string[]; offers: string[]; hours: string }): string {
+  return [
+    f.intro ? `<p>${escapeHtml(f.intro)}</p>` : '',
+    list('What you will do', f.duties),
+    list('What you need', f.needs),
+    list('What is offered', f.offers),
+    f.hours ? `<p>Working hours: ${escapeHtml(f.hours)}</p>` : '',
+    '<p>Please apply with your experience and the date you can join.</p>',
+  ].join('');
+}
+
 /** A starting description built only from what the poster chose. */
 export function writeDescription(f: { title: string; company: string; area: string; hours: string; benefits: string[]; skills: string }): string {
   const title = f.title.trim() || 'team member';
   const template = JOB_TEMPLATES.find((x) => x.title.toLowerCase() === title.toLowerCase());
   const needs = template?.needs ?? f.skills.split(',').map((s) => s.trim()).filter(Boolean);
   const where = f.area && f.area !== 'Other' ? f.area : 'Abu Dhabi';
-  return [
-    `<p>${escapeHtml(f.company.trim() || 'We')} ${f.company.trim() ? 'is' : 'are'} looking for a ${escapeHtml(title)} in ${escapeHtml(where)}.</p>`,
-    list('What you will do', template?.duties ?? []),
-    list('What you need', needs),
-    list('What is offered', f.benefits),
-    f.hours.trim() ? `<p>Working hours: ${escapeHtml(f.hours.trim())}</p>` : '',
-    '<p>Please apply with your experience and the date you can join.</p>',
-  ].join('');
+  const intro = `${f.company.trim() || 'We'} ${f.company.trim() ? 'is' : 'are'} looking for a ${title} in ${where}.`;
+  return jobHtml({ intro, duties: template?.duties ?? [], needs, offers: f.benefits, hours: f.hours.trim() });
 }
 
 export type ParsedJob = {
@@ -52,6 +58,9 @@ const BENEFIT_WORDS: [JobBenefit, RegExp][] = [
   ['Food', /\b(food|meals?) (provided|allowance|available)\b|\bfree food\b/i], ['Medical insurance', /\binsurance\b/i], ['Overtime pay', /\b(over ?time|OT)\b/],
 ];
 
+/** Numbers and addresses are kept out of public text and are never sent to the AI service. */
+export const withoutContacts = (s: string) => s.replace(PHONE, ' ').replace(EMAIL, ' ');
+
 const tidy = (s: string) => s.replace(/[*_~]/g, '').replace(/^[^\p{L}\p{N}]+/u, '').replace(/[^\p{L}\p{N})]+$/u, '').trim();
 
 /** Reads a pasted WhatsApp job message. Anything unsure is left blank for the poster. */
@@ -66,7 +75,7 @@ export function parseJobMessage(message: string): ParsedJob {
 
   const company = tidy(labelled('company|company name|employer') || (lines.find((l) => l.length <= 80 && /\b(LLC|L\.L\.C|Trading|Establishment|Est\.|Company|Group|Clinic|Restaurant|Contracting)\b/i.test(l) && l !== title) ?? '')).slice(0, 200);
 
-  const plain = text.replace(PHONE, ' ').replace(EMAIL, ' ');
+  const plain = withoutContacts(text);
   const money = plain.match(/(?:salary|aed|dhs?)\D{0,12}?(\d{1,2},?\d{3})(?:\s*(?:-|–|to)\s*(?:aed\s*)?(\d{1,2},?\d{3}))?/i) ?? plain.match(/(\d{1,2},?\d{3})(?:\s*(?:-|–|to)\s*(\d{1,2},?\d{3}))?\s*(?:aed|dhs?|dirhams?)\b/i);
   const num = (v?: string) => (v ? v.replace(/,/g, '') : '');
 
