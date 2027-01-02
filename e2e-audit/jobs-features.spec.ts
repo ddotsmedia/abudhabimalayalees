@@ -108,3 +108,36 @@ test('post with WhatsApp number, filter, apply with profile, report, mark filled
   await anon.goto(`/jobs?search=${tag}`);
   await expect(anon.getByRole('heading', { name: `Accountant ${tag}` })).toHaveCount(0);
 });
+
+test('quick start: paste a message, ready-made job, draft', async ({ browser }) => {
+  test.setTimeout(240_000);
+  await flushRateLimits();
+  const api = await pwRequest.newContext();
+  const poster = await createUser(api, 'quickposter');
+  const page = await (await loginContext(browser, poster, { width: 360, height: 740 })).newPage();
+  await page.goto('/jobs/new');
+  const box = page.getByLabel('Paste your WhatsApp job message');
+  await expect(async () => {
+    await box.fill('Driver required\nCompany: Al Noor Trading LLC\nLocation: Mussafah\nSalary AED 2500 - 3000\nVisa, accommodation\nPay visa fee\nCall 050 123 4567');
+    await page.getByRole('button', { name: 'Fill the form for me' }).click();
+    await expect(page.getByLabel('Job title')).toHaveValue('Driver', { timeout: 2000 });
+  }).toPass({ timeout: 90_000 });
+  await expect(page.getByLabel('Company')).toHaveValue('Al Noor Trading LLC');
+  await expect(page.getByLabel('WhatsApp / mobile number')).toHaveValue('+971501234567');
+  await expect(page.getByLabel('Job description')).not.toContainText('4567');
+  await expect(page.getByRole('alert').filter({ hasText: 'mentions a fee' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Nurse', exact: true }).click();
+  await expect(page.getByLabel('Job description')).toContainText('Department of Health');
+  await expect(page.getByRole('group', { name: 'Advert check' })).toBeVisible();
+  expect(await unlabeledControls(page)).toEqual([]);
+  expect(await hasHorizontalOverflow(page)).toBe(false);
+  await page.screenshot({ path: '/tmp/shots/job-helpers-phone.png', fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.screenshot({ path: '/tmp/shots/job-helpers-desktop.png', fullPage: true });
+
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Open draft' }).click();
+  await expect(page.getByLabel('Job title')).toHaveValue('Staff Nurse');
+});

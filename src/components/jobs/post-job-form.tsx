@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { trpc } from '@/lib/trpc/client';
 import { Label } from '@/components/ui/label';
@@ -10,6 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { RichTextEditor } from '@/components/editor/rich-text-editor';
 import { htmlToPlainText } from '@/lib/sanitize-html';
 import { normalizeUaeMobile } from '@/lib/uae-phone';
+import { advertTips, scamWarnings, writeDescription, JOB_BENEFITS, JOB_TEMPLATES, parseJobMessage } from '@/lib/job-helpers';
 import { NETWORK_AREAS, NETWORK_INDUSTRIES } from '@/lib/network-options';
 import {
   Select,
@@ -36,7 +37,12 @@ const APPLY_METHOD_LABELS: Record<string, string> = {
   external_url: 'External URL',
 };
 
+const DRAFT_KEY = 'adm-job-draft';
+const CHIP = 'min-h-11 rounded-full border border-input px-4 text-sm font-medium hover:bg-muted';
 const SELECT = 'min-h-11 w-full rounded-lg border border-input bg-transparent px-3 text-sm';
+
+/** An older job saved as plain text, made safe for the editor. */
+const writePlain = (text: string) => `<p>${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>`;
 
 export function PostJobForm() {
   const router = useRouter();
@@ -64,6 +70,91 @@ export function PostJobForm() {
   const [applyEmail, setApplyEmail] = useState('');
   const [applyUrl, setApplyUrl] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
+
+  const [message, setMessage] = useState('');
+  const [note, setNote] = useState('');
+  const [benefits, setBenefits] = useState<string[]>([]);
+  const [hours, setHours] = useState('');
+  const [before, setBefore] = useState<string | null>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const oldJobs = trpc.jobs.myListings.useQuery(undefined, { retry: false }).data ?? [];
+
+  // The draft stays on this device only.
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- browser storage is only readable after mounting
+      setDraft(localStorage.getItem(DRAFT_KEY));
+    } catch {}
+  }, []);
+
+  const values = { title, company, area, employmentType, remoteType, industry, experienceLevel, skillsInput, descriptionHtml, salaryMin, salaryMax, salaryVisible, applyMethod, applyPhone, applyEmail, applyUrl, hours, benefits };
+
+  /** Puts saved or pasted values into the form. Only the values given are changed. */
+  const fill = (v: Partial<typeof values>) => {
+    const set = <T,>(value: T | undefined, setter: (x: T) => void) => { if (value !== undefined) setter(value); };
+    set(v.title, setTitle); set(v.company, setCompany); set(v.area, setArea); set(v.employmentType, setEmploymentType);
+    set(v.remoteType, setRemoteType); set(v.industry, setIndustry); set(v.experienceLevel, setExperienceLevel);
+    set(v.skillsInput, setSkillsInput); set(v.descriptionHtml, setDescriptionHtml); set(v.salaryMin, setSalaryMin);
+    set(v.salaryMax, setSalaryMax); set(v.salaryVisible, setSalaryVisible); set(v.applyMethod, setApplyMethod);
+    set(v.applyPhone, setApplyPhone); set(v.applyEmail, setApplyEmail); set(v.applyUrl, setApplyUrl);
+    set(v.hours, setHours); set(v.benefits, setBenefits);
+    setPreview(false);
+    setFormError(null);
+  };
+
+  const fromMessage = () => {
+    if (!message.trim()) return setNote('Paste the job message first.');
+    const j = parseJobMessage(message);
+    fill({
+      title: j.title || undefined, company: j.company || undefined, area: j.area || undefined,
+      employmentType: j.employmentType, descriptionHtml: j.descriptionHtml || undefined,
+      salaryMin: j.salaryMin || undefined, salaryMax: j.salaryMax || undefined, salaryVisible: j.salaryMin ? true : undefined,
+      applyMethod: j.phone ? 'phone' : j.email ? 'email' : undefined, applyPhone: j.phone || undefined, applyEmail: j.email || undefined,
+      benefits: j.benefits,
+    });
+    setNote('Form filled. Please check every field before sending.');
+  };
+
+  const fromTemplate = (label: string) => {
+    const j = JOB_TEMPLATES.find((x) => x.label === label)!;
+    const descriptionHtml = writeDescription({ title: j.title, company, area, hours, benefits, skills: j.skills });
+    fill({ title: j.title, industry: j.industry, skillsInput: j.skills, descriptionHtml });
+    setNote(`${j.label} job filled in. Change anything that is not right.`);
+  };
+
+  const fromOldJob = (id: string) => {
+    const j = oldJobs.find((x) => x.id === id);
+    if (!j) return;
+    fill({
+      title: j.title, company: j.company, area: j.area ?? 'Abu Dhabi', employmentType: j.employmentType, remoteType: j.remoteType,
+      industry: j.industry ?? '', experienceLevel: j.experienceLevel ?? 'any', skillsInput: (j.skills ?? []).join(', '),
+      descriptionHtml: j.descriptionHtml || writePlain(j.description), salaryMin: j.salaryMin?.toString() ?? '', salaryMax: j.salaryMax?.toString() ?? '',
+      salaryVisible: j.salaryVisible, applyMethod: j.applyMethod, applyPhone: j.applyPhone ?? '', applyEmail: j.applyEmail ?? '', applyUrl: j.applyUrl ?? '',
+    });
+    setNote('Old job copied. Check the details and the last date.');
+  };
+
+  const saveDraft = () => {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(values));
+      setNote('Draft saved on this device.');
+    } catch {
+      setNote('This browser could not save the draft.');
+    }
+  };
+  const dropDraft = () => {
+    try { localStorage.removeItem(DRAFT_KEY); } catch {}
+    setDraft(null);
+  };
+  const useDraft = () => {
+    try { fill(JSON.parse(draft!) as Partial<typeof values>); } catch {}
+    setDraft(null);
+    setNote('Draft opened.');
+  };
+
+  const filled = title.trim().length > 1 && description.trim().length >= 20;
+  const tips = advertTips({ title, description, salaryShown: salaryVisible && !!(salaryMin || salaryMax), area });
+  const warnings = scamWarnings(`${title}\n${description}`);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -117,6 +208,7 @@ export function PostJobForm() {
         // Open until the end of that day in the UAE.
         expiresAt: expiresAt ? new Date(`${expiresAt}T23:59:59+04:00`).toISOString() : undefined,
       });
+      dropDraft();
       router.push(`/jobs/${result.id}`);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not post the job. Check your inputs.');
@@ -125,6 +217,35 @@ export function PostJobForm() {
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
+      {draft && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted p-3 text-sm">
+          <span className="mr-auto font-medium">You have a saved draft.</span>
+          <button type="button" className={CHIP} onClick={useDraft}>Open draft</button>
+          <button type="button" className={CHIP} onClick={dropDraft}>Delete draft</button>
+        </div>
+      )}
+
+      <section aria-label="Quick start" className="flex flex-col gap-3 rounded-xl border border-border bg-muted/50 p-4">
+        <h2 className="font-semibold">Quick start</h2>
+        <Label htmlFor="message">Paste your WhatsApp job message</Label>
+        <textarea id="message" rows={4} value={message} onChange={(e) => setMessage(e.target.value)} className="w-full rounded-lg border border-input bg-background p-3 text-sm" />
+        <Button type="button" variant="outline" onClick={fromMessage} className="min-h-11 sm:self-start">Fill the form for me</Button>
+        <p className="text-sm font-medium">Or choose a ready-made job</p>
+        <div className="flex flex-wrap gap-2">
+          {JOB_TEMPLATES.map((j) => <button key={j.label} type="button" className={`${CHIP} bg-background`} onClick={() => fromTemplate(j.label)}>{j.label}</button>)}
+        </div>
+        {oldJobs.length > 0 && (
+          <>
+            <Label htmlFor="oldJob">Or copy a job you posted before</Label>
+            <select id="oldJob" value="" onChange={(e) => fromOldJob(e.target.value)} className={`${SELECT} bg-background`}>
+              <option value="">Choose a job</option>
+              {oldJobs.map((j) => <option key={j.id} value={j.id}>{j.title} · {j.company}</option>)}
+            </select>
+          </>
+        )}
+        {note && <p role="status" className="text-sm font-semibold">{note}</p>}
+      </section>
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="title">Job title</Label>
@@ -187,6 +308,24 @@ export function PostJobForm() {
         <Label htmlFor="skills">Skills (comma-separated)</Label>
         <Input id="skills" value={skillsInput} onChange={(e) => setSkillsInput(e.target.value)} placeholder="e.g. Excel, Customer Service" />
       </div>
+
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-2 text-sm font-medium">What is offered? (used when the description is written for you)</legend>
+        <div className="grid grid-cols-2 gap-x-3 sm:grid-cols-3">
+          {JOB_BENEFITS.map((b) => (
+            <label key={b} className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" className="size-5" checked={benefits.includes(b)} onChange={(e) => setBenefits(e.target.checked ? [...benefits, b] : benefits.filter((x) => x !== b))} />
+              {b}
+            </label>
+          ))}
+        </div>
+        <Label htmlFor="hours">Working hours</Label>
+        <Input id="hours" value={hours} onChange={(e) => setHours(e.target.value)} maxLength={80} placeholder="e.g. 9 am to 6 pm, Sunday off" />
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => { setBefore(descriptionHtml); fill({ descriptionHtml: writeDescription({ title, company, area, hours, benefits, skills: skillsInput }) }); }}>Write the description for me</Button>
+          {before !== null && <Button type="button" variant="ghost" className="min-h-11" onClick={() => { fill({ descriptionHtml: before }); setBefore(null); }}>Undo</Button>}
+        </div>
+      </fieldset>
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="description">Description</Label>
@@ -256,11 +395,27 @@ export function PostJobForm() {
         </section>
       )}
 
+      {warnings.length > 0 && (
+        <div role="alert" className="rounded-xl border border-[#f2c14e] bg-[#fff8e1] p-3 text-sm text-[#4a3500]">
+          <p className="font-semibold">Please check before sending</p>
+          <ul className="list-disc pl-5">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+        </div>
+      )}
+      {filled && (
+        <div aria-label="Advert check" role="group" className="rounded-xl border border-border p-3 text-sm">
+          <p className="font-semibold">{tips.length === 0 ? 'Good advert.' : 'Tips to get more applicants'}</p>
+          {tips.length > 0 && <ul className="list-disc pl-5">{tips.map((x) => <li key={x}>{x}</li>)}</ul>}
+        </div>
+      )}
+
       {formError && <p role="alert" className="text-sm text-error">{formError}</p>}
 
-      <Button type="submit" disabled={createJob.isPending} className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
-        {createJob.isPending ? 'Sending...' : preview ? 'Send for approval' : 'Preview'}
-      </Button>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button type="submit" disabled={createJob.isPending} className="min-h-11 w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto">
+          {createJob.isPending ? 'Sending...' : preview ? 'Send for approval' : 'Preview'}
+        </Button>
+        <Button type="button" variant="outline" onClick={saveDraft} className="min-h-11 w-full sm:w-auto">Save draft</Button>
+      </div>
     </form>
   );
 }

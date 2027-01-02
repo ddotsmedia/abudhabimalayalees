@@ -94,8 +94,12 @@ export default async function JobDetailPage({
               &larr; Back to jobs board
             </Link>
             <div className="flex flex-wrap items-center gap-2">
-              <a href={`https://wa.me/?text=${encodeURIComponent(`${job.title} at ${job.company} ${shareUrl}`)}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-xl bg-[#0b6b3a] px-4 text-sm font-semibold text-white">Share on WhatsApp</a>
-              <ShareButton url={shareUrl} title={job.title} text={`${job.title} at ${job.company}`} />
+              {job.status === 'published' && (
+                <>
+                  <a href={`https://wa.me/?text=${encodeURIComponent(`${job.title} at ${job.company} ${shareUrl}`)}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-xl bg-[#0b6b3a] px-4 text-sm font-semibold text-white">Share on WhatsApp</a>
+                  <ShareButton url={shareUrl} title={job.title} text={`${job.title} at ${job.company}`} />
+                </>
+              )}
               <BookmarkButton contentType="job" contentId={job.id} inline />
             </div>
           </div>
