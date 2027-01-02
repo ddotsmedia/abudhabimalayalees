@@ -73,6 +73,7 @@ export function PostJobForm() {
 
   const [message, setMessage] = useState('');
   const [note, setNote] = useState('');
+  const readMessage = trpc.jobs.readMessage.useMutation();
   const [benefits, setBenefits] = useState<string[]>([]);
   const [hours, setHours] = useState('');
   const [before, setBefore] = useState<string | null>(null);
@@ -102,7 +103,7 @@ export function PostJobForm() {
     setFormError(null);
   };
 
-  const fromMessage = () => {
+  const fromMessage = async () => {
     if (!message.trim()) return setNote('Paste the job message first.');
     const j = parseJobMessage(message);
     fill({
@@ -112,7 +113,19 @@ export function PostJobForm() {
       applyMethod: j.phone ? 'phone' : j.email ? 'email' : undefined, applyPhone: j.phone || undefined, applyEmail: j.email || undefined,
       benefits: j.benefits,
     });
-    setNote('Form filled. Please check every field before sending.');
+    setNote('Reading your message…');
+    // The rules above fill the form at once; AI then improves it when it is switched on.
+    const ai = await readMessage.mutateAsync({ message }).then((r) => r.job).catch(() => null);
+    if (ai) {
+      fill({
+        title: ai.title || undefined, company: ai.company || undefined, area: ai.area || undefined, industry: ai.industry || undefined,
+        employmentType: ai.employmentType, remoteType: ai.remoteType, experienceLevel: ai.experienceLevel,
+        skillsInput: ai.skills.join(', ') || undefined, descriptionHtml: ai.descriptionHtml || undefined, hours: ai.hours || undefined,
+        salaryMin: ai.salaryMin || undefined, salaryMax: ai.salaryMax || undefined, salaryVisible: ai.salaryMin ? true : undefined,
+        benefits: ai.benefits,
+      });
+    }
+    setNote(ai ? 'Filled with AI. Please check every field before sending.' : 'Form filled. Please check every field before sending.');
   };
 
   const fromTemplate = (label: string) => {
@@ -229,7 +242,8 @@ export function PostJobForm() {
         <h2 className="font-semibold">Quick start</h2>
         <Label htmlFor="message">Paste your WhatsApp job message</Label>
         <textarea id="message" rows={4} value={message} onChange={(e) => setMessage(e.target.value)} className="w-full rounded-lg border border-input bg-background p-3 text-sm" />
-        <Button type="button" variant="outline" onClick={fromMessage} className="min-h-11 sm:self-start">Fill the form for me</Button>
+        <p className="text-xs text-text-secondary">An AI service may read the message. Phone numbers and emails are removed first.</p>
+        <Button type="button" variant="outline" onClick={fromMessage} disabled={readMessage.isPending} className="min-h-11 sm:self-start">{readMessage.isPending ? 'Reading…' : 'Fill the form for me'}</Button>
         <p className="text-sm font-medium">Or choose a ready-made job</p>
         <div className="flex flex-wrap gap-2">
           {JOB_TEMPLATES.map((j) => <button key={j.label} type="button" className={`${CHIP} bg-background`} onClick={() => fromTemplate(j.label)}>{j.label}</button>)}
