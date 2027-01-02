@@ -13,9 +13,9 @@ import { Textarea } from '@/components/ui/textarea';
 const LABEL = 'mb-1.5 block text-[15px] font-semibold';
 const HINT = 'mt-1.5 text-[13px] text-text-secondary';
 
-export function NoticeForm() {
+export function NoticeForm({ initialKind }: { initialKind?: NoticeKind }) {
   const router = useRouter();
-  const [kind, setKind] = useState<NoticeKind | ''>('');
+  const [kind, setKind] = useState<NoticeKind | ''>(initialKind ?? '');
   const [title, setTitle] = useState('');
   const [details, setDetails] = useState('');
   const [error, setError] = useState('');

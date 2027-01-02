@@ -4,13 +4,16 @@ import { auth } from '@/lib/auth';
 import { pageMetadata } from '@/lib/page-metadata';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
+import { NOTICE_KINDS } from '@/lib/notice-kinds';
 import { NoticeForm } from '@/components/community/notice-form';
 
 export const metadata = pageMetadata({ title: 'Send a Notice', description: 'Send an announcement, condolence or lost and found notice to the community.', path: '/notices/new', noindex: true });
 
 const BUTTON = 'inline-flex min-h-12 items-center justify-center rounded-xl px-5 font-semibold';
 
-export default async function NewNoticePage() {
+export default async function NewNoticePage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
+  const { type: asked } = await searchParams;
+  const type = NOTICE_KINDS.find((k) => k.slug === asked)?.slug;
   const session = await auth.api.getSession({ headers: await headers() });
   return (
     <>
@@ -21,7 +24,7 @@ export default async function NewNoticePage() {
           <h1 className="font-heading text-3xl font-bold sm:text-4xl">Send a notice</h1>
           <p className="mt-2 text-text-secondary">Our team checks it first. Then it is shown without your name.</p>
           <div className="mt-6">
-            {session ? <NoticeForm /> : (
+            {session ? <NoticeForm initialKind={type} /> : (
               <div className="rounded-3xl border border-border bg-card p-6 sm:p-8">
                 <p className="text-lg">Please log in or create a free account first.</p>
                 <div className="mt-5 flex flex-wrap gap-2">
