@@ -1,8 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Pager } from '@/components/ui/pager';
-import { Search, Pencil, Trash2, Briefcase } from 'lucide-react';
+import { Search, Pencil, Trash2, Briefcase, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ColumnDef } from '@tanstack/react-table';
 import { trpc } from '@/lib/trpc/client';
@@ -13,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { JOB_TYPE_VALUES } from '@/components/jobs/job-card';
+import { JOB_TYPE_LABELS, JOB_TYPE_VALUES } from '@/components/jobs/job-card';
 import { AdminDataTable } from '@/components/admin/admin-data-table';
 
 const STATUS_VALUES = ['draft', 'published', 'closed', 'expired'] as const;
@@ -85,7 +86,7 @@ export function AdminJobsManager() {
       id: 'employmentType',
       accessorKey: 'employmentType',
       header: 'Type',
-      cell: ({ row }) => <span className="text-foreground capitalize">{row.original.employmentType}</span>,
+      cell: ({ row }) => <span className="text-foreground">{JOB_TYPE_LABELS[row.original.employmentType]}</span>,
     },
     {
       id: 'status',
@@ -125,7 +126,13 @@ export function AdminJobsManager() {
 
   return (
     <div className="px-4 py-8 sm:px-6 sm:py-10">
-      <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Jobs</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Jobs</h1>
+        <Link href="/jobs/new" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold px-4 text-sm font-semibold text-gold-foreground hover:bg-gold/85">
+          <Plus className="size-4" />
+          Post a job
+        </Link>
+      </div>
       <p className="mt-1 text-sm text-text-secondary">
         {data ? `${data.total} total` : 'Loading...'} — closed/expired/draft listings aren&apos;t shown on the public board.
       </p>

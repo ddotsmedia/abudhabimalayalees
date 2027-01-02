@@ -141,3 +141,30 @@ test('quick start: paste a message, ready-made job, draft', async ({ browser }) 
   await page.getByRole('button', { name: 'Open draft' }).click();
   await expect(page.getByLabel('Job title')).toHaveValue('Staff Nurse');
 });
+
+test('an admin posts a job from the admin panel and it is published at once', async ({ browser }) => {
+  test.setTimeout(240_000);
+  await flushRateLimits();
+  const api = await pwRequest.newContext();
+  const admin = await createUser(api, 'postadmin', 'admin');
+  const tag = uniq('adminjob');
+  const page = await (await loginContext(browser, admin)).newPage();
+  await page.goto('/admin/jobs');
+  await expect(async () => {
+    await page.getByRole('link', { name: 'Post a job' }).click();
+    await page.waitForURL(/\/jobs\/new$/, { timeout: 5000 });
+  }).toPass({ timeout: 90_000 });
+  await expect(async () => {
+    await page.getByLabel('Job title').fill(`Cook ${tag}`);
+    await expect(page.getByLabel('Job title')).toHaveValue(`Cook ${tag}`);
+  }).toPass({ timeout: 90_000 });
+  await page.getByLabel('Company').fill('Angadi');
+  await page.getByLabel('Job description').fill('Cook Kerala food in a busy restaurant.');
+  await page.getByLabel('WhatsApp / mobile number').fill('050 123 4567');
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await page.getByRole('button', { name: 'Publish job' }).click();
+  await page.waitForURL(/\/jobs\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('link', { name: 'Share on WhatsApp' })).toBeVisible();
+  const [row] = await sql`select status from jobs where id = ${page.url().split('/').pop()!}`;
+  expect(row.status).toBe('published');
+});
