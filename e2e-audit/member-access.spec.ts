@@ -27,6 +27,13 @@ test('a forgotten number comes back, can be saved to a new login, and a shop see
 
   await page.goto(`${BASE}/my-card`, { waitUntil: 'networkidle' });
   await page.getByRole('button', { name: `Save ${number} to my account` }).click();
+  // Found by name and number only, so an admin confirms it before the account gets the card.
+  await expect(page.getByText('Waiting for approval')).toBeVisible();
+  const boss = await loginContext(browser, await createUser(api, 'finderboss', 'admin'));
+  const [asked] = await sql`select r.id from member_requests r join adm_group_registrations g on g.id = r.registration_id where g.whatsapp_number = ${'+971' + mobile.slice(1)}`;
+  expect((await trpc(boss.request, 'approvals.decide', { kind: 'membership', id: asked.id, approve: true })).ok).toBe(true);
+  await boss.close();
+  await page.reload({ waitUntil: 'networkidle' });
   await expect(page.getByTestId('digital-card')).toContainText(number);
 
   const check = async () => {
