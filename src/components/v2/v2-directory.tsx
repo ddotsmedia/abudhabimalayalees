@@ -40,7 +40,10 @@ export async function V2Directory({ searchParams }: { searchParams: Record<strin
       <section className="border-b border-v2-line bg-[#EEF3FF]">
         <div className="v2-wrap py-10">
           <nav aria-label="Breadcrumb" className="text-sm text-v2-muted"><Link href="/" className="text-v2-brand underline underline-offset-2">Home</Link> / Businesses</nav>
-          <h1 className="v2-head mt-2 text-[30px] font-extrabold md:text-4xl">Find trusted businesses in Abu Dhabi</h1>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <h1 className="v2-head text-[30px] font-extrabold md:text-4xl">Find trusted businesses in Abu Dhabi</h1>
+            <Link href="/business-register" className={`${btn} w-full bg-[#f0b440] text-v2-navy hover:brightness-95 sm:w-auto`}>+ Register your business — free</Link>
+          </div>
           <form action="/business-directory" method="get" className="mt-6 flex max-w-[760px] flex-wrap gap-2 rounded-2xl bg-white p-2">
             <label className="flex min-h-11 flex-1 basis-[220px] items-center gap-2 px-3 text-v2-muted">
               <Search className="size-5" aria-hidden="true" /><span className="sr-only">Search businesses</span>
