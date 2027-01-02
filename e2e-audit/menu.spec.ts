@@ -53,3 +53,13 @@ test('computer: the All pages panel', async ({ page }) => {
   await expect(page).toHaveURL(/\/partners$/, { timeout: 30_000 });
   await expect(panel).toHaveCount(0);
 });
+
+test('phone: Businesses is one tap away on the home page and the bottom bar', async ({ page }) => {
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 760 });
+    await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('navigation', { name: 'Quick links' }).getByRole('link', { name: 'Businesses' })).toBeInViewport();
+    await expect(page.locator('[data-bottom-bar]').getByRole('link', { name: 'Businesses' })).toBeVisible();
+    expect(await hasHorizontalOverflow(page), `${width}px`).toBe(false);
+  }
+});

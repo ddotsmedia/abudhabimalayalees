@@ -1,12 +1,24 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { BookOpen, Briefcase, CalendarDays, Check, Newspaper, Search, Stethoscope, Store, Tag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { BookOpen, Briefcase, CalendarDays, Check, IdCard, Lightbulb, Newspaper, ShoppingBag, UsersRound, Search, Stethoscope, Store, Tag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { getHomeData } from '@/components/v2/home-data';
 import { BusinessCard } from '@/components/v2/v2-business-card';
 import { INFO_CATEGORIES } from '@/lib/info-categories';
 import { v2FontVars } from '@/components/v2/fonts';
 
 const JOB_TYPE_LABEL: Record<string, string> = { full_time: 'Full-time', part_time: 'Part-time', contract: 'Contract', internship: 'Internship', freelance: 'Freelance' };
+
+/** Phones only: the main pages as one-tap buttons, right under the search box. */
+const QUICK: [string, string, LucideIcon, string][] = [
+  ['Businesses', '/business-directory', Store, 'bg-[#e6eeff] text-[#1f4fd8]'],
+  ['Jobs', '/jobs', Briefcase, 'bg-[#e3f4ea] text-[#0b6b3a]'],
+  ['Events', '/events', CalendarDays, 'bg-[#fdeae2] text-[#a33a12]'],
+  ['LLH card', '/adm-llh-privilege-card', IdCard, 'bg-[#fff3d1] text-[#7a5200]'],
+  ['Network', '/network', UsersRound, 'bg-[#ece9fb] text-[#4a3d8f]'],
+  ['Healthcare', '/healthcare', Stethoscope, 'bg-[#e1f5ee] text-[#085041]'],
+  ['Classifieds', '/classifieds', ShoppingBag, 'bg-[#fbeaf0] text-[#993556]'],
+  ['Suggest', '/suggestions', Lightbulb, 'bg-[#faeeda] text-[#633806]'],
+];
 
 function Tile({ href, name, sub, count, Icon, bg, fg }: { href: string; name: string; sub: string; count: number; Icon: LucideIcon; bg: string; fg: string }) {
   return (
@@ -30,21 +42,21 @@ export async function V2Home() {
   return (
     <main id="main-content" className={`${v2FontVars} flex-1 bg-v2-ground text-v2-ink`}>
       <section className="overflow-hidden bg-v2-navy text-white">
-        <div className="v2-wrap flex flex-wrap items-center gap-12 py-12 md:py-[72px]">
-          <div className="flex flex-1 basis-[520px] flex-col gap-[22px]">
+        <div className="v2-wrap flex flex-wrap items-center gap-12 py-6 sm:py-12 md:py-[72px]">
+          <div className="flex flex-1 basis-[520px] flex-col gap-3 sm:gap-[22px]">
             <span className="v2-ml text-lg text-v2-gold">അബുദാബി മലയാളികൾ</span>
-            <h1 className="v2-head text-[34px] font-extrabold leading-[1.1] md:text-[52px]">Everything Malayalees need in Abu Dhabi, in one place</h1>
-            <p className="max-w-[560px] text-lg leading-relaxed text-[#c7d0e6]">Jobs, trusted businesses, events and guides from your own community. Free for everyone.</p>
-            <Link href="/adm-group-registration" className="inline-flex min-h-12 items-center justify-center self-start rounded-[10px] bg-v2-gold px-6 font-semibold text-v2-navy hover:brightness-105">Join Abudhabi Malayalees</Link>
+            <h1 className="v2-head text-[24px] font-extrabold leading-[1.15] sm:text-[34px] md:text-[52px]">Everything Malayalees need in Abu Dhabi, in one place</h1>
+            <p className="max-w-[560px] text-lg max-sm:hidden leading-relaxed text-[#c7d0e6]">Jobs, trusted businesses, events and guides from your own community. Free for everyone.</p>
+            <Link href="/adm-group-registration" className="inline-flex min-h-12 items-center justify-center self-start rounded-[10px] bg-v2-gold px-6 font-semibold text-v2-navy hover:brightness-105 max-sm:hidden">Join Abudhabi Malayalees</Link>
             <form action="/search" method="get" role="search" className="flex max-w-[640px] flex-wrap gap-2 rounded-2xl bg-white p-2">
               <label className="flex min-h-11 flex-1 basis-[200px] items-center gap-2 px-3 text-v2-muted">
                 <Search className="size-[22px]" aria-hidden="true" />
                 <span className="sr-only">Search</span>
-                <input name="q" type="search" required minLength={2} placeholder="Search businesses and jobs…" className="w-full bg-transparent text-[15px] text-v2-ink outline-none placeholder:text-v2-muted" />
+                <input name="q" type="search" required minLength={2} placeholder="Search businesses…" className="w-full bg-transparent text-[15px] text-v2-ink outline-none placeholder:text-v2-muted" />
               </label>
               <button type="submit" className="min-h-11 rounded-[10px] bg-v2-brand px-6 text-sm font-semibold text-white hover:bg-v2-brand-hover">Search</button>
             </form>
-            <div className="flex flex-wrap items-center gap-2 text-sm">
+            <div className="flex flex-wrap items-center gap-2 text-sm max-sm:hidden">
               <span className="text-[#9fb0d6]">Popular:</span>
               {[['Typing centres', '/business-directory?category=typing'], ['Kerala restaurants', '/business-directory?category=restaurant'], ['Nursing jobs', '/jobs?search=nursing']].map(([l, h]) => (
                 <Link key={h} href={h} className="inline-flex min-h-11 items-center rounded-full border border-white/20 px-3.5 text-white hover:bg-white/10">{l}</Link>
@@ -57,7 +69,21 @@ export async function V2Home() {
         </div>
       </section>
 
-      <section className="v2-wrap py-12">
+      <nav aria-label="Quick links" className="v2-wrap py-5 sm:hidden">
+        <ul className="grid grid-cols-4 gap-x-1 gap-y-3">
+          {QUICK.map(([label, href, Icon, tone]) => (
+            <li key={href}>
+              <Link href={href} className="flex min-h-11 flex-col items-center gap-1.5 text-center text-xs font-semibold">
+                <span className={`grid size-12 place-items-center rounded-2xl ${tone}`}><Icon className="size-6" aria-hidden="true" /></span>
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <Link href="/adm-group-registration" className="mt-4 flex min-h-12 items-center justify-center rounded-[10px] bg-v2-gold px-6 font-semibold text-v2-navy">Join Abudhabi Malayalees</Link>
+      </nav>
+
+      <section className="v2-wrap py-12 max-sm:hidden">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
           <Tile href="/healthcare" name="Healthcare" sub="Hospitals, clinics & doctors" count={d.counts.doctors} Icon={Stethoscope} bg="#E3F6F8" fg="#0B6E7A" />
           <Tile href="/jobs" name="Jobs" sub="Hiring in Abu Dhabi" count={d.counts.jobs} Icon={Briefcase} bg="#E7F5EE" fg="#0E7A53" />
