@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { NotificationsList } from '@/components/notifications/notifications-list';
 
-export const metadata: Metadata = { title: 'Notifications | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Notifications | Abudhabi Malayalees' };
 
 export default function NotificationsPage() {
   return (

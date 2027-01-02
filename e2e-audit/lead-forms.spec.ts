@@ -1,26 +1,40 @@
 import { test, expect, request as pwRequest, type APIRequestContext } from '@playwright/test';
 import { sql, createUser, loginContext, flushRateLimits, fakeIp, BASE, BAD_INPUTS, PHONES, type TestUser } from './helpers';
 import { trpc } from './trpc';
+import { emiratesIdFields } from './emirates-id';
 
 // Public lead-capture flows: ADM group registration, LLH privilege card, business inquiry.
 let api: APIRequestContext;
 let admin: TestUser;
 let member: TestUser;
 
+// The card form accepts existing group members only, so its tests draw from this pool.
+type GroupMember = { membershipNumber: string; whatsappNumber: string };
+const pool: GroupMember[] = [];
+async function addMember(fullName: string, whatsappNumber: string): Promise<GroupMember> {
+  const [m] = await sql`insert into adm_group_registrations (full_name, whatsapp_number, uae_location, kerala_location, profession)
+    values (${fullName}, ${whatsappNumber}, 'Musaffah', 'Thrissur', 'Engineer') returning member_no`;
+  return { membershipNumber: `ADM-${String(m.member_no).padStart(5, '0')}`, whatsappNumber };
+}
+const uniquePhone = (n: number) => `+97150${String(Date.now() % 100000).padStart(5, '0')}${String(n).padStart(2, '0')}`;
+
 test.beforeAll(async () => {
   api = await pwRequest.newContext();
   await flushRateLimits();
   admin = await createUser(api, 'lead-admin', 'admin');
   member = await createUser(api, 'lead-member');
+  for (let i = 0; i < 40; i++) pool.push(await addMember(`Audit Card Member ${i}`, uniquePhone(i)));
 });
 
 type Lead = { flow: string; create: string; list: string; setStatus: string; del: string; table: string; valid: () => Record<string, unknown>; phoneKey: string; nameKey: string; col: string };
 const area = { uaeLocation: 'Musaffah', keralaLocation: 'Kollam' };
+// One WhatsApp number belongs to one member, so this must not be the number other tests sign up with.
+const OWN_PHONE = uniquePhone(60);
 const LEADS: Lead[] = [
   { flow: 'adm-group', create: 'admGroupRegistrations.create', list: 'admGroupRegistrations.adminListAll', setStatus: 'admGroupRegistrations.adminUpdateStatus', del: 'admGroupRegistrations.adminDelete', table: 'adm_group_registrations', phoneKey: 'whatsappNumber', nameKey: 'fullName', col: 'whatsapp_number',
-    valid: () => ({ fullName: 'Audit Person', whatsappNumber: '0501234567', ...area, profession: 'Engineer', consent: true }) },
-  { flow: 'llh-card', create: 'llhRegistrations.create', list: 'llhRegistrations.adminListAll', setStatus: 'llhRegistrations.adminUpdateStatus', del: 'llhRegistrations.adminDelete', table: 'llh_registrations', phoneKey: 'whatsappNumber', nameKey: 'fullName', col: 'whatsapp_number',
-    valid: () => ({ fullName: `Audit Person ${Math.random().toString(36).slice(2, 8)}`, whatsappNumber: `05012${Math.floor(10000 + Math.random() * 89999)}`, ...area, consent: true }) },
+    valid: () => ({ fullName: 'Audit Person', whatsappNumber: OWN_PHONE, ...area, profession: 'Engineer', consent: true }) },
+  { flow: 'llh-card', create: 'llhRegistrations.create', list: 'llhRegistrations.adminListAll', setStatus: 'llhRegistrations.adminUpdateStatus', del: 'llhRegistrations.adminDelete', table: 'llh_registrations', phoneKey: 'whatsappNumber', nameKey: 'membershipNumber', col: 'whatsapp_number',
+    valid: () => ({ ...pool.pop()!, consent: true }) },
 ];
 
 for (const L of LEADS) {
@@ -113,8 +127,7 @@ for (const L of LEADS) {
     test(`${L.flow} :: k :: no Emirates ID field and a consent checkbox linking /privacy`, async ({ page }) => {
       const path = L.flow === 'adm-group' ? '/adm-group-registration' : '/adm-llh-privilege-card';
       await page.goto(BASE + path, { waitUntil: 'networkidle' });
-      const eid = await page.locator('input, label, [placeholder]').evaluateAll((els) => els.filter((e) => /emirates\s*id/i.test((e.textContent ?? '') + (e.getAttribute('placeholder') ?? '') + (e.getAttribute('name') ?? ''))).length);
-      expect(eid, 'Emirates ID field still present').toBe(0);
+      expect(await emiratesIdFields(page), 'Emirates ID field still present').toEqual([]);
       const consent = await page.locator('input[type=checkbox]').count();
       const privacyLink = await page.locator('a[href="/privacy"]').count();
       expect(consent > 0 && privacyLink > 0, `consent checkbox=${consent}, /privacy link=${privacyLink}`).toBe(true);
@@ -161,13 +174,13 @@ test.describe('emirates-id-removed', () => {
   test.beforeAll(async ({ browser }) => { const { loginContext } = await import('./helpers'); aCtx = await loginContext(browser, admin); });
   test.afterAll(async () => { await aCtx?.close(); });
   test('llh-card :: k :: new LLH registrations store no Emirates ID (column unused) and the admin list/CSV expose none', async () => {
-    const input = { fullName: `Audit NoEID ${Math.random().toString(36).slice(2, 8)}`, whatsappNumber: `05013${Math.floor(10000 + Math.random() * 89999)}`, uaeLocation: 'Musaffah', keralaLocation: 'Kollam', consent: true };
+    const input = { ...(await addMember('Audit NoEID', uniquePhone(50))), consent: true };
     const r = await trpc(api, 'llhRegistrations.create', input);
     expect(r.ok, r.message).toBe(true);
     const [row] = await sql`select emirates_id_number from llh_registrations where id = ${(r.data as { id: string }).id}`;
     expect(row.emirates_id_number, 'Emirates ID column was written').toBeNull();
     // extra field must not be accepted into storage either
-    const sneaky = await trpc(api, 'llhRegistrations.create', { ...input, whatsappNumber: `05014${Math.floor(10000 + Math.random() * 89999)}`, emiratesIdNumber: '784-1990-1234567-1' });
+    const sneaky = await trpc(api, 'llhRegistrations.create', { ...(await addMember('Audit NoEID 2', uniquePhone(51))), consent: true, emiratesIdNumber: '784-1990-1234567-1' });
     if (sneaky.ok) {
       const [r2] = await sql`select emirates_id_number from llh_registrations where id = ${(sneaky.data as { id: string }).id}`;
       expect(r2.emirates_id_number).toBeNull();
@@ -176,11 +189,56 @@ test.describe('emirates-id-removed', () => {
     expect(list.ok, list.message).toBe(true);
     expect(JSON.stringify(list.data)).not.toMatch(/emiratesId|emirates_id|784-\d{4}-\d{7}-\d/i);
   });
-  test('llh-card :: e :: the same WhatsApp number cannot register twice (replaces the Emirates ID uniqueness)', async () => {
-    const input = { fullName: 'Audit Dup Person', whatsappNumber: `05015${Math.floor(10000 + Math.random() * 89999)}`, uaeLocation: 'Musaffah', keralaLocation: 'Kollam', consent: true };
-    expect((await trpc(api, 'llhRegistrations.create', input)).ok).toBe(true);
-    const second = await trpc(api, 'llhRegistrations.create', input);
+  test('llh-card :: a :: a visitor registers as a member, gets a number, and applies for the card with it', async ({ page }) => {
+    const digits = uniquePhone(52).slice(4);
+    await page.goto(BASE + '/adm-group-registration', { waitUntil: 'networkidle' });
+    await page.locator('#fullName').fill('Audit Llh Visitor');
+    await page.locator('#whatsapp').fill(digits);
+    await page.locator('#area').fill('Musaffah');
+    await page.locator('#country').fill('India');
+    await page.locator('#state').fill('Kerala');
+    await page.locator('#place').fill('Guruvayur');
+    await page.locator('#profession').fill('Accountant');
+    await page.locator('#adm-consent').check();
+    await page.getByRole('button', { name: 'Register and get your number' }).click();
+    const number = await page.getByTestId('member-number').innerText();
+    expect(number).toMatch(/^ADM-\d{5,}$/);
+    await page.getByRole('link', { name: 'Apply for the LLH Privilege Card' }).click();
+
+    const form = page.locator('#register');
+    await expect(form.locator('#memberNo')).toHaveValue(number);
+    for (const i of [0, 1, 2]) await form.locator(`#eligibility-${i}`).check();
+    await form.locator('#llh-consent').check();
+    await form.getByRole('button', { name: 'Send application' }).click();
+    await expect(form.getByRole('heading', { name: 'Application received' })).toBeVisible();
+    await expect(form.getByRole('link', { name: 'Join the WhatsApp group' })).toHaveAttribute('href', /^https:\/\/(wa\.me|chat\.whatsapp\.com|whatsapp\.com)\//);
+    const rows = await sql`select l.full_name, l.uae_location, l.kerala_location, l.status from llh_registrations l
+      join adm_group_registrations g on g.id = l.group_registration_id where l.whatsapp_number = ${'+971' + digits}`;
+    expect([...rows]).toEqual([{ full_name: 'Audit Llh Visitor', uae_location: 'Musaffah', kerala_location: 'Guruvayur, Kerala, India', status: 'pending' }]);
+  });
+  test('llh-card :: e :: one card per WhatsApp number', async () => {
+    const input = { ...(await addMember('Audit Dup Person', uniquePhone(53))), consent: true };
+    const ip = fakeIp();
+    expect((await trpc(api, 'llhRegistrations.create', input, { ip })).ok).toBe(true);
+    const second = await trpc(api, 'llhRegistrations.create', input, { ip });
     expect(second.ok).toBe(false);
     expect(second.message ?? '').toMatch(/already registered/i);
+  });
+  test('llh-card :: c :: a membership number only works with its own WhatsApp number, and both mistakes look the same', async () => {
+    const a = await addMember('Audit Owner', uniquePhone(54));
+    const b = await addMember('Audit Other', uniquePhone(55));
+    const ip = fakeIp();
+    const wrongPhone = await trpc(api, 'llhRegistrations.create', { ...a, whatsappNumber: b.whatsappNumber, consent: true }, { ip });
+    const noSuchNumber = await trpc(api, 'llhRegistrations.create', { ...a, membershipNumber: 'ADM-999999', consent: true }, { ip });
+    expect(wrongPhone.ok).toBe(false);
+    expect(noSuchNumber.ok).toBe(false);
+    expect(wrongPhone.message).toBe(noSuchNumber.message);
+  });
+  test('adm-group :: e :: registering again returns the same membership number', async () => {
+    const input = { fullName: 'Audit Lost Number', whatsappNumber: uniquePhone(56), ...area, profession: 'Engineer', consent: true };
+    const ip = fakeIp();
+    const first = (await trpc(api, 'admGroupRegistrations.create', input, { ip })).data as { memberNo: number };
+    const again = (await trpc(api, 'admGroupRegistrations.create', { ...input, fullName: ' audit  LOST number ' }, { ip })).data as { memberNo: number; alreadyRegistered: boolean };
+    expect(again).toMatchObject({ memberNo: first.memberNo, alreadyRegistered: true });
   });
 });

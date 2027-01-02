@@ -7,7 +7,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessVerificationManager } from '@/components/business-directory/business-verification-manager';
 
-export const metadata: Metadata = { title: 'Business Verification | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Business Verification | Abudhabi Malayalees' };
 
 // Business Directory Phase 8.1 — same real Server Component session
 // check as every other /business-settings/* page (see that hub page's
@@ -29,7 +29,7 @@ export default async function BusinessVerificationSettingsPage() {
             <p className="mt-1 text-text-secondary">
               Submit your trade license, VAT certificate, or other documents to earn a Verified Supplier badge.
             </p>
-            <Link href="/business-settings" className="mt-1 inline-block text-sm text-gold hover:underline">
+            <Link href="/business-settings" className="inline-flex min-h-11 items-center mt-1 text-sm text-gold hover:underline">
               Back to business settings &rarr;
             </Link>
           </div>

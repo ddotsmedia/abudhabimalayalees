@@ -14849,3 +14849,71 @@ instruction and may need revisiting.
 
 `WHATSAPP_GROUP_URL` in `src/lib/community-contact.ts` is empty, so "Join our WhatsApp group" opens a chat with the
 community team asking to be added. Set the constant to the group invite URL to link straight to the group.
+
+## Professional Network phase 1
+Default: only admins and approved members who show their own profile can browse. No phone or email is stored. Contact requests are phase 2.
+
+## Professional Network, phase 2
+- Photos are private files (PRIVATE_UPLOADS_DIR/network-photos) served only to members who may see the profile. A user row deleted by hand leaves its photo file behind; "Delete my profile" removes it.
+- A changed photo or changed text hides the profile until an admin approves again (same rule as phase 1).
+- WhatsApp numbers are not verified. They are shown only after a connect request is accepted.
+
+## Professional Network audit fixes
+- Edits of an approved profile wait in network_profiles.changes; the approved version stays visible.
+- A member record created only to hold a notice is private (not public, not in the directory).
+- Profiles use their own contact filter: year ranges and plain domains are allowed; the admin is warned about domains.
+- Deleting a profile and removing one need a typed word. Removal moved from the member cards to the profile page.
+
+## Professional Network phase 3
+- A CV is not checked by an admin: it is a private PDF, seen only by accepted connections, and they can block or report.
+- Weekly email is opt-in (off by default) and needs RESEND_API_KEY; without it the mail is only logged.
+- Meetups are Events with the new category "networking", so they go through the normal event approval.
+- "Looking for work" and "Hiring" already existed; the count tiles now open those filters.
+- Blocks are kept when a profile is deleted, so they still hold if the other person joins again.
+
+## Network and registration links
+- Prefill and the "Registered member" badge use only a membership linked to the account (never a WhatsApp number match, numbers are unverified).
+- The badge is opt-in and off for existing profiles. The membership number is never shown to other members.
+- `feature_flag:network_members_only` (Admin → Settings) is off by default and only affects new profiles.
+
+## Jobs features (2026-12-30)
+
+- "Through this site" now means applying with an approved network profile; the poster sees profile, CV and WhatsApp number after the member ticks consent.
+- Apply number is shown to signed-in visitors only (same rule as the application email).
+- A job without a closing date stays open 60 days. Older jobs without a date are unchanged.
+- Job alerts show on the member's page (last 30 days). Email alerts wait for an email service.
+
+## Business preview before approval (2026-12-30)
+- /admin/businesses: a pending business can only be approved from its full preview. Bulk approve was removed; Publish shows only for approved (or already published) listings.
+
+## Business listing photos (2026-12-31)
+- New column businesses.gallery (up to 8). Owners and admins can add or remove the cover photo and gallery. Like the logo, photos on an already published listing show at once, without a second review.
+
+## Picture size rule (2026-12-31)
+- Every picture is stored at 1MB or less, up to 2048px (4096px for 360 tour scenes). Replaces the old 800px cap. Large files are shrunk in the browser (AutoShrinkUploads) and again on the server. PDFs, videos, GIFs and already stored files are not changed.
+
+## Duplicates tab (2026-12-31)
+
+- One tab groups registrations that share a name or WhatsApp number (not rejected). It replaces the "Duplicates" filter chip.
+- "They are different people" logs a `distinct` event; the name group returns if somebody new registers with that name. No database change.
+
+## Work status on network profiles (2026-12-31)
+
+- Optional "Your work now" choice; when filled it decides "Open to work". "Searching for a job" hides and clears "I am hiring".
+- The group registration form is unchanged.
+
+## Trusted device and messages (2027-01-01)
+
+- 2FA screen: optional "Trust this device for 30 days" (Better Auth trustDevice, off by default). Account security can forget all trusted devices.
+- The message box (Toaster) moved from the admin layout to the root layout; public pages had none, so their confirmations never showed.
+
+## 1. Registration forms in English; typed home country, state and place (2027-01-01)
+Owner asked after people from outside Kerala picked a Kerala district. Forms accept any answer; Admin shows "Not from Kerala" (country not India or state not Kerala) and leaves it out of "looks fine". Server still accepts requests without country/state so pages opened before the deploy keep working. Rejection notes and admin WhatsApp messages are still Malayalam. The professional network profile keeps its optional Kerala district list.
+
+## SEO/AEO/GEO round 2 (2027-01-02)
+
+Page answers live in src/content/page-faqs.ts (also in FAQ data, /llms.txt and /llms-full.txt): keep them true when rules change. New: /llms-full.txt, /feed.xml, associations list data. Google shows FAQ rich results mainly for government and health sites, so the answers are for AI assistants and readers.
+
+## Member requests (2027-01-02)
+- Linking an account to an existing membership, and changing details with number + WhatsApp only, now wait in Admin > Approvals. Immediate linking only with the registering device's edit key or a confirmed phone.
+- Backups: while the repository is public they stay on the server (~/adm-backups of the deploy user, 7 days, encrypted). Not off-site.

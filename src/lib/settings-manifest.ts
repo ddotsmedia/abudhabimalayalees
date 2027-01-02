@@ -19,24 +19,20 @@ export type SettingDefinition = {
 
 export const SETTINGS_MANIFEST: SettingDefinition[] = [
   {
+    key: 'site_config:group_invite_url',
+    category: 'site_config',
+    label: 'WhatsApp group invite link (after registration)',
+    description: 'Where the "Join WhatsApp group" button goes after someone registers. Paste a new invite link here when the group is full or the link was reset.',
+    type: 'text',
+    default: 'https://chat.whatsapp.com/EhQWKqNGhXuGFOepBwhuge',
+  },
+  {
     key: 'site_config:community_whatsapp_url',
     category: 'site_config',
     label: 'Community WhatsApp link (job alerts)',
     description: 'https:// WhatsApp group/channel invite. Shown in the v2 Jobs page "Get job alerts on WhatsApp" box; the box is hidden while this is blank.',
     type: 'text',
     default: '',
-  },
-  {
-    key: 'site_config:ui_version',
-    category: 'site_config',
-    label: 'Site design',
-    description: 'Which design visitors see. Takes effect immediately, no deploy. (?ui=v1 / ?ui=v2 on any URL previews either for 7 days.)',
-    type: 'select',
-    default: 'v1',
-    options: [
-      { value: 'v1', label: 'Current design (v1)' },
-      { value: 'v2', label: 'New design (v2)' },
-    ],
   },
   {
     key: 'site_config:tagline',
@@ -50,7 +46,7 @@ export const SETTINGS_MANIFEST: SettingDefinition[] = [
     key: 'site_config:contact_email',
     category: 'site_config',
     label: 'Contact email',
-    description: 'Shown in the site footer when set. Left blank by default (no contact email was previously shown anywhere).',
+    description: 'Shown on the Contact, About and Privacy pages and to search engines. Send a test email to it first: it must be able to receive mail.',
     type: 'text',
     default: '',
   },
@@ -61,6 +57,30 @@ export const SETTINGS_MANIFEST: SettingDefinition[] = [
     description: 'Shown in the site footer when set. Left blank by default.',
     type: 'text',
     default: '',
+  },
+  {
+    key: 'site_config:google_verification',
+    category: 'site_config',
+    label: 'Google Search Console code',
+    description: 'Paste the whole "HTML tag" that Google Search Console gives you, or only its code. Then press Verify in Google.',
+    type: 'text',
+    default: '',
+  },
+  {
+    key: 'site_config:bing_verification',
+    category: 'site_config',
+    label: 'Bing Webmaster code',
+    description: 'Paste the whole meta tag that Bing Webmaster Tools gives you, or only its code. Bing also feeds ChatGPT and Copilot search.',
+    type: 'text',
+    default: '',
+  },
+  {
+    key: 'feature_flag:network_members_only',
+    category: 'feature_flag',
+    label: 'Professional Network: group members only',
+    description: 'When on, only people who registered in the Abudhabi Malayalees group can create a new network profile. Existing profiles stay.',
+    type: 'boolean',
+    default: 'false',
   },
   {
     key: 'feature_flag:google_places',
@@ -92,7 +112,7 @@ export const SETTINGS_MANIFEST: SettingDefinition[] = [
     label: 'Welcome email — subject',
     description: 'Sent ~1 second after signup. Placeholders: {{name}}, {{url}}.',
     type: 'text',
-    default: 'Welcome to Abu Dhabi Malayalees!',
+    default: 'Welcome to Abudhabi Malayalees!',
   },
   {
     key: 'email_template:welcome_body',
@@ -100,7 +120,7 @@ export const SETTINGS_MANIFEST: SettingDefinition[] = [
     label: 'Welcome email — body (HTML)',
     description: 'Placeholders: {{name}}, {{url}}.',
     type: 'textarea',
-    default: `<p>Hi {{name}},</p><p>Welcome to the Abu Dhabi Malayalees community! Let's get your profile set up so other members can find and connect with you.</p><p><a href="{{url}}">Complete your profile &rarr;</a></p>`,
+    default: `<p>Hi {{name}},</p><p>Welcome to the Abudhabi Malayalees community! Please complete your profile.</p><p><a href="{{url}}">Complete your profile &rarr;</a></p>`,
   },
   {
     key: 'email_template:profile_incomplete_subject',
@@ -116,6 +136,6 @@ export const SETTINGS_MANIFEST: SettingDefinition[] = [
     label: 'Incomplete-profile reminder — body (HTML)',
     description: 'Placeholders: {{name}}, {{url}}, {{score}}.',
     type: 'textarea',
-    default: `<p>Hi {{name}},</p><p>Your Abu Dhabi Malayalees profile is only {{score}}% complete. Members with a complete profile get discovered more often in the directory.</p><p><a href="{{url}}">Finish your profile &rarr;</a></p>`,
+    default: `<p>Hi {{name}},</p><p>Your Abudhabi Malayalees profile is only {{score}}% complete. Members with a complete profile get discovered more often in the directory.</p><p><a href="{{url}}">Finish your profile &rarr;</a></p>`,
   },
 ];

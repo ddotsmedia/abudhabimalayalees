@@ -1,13 +1,14 @@
+import { notRejected } from '@/server/group-membership';
+import { getGroupInvite } from '@/server/group-invite';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, count, desc, eq, ilike, or } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
-import { llhRegistrations } from '@/server/db/schema';
+import { admGroupRegistrations, llhRegistrations, registrationEvents } from '@/server/db/schema';
 import { llhStatusEnum } from '@/server/db/schema/enums';
+import { parseMemberNo } from '@/lib/member-number';
 import { normalizeUaeWhatsapp } from '@/lib/llh-validation';
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit';
-
-const ADMIN_PAGE_SIZE = 30;
 
 // Rate limits for the public create mutation — see SECURITY_AUDIT.md §4
 // and BLOCKERS.md for the reasoning behind these specific numbers.
@@ -36,10 +37,8 @@ export const llhRegistrationsRouter = createTRPCRouter({
   create: publicProcedure
     .input(
       z.object({
-        fullName: z.string().trim().min(2).max(200),
+        membershipNumber: z.string().trim().min(1).max(20),
         whatsappNumber: z.string().trim().min(8).max(20),
-        uaeLocation: z.string().trim().min(2).max(120),
-        keralaLocation: z.string().trim().min(2).max(120),
         consent: z.literal(true, { message: 'Please accept the Privacy Policy to continue.' }),
       })
     )
@@ -56,16 +55,39 @@ export const llhRegistrationsRouter = createTRPCRouter({
       if (!whatsappNumber) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'Enter a UAE mobile number as 050 123 4567 or +971 50 123 4567.',
+          message: 'Enter the WhatsApp number as +9715xxxxxxxx.',
         });
       }
 
-      const [existing] = await ctx.db
-        .select({ id: llhRegistrations.id })
-        .from(llhRegistrations)
-        .where(eq(llhRegistrations.whatsappNumber, whatsappNumber))
-        .limit(1);
-      if (existing) {
+      // Only group members can apply. The number and the WhatsApp number must belong together, and the answer
+      // is the same whichever one is wrong, so the form cannot be used to look people up.
+      const memberNo = parseMemberNo(input.membershipNumber);
+      const [member] = memberNo
+        ? await ctx.db
+            .select()
+            .from(admGroupRegistrations)
+            .where(and(eq(admGroupRegistrations.memberNo, memberNo), eq(admGroupRegistrations.whatsappNumber, whatsappNumber), notRejected))
+            .limit(1)
+        : [];
+      if (!member) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'This membership number and WhatsApp number do not match our records. Check both, or register as a group member first.',
+        });
+      }
+
+      const created = await ctx.db.transaction(async (tx) => {
+        // Two taps at the same moment must not make two applications.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'llh-card:' + whatsappNumber}))`);
+        const [existing] = await tx.select({ id: llhRegistrations.id }).from(llhRegistrations).where(eq(llhRegistrations.whatsappNumber, whatsappNumber)).limit(1);
+        if (existing) return null;
+        const [row] = await tx
+          .insert(llhRegistrations)
+          .values({ groupRegistrationId: member.id, fullName: member.fullName, whatsappNumber, uaeLocation: member.uaeLocation, keralaLocation: member.keralaLocation })
+          .returning({ id: llhRegistrations.id });
+        return row;
+      });
+      if (!created) {
         // Stricter, separate budget — once it's exhausted, further
         // duplicate hits get the same generic rate-limit message instead
         // of the informative "already registered" response, closing the
@@ -75,66 +97,13 @@ export const llhRegistrationsRouter = createTRPCRouter({
         if (!duplicate.allowed) {
           throw rateLimitedError(duplicate.retryAfterSeconds);
         }
-        throw new TRPCError({ code: 'CONFLICT', message: 'This WhatsApp number is already registered.' });
+        throw new TRPCError({ code: 'CONFLICT', message: 'This WhatsApp number is already registered for the card. One card covers the whole family.' });
       }
-
-      {
-        const [created] = await ctx.db
-          .insert(llhRegistrations)
-          .values({
-            fullName: input.fullName,
-            whatsappNumber,
-            uaeLocation: input.uaeLocation,
-            keralaLocation: input.keralaLocation,
-          })
-          .returning({ id: llhRegistrations.id });
-
-        return created;
-      }
+      return { ...created, groupUrl: await getGroupInvite() };
     }),
 
   // Admin-only from here — role==='admin' enforced by adminProcedure
   // itself (Phase 7 pattern), not just hidden behind the /admin UI.
-  adminList: adminProcedure
-    .input(
-      z.object({
-        page: z.number().int().min(1).default(1),
-        search: z.string().trim().max(100).optional(),
-        status: z.enum(llhStatusEnum.enumValues).optional(),
-      })
-    )
-    .query(async ({ ctx, input }) => {
-      const conditions = [];
-      if (input.search) {
-        const term = `%${input.search}%`;
-        conditions.push(
-          or(ilike(llhRegistrations.fullName, term), ilike(llhRegistrations.whatsappNumber, term))!
-        );
-      }
-      if (input.status) conditions.push(eq(llhRegistrations.status, input.status));
-      const where = conditions.length > 0 ? and(...conditions) : undefined;
-
-      const [rows, totalRows] = await Promise.all([
-        ctx.db
-          .select()
-          .from(llhRegistrations)
-          .where(where)
-          .orderBy(desc(llhRegistrations.createdAt))
-          .limit(ADMIN_PAGE_SIZE)
-          .offset((input.page - 1) * ADMIN_PAGE_SIZE),
-        ctx.db.select({ total: count() }).from(llhRegistrations).where(where),
-      ]);
-
-      const total = totalRows[0]?.total ?? 0;
-      return {
-        items: rows,
-        page: input.page,
-        pageSize: ADMIN_PAGE_SIZE,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)),
-      };
-    }),
-
   // Unpaginated, all fields — backs the CSV export. Always the full list
   // (not whatever's currently filtered/searched in the table), matching
   // "share the complete list with the hospital partner".
@@ -164,6 +133,7 @@ export const llhRegistrationsRouter = createTRPCRouter({
         .returning({ id: llhRegistrations.id });
 
       if (!deleted) throw new TRPCError({ code: 'NOT_FOUND', message: 'Registration not found' });
+      await ctx.db.delete(registrationEvents).where(and(eq(registrationEvents.kind, 'llh'), eq(registrationEvents.registrationId, input.id)));
       return deleted;
     }),
 });

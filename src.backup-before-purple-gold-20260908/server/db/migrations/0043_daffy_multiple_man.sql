@@ -1,1 +1,0 @@
-ALTER TABLE "businesses" ADD COLUMN "review_badges" jsonb DEFAULT '[]'::jsonb NOT NULL;

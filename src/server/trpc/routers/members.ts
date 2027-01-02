@@ -1,8 +1,14 @@
+import { HOME_MAX, formatHome } from '@/lib/home';
+import { stripTags } from '@/lib/strip-tags';
+import { assertMyUpload } from '@/lib/upload-owner';
+import { MOBILE_TAKEN, mobileInUse } from '@/server/mobile-in-use';
+import { registerGroupMember } from '@/server/group-membership';
+import { getGroupInvite } from '@/server/group-invite';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, not, or, sql } from 'drizzle-orm';
-import { createTRPCRouter, publicProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
+import { createTRPCRouter, publicProcedure, ownMemberProcedure, protectedProcedure, adminProcedure } from '@/server/trpc/trpc';
 import type { db as Db } from '@/server/db';
 import { members, skills, memberSkills, services, serviceAvailability, serviceBookings, businesses, jobs, events, user, memberViewLog, profileEmbeddings, recommendations, personalityProfiles, socialLinks, savedSearches, careerSuggestions, profileImports, referenceRequests, profileTrustScores, careerTimeline, profileViews, skillEndorsements, achievementMilestones } from '@/server/db/schema';
 import { userComplianceStatus } from '@/server/db/schema';
@@ -16,6 +22,7 @@ import { buildGoogleCalendarUrl, buildIcsContent } from '@/lib/calendar-links';
 import { UAE_AREA_VALUES, KERALA_DISTRICT_VALUES, membershipTypeEnum, membershipStatusEnum, PROFILE_VISIBILITY_VALUES, CAREER_LEVEL_VALUES, SKILL_PROFICIENCY_VALUES, RECOMMENDATION_TYPE_VALUES, WORK_STYLE_VALUES, PROFESSIONAL_ROLE_VALUES, FREELANCE_SERVICE_TYPE_VALUES, RELOCATION_PREFERENCE_VALUES, NOTICE_PERIOD_VALUES, JOB_TYPE_VALUES } from '@/server/db/schema/enums';
 import { JOB_CATEGORY_VALUES, WORK_ARRANGEMENT_VALUES } from '@/lib/job-categories';
 import { uploadBuffer, deleteStoredFile } from '@/lib/storage';
+import { publicMemberWhere } from '@/lib/member-privacy';
 import { getRelationship, canView, effectiveFieldTier, type VisibilityField } from '@/lib/profile-visibility';
 import { computeCompletenessScore } from '@/lib/profile-completeness';
 import { BIO_MIN_LENGTH, MIN_SKILLS, MIN_SOCIAL_LINKS } from '@/lib/profile-strength';
@@ -224,7 +231,7 @@ export const membersRouter = createTRPCRouter({
       })
     )
     .query(async ({ ctx, input }) => {
-      const conditions = [eq(members.showOnDirectory, true), eq(members.isPubliclyVisible, true)];
+      const conditions = [publicMemberWhere];
       if (input.area) conditions.push(eq(members.uaeArea, input.area));
       if (input.search) {
         const term = `%${input.search}%`;
@@ -243,16 +250,6 @@ export const membersRouter = createTRPCRouter({
         // across every drizzle/driver combination).
         conditions.push(skillMemberIds.length > 0 ? inArray(members.id, skillMemberIds) : sql`false`);
       }
-      // Registration Phase 1.5 task 5 — 'members_only' rows only show to
-      // a signed-in viewer; 'private' rows only show to their own owner
-      // (still findable in their own directory browse, per the brief).
-      conditions.push(
-        or(
-          eq(members.profileVisibility, 'public'),
-          ctx.userId ? eq(members.profileVisibility, 'members_only') : undefined,
-          ctx.userId ? and(eq(members.profileVisibility, 'private'), eq(members.userId, ctx.userId)) : undefined
-        )!
-      );
       const where = and(...conditions);
 
       const [rows, totalRows] = await Promise.all([
@@ -350,16 +347,7 @@ export const membersRouter = createTRPCRouter({
       (case when coalesce(${socialCountAgg.total}, 0) >= ${MIN_SOCIAL_LINKS} then 15 else 0 end)
     )`;
 
-    const conditions = [eq(members.showOnDirectory, true), eq(members.isPubliclyVisible, true)];
-    // Same tiered visibility gate as `list` above -- a dedicated search
-    // surface must not leak any row the plain browse wouldn't.
-    conditions.push(
-      or(
-        eq(members.profileVisibility, 'public'),
-        ctx.userId ? eq(members.profileVisibility, 'members_only') : undefined,
-        ctx.userId ? and(eq(members.profileVisibility, 'private'), eq(members.userId, ctx.userId)) : undefined
-      )!
-    );
+    const conditions = [publicMemberWhere];
 
     if (input.occupation) conditions.push(ilike(members.occupation, `%${input.occupation}%`));
     if (input.company) conditions.push(ilike(members.company, `%${input.company}%`));
@@ -552,7 +540,7 @@ export const membersRouter = createTRPCRouter({
       return { id: deleted.id };
     }),
 
-  getById: publicProcedure
+  getById: ownMemberProcedure
     .input(z.object({ id: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const [row] = await ctx.db
@@ -644,7 +632,7 @@ export const membersRouter = createTRPCRouter({
   // `memberViewLog`/`profileViews` row) on every call, so polling it to
   // animate the counter would inflate the very number being displayed.
   // Plain side-effect-free select. See BLOCKERS.md #244.
-  getViewCount: publicProcedure
+  getViewCount: ownMemberProcedure
     .input(z.object({ id: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const [row] = await ctx.db.select({ views: members.views }).from(members).where(eq(members.id, input.id)).limit(1);
@@ -659,7 +647,7 @@ export const membersRouter = createTRPCRouter({
   // viewer who can't see it. Reuses applyVisibility for identical
   // field-masking once a viewer clears the gate, just with a stricter
   // exit when they don't. See BLOCKERS.md.
-  getByHandle: publicProcedure
+  getByHandle: ownMemberProcedure
     .input(z.object({ handle: z.string().trim().toLowerCase() }))
     .query(async ({ ctx, input }) => {
       const [row] = await ctx.db
@@ -688,7 +676,7 @@ export const membersRouter = createTRPCRouter({
   // authenticated `ctx.userId`; accepting an arbitrary viewer id as input
   // would let anyone probe another user's relationship/visibility
   // without authenticating as them. See BLOCKERS.md.
-  canViewProfile: publicProcedure
+  canViewProfile: ownMemberProcedure
     .input(z.object({ targetMemberId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const [row] = await ctx.db
@@ -973,7 +961,7 @@ export const membersRouter = createTRPCRouter({
         .returning();
 
       if (photoUrl && existing?.photo) {
-        await deleteStoredFile(existing.photo);
+        await deleteStoredFile(existing.photo, 'members/');
       }
 
       // Profile Enhancement Phase 2.6 — "Verified Identity"/"Profile
@@ -1006,18 +994,30 @@ export const membersRouter = createTRPCRouter({
   // fields this mutation sets plus the pre-existing photo/uaeArea from
   // /profile), not just the 4 fields in `input`, so a user who already set
   // a photo before ever reaching onboarding gets credit for it immediately.
+  /** Asked before the account is made, so a repeated mobile number never leaves a half-made account. Limited, so it cannot be used to look numbers up. */
+  mobileTaken: publicProcedure.input(z.object({ mobile: z.string().trim().min(1).max(40) })).mutation(async ({ ctx, input }) => {
+    const limit = await checkRateLimit(`members:mobile-taken:ip:${ctx.clientIp}`, 20, 60 * 60);
+    const phone = normalizeUaeMobile(input.mobile);
+    // Over the limit: no answer. registerSimple still refuses a repeated number.
+    return { taken: limit.allowed && !!phone && (await mobileInUse(ctx.db, phone, ctx.userId)) };
+  }),
+
   // Single-page registration: runs right after authClient.signUp.email (or for a signed-in visitor who never finished).
   // Writes only the simple-form fields into the existing members row; legacy wizard columns are left untouched.
   registerSimple: protectedProcedure
     .input(
       z.object({
-        name: z.string().trim().min(2, 'Enter your full name.').max(255),
+        name: z.string().transform(stripTags).pipe(z.string().trim().min(2, 'Enter your full name.').max(255)),
         mobile: z.string().trim().min(1).max(40),
         uaeArea: z.enum(UAE_AREA_VALUES),
-        keralaDistrict: z.enum(KERALA_DISTRICT_VALUES),
+        homeCountry: z.string().transform(stripTags).pipe(z.string().trim().min(2, 'Enter your home country.').max(HOME_MAX.country)),
+        homeState: z.string().transform(stripTags).pipe(z.string().trim().min(2, 'Enter your home state.').max(HOME_MAX.state)),
+        homePlace: z.string().transform(stripTags).pipe(z.string().trim().min(2, 'Enter your home town or village.').max(HOME_MAX.place)),
         memberType: z.enum(['professional', 'business_owner', 'housewife', 'student']),
         profession: z.string().trim().max(150).optional(),
         businessName: z.string().trim().max(200).optional(),
+        /** The edit key of a registration made on this device: proof that it is theirs. */
+        editKey: z.string().max(200).optional(),
         consent: z.literal(true),
       })
     )
@@ -1027,14 +1027,32 @@ export const membersRouter = createTRPCRouter({
       if (input.memberType === 'professional' && !input.profession) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Enter your profession.' });
       const occupation = input.memberType === 'professional' ? input.profession! : input.memberType === 'business_owner' ? 'Business owner' : input.memberType === 'housewife' ? 'Housewife' : 'Student';
       const company = input.memberType === 'business_owner' && input.businessName ? input.businessName : null;
-      const values = { name: input.name, phone, uaeArea: input.uaeArea, keralaDistrict: input.keralaDistrict, occupation, company, registrationType: input.memberType, registrationStep: 6 };
-      await ctx.db.insert(members).values({ userId: ctx.userId, ...values }).onConflictDoUpdate({ target: members.userId, set: { ...values, updatedAt: new Date() } });
+      const home = formatHome({ place: input.homePlace, state: input.homeState, country: input.homeCountry });
+      // The profile column is short; the membership keeps the full text.
+      const values = { name: input.name, phone, uaeArea: input.uaeArea, keralaDistrict: home.slice(0, 50), occupation, company, registrationType: input.memberType, registrationStep: 6 };
+      await ctx.db.transaction(async (tx) => {
+        // Two people sending the same number at the same moment: the second one waits, then is refused.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'member-mobile:' + phone}))`);
+        if (await mobileInUse(tx as unknown as typeof Db, phone, ctx.userId)) throw new TRPCError({ code: 'CONFLICT', message: MOBILE_TAKEN });
+        await tx.insert(members).values({ userId: ctx.userId, ...values }).onConflictDoUpdate({ target: members.userId, set: { ...values, updatedAt: new Date() } });
+      });
       const now = new Date();
       await ctx.db
         .insert(userComplianceStatus)
         .values({ userId: ctx.userId, hasAgreedToPrivacyPolicy: true, hasAgreedToDataProcessing: true, agreedAt: now })
         .onConflictDoUpdate({ target: userComplianceStatus.userId, set: { hasAgreedToPrivacyPolicy: true, hasAgreedToDataProcessing: true, agreedAt: now } });
-      return { ok: true as const };
+      // Signing up is also joining the group: the same details give the membership number. Null only when the
+      // WhatsApp number already belongs to a member with another name; the account itself is still created.
+      const membership = await registerGroupMember(
+        ctx.db,
+        { fullName: input.name.slice(0, 200), whatsappNumber: phone, uaeLocation: input.uaeArea, keralaLocation: home, homeCountry: input.homeCountry, homeState: input.homeState, profession: occupation },
+        ctx.userId,
+        input.editKey
+      ).catch((err) => {
+        if (err instanceof TRPCError && err.code === 'CONFLICT') return null;
+        throw err;
+      });
+      return { ok: true as const, memberNo: membership?.savedToProfile ? membership.memberNo : null, groupUrl: await getGroupInvite() };
     }),
 
   updateCompleteProfile: protectedProcedure
@@ -1177,7 +1195,7 @@ export const membersRouter = createTRPCRouter({
         .returning();
 
       if (photoUrl && existing?.photo) {
-        await deleteStoredFile(existing.photo);
+        await deleteStoredFile(existing.photo, 'members/');
       }
 
       // Profile Enhancement Phase 2.6 — "Profile Complete" keys off the
@@ -1329,7 +1347,7 @@ export const membersRouter = createTRPCRouter({
   // just as much "about the member" as their bio, so a private profile's
   // skills shouldn't leak to a viewer who couldn't see the rest of it
   // either. Sorted expert-first per task 5 ("sorted by proficiency").
-  getProfileSkills: publicProcedure
+  getProfileSkills: ownMemberProcedure
     .input(z.object({ memberId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const [member] = await ctx.db
@@ -1363,7 +1381,7 @@ export const membersRouter = createTRPCRouter({
   // same area, same career level, verified badge); this one measures
   // real text similarity across the member's full profile narrative, a
   // genuinely different technique, not a duplicate of the same feature.
-  findSimilarProfiles: publicProcedure
+  findSimilarProfiles: ownMemberProcedure
     .input(z.object({ memberId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const [target] = await ctx.db.select({ id: members.id, embeddingVector: profileEmbeddings.embeddingVector }).from(members).innerJoin(profileEmbeddings, eq(profileEmbeddings.memberId, members.id)).where(eq(members.id, input.memberId)).limit(1);
@@ -1388,7 +1406,7 @@ export const membersRouter = createTRPCRouter({
         })
         .from(members)
         .innerJoin(profileEmbeddings, eq(profileEmbeddings.memberId, members.id))
-        .where(and(eq(members.showOnDirectory, true), eq(members.isPubliclyVisible, true), eq(members.profileVisibility, 'public')));
+        .where(publicMemberWhere);
 
       const scored = candidates
         .filter((c) => c.id !== input.memberId)
@@ -1461,7 +1479,7 @@ export const membersRouter = createTRPCRouter({
           ? ctx.db
               .select({ id: members.id, name: members.name, photo: members.photo, photoAltText: members.photoAltText, occupation: members.occupation, profileHandle: members.profileHandle })
               .from(members)
-              .where(inArray(members.id, connectionIds))
+              .where(and(inArray(members.id, connectionIds), publicMemberWhere))
           : Promise.resolve([]),
         eventIds.length ? ctx.db.select({ id: events.id, title: events.title, startDate: events.startDate, city: events.city }).from(events).where(inArray(events.id, eventIds)) : Promise.resolve([]),
       ]);
@@ -1861,6 +1879,8 @@ export const membersRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const [existing] = await ctx.db.select({ videoIntroUrl: members.videoIntroUrl, videoIntroThumbnailUrl: members.videoIntroThumbnailUrl }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
 
+      await assertMyUpload(ctx.userId, input.videoUrl, existing?.videoIntroUrl);
+      await assertMyUpload(ctx.userId, input.videoThumbnailUrl, existing?.videoIntroThumbnailUrl);
       const patch = {
         videoIntroUrl: input.videoUrl,
         videoIntroThumbnailUrl: input.videoThumbnailUrl ?? null,
@@ -1876,8 +1896,8 @@ export const membersRouter = createTRPCRouter({
       // Replacing an existing video — clean up the old files now that the
       // new ones are safely persisted, same ordering as updateOwnProfile's
       // own photo-replace cleanup.
-      if (existing?.videoIntroUrl && existing.videoIntroUrl !== input.videoUrl) await deleteStoredFile(existing.videoIntroUrl);
-      if (existing?.videoIntroThumbnailUrl && existing.videoIntroThumbnailUrl !== input.videoThumbnailUrl) await deleteStoredFile(existing.videoIntroThumbnailUrl);
+      if (existing?.videoIntroUrl && existing.videoIntroUrl !== input.videoUrl) await deleteStoredFile(existing.videoIntroUrl, 'members/videos/');
+      if (existing?.videoIntroThumbnailUrl && existing.videoIntroThumbnailUrl !== input.videoThumbnailUrl) await deleteStoredFile(existing.videoIntroThumbnailUrl, 'members/videos/');
 
       return result;
     }),
@@ -1891,8 +1911,8 @@ export const membersRouter = createTRPCRouter({
       .set({ videoIntroUrl: null, videoIntroThumbnailUrl: null, videoIntroDurationSeconds: null, updatedAt: new Date() })
       .where(eq(members.id, existing.id));
 
-    if (existing.videoIntroUrl) await deleteStoredFile(existing.videoIntroUrl);
-    if (existing.videoIntroThumbnailUrl) await deleteStoredFile(existing.videoIntroThumbnailUrl);
+    if (existing.videoIntroUrl) await deleteStoredFile(existing.videoIntroUrl, 'members/videos/');
+    if (existing.videoIntroThumbnailUrl) await deleteStoredFile(existing.videoIntroThumbnailUrl, 'members/videos/');
 
     return { id: existing.id };
   }),
@@ -2058,7 +2078,7 @@ export const membersRouter = createTRPCRouter({
         await sendEmail({
           to: input.refereeEmail,
           subject: `${member.name} is requesting a professional reference`,
-          html: `<p>${member.name} has asked you to write them a short professional reference on Abu Dhabi Malayalees.</p><p><a href="${url}">Write a reference &rarr;</a></p>`,
+          html: `<p>${member.name} has asked you to write them a short professional reference on Abudhabi Malayalees.</p><p><a href="${url}">Write a reference &rarr;</a></p>`,
         });
         emailSent = true;
       }
@@ -2108,7 +2128,7 @@ export const membersRouter = createTRPCRouter({
     }),
 
   // Advanced Security Phase 4, re-prompted — Feature 4.
-  getTrustScore: publicProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
+  getTrustScore: ownMemberProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
     const [row] = await ctx.db.select().from(profileTrustScores).where(eq(profileTrustScores.memberId, input.memberId)).limit(1);
     if (!row) return { score: 0, tier: tierForScore(0), breakdown: null, lastUpdated: null };
     return {
@@ -2140,7 +2160,7 @@ export const membersRouter = createTRPCRouter({
         .select({ memberId: profileTrustScores.memberId, memberName: members.name, score: profileTrustScores.finalScore, tier: profileTrustScores.tier })
         .from(profileTrustScores)
         .innerJoin(members, eq(members.id, profileTrustScores.memberId))
-        .where(and(eq(members.showOnDirectory, true), eq(members.isPubliclyVisible, true)))
+        .where(publicMemberWhere)
         .orderBy(desc(profileTrustScores.finalScore))
         .limit(input.limit);
 
@@ -2165,11 +2185,6 @@ export const membersRouter = createTRPCRouter({
         ctx.db
           .select({
             id: profileViews.id,
-            viewerMemberId: profileViews.viewerMemberId,
-            viewerName: profileViews.viewerName,
-            viewerOccupation: profileViews.viewerOccupation,
-            viewerPhotoUrl: profileViews.viewerPhotoUrl,
-            viewerVerificationLevel: profileViews.viewerVerificationLevel,
             viewedAt: profileViews.viewedAt,
           })
           .from(profileViews)
@@ -2205,7 +2220,7 @@ export const membersRouter = createTRPCRouter({
       }
 
       return {
-        views: rows.map((r) => ({ ...r, viewerProfileLink: r.viewerMemberId ? `/directory/${r.viewerMemberId}` : null })),
+        views: rows, // when, not who: other members are visible to admins only
         total,
         chartData,
       };
@@ -2279,19 +2294,19 @@ export const membersRouter = createTRPCRouter({
     .input(z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30) }))
     .query(async ({ ctx, input }) => {
       const [member] = await ctx.db.select({ id: members.id }).from(members).where(eq(members.userId, ctx.userId)).limit(1);
-      if (!member) return { csv: 'Date,Viewer Name,Viewer Occupation,Viewed At\n' };
+      if (!member) return { csv: 'Date,Viewed At\n' };
 
       const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
       const rows = await ctx.db
-        .select({ viewedAt: profileViews.viewedAt, viewerName: profileViews.viewerName, viewerOccupation: profileViews.viewerOccupation })
+        .select({ viewedAt: profileViews.viewedAt })
         .from(profileViews)
         .where(and(eq(profileViews.viewedMemberId, member.id), gte(profileViews.viewedAt, since)))
         .orderBy(desc(profileViews.viewedAt));
 
       const escapeCsv = (v: string) => escapeCsvCell(v, { quoteAll: true });
-      const lines = ['Date,Viewer Name,Viewer Occupation,Viewed At'];
+      const lines = ['Date,Viewed At'];
       for (const r of rows) {
-        lines.push([escapeCsv(r.viewedAt.toISOString().slice(0, 10)), escapeCsv(r.viewerName ?? 'Anonymous'), escapeCsv(r.viewerOccupation ?? ''), escapeCsv(r.viewedAt.toISOString())].join(','));
+        lines.push([escapeCsv(r.viewedAt.toISOString().slice(0, 10)), escapeCsv(r.viewedAt.toISOString())].join(','));
       }
       return { csv: lines.join('\n') };
     }),
@@ -2375,7 +2390,7 @@ export const membersRouter = createTRPCRouter({
       return { success: true };
     }),
 
-  getSkillEndorsements: publicProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
+  getSkillEndorsements: ownMemberProcedure.input(z.object({ memberId: z.string().uuid() })).query(async ({ ctx, input }) => {
     const rows = await ctx.db
       .select({
         skill: skillEndorsements.skill,
@@ -2428,7 +2443,7 @@ export const membersRouter = createTRPCRouter({
   // ---------------------------------------------------------------
   // Engagement Phase 5, re-prompted — Feature 3 (Achievements).
   // ---------------------------------------------------------------
-  getAchievements: publicProcedure.input(z.object({ memberId: z.string().uuid().optional() })).query(async ({ ctx, input }) => {
+  getAchievements: ownMemberProcedure.input(z.object({ memberId: z.string().uuid().optional() })).query(async ({ ctx, input }) => {
     let memberId = input.memberId;
     if (!memberId) {
       if (!ctx.userId) return { achievements: [] };
@@ -2446,7 +2461,7 @@ export const membersRouter = createTRPCRouter({
     return { achievements: rows };
   }),
 
-  getAchievementCount: publicProcedure.input(z.object({ memberId: z.string().uuid().optional() })).query(async ({ ctx, input }) => {
+  getAchievementCount: ownMemberProcedure.input(z.object({ memberId: z.string().uuid().optional() })).query(async ({ ctx, input }) => {
     let memberId = input.memberId;
     if (!memberId) {
       if (!ctx.userId) return { total: 0 };

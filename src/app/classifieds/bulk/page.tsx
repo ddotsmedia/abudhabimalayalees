@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BulkUploadForm } from '@/components/classifieds/bulk-upload-form';
 
-export const metadata: Metadata = { title: 'Bulk Upload Classifieds | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Bulk Upload Classifieds | Abudhabi Malayalees' };
 
 export default function BulkUploadPage() {
   return (

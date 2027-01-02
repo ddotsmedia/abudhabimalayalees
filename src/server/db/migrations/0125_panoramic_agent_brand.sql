@@ -1,0 +1,1 @@
+ALTER TABLE "network_profiles" ADD COLUMN "work_status" varchar(12) DEFAULT '' NOT NULL;

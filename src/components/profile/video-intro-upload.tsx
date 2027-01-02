@@ -243,7 +243,7 @@ export function VideoIntroUpload({
             type="button"
             disabled={uploadVideoIntro.isPending || uploadPct != null}
             onClick={onUpload}
-            className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
+            className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start"
           >
             {uploadPct != null ? (
               <>

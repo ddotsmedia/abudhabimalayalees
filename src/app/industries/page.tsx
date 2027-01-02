@@ -1,16 +1,18 @@
 import Link from 'next/link';
-import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 import { Building2, ArrowRight } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { Card, CardContent } from '@/components/ui/card';
 import { getServerCaller } from '@/lib/trpc/server';
 
-export const metadata: Metadata = {
-  title: 'Browse by Industry | Abu Dhabi Malayalees',
-  description: 'Explore curated industry landing pages for Malayalee-owned businesses across the UAE.',
-  alternates: { canonical: '/industries' },
-};
+export const metadata = pageMetadata({
+  title: 'Businesses by Industry',
+  description: 'Browse Malayalee-owned businesses in the UAE by industry.',
+  path: '/industries',
+  // Kept out of search until the industry pages have businesses to show.
+  noindex: true,
+});
 
 // Business Directory Phase 10.4 task 4 -- "/industries (list all)."
 // Server-rendered (no client interactivity needed -- 5 curated rows,
@@ -39,7 +41,7 @@ export default async function IndustriesIndexPage() {
                       <Building2 className="size-5" strokeWidth={1.75} />
                     </span>
                     <div>
-                      <p className="font-heading text-lg font-semibold text-foreground">{industry.name}</p>
+                      <h2 className="font-heading text-lg font-semibold text-foreground">{industry.name}</h2>
                       {industry.description && <p className="mt-1 text-sm text-text-secondary">{industry.description}</p>}
                     </div>
                     <div className="mt-auto flex items-center justify-between pt-2">

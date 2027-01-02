@@ -21,7 +21,7 @@ export function SkipToContentLink() {
         target.focus();
         target.scrollIntoView();
       }}
-      className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-lg focus:bg-gold focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:outline-none focus:ring-3 focus:ring-ring/50"
+      className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-lg focus:bg-gold focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-gold-foreground focus:outline-none focus:ring-3 focus:ring-ring/50"
     >
       {t('common.skipToContent')}
     </a>

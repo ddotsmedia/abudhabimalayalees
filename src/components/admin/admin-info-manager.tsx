@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { Pager } from '@/components/ui/pager';
 import { trpc } from '@/lib/trpc/client';
 import { INFO_CATEGORIES } from '@/lib/info-categories';
 import { Input } from '@/components/ui/input';
@@ -106,6 +107,8 @@ export function AdminInfoManager() {
   });
 
   const refresh = () => utils.info.adminList.invalidate();
+  const starter = trpc.info.adminStarterLeft.useQuery();
+  const addStarter = trpc.info.adminAddStarter.useMutation({ onSuccess: () => { setStatus('pending_review'); setPage(1); void utils.info.invalidate(); }, onError: (err) => setError(err.message) });
   const onError = (err: { message: string }) => setError(err.message);
   const onDone = () => {
     setError(null);
@@ -195,16 +198,19 @@ export function AdminInfoManager() {
             {data ? `${data.total} guides` : 'Loading...'} — only published guides appear on /info.
           </p>
         </div>
-        <Button onClick={openNew} className="bg-gold text-foreground hover:bg-gold/85">
+        <div className="flex flex-wrap gap-2">
+        {!!starter.data && <Button variant="outline" disabled={addStarter.isPending} onClick={() => addStarter.mutate()}>Add {starter.data} ready guides for checking</Button>}
+        <Button onClick={openNew} className="bg-gold text-gold-foreground hover:bg-gold/85">
           New guide
         </Button>
+        </div>
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
           <Label>Status</Label>
           <Select value={status} onValueChange={(v) => v && (setStatus(v as typeof status), setPage(1))}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger aria-label="Status" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -220,7 +226,7 @@ export function AdminInfoManager() {
         <div className="flex flex-col gap-1.5">
           <Label>Category</Label>
           <Select value={category} onValueChange={(v) => v && (setCategory(v), setPage(1))}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger aria-label="Category" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -249,7 +255,7 @@ export function AdminInfoManager() {
             <div className="flex flex-col gap-1.5">
               <Label>Kind</Label>
               <Select value={form.kind} onValueChange={(v) => v && set('kind', v as InfoRow['kind'])}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger aria-label="Kind" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -264,7 +270,7 @@ export function AdminInfoManager() {
             <div className="flex flex-col gap-1.5">
               <Label>Category</Label>
               <Select value={form.category} onValueChange={(v) => v && set('category', v)}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger aria-label="Category" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -311,7 +317,7 @@ export function AdminInfoManager() {
             <div className="flex flex-col gap-1.5">
               <Label>Language</Label>
               <Select value={form.language} onValueChange={(v) => v && set('language', v as InfoRow['language'])}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger aria-label="Language" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -340,7 +346,7 @@ export function AdminInfoManager() {
           {error && <p className="text-sm text-error">{error}</p>}
 
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={save.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+            <Button type="submit" disabled={save.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
               Save draft
             </Button>
             <Button type="button" onClick={onPublish} disabled={save.isPending || publish.isPending} className="bg-[#25D366] text-white hover:bg-[#25D366]/85">
@@ -407,19 +413,7 @@ export function AdminInfoManager() {
         ))}
       </div>
 
-      {data && data.totalPages > 1 && (
-        <div className="mt-4 flex items-center gap-3">
-          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            Previous
-          </Button>
-          <span className="text-sm text-text-secondary">
-            Page {page} of {data.totalPages}
-          </span>
-          <Button variant="outline" disabled={page >= data.totalPages} onClick={() => setPage((p) => p + 1)}>
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} className="mt-4" />}
     </div>
   );
 }

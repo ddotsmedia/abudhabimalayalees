@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type BrowserContext } from '@playwright/test';
-import { sql, createUser, loginContext, flushRateLimits, BASE, fakeIp, CAPTCHA_OK, type TestUser } from './helpers';
+import { sql, createUser, loginContext, flushRateLimits, BASE, fakeIp, CAPTCHA_OK, type TestUser, uniqMobile } from './helpers';
 import { trpc } from './trpc';
 
 let api: APIRequestContext;
@@ -56,6 +56,9 @@ test.describe('business-registration', () => {
   test('business-registration :: c :: the form rejects empty and malformed input before submitting; server rejects bad phone/url', async () => {
     const page = await oCtx.newPage();
     await page.goto(BASE + '/business-register', { waitUntil: 'networkidle' });
+    // The form keeps typed details on the device; start this check from an empty one.
+    await page.evaluate(() => localStorage.removeItem('adm-business-draft'));
+    await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /submit for review/i }).click();
     await expect(page.getByRole('alert').first()).toBeVisible();
     expect(await page.locator('[role=alert]').count(), 'expected several field errors').toBeGreaterThan(3);
@@ -171,8 +174,8 @@ test.describe('member-profile-edit', () => {
     expect(r.ok, 'free-text phone accepted by updateOwnProfile').toBe(false);
   });
   test('member-profile-edit :: h :: editing never targets another user (no id input; writes only own row)', async () => {
-    await trpc(oCtx, 'members.registerSimple', { name: 'Owner One', mobile: '0501234567', uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true });
-    await trpc(xCtx, 'members.registerSimple', { name: 'Other Two', mobile: '0507654321', uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'student', consent: true });
+    await trpc(oCtx, 'members.registerSimple', { name: 'Owner One', mobile: uniqMobile(), uaeArea: 'Musaffah', homeCountry: 'India', homeState: 'Kerala', homePlace: 'Kollam', memberType: 'student', consent: true });
+    await trpc(xCtx, 'members.registerSimple', { name: 'Other Two', mobile: uniqMobile(), uaeArea: 'Musaffah', homeCountry: 'India', homeState: 'Kerala', homePlace: 'Kollam', memberType: 'student', consent: true });
     await trpc(xCtx, 'members.updateOwnProfile', { name: 'Other Two Edited' });
     const [o] = await sql`select name from members where user_id = ${owner.id}`;
     expect(o.name).toBe('Owner One');
@@ -180,13 +183,17 @@ test.describe('member-profile-edit', () => {
 });
 
 test.describe('contact-and-advertise', () => {
-  test('contact-form :: a :: /contact offers a working contact form', async ({ page }) => {
+  // The page offers a phone number, and an email address once one is saved in Admin, Settings. Neither may be a broken link.
+  test('contact :: a :: /contact offers a working phone number and no broken email link', async ({ page }) => {
     await page.goto(BASE + '/contact');
-    expect(await page.locator('form').count(), '/contact has no form (mailto/tel links only)').toBeGreaterThan(0);
+    const main = page.locator('main');
+    await expect(main.locator('a[href^="tel:+971"]').first()).toBeVisible();
+    for (const href of await main.locator('a[href^="mailto:"]').evaluateAll((a) => a.map((x) => x.getAttribute('href')))) expect(href).toMatch(/^mailto:[^@\s]+@[^@\s]+\.[a-z]+$/i);
   });
-  test('newsletter :: a :: a public newsletter subscribe form exists', async ({ page }) => {
+  // Emails are not being sent yet, so the home page must not ask visitors for an address it cannot use.
+  test('newsletter :: a :: the home page has no subscribe form while no newsletter is sent', async ({ page }) => {
     await page.goto(BASE + '/');
-    expect(await page.locator('form input[type=email]').count(), 'no public newsletter/subscribe form').toBeGreaterThan(0);
+    await expect(page.locator('form input[type=email]')).toHaveCount(0);
   });
 });
 
@@ -195,12 +202,17 @@ test.describe('healthcare', () => {
     const [s] = await sql`insert into specialties (slug, name) values (${'audit-' + Date.now()}, 'Audit') returning id`;
     const slug = `audit-doc-${Date.now()}`;
     await sql`insert into doctors (slug, name, specialty_id, status, verified_at) values (${slug}, 'Audit Doc', ${s.id}, 'published', now())`;
-    await page.context().addCookies([{ name: 'ui_preview', value: 'v2', url: BASE }]);
     const res = await page.goto(`${BASE}/healthcare/doctors/${slug}`);
     expect(res?.status(), 'doctor profile route is a 404').toBe(200);
+    await expect(page.getByRole('heading', { level: 1, name: 'Dr. Audit Doc' })).toBeVisible();
+    const [f] = await sql`insert into healthcare_facilities (slug, type, name, area, phone, status) values (${slug + '-c'}, 'clinic', 'Audit Clinic', 'Musaffah', '+971500000000', 'published') returning id`;
+    await sql`insert into doctor_facilities (doctor_id, facility_id) select id, ${f.id} from doctors where slug = ${slug}`;
+    expect((await page.goto(`${BASE}/healthcare/clinic/${slug}-c`))?.status()).toBe(200);
+    await expect(page.locator('main a[href^="tel:"]')).toBeVisible();
+    await expect(page.locator('#doctors').getByRole('link', { name: /Audit Doc/ })).toBeVisible();
+    expect((await page.goto(`${BASE}/healthcare/hospital/${slug}-c`))?.status(), 'wrong kind').toBe(404);
   });
   test('healthcare :: d :: the directory lists a seeded published doctor (v2)', async ({ page }) => {
-    await page.context().addCookies([{ name: 'ui_preview', value: 'v2', url: BASE }]);
     const logs: string[] = [];
     page.on('console', (m) => { if (m.type() === 'error') logs.push(m.text().slice(0, 200)); });
     page.on('pageerror', (e) => logs.push('pageerror ' + e.message.slice(0, 200)));
@@ -224,4 +236,28 @@ test.describe('auth-flows', () => {
     await new Promise((x) => setTimeout(x, 1500));
     expect(appLog()).toMatch(/Would send|reset/i);
   });
+});
+
+test('business registration keeps typed details and shows the extra fields', async ({ browser }) => {
+  const api = await pwRequest.newContext();
+  const user = await createUser(api, 'bz-extra');
+  const ctx = await loginContext(browser, user);
+  const page = await ctx.newPage();
+  await page.goto(BASE + '/business-register', { waitUntil: 'networkidle' });
+  await page.getByLabel('Business name').fill('Draft Keep Test');
+  await expect(page.getByLabel('Second phone (optional)')).toBeVisible();
+  await expect(page.getByLabel('Logo (optional)')).toBeVisible();
+  await page.getByRole('checkbox', { name: /same number/ }).check();
+  await expect(page.getByLabel('WhatsApp number')).toHaveCount(0);
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.getByLabel('Business name')).toHaveValue('Draft Keep Test');
+  await ctx.close();
+});
+
+test('a business with a WhatsApp number is contacted on WhatsApp, without a message form', async ({ page }) => {
+  const [b] = await sql`insert into businesses (name, status, verification_status, area, category, whatsapp) values ('Audit WhatsApp Direct', 'published', 'verified', 'Musaffah', 'typing', '+971504443322') returning id`;
+  await page.goto(`${BASE}/business-directory/${b.id}`);
+  await expect(page.getByRole('main').getByRole('link', { name: 'WhatsApp', exact: true })).toHaveAttribute('href', /wa\.me\/971504443322/);
+  await expect(page.getByRole('button', { name: 'Contact Supplier' })).toHaveCount(0);
+  await sql`delete from businesses where id = ${b.id}`;
 });

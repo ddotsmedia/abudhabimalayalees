@@ -1,6 +1,8 @@
 'use client';
 
+import { showDateTime } from '@/lib/show-date';
 import { useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import Link from 'next/link';
 import { Building2, Mail, MessageSquareText, Package, Phone, Search } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
@@ -68,25 +70,13 @@ function BusinessInquiriesSection({ business }: { business: MyBusiness }) {
                     <MessageSquareText className="mt-0.5 size-3.5 shrink-0 text-gold" />
                     {inquiry.message}
                   </p>
-                  <p className="text-xs text-text-secondary">{new Date(inquiry.createdAt).toLocaleString()}</p>
+                  <p className="text-xs text-text-secondary">{showDateTime(new Date(inquiry.createdAt))}</p>
                 </div>
               );
             })}
           </div>
 
-          {data.totalPages > 1 && (
-            <div className="mt-1 flex items-center justify-center gap-3">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-                Previous
-              </Button>
-              <span className="text-xs text-text-secondary">
-                Page {data.page} of {data.totalPages}
-              </span>
-              <Button variant="outline" size="sm" disabled={page >= data.totalPages} onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}>
-                Next
-              </Button>
-            </div>
-          )}
+          {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} className="mt-1" />}
         </>
       )}
     </div>
@@ -111,7 +101,7 @@ export function BusinessInquiriesManager() {
       <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
         <MessageSquareText className="size-8 text-text-secondary" strokeWidth={1.5} />
         <p className="text-text-secondary">You don&apos;t have any registered businesses yet.</p>
-        <Button render={<Link href="/business-register" />} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button render={<Link href="/business-register" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
           Register a business
         </Button>
       </div>

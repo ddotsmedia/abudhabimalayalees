@@ -23,19 +23,21 @@ type MyClassified = {
   contactPhone: string;
   status: 'active' | 'sold' | 'expired';
   expiresAt: string | Date;
+  needsReview: boolean;
 };
 
 // The DB status column doesn't flip to 'expired' on its own (no cron —
 // see BLOCKERS.md's Classifieds entry); derive the display state from
 // expiresAt so the dashboard shows the truth rather than a stale
 // 'active' for a listing that's actually timed out.
-function displayStatus(item: MyClassified): 'active' | 'sold' | 'expired' {
+function displayStatus(item: MyClassified): 'active' | 'sold' | 'expired' | 'waiting' | 'refused' {
   if (item.status === 'sold') return 'sold';
+  if (item.needsReview) return item.status === 'expired' ? 'refused' : 'waiting';
   if (new Date(item.expiresAt) < new Date()) return 'expired';
   return 'active';
 }
 
-const STATUS_LABELS: Record<string, string> = { active: 'Active', sold: 'Sold', expired: 'Expired' };
+const STATUS_LABELS: Record<string, string> = { waiting: 'Waiting for approval', refused: 'Not approved', active: 'Active', sold: 'Sold', expired: 'Expired' };
 
 export function MyClassifiedsSection() {
   const utils = trpc.useUtils();
@@ -71,7 +73,7 @@ export function MyClassifiedsSection() {
         <Tag className="size-10 text-text-secondary" strokeWidth={1.5} />
         <p className="text-text-secondary">You haven&apos;t posted any classifieds yet.</p>
         <div className="flex flex-wrap justify-center gap-2">
-          <Button render={<Link href="/classifieds/new" />} className="bg-gold text-foreground hover:bg-gold/85">
+          <Button render={<Link href="/classifieds/new" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
             Post a classified
           </Button>
           <Button variant="outline" render={<Link href="/classifieds/bulk" />}>
@@ -170,7 +172,7 @@ export function MyClassifiedsSection() {
                 <div className="flex flex-col gap-1.5">
                   <Label>Category</Label>
                   <Select value={editing.category} onValueChange={(v) => v && setEditing({ ...editing, category: v as MyClassified['category'] })}>
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Category" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -209,7 +211,7 @@ export function MyClassifiedsSection() {
 
               {updateItem.error && <p className="text-sm text-error">{updateItem.error.message}</p>}
 
-              <Button type="submit" disabled={updateItem.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={updateItem.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {updateItem.isPending ? 'Saving...' : 'Save changes'}
               </Button>
             </form>

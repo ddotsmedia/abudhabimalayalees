@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { Pager } from '@/components/ui/pager';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
 import { getHealthcare, HC_PAGE_SIZE, type DoctorRow, type FacilityRow, type HcParams } from '@/components/v2/healthcare-data';
@@ -71,7 +72,7 @@ function DoctorCard({ d }: { d: DoctorRow }) {
       )}
       <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="v2-head text-[19px] font-bold"><Link href={profile} className="text-v2-ink hover:text-v2-teal">{drName(d.name)}</Link></h3>
+          <h3 className="v2-head text-[19px] font-bold"><Link href={profile} className="inline-flex min-h-11 items-center text-v2-ink hover:text-v2-teal">{drName(d.name)}</Link></h3>
           {d.verified && <span className={`${tag} bg-v2-green-tint text-v2-green`}>✓ DOH licensed</span>}
         </div>
         <span className="text-[15px] font-semibold text-v2-teal">{[d.specialty?.name, LEVEL[d.title]].filter(Boolean).join(' · ')}</span>
@@ -94,10 +95,10 @@ function DoctorCard({ d }: { d: DoctorRow }) {
             ))}
           </div>
         ) : (
-          <span className="text-[13px] text-v2-muted">No online schedule — send a request and the clinic will reply.</span>
+          <span className="text-[13px] text-v2-muted">Call or WhatsApp the clinic to book.</span>
         )}
         {d.fee != null && <span className="text-[13px] text-v2-muted">Consultation from AED {d.fee}</span>}
-        <Link href={`${profile}#book`} className={`${btn} bg-v2-teal text-white hover:bg-v2-teal-hover`}>Request appointment</Link>
+        <Link href={`${profile}#book`} className={`${btn} bg-v2-teal text-white hover:bg-v2-teal-hover`}>Book appointment</Link>
         <div className="flex gap-2">
           {wa && <a href={wa} className="inline-flex min-h-9 flex-1 items-center justify-center rounded-[10px] bg-v2-green-tint text-[13px] font-semibold text-v2-green">WhatsApp</a>}
           {tel && <a href={tel} className="inline-flex min-h-9 flex-1 items-center justify-center rounded-[10px] border border-[#cbd3e3] text-[13px] font-semibold">Call</a>}
@@ -118,7 +119,7 @@ function FacilityCard({ f, i }: { f: FacilityRow; i: number }) {
         {f.er && <span className={`${tag} absolute right-3 top-3 bg-v2-red text-white`}>24h Emergency</span>}
       </div>
       <div className="flex flex-1 flex-col gap-2 p-[18px]">
-        <h3 className="v2-head text-lg font-bold"><Link href={profile} className="text-v2-ink hover:text-v2-teal">{f.name}</Link></h3>
+        <h3 className="v2-head text-lg font-bold"><Link href={profile} className="inline-flex min-h-11 items-center text-v2-ink hover:text-v2-teal">{f.name}</Link></h3>
         <span className="text-sm text-v2-muted">{[f.area && `${f.area}, Abu Dhabi`, kmLabel(f.dist)].filter(Boolean).join(' · ') || 'Abu Dhabi'}</span>
         <div className="flex flex-wrap gap-1.5">
           {f.verified && <span className={`${tag} bg-v2-green-tint text-v2-green`}>✓ DOH licensed</span>}
@@ -197,7 +198,7 @@ export async function V2Healthcare({ parsed }: { parsed: HcParams }) {
                 const [bg, fg] = tone(s.slug);
                 const on = p.specialty === s.slug;
                 return (
-                  <Link key={s.id} href={href({ ...p, tab: 'doctors' }, { tab: 'doctors', specialty: on ? null : s.slug, page: 1 })} aria-pressed={on}
+                  <Link key={s.id} href={href({ ...p, tab: 'doctors' }, { tab: 'doctors', specialty: on ? null : s.slug, page: 1 })} aria-current={on ? "true" : undefined}
                     className={`flex min-h-11 flex-col items-center gap-2 rounded-[14px] border bg-white px-1.5 py-3.5 text-center text-v2-ink ${on ? 'border-v2-teal' : 'border-[#CDE6EA]'}`}>
                     <span className="grid size-11 place-items-center rounded-xl" style={{ background: bg, color: fg }}>
                       <svg viewBox="0 0 24 24" className="size-[22px] fill-none stroke-current" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[s.icon ?? ''] ?? ICONS.stethoscope} /></svg>
@@ -216,7 +217,7 @@ export async function V2Healthcare({ parsed }: { parsed: HcParams }) {
           {tabs.map(([name, key, n]) => (
             <Link key={key} role="tab" aria-selected={p.tab === key} href={href(p, { tab: key, page: 1, view: 'list', sort: 'best' })}
               className={`inline-flex min-h-11 items-center rounded-xl border px-5 text-[15px] font-bold ${p.tab === key ? 'border-v2-teal bg-v2-teal text-white' : 'border-[#CBD3E3] bg-white text-v2-ink'}`}>
-              {name} <span className="ml-1 font-medium opacity-80">· {n}</span>
+              {name} <span className="ml-1 font-medium">· {n}</span>
             </Link>
           ))}
         </div>
@@ -311,11 +312,7 @@ export async function V2Healthcare({ parsed }: { parsed: HcParams }) {
           )}
 
           {p.view !== 'map' && pages > 1 && (
-            <nav aria-label="Pagination" className="flex flex-wrap items-center justify-center gap-2">
-              {p.page > 1 && <Link href={href(p, { page: p.page - 1 })} className={`${btn} border border-v2-line bg-white`}>← Previous</Link>}
-              <span className="px-3 text-sm text-v2-muted">Page {p.page} of {pages}</span>
-              {p.page < pages && <Link href={href(p, { page: p.page + 1 })} className={`${btn} border border-v2-line bg-white`}>Next →</Link>}
-            </nav>
+            <Pager page={p.page} totalPages={pages} href={href(p, { page: 1 })} className="" />
           )}
 
           {isDoc && <CompareBar />}

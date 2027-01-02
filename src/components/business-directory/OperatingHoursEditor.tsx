@@ -184,7 +184,7 @@ export function OperatingHoursEditor({
       </div>
 
       <div className="flex items-center gap-2">
-        <Button type="button" size="sm" onClick={onSave} disabled={update.isPending} className="self-start bg-gold text-foreground hover:bg-gold/85">
+        <Button type="button" size="sm" onClick={onSave} disabled={update.isPending} className="self-start bg-gold text-gold-foreground hover:bg-gold/85">
           {update.isPending ? 'Saving…' : 'Save hours'}
         </Button>
         {saved && (

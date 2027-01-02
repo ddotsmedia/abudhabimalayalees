@@ -8,7 +8,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { BusinessGmbIntegrationManager } from '@/components/business-directory/business-gmb-integration-manager';
 import { BusinessGmbLinkManager } from '@/components/business-directory/business-gmb-link-manager';
 
-export const metadata: Metadata = { title: 'Integrations | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Integrations | Abudhabi Malayalees' };
 
 // SEO Phase 4.2 task 5 — same real Server Component session check as
 // every other /business-settings/* page (see business-settings/
@@ -30,7 +30,7 @@ export default async function BusinessIntegrationsSettingsPage() {
             <p className="mt-1 text-text-secondary">
               Connect your Google Business Profile listing to keep it in sync with your directory profile.
             </p>
-            <Link href="/business-settings" className="mt-1 inline-block text-sm text-gold hover:underline">
+            <Link href="/business-settings" className="inline-flex min-h-11 items-center mt-1 text-sm text-gold hover:underline">
               Back to business settings &rarr;
             </Link>
           </div>
@@ -52,7 +52,7 @@ export default async function BusinessIntegrationsSettingsPage() {
           </div>
           <BusinessGmbLinkManager />
 
-          <Link href="/business-settings/citations" className="text-sm text-gold hover:underline">
+          <Link href="/business-settings/citations" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
             Manage citation listings (Google Maps, Apple Maps, Facebook, Yelp, and more) &rarr;
           </Link>
         </div>

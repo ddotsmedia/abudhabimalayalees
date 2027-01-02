@@ -8,6 +8,7 @@ import { CategoryProductsGrid } from '@/components/business-directory/category-p
 import { FeaturedInCategoryBanner } from '@/components/business-directory/featured-in-category-banner';
 import { getServerLocale } from '@/lib/i18n/server';
 import { translate } from '@/lib/i18n/translate';
+import { hasProducts } from '@/lib/sitemap';
 import { getPageMetadata, getSiteUrl } from '@/lib/metadata';
 import { buildBreadcrumbSchema, safeBuildSchema, toJsonLdScriptProps } from '@/lib/schema';
 
@@ -47,6 +48,7 @@ export async function generateMetadata({
     pageType: 'categoryDetail',
     name: page.category.name,
     description: page.category.description,
+    empty: !(await hasProducts(page.descendantIds)),
     path: `/categories/${slug}`,
     locale,
   });

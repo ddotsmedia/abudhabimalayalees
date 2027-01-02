@@ -1,8 +1,10 @@
+import { submitToIndexNow } from '@/lib/indexnow';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, count, desc, eq, ilike, lt, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import { createTRPCRouter, publicProcedure, adminProcedure } from '@/server/trpc/trpc';
 import { infoArticles, infoKindEnum, infoStatusEnum } from '@/server/db/schema/info';
+import { GUIDES_CHECKED, STARTER_GUIDES } from '@/lib/starter-guides';
 import { INFO_CATEGORIES, isInfoCategory } from '@/lib/info-categories';
 import { htmlToPlainText } from '@/lib/sanitize-html';
 import { db } from '@/server/db';
@@ -261,6 +263,22 @@ export const infoRouter = createTRPCRouter({
 
   // Create (no id) or update (id). Saving never publishes; a new guide
   // always starts as a draft, and status is left alone on update.
+  /** How many of the ready guides are not in the Info Hub yet, in any status. */
+  adminStarterLeft: adminProcedure.query(async ({ ctx }) => {
+    const have = await ctx.db.$count(infoArticles, inArray(infoArticles.slug, STARTER_GUIDES.map((g) => g.slug)));
+    return STARTER_GUIDES.length - have;
+  }),
+
+  /** Adds the missing ready guides for checking. Nothing becomes public, and a guide that is there already is not touched. */
+  adminAddStarter: adminProcedure.mutation(async ({ ctx }) => {
+    const added = await ctx.db
+      .insert(infoArticles)
+      .values(STARTER_GUIDES.map((g) => ({ ...g, authorId: ctx.userId, status: 'pending_review' as const, lastVerifiedAt: new Date(GUIDES_CHECKED) })))
+      .onConflictDoNothing({ target: infoArticles.slug })
+      .returning({ id: infoArticles.id });
+    return { added: added.length };
+  }),
+
   adminSave: adminProcedure
     .input(articleFields.extend({ id: z.string().uuid().optional() }))
     .mutation(async ({ ctx, input }) => {
@@ -330,6 +348,7 @@ export const infoRouter = createTRPCRouter({
       })
       .where(eq(infoArticles.id, input.id))
       .returning();
+    if (published) void submitToIndexNow([`/info/${published.category}/${published.slug}`, '/info']);
     return published;
   }),
 

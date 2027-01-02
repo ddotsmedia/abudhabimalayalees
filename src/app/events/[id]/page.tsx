@@ -76,7 +76,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
           <div className="flex items-center justify-between gap-3">
-            <Link href="/events" className="text-sm text-gold hover:underline">
+            <Link href="/events" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
               &larr; Back to events
             </Link>
             <ShareButton url={shareUrl} title={event.title} text={event.venue ?? event.city ?? undefined} />
@@ -97,6 +97,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
                 {EVENT_CATEGORY_LABELS[event.category] ?? event.category}
               </span>
               <h1 className="font-heading text-2xl font-semibold text-foreground">{event.title}</h1>
+              {event.organisationSlug && <p className="text-sm text-text-secondary">By <Link href={`/associations/${event.organisationSlug}`} className="font-semibold text-[#1f4fd8] underline">{event.organizerName}</Link></p>}
 
               <div className="flex flex-wrap items-center gap-4 text-sm text-text-secondary">
                 <span className="flex items-center gap-1.5">
@@ -168,7 +169,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
                       </span>
                       <Button
                         render={<Link href={`/login?redirect=/events/${event.id}`} />}
-                        className="bg-gold text-foreground hover:bg-gold/85"
+                        className="bg-gold text-gold-foreground hover:bg-gold/85"
                       >
                         Sign in
                       </Button>

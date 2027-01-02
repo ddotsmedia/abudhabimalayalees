@@ -213,7 +213,7 @@ function PreferencesForm({ initialData }: { initialData: PreferencesData }) {
         </p>
       )}
 
-      <Button type="button" disabled={updatePreferences.isPending} onClick={handleSave} className="w-fit bg-gold text-foreground hover:bg-gold/85">
+      <Button type="button" disabled={updatePreferences.isPending} onClick={handleSave} className="w-fit bg-gold text-gold-foreground hover:bg-gold/85">
         Save Preferences
       </Button>
     </div>

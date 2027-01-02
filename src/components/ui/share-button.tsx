@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 // first where the browser supports it (mobile Safari/Chrome's native
 // share sheet) since that's a strictly better experience than a bare
 // clipboard copy when it's available.
-export function ShareButton({ url, title, text, className = '' }: { url: string; title: string; text?: string; className?: string }) {
+export function ShareButton({ url, title, text, className = '', iconOnly = false }: { url: string; title: string; text?: string; className?: string; iconOnly?: boolean }) {
   const [copied, setCopied] = useState(false);
 
   const onShare = async () => {
@@ -42,9 +42,9 @@ export function ShareButton({ url, title, text, className = '' }: { url: string;
   };
 
   return (
-    <Button type="button" variant="outline" size="sm" onClick={onShare} className={className}>
+    <Button type="button" variant="outline" size="sm" onClick={onShare} className={className} aria-label={iconOnly ? `Share ${title}` : undefined}>
       {copied ? <Check className="size-3.5" /> : <Share2 className="size-3.5" />}
-      {copied ? 'Copied' : 'Share'}
+      {iconOnly ? null : copied ? 'Copied' : 'Share'}
     </Button>
   );
 }

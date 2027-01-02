@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { authClient } from '@/lib/auth-client';
 import { AuthCard } from '@/components/auth/auth-card';
 import { SocialAuthButtons } from '@/components/auth/social-auth-buttons';
+import type { SocialProvider } from '@/lib/social-providers';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -19,9 +20,9 @@ const loginSchema = z.object({
 
 type LoginValues = z.infer<typeof loginSchema>;
 
-export function LoginForm() {
+export function LoginForm({ providers, redirectTo, initialError }: { providers: SocialProvider[]; redirectTo: string; initialError: string | null }) {
   const router = useRouter();
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(initialError);
   const {
     register,
     handleSubmit,
@@ -50,12 +51,12 @@ export function LoginForm() {
     if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) {
       return;
     }
-    router.push('/');
+    router.push(redirectTo);
     router.refresh();
   });
 
   return (
-    <AuthCard title="Welcome back" description="Sign in to your Abu Dhabi Malayalees account.">
+    <AuthCard title="Welcome back" description="Sign in to your Abudhabi Malayalees account.">
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="email">Email</Label>
@@ -76,7 +77,7 @@ export function LoginForm() {
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
             <Label htmlFor="password">Password</Label>
-            <Link href="/forgot-password" className="text-xs text-gold-text hover:underline">
+            <Link href="/forgot-password" className="inline-flex min-h-11 items-center text-xs text-gold-text hover:underline">
               Forgot password?
             </Link>
           </div>
@@ -99,11 +100,11 @@ export function LoginForm() {
             {formError}
           </p>
         )}
-        <Button type="submit" disabled={isSubmitting} className="w-full bg-gold text-foreground hover:bg-gold/85">
+        <Button type="submit" disabled={isSubmitting} className="w-full bg-gold text-gold-foreground hover:bg-gold/85">
           {isSubmitting ? 'Signing in...' : 'Sign in'}
         </Button>
       </form>
-      <SocialAuthButtons mode="signin" />
+      <SocialAuthButtons mode="signin" providers={providers} callbackURL={redirectTo} />
       <p className="text-center text-sm text-text-secondary">
         Don&apos;t have an account?{' '}
         <Link href="/register" className="font-medium text-gold-text hover:underline">

@@ -1,15 +1,16 @@
 import Link from 'next/link';
-import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 import { Map as MapIcon, Building2, FolderTree, Layers } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { getServerCaller } from '@/lib/trpc/server';
 import type { CategoryNode } from '@/server/trpc/routers/categories';
 
-export const metadata: Metadata = {
-  title: 'Sitemap | Abu Dhabi Malayalees',
-  description: 'A human-readable map of every business, product category, and industry page on Abu Dhabi Malayalees.',
-};
+export const metadata = pageMetadata({
+  title: 'Sitemap',
+  description: 'All public pages on Abudhabi Malayalees: businesses, categories and industries.',
+  path: '/sitemap',
+});
 
 // Business Directory Phase 13.2 task 4 — the human-readable
 // `/sitemap` page, a real Server Component (no client interactivity —
@@ -73,7 +74,7 @@ export default async function SitemapPage() {
           </div>
           <h1 className="mt-3 font-heading text-3xl font-semibold text-foreground sm:text-4xl">Sitemap</h1>
           <p className="mx-auto mt-2 max-w-2xl text-text-secondary">
-            A human-readable map of businesses, product categories, and industries on Abu Dhabi Malayalees. Looking for the
+            A human-readable map of businesses, product categories, and industries on Abudhabi Malayalees. Looking for the
             machine-readable versions? See{' '}
             <Link href="/sitemap.xml" className="text-gold hover:underline">
               sitemap.xml
@@ -106,7 +107,7 @@ export default async function SitemapPage() {
                 ))}
               </ul>
             )}
-            <Link href="/business-directory" className="mt-3 inline-block text-sm text-gold hover:underline">
+            <Link href="/business-directory" className="inline-flex min-h-11 items-center mt-3 text-sm text-gold hover:underline">
               View full directory &rarr;
             </Link>
           </section>
@@ -147,7 +148,7 @@ export default async function SitemapPage() {
                 ))}
               </ul>
             )}
-            <Link href="/industries" className="mt-3 inline-block text-sm text-gold hover:underline">
+            <Link href="/industries" className="inline-flex min-h-11 items-center mt-3 text-sm text-gold hover:underline">
               View all industries &rarr;
             </Link>
           </section>

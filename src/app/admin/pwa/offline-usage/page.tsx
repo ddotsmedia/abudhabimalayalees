@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { WifiOff, Clock, Send } from 'lucide-react';
 import { getServerCaller } from '@/lib/trpc/server';
 
-export const metadata: Metadata = { title: 'PWA Offline Usage | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'PWA Offline Usage | Abudhabi Malayalees' };
 
 function formatDuration(ms: number | null): string {
   if (ms === null) return '—';

@@ -21,7 +21,7 @@ export function TimelineSection({ memberId, entries }: { memberId: string; entri
       <div className="mt-3">
         <TimelineVisual entries={compact} />
       </div>
-      <Link href={`/directory/${memberId}/timeline`} className="mt-3 inline-block text-sm font-medium text-gold hover:underline">
+      <Link href={`/directory/${memberId}/timeline`} className="inline-flex min-h-11 items-center mt-3 text-sm font-medium text-gold hover:underline">
         View Full Timeline &rarr;
       </Link>
     </div>

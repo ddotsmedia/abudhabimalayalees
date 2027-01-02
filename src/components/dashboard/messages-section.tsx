@@ -76,7 +76,7 @@ export function MessagesSection() {
             <div className="flex shrink-0 flex-col items-end gap-1">
               <span className="text-[0.65rem] text-text-secondary">{formatRelativeTime(c.lastMessageAt)}</span>
               {c.unreadCount > 0 && (
-                <span className="flex size-5 items-center justify-center rounded-full bg-gold text-[0.65rem] font-semibold text-foreground">
+                <span className="flex size-5 items-center justify-center rounded-full bg-gold text-[0.65rem] font-semibold text-gold-foreground">
                   {c.unreadCount}
                 </span>
               )}

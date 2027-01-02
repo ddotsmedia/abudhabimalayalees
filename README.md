@@ -55,15 +55,14 @@ GitHub secrets: VPS_HOST, VPS_USER, VPS_PORT, VPS_SSH_KEY, NEXT_PUBLIC_* build v
 - PRs only build and size-check.
 
 ## Ops workflows
-- `backup.yml` (03:00 Dubai): pg_dump + uploads, verified, age-encrypted, artifact `adm-backup-<date>` (30 days). `monitor.yml` (15 min): health/home/redirects/cert, one `ops` issue. `rollback.yml`: Actions → Rollback → tag (empty = `.previous`).
+- `backup.yml` (03:00 Dubai): pg_dump + uploads, verified, age-encrypted, files `adm-backup-<date>-*` in the private release `backups` (30 days). `monitor.yml` (15 min): health/home/redirects/cert, one `ops` issue. `rollback.yml`: Actions → Rollback → tag (empty = `.previous`).
 
 ### Restore
-1. Download artifact `adm-backup-<date>` (Actions → run → Artifacts); unzip.
+While the repository is public, no backup goes to GitHub: the encrypted files are kept on the server for 7 days in `~/adm-backups/<date>/` (deploy user's home folder) (not off-site).
+
+1. Download the `adm-backup-<date>-*` files (Releases → Website backups).
 2. Decrypt with the private key (kept off-repo): `age -d -i age-backup.key -o db.dump db.dump.age` (same for `uploads.tar.gz.age`, `checksums.txt.age`); check `sha256sum -c checksums.txt`.
 3. DB: `docker exec -i adm-db pg_restore -U adm_user -d abudhabimalayalees --clean --if-exists < db.dump`. Uploads: `tar -xzf uploads.tar.gz -C /opt/ADM`.
 
-## UI v2
-v1 stays the default until v2 is enabled. All v2 code is additive under `src/components/v2/`; existing pages only gain a version check.
-- **Resolve order:** cookie `ui_preview` (set by `?ui=v1` / `?ui=v2` on any URL, 7 days) → admin setting `site_config:ui_version` → env `UI_VERSION` → `v1` (`src/lib/ui-version.ts`).
-- **Enable/disable:** Admin → Settings → Site design (Current design v1 / New design v2). Immediate, no deploy.
-- **Revert options:** (1) Admin → Settings → Site design → v1. (2) Image rollback: Actions → Rollback with the tag recorded in the PR ("Rollback tag"). (3) `git revert` the v2 merge commit via PR; tag `pre-ui-v2` marks the pre-v2 state.
+## Site design
+Everyone sees the new design (`src/components/v2/`). The v1/v2 switch was removed on 2026-12-23; old `?ui=` links redirect to the plain page. To go back, revert that pull request or use Actions → Rollback.

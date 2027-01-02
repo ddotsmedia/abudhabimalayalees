@@ -3,7 +3,6 @@ import type { Metadata } from 'next';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { getPageMetadata } from '@/lib/metadata';
-import { getUiVersion } from '@/lib/ui-version';
 import { v2FontVars } from '@/components/v2/fonts';
 
 // SEO Phase 1.3 — a real Next.js behavior discovered while verifying this
@@ -41,30 +40,13 @@ export const metadata: Metadata = {
 };
 
 export default async function GlobalNotFound() {
-  if ((await getUiVersion()) === 'v2') {
-    return (
-      <>
-        <SiteHeader />
-        <main id="main-content" className={`${v2FontVars} flex flex-1 flex-col items-center justify-center gap-4 bg-v2-ground px-6 py-24 text-center text-v2-ink`}>
-          <h1 className="v2-head text-3xl font-extrabold sm:text-4xl">Page not found</h1>
-          <p className="max-w-md text-v2-muted">The page you&apos;re looking for doesn&apos;t exist or may have been removed.</p>
-          <Link href="/" className="inline-flex min-h-11 items-center rounded-[10px] bg-v2-brand px-5 text-sm font-semibold text-white hover:bg-v2-brand-hover">
-            Back to homepage
-          </Link>
-        </main>
-        <SiteFooter />
-      </>
-    );
-  }
   return (
     <>
       <SiteHeader />
-      <main className="flex flex-1 flex-col items-center justify-center gap-4 bg-background px-4 py-24 text-center">
-        <h1 className="font-heading text-3xl font-semibold text-foreground sm:text-4xl">Page not found</h1>
-        <p className="max-w-md text-text-secondary">
-          The page you&apos;re looking for doesn&apos;t exist or may have been removed.
-        </p>
-        <Link href="/" className="rounded-full bg-gold px-5 py-2 text-sm font-medium text-foreground hover:bg-gold/85">
+      <main id="main-content" className={`${v2FontVars} flex flex-1 flex-col items-center justify-center gap-4 bg-v2-ground px-6 py-24 text-center text-v2-ink`}>
+        <h1 className="v2-head text-3xl font-extrabold sm:text-4xl">Page not found</h1>
+        <p className="max-w-md text-v2-muted">The page you&apos;re looking for doesn&apos;t exist or may have been removed.</p>
+        <Link href="/" className="inline-flex min-h-11 items-center rounded-[10px] bg-v2-brand px-5 text-sm font-semibold text-white hover:bg-v2-brand-hover">
           Back to homepage
         </Link>
       </main>

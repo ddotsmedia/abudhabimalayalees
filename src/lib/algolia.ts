@@ -1,6 +1,6 @@
-import { and, count, eq, isNull, min, sql } from 'drizzle-orm';
+import { and, count, eq, min, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
-import { businesses, jobs, members, businessReviews, products, skillEndorsements, memberSkills, skills as skillsTable } from '@/server/db/schema';
+import { businesses, jobs, businessReviews, products } from '@/server/db/schema';
 
 // Algolia Search Engine — Algolia is a real, paid, external SaaS
 // (requires an Application ID, a Search-only API key, and an Admin API
@@ -205,49 +205,10 @@ export async function deleteJobFromIndex(jobId: string): Promise<void> {
   await safeDelete(ALGOLIA_INDICES.jobs, jobId);
 }
 
+/** Members are visible to admins only, and this index can be read from any browser, so a member is never added, only removed. */
 export async function indexMember(memberId: string): Promise<void> {
   if (!isAlgoliaConfigured()) return;
-  const [row] = await db.select().from(members).where(eq(members.id, memberId)).limit(1);
-  if (!row) return;
-
-  // A public Algolia Search-only API key can query this index from any
-  // browser — only a fully public profile belongs in it. This is
-  // deliberately stricter than `members.list`'s own gate (which also
-  // shows 'members_only'/'private' rows to a signed-in/owning viewer):
-  // Algolia has no concept of "this specific visitor," so anything less
-  // than fully public here would leak a restricted profile to every
-  // visitor, not just an authenticated one.
-  if (!row.showOnDirectory || !row.isPubliclyVisible || row.profileVisibility !== 'public') {
-    await safeDelete(ALGOLIA_INDICES.profiles, memberId);
-    return;
-  }
-
-  const [endorsementStats] = await db
-    .select({ total: count() })
-    .from(skillEndorsements)
-    .where(and(eq(skillEndorsements.endorsedMemberId, memberId), isNull(skillEndorsements.deletedAt)));
-
-  const skillRows = await db
-    .select({ name: skillsTable.name })
-    .from(memberSkills)
-    .innerJoin(skillsTable, eq(memberSkills.skillId, skillsTable.id))
-    .where(eq(memberSkills.memberId, memberId));
-
-  await safeSave(ALGOLIA_INDICES.profiles, {
-    objectID: row.id,
-    name: row.name,
-    occupation: row.occupation,
-    company: row.company,
-    photo: row.photo,
-    uaeArea: row.uaeArea,
-    careerLevel: row.careerLevel,
-    skills: skillRows.map((s) => s.name),
-    endorsementCount: endorsementStats?.total ?? 0,
-    profileCompletenessScore: row.profileCompletenessScore,
-    isFeatured: row.isFeatured,
-    isVerified: row.isVerified,
-    createdAtTimestamp: Math.floor(row.createdAt.getTime() / 1000),
-  });
+  await safeDelete(ALGOLIA_INDICES.profiles, memberId);
 }
 
 export async function deleteMemberFromIndex(memberId: string): Promise<void> {

@@ -92,7 +92,7 @@ const PLACEHOLDER_JOBS = [
   },
   {
     title: 'Marketing Intern',
-    company: 'Abu Dhabi Malayalees Community',
+    company: 'Abudhabi Malayalees',
     area: 'Abu Dhabi City',
     employmentType: 'internship' as const,
     remoteType: 'remote' as const,

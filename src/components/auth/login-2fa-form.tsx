@@ -17,6 +17,7 @@ export function Login2faForm() {
   const router = useRouter();
   const [useBackupCode, setUseBackupCode] = useState(false);
   const [code, setCode] = useState('');
+  const [trustDevice, setTrustDevice] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
 
@@ -29,8 +30,8 @@ export function Login2faForm() {
     }
     setIsVerifying(true);
     const { error: verifyError } = useBackupCode
-      ? await authClient.twoFactor.verifyBackupCode({ code: code.trim() })
-      : await authClient.twoFactor.verifyTotp({ code: code.trim() });
+      ? await authClient.twoFactor.verifyBackupCode({ code: code.trim(), trustDevice })
+      : await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice });
     setIsVerifying(false);
     if (verifyError) {
       setError(verifyError.message ?? 'That code is incorrect or has expired.');
@@ -69,7 +70,13 @@ export function Login2faForm() {
             {error}
           </p>
         )}
-        <Button type="submit" disabled={isVerifying} className="w-full bg-gold text-foreground hover:bg-gold/85">
+        <label className="flex min-h-11 items-start gap-3 text-sm">
+          <input type="checkbox" checked={trustDevice} onChange={(e) => setTrustDevice(e.target.checked)} aria-describedby="trust-hint" className="mt-0.5 size-5 shrink-0" />
+          <span>Trust this device for 30 days
+            <span id="trust-hint" className="block text-text-secondary">No code is asked here next time. Tick only on your own phone or computer.</span>
+          </span>
+        </label>
+        <Button type="submit" disabled={isVerifying} className="w-full bg-gold text-gold-foreground hover:bg-gold/85">
           {isVerifying ? 'Verifying...' : 'Verify'}
         </Button>
       </form>

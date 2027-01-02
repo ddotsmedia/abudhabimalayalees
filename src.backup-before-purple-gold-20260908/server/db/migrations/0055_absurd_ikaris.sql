@@ -1,1 +1,0 @@
-CREATE INDEX "businesses_emirate_idx" ON "businesses" USING btree ("emirate");

@@ -36,7 +36,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
 
   // Identity / licence / verification / vault documents are private (see @/lib/private-storage). Any legacy copy
   // still sitting under public/uploads must never be served, even before the migration script has moved it.
-  if (PRIVATE_FOLDERS.has((segments[0] ?? '').toLowerCase())) return new Response('Not found', { status: 404 });
+  if (PRIVATE_FOLDERS.has((path.relative(UPLOADS_DIR, filePath).split(path.sep)[0] ?? '').toLowerCase())) return new Response('Not found', { status: 404 });
 
   // Reject anything that resolves outside UPLOADS_DIR (path traversal).
   if (filePath !== UPLOADS_DIR && !filePath.startsWith(UPLOADS_DIR + path.sep)) {

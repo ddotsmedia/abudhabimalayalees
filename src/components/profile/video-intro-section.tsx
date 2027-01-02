@@ -37,7 +37,7 @@ export function VideoIntroSection() {
           <Link href="/complete-profile#video-intro" className="text-gold-text underline">
             Add a 30-60 second intro
           </Link>{' '}
-          so other members can see and hear you.
+          for our admin team.
         </p>
       )}
     </div>

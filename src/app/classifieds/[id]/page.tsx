@@ -144,7 +144,10 @@ export default async function ClassifiedDetailPage({
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
-          <Link href="/classifieds" className="text-sm text-gold hover:underline">
+          {item.waitingForApproval && (
+            <p role="status" className="mb-4 rounded-xl border border-[#f2c14e] bg-[#fff8e1] p-4 text-[#4a3500]">Thank you. An admin will check this before others can see it.</p>
+          )}
+          <Link href="/classifieds" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
             &larr; Back to classifieds
           </Link>
 
@@ -160,9 +163,11 @@ export default async function ClassifiedDetailPage({
                     <Tag className="size-3" />
                     {CLASSIFIED_CATEGORY_LABELS[item.category] ?? item.category}
                   </span>
-                  <span className="w-fit rounded-full bg-muted px-2.5 py-1 text-xs text-text-secondary">
-                    {CLASSIFIED_CONDITION_LABELS[item.condition] ?? item.condition}
-                  </span>
+                  {item.category !== 'rooms' && (
+                    <span className="w-fit rounded-full bg-muted px-2.5 py-1 text-xs text-text-secondary">
+                      {CLASSIFIED_CONDITION_LABELS[item.condition] ?? item.condition}
+                    </span>
+                  )}
                 </div>
                 <h1 className="mt-2 font-heading text-2xl font-semibold text-foreground">{item.title}</h1>
                 <span className="mt-1 flex items-center gap-1 text-sm text-text-secondary">
@@ -176,7 +181,7 @@ export default async function ClassifiedDetailPage({
                   </span>
                 )}
               </div>
-              {price && <p className="font-heading text-xl font-semibold text-gold">{price}</p>}
+              {price && <p className="text-xl font-semibold text-gold">{price}</p>}
             </div>
 
             {item.status === 'sold' && (
@@ -185,9 +190,9 @@ export default async function ClassifiedDetailPage({
               </span>
             )}
 
-            {item.needsReview && (
+            {item.needsReview && !item.waitingForApproval && (
               <span className="w-fit rounded-full bg-error/15 px-2.5 py-1 text-xs font-medium text-error">
-                Under Review — hidden from public search
+                Not approved. You can change it and send it again.
               </span>
             )}
 
@@ -213,7 +218,7 @@ export default async function ClassifiedDetailPage({
               {item.contactInfoVisible ? (
                 item.contactPhone ? (
                   <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:justify-between">
-                    <Button render={<a href={`tel:${item.contactPhone}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+                    <Button render={<a href={`tel:${item.contactPhone}`} />} className="bg-gold text-gold-foreground hover:bg-gold/85">
                       <Phone className="size-4" />
                       {item.contactPhone}
                     </Button>
@@ -230,7 +235,7 @@ export default async function ClassifiedDetailPage({
                   </span>
                   <Button
                     render={<Link href={`/login?redirect=/classifieds/${item.id}`} />}
-                    className="bg-gold text-foreground hover:bg-gold/85"
+                    className="bg-gold text-gold-foreground hover:bg-gold/85"
                   >
                     Sign in
                   </Button>

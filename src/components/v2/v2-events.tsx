@@ -1,9 +1,10 @@
 import Link from 'next/link';
+import { Pager } from '@/components/ui/pager';
 import { CalendarDays, MapPin } from 'lucide-react';
 import { getEvents, EVENT_CATS } from '@/components/v2/jobs-events-data';
 import { v2FontVars } from '@/components/v2/fonts';
 
-const CAT: Record<string, string> = { cultural: 'Cultural', religious: 'Religious', social: 'Social', educational: 'Educational', sports: 'Sports', charity: 'Charity', other: 'Other' };
+const CAT: Record<string, string> = { cultural: 'Cultural', religious: 'Religious', social: 'Social', educational: 'Educational', sports: 'Sports', charity: 'Charity', networking: 'Professional networking', other: 'Other' };
 const TZ = 'Asia/Dubai';
 const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, ...o });
 const f = { day: fmt({ day: '2-digit' }), mon: fmt({ month: 'short' }), long: fmt({ weekday: 'long', day: 'numeric', month: 'long' }), time: fmt({ hour: 'numeric', minute: '2-digit' }) };
@@ -58,10 +59,11 @@ export async function V2Events({ searchParams }: { searchParams: Record<string, 
           </article>
         )}
 
+        {searchParams.submitted && <p role="status" className="mt-6 rounded-xl bg-v2-green-tint p-4 font-semibold text-v2-green">Thank you. We have your event. It appears here after our team has checked it.</p>}
         <div role="group" aria-label="Filter events" className="mt-6 flex flex-wrap gap-2">
-          <Link href={href()} aria-pressed={!d.category} className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ${!d.category ? 'bg-v2-ink text-white' : 'border border-v2-line bg-white'}`}>All{allN > 0 ? ` (${allN})` : ''}</Link>
+          <Link href={href()} aria-current={!d.category ? "true" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ${!d.category ? 'bg-v2-ink text-white' : 'border border-v2-line bg-white'}`}>All{allN > 0 ? ` (${allN})` : ''}</Link>
           {EVENT_CATS.filter((c) => n.get(c)).map((c) => (
-            <Link key={c} href={href(d.category === c ? undefined : c)} aria-pressed={d.category === c} className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ${d.category === c ? 'bg-v2-ink text-white' : 'border border-v2-line bg-white'}`}>{CAT[c]} ({n.get(c)})</Link>
+            <Link key={c} href={href(d.category === c ? undefined : c)} aria-current={d.category === c ? "true" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ${d.category === c ? 'bg-v2-ink text-white' : 'border border-v2-line bg-white'}`}>{CAT[c]} ({n.get(c)})</Link>
           ))}
         </div>
       </section>
@@ -83,6 +85,7 @@ export async function V2Events({ searchParams }: { searchParams: Record<string, 
                 </div>
                 <div className="flex flex-1 flex-col gap-1.5 p-5">
                   <h3 className="v2-head text-lg font-bold">{e.title}</h3>
+                  {e.organisation && <span className="text-sm font-semibold text-[#4a3d8f]">By {e.organisation}</span>}
                   <span className="text-sm text-v2-muted">{[e.venue ?? e.city, f.time.format(e.startDate)].filter(Boolean).join(' · ')}</span>
                   {price(e) && <span className="text-sm font-semibold text-v2-green">{price(e)}</span>}
                   <Link href={`/events/${e.id}`} className="mt-auto inline-flex min-h-11 items-center font-semibold text-v2-brand">View details →</Link>
@@ -92,11 +95,7 @@ export async function V2Events({ searchParams }: { searchParams: Record<string, 
           </div>
         )}
         {pages > 1 && (
-          <nav aria-label="Pagination" className="mt-6 flex flex-wrap items-center justify-center gap-2">
-            {d.page > 1 && <Link href={href(d.category, d.page - 1)} className={`${btn} border border-v2-line bg-white`}>← Previous</Link>}
-            <span className="px-3 text-sm text-v2-muted">Page {d.page} of {pages}</span>
-            {d.page < pages && <Link href={href(d.category, d.page + 1)} className={`${btn} border border-v2-line bg-white`}>Next →</Link>}
-          </nav>
+          <Pager page={d.page} totalPages={pages} href={href(d.category)} className="mt-6" />
         )}
       </section>
 
@@ -104,7 +103,8 @@ export async function V2Events({ searchParams }: { searchParams: Record<string, 
         <div className="v2-card flex flex-wrap items-center gap-5 p-7">
           <span aria-hidden="true" className="grid size-14 place-items-center rounded-2xl bg-[#E6F0FF] text-v2-brand"><CalendarDays className="size-7" /></span>
           <div className="flex-1 basis-[260px]"><h2 className="v2-head text-xl font-bold">Organising something for the community?</h2><p className="mt-1 text-v2-muted">List your association meeting, cultural programme or workshop. Free, and reviewed within a day.</p></div>
-          <Link href="/contact" className={`${btn} bg-v2-brand text-white hover:bg-v2-brand-hover`}>Submit an event</Link>
+          <Link href="/register-organisation" className={`${btn} border border-v2-line bg-white`}>Register your organisation</Link>
+          <Link href="/events/new" className={`${btn} bg-v2-brand text-white hover:bg-v2-brand-hover`}>Submit an event</Link>
         </div>
       </section>
     </main>

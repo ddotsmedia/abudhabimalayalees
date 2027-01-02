@@ -21,12 +21,19 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v4
         with:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The router tests need a live database, so they are not part of this quick check.
+      - name: Unit tests
+        run: pnpm test --exclude 'src/server/trpc/routers/__tests__/**'
+        env:
+          DATABASE_URL: postgresql://unused:unused@127.0.0.1:1/unused
+          REDIS_URL: redis://127.0.0.1:1
+          BETTER_AUTH_SECRET: unit-tests-only-not-a-real-secret
       - name: tsc ratchet (error count must not exceed .github/tsc-baseline)
         run: |
           pnpm exec tsc --noEmit > tsc.log 2>&1 || true

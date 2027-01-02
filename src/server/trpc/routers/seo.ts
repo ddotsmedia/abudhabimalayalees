@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { eq, and } from 'drizzle-orm';
-import { createTRPCRouter, protectedProcedure } from '@/server/trpc/trpc';
+import { adminProcedure, createTRPCRouter, protectedProcedure } from '@/server/trpc/trpc';
+import { submitToIndexNow } from '@/lib/indexnow';
+import { getSitemapBusinesses, getSitemapInfo, getSitemapNews, getSitemapQuestions, SITEMAP_PAGES } from '@/lib/sitemap';
 import { db } from '@/server/db';
 import { businesses, businessCitations } from '@/server/db/schema';
 import { CITATION_STATUS_VALUES } from '@/server/db/schema/business-citations';
@@ -34,6 +36,18 @@ async function assertOwnerOrAdmin(ctx: { userId: string | null; session: { user:
 }
 
 export const seoRouter = createTRPCRouter({
+  tellSearchEngines: adminProcedure.mutation(async () => {
+    const [shops, guides, news, questions] = await Promise.all([getSitemapBusinesses(), getSitemapInfo(), getSitemapNews(), getSitemapQuestions()]);
+    return submitToIndexNow([
+      '/',
+      ...SITEMAP_PAGES,
+      ...shops.map((b) => `/business-directory/${b.id}`),
+      ...guides.map((g) => `/info/${g.category}/${g.slug}`),
+      ...news.map((n) => `/news/${n.slug}`),
+      ...questions.map((q) => `/ask/${q.slug}`),
+    ]);
+  }),
+
   // SEO Phase 7.7 — "seo.getCitationStatus." Merges the static
   // directory catalog (src/lib/citation-tracker.ts) with whatever real
   // status rows exist for this business in `business_citations`. No

@@ -1,6 +1,8 @@
 'use client';
 
+import { showDate } from '@/lib/show-date';
 import { useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import { BadgeCheck, FileText } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
@@ -111,7 +113,7 @@ export function AdminVerifications() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="w-44">
+          <SelectTrigger aria-label="Filter by type" className="w-44">
             <SelectValue placeholder="All types" />
           </SelectTrigger>
           <SelectContent>
@@ -125,7 +127,7 @@ export function AdminVerifications() {
         </Select>
 
         <Select value={sort} onValueChange={(v) => setSort(v as 'oldest' | 'newest')}>
-          <SelectTrigger className="w-36">
+          <SelectTrigger aria-label="Filter by status" className="w-36">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -155,7 +157,7 @@ export function AdminVerifications() {
                 <div className="min-w-0">
                   <p className="truncate font-medium text-foreground">{item.memberName}</p>
                   <p className="truncate text-sm text-text-secondary">
-                    {TYPE_LABELS[item.verificationType] ?? item.verificationType} · Submitted {new Date(item.createdAt).toLocaleDateString()}
+                    {TYPE_LABELS[item.verificationType] ?? item.verificationType} · Submitted {showDate(new Date(item.createdAt))}
                     {tab === 'archive' && ` · ${item.status[0].toUpperCase() + item.status.slice(1)}`}
                   </p>
                 </div>
@@ -170,19 +172,7 @@ export function AdminVerifications() {
         </div>
       )}
 
-      {data && data.totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-3">
-          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-            Previous
-          </Button>
-          <span className="text-sm text-text-secondary">
-            Page {data.page} of {data.totalPages}
-          </span>
-          <Button variant="outline" disabled={page >= data.totalPages} onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}>
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} />}
       </>
       )}
 
@@ -242,7 +232,7 @@ function ReviewDialogContent({ item, onDone }: { item: PendingItem; onDone: () =
           </Button>
           <Button
             disabled={reviewVerification.isPending}
-            className="bg-gold text-foreground hover:bg-gold/85"
+            className="bg-gold text-gold-foreground hover:bg-gold/85"
             onClick={() => reviewVerification.mutate({ requestId: item.id, approved: true, notes: notes.trim() || undefined })}
           >
             Approve
@@ -310,7 +300,7 @@ function BusinessDocumentsQueue() {
                 <div className="min-w-0">
                   <p className="truncate font-medium text-foreground">{item.businessName}</p>
                   <p className="truncate text-sm text-text-secondary">
-                    {DOCUMENT_TYPE_LABELS[item.documentType] ?? item.documentType} · {item.verificationId ?? 'No ID'} · Submitted {new Date(item.uploadDate).toLocaleDateString()}
+                    {DOCUMENT_TYPE_LABELS[item.documentType] ?? item.documentType} · {item.verificationId ?? 'No ID'} · Submitted {showDate(new Date(item.uploadDate))}
                     {item.aiDetectedType && item.aiDetectedType !== item.documentType && ' · Type mismatch flagged'}
                   </p>
                 </div>
@@ -323,19 +313,7 @@ function BusinessDocumentsQueue() {
         </div>
       )}
 
-      {data && data.totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-3">
-          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-            Previous
-          </Button>
-          <span className="text-sm text-text-secondary">
-            Page {data.page} of {data.totalPages}
-          </span>
-          <Button variant="outline" disabled={page >= data.totalPages} onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}>
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} />}
 
       <Dialog open={!!reviewing} onOpenChange={(open) => !open && setReviewing(null)}>
         {reviewing && (
@@ -387,7 +365,7 @@ function DocumentReviewDialogContent({ item, onDone }: { item: PendingDocument; 
           </Button>
           <Button
             disabled={reviewDocument.isPending}
-            className="bg-gold text-foreground hover:bg-gold/85"
+            className="bg-gold text-gold-foreground hover:bg-gold/85"
             onClick={() => reviewDocument.mutate({ documentId: item.id, approved: true, notes: notes.trim() || undefined })}
           >
             Approve

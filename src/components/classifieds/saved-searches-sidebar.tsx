@@ -72,7 +72,7 @@ function ManageDialog({ searches, onClose }: { searches: SavedSearch[]; onClose:
                     value={s.alert.alertFrequency}
                     onValueChange={(v) => v && toggleAlert.mutate({ savedSearchId: s.id, alertFrequency: v as 'daily' | 'weekly' })}
                   >
-                    <SelectTrigger className="h-8 w-28">
+                    <SelectTrigger aria-label="How often to alert me" className="h-8 w-28">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

@@ -37,7 +37,7 @@ export function AdminComplianceSummary() {
     <div className="mt-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-heading text-lg font-semibold text-foreground">Compliance</h2>
-        <Button size="sm" disabled={runAudit.isPending} className="bg-gold text-foreground hover:bg-gold/85" onClick={() => runAudit.mutate()}>
+        <Button size="sm" disabled={runAudit.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85" onClick={() => runAudit.mutate()}>
           <ShieldCheck className="size-3.5" />
           {runAudit.isPending ? 'Running audit...' : 'Run compliance audit'}
         </Button>

@@ -526,7 +526,7 @@ export function buildPersonSchema(input: PersonSchemaInput): Record<string, unkn
   };
 }
 
-export function buildFaqSchema(items: QaItem[]): Record<string, unknown> {
+export function buildFaqSchema(items: Pick<QaItem, 'question' | 'answerText'>[]): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -673,8 +673,12 @@ export function buildOrganizationSchema(input: OrganizationSchemaInput): Record<
   const schema: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Organization',
-    name: 'Abu Dhabi Malayalees',
+    '@id': `${siteUrl}/#organization`,
+    name: 'Abudhabi Malayalees',
+    alternateName: SITE_ALTERNATE_NAMES,
     url: siteUrl,
+    areaServed: { '@type': 'City', name: 'Abu Dhabi' },
+    knowsLanguage: ['ml', 'en'],
     description: input.tagline ?? DEFAULT_ORGANIZATION_TAGLINE,
     ...(input.logo ? { logo: input.logo.url } : {}),
     address: {
@@ -688,6 +692,7 @@ export function buildOrganizationSchema(input: OrganizationSchemaInput): Record<
     schema.contactPoint = {
       '@type': 'ContactPoint',
       contactType: 'customer service',
+      availableLanguage: ['Malayalam', 'English'],
       ...(input.contactEmail ? { email: input.contactEmail } : {}),
       ...(input.contactPhone ? { telephone: input.contactPhone } : {}),
     };
@@ -842,17 +847,8 @@ export function buildJobPostingSchema(job: JobDetail): Record<string, unknown> {
 //   classifieds' `UAE_AREA_COORDINATES` does) isn't attempted since
 //   `city` here is free text, not a closed enum with a known centroid
 //   table. See BLOCKERS.md #239.
-// - organizer: `event.organizerName` — a real join onto the real
-//   `user.name` behind this event's own `organizerId` (this phase's own
-//   additive field, see events.ts's `getById` comment) — the actual
-//   person who created the event, not a fabricated stand-in for "Abu
-//   Dhabi Malayalees" (the site itself did not organize any given
-//   member-submitted community event; attributing it to the site would
-//   misrepresent a real fact this app already tracks correctly via
-//   `organizerId`). Omitted only in the should-never-happen case the
-//   join comes back null (a live event's `organizerId` FK is
-//   `notNull`+cascade-on-delete, so its referenced user row always
-//   exists for any row this builder ever sees).
+// - organizer: the approved organisation that posted the event. Left out
+//   for an event from a single member: members' names are never public.
 // - aggregateRating: deliberately NOT attempted. Checked directly: no
 //   event-review/rating table or feature exists anywhere in this
 //   codebase (unlike businesses' `business_reviews` or classifieds'
@@ -907,7 +903,7 @@ export function buildEventSchema(event: EventDetail, image: OgImage | null): Rec
   }
 
   if (event.organizerName) {
-    schema.organizer = { '@type': 'Person', name: event.organizerName };
+    schema.organizer = { '@type': 'Organization', name: event.organizerName };
   }
 
   return schema;
@@ -1069,4 +1065,52 @@ export function validateJsonLdSchema(schema: unknown): { valid: boolean; errors:
   }
 
   return { valid: errors.length === 0, errors };
+}
+
+/** Spellings people search for. Google uses these to pick the site name. */
+const SITE_ALTERNATE_NAMES = ['Abu Dhabi Malayalees', 'അബുദാബി മലയാളികൾ'];
+
+export function buildWebSiteSchema(): Record<string, unknown> {
+  const siteUrl = getSiteUrl();
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    '@id': `${siteUrl}/#website`,
+    name: 'Abudhabi Malayalees',
+    alternateName: SITE_ALTERNATE_NAMES,
+    url: `${siteUrl}/`,
+    inLanguage: ['en', 'ml'],
+    publisher: { '@id': `${siteUrl}/#organization` },
+  };
+}
+
+export interface ArticleSchemaInput {
+  type: 'NewsArticle' | 'Article';
+  headline: string;
+  description: string | null;
+  path: string;
+  image: OgImage | null;
+  publishedAt: Date | null;
+  modifiedAt?: Date | null;
+  language?: string;
+  source?: { name: string; url: string } | null;
+}
+
+export function buildArticleSchema(input: ArticleSchemaInput): Record<string, unknown> {
+  const siteUrl = getSiteUrl();
+  const organization = { '@type': 'Organization', '@id': `${siteUrl}/#organization`, name: 'Abudhabi Malayalees', url: siteUrl };
+  return {
+    '@context': 'https://schema.org',
+    '@type': input.type,
+    headline: input.headline,
+    ...(input.description ? { description: input.description } : {}),
+    mainEntityOfPage: `${siteUrl}${input.path}`,
+    ...(input.image ? { image: [input.image.url] } : {}),
+    ...(input.publishedAt ? { datePublished: input.publishedAt.toISOString() } : {}),
+    ...(input.modifiedAt ? { dateModified: input.modifiedAt.toISOString() } : {}),
+    inLanguage: input.language ?? 'en',
+    ...(input.source ? { citation: { '@type': 'CreativeWork', name: input.source.name, url: input.source.url } } : {}),
+    author: organization,
+    publisher: organization,
+  };
 }

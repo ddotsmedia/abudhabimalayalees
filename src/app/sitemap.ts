@@ -11,6 +11,9 @@ import {
   getSitemapJobs,
   getSitemapMembers,
   getSitemapEvents,
+  getSitemapInfo,
+  getSitemapQuestions,
+  SITEMAP_PAGES,
 } from '@/lib/sitemap';
 
 // Business Directory Phase 13.2 task 1 — the combined `/sitemap.xml`,
@@ -108,7 +111,7 @@ export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
-  const [businessList, categoryList, industryList, productList, classifiedList, newsList, jobList, memberList, eventList] =
+  const [businessList, categoryList, industryList, productList, classifiedList, newsList, jobList, memberList, eventList, infoList, questionList] =
     await Promise.all([
       getSitemapBusinesses(),
       getSitemapCategories(),
@@ -119,6 +122,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       getSitemapJobs(),
       getSitemapMembers(),
       getSitemapEvents(),
+      getSitemapInfo(),
+      getSitemapQuestions(),
     ]);
 
   // SEO Phase 3.1 task 2 — the site's own root URL, previously entirely
@@ -132,7 +137,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   // Audit F11 — public section hubs, mirrored in src/app/sitemaps/hubs.xml.
-  const hubEntries: MetadataRoute.Sitemap = ['/directory', '/business-directory', '/industries', '/jobs', '/events', '/news', '/classifieds'].map((path) => ({
+  const hubEntries: MetadataRoute.Sitemap = SITEMAP_PAGES.map((path) => ({
     url: `${siteUrl}${path}`,
     changeFrequency: 'weekly',
     priority: 0.8,
@@ -233,9 +238,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...(e.featuredImage ? { images: [e.featuredImage] } : {}),
   }));
 
+  const infoEntries: MetadataRoute.Sitemap = [
+    ...[...new Set(infoList.map((g) => g.category))].map((category) => ({ url: `${siteUrl}/info/${category}`, changeFrequency: 'weekly' as const, priority: 0.6 })),
+    ...infoList.map((g) => ({ url: `${siteUrl}/info/${g.category}/${g.slug}`, lastModified: g.updatedAt, changeFrequency: 'monthly' as const, priority: 0.8 })),
+  ];
+
   return [
     ...homepageEntry,
     ...hubEntries,
+    ...infoEntries,
+    ...questionList.map((q) => ({ url: `${siteUrl}/ask/${q.slug}`, changeFrequency: 'weekly' as const, priority: 0.5 })),
     ...businessEntries,
     ...categoryEntries,
     ...industryEntries,

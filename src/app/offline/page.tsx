@@ -12,7 +12,7 @@ import { SiteFooter } from '@/components/site-footer';
 // correctly). `robots: noindex` since this is never a real destination
 // a search engine or a real link should ever point at.
 export const metadata: Metadata = {
-  title: 'You’re offline — Abu Dhabi Malayalees',
+  title: 'You’re offline — Abudhabi Malayalees',
   robots: { index: false, follow: false },
 };
 

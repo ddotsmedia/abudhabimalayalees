@@ -42,7 +42,7 @@ export function MyBookingsView() {
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <CalendarCheck className="size-10 text-text-secondary" strokeWidth={1.5} />
             <p className="text-text-secondary">No bookings yet.</p>
-            <Button render={<Link href="/business-directory" />} className="bg-gold text-foreground hover:bg-gold/85">
+            <Button render={<Link href="/business-directory" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
               Browse businesses
             </Button>
           </div>

@@ -1,0 +1,1 @@
+ALTER TYPE "public"."llh_status" ADD VALUE 'rejected';

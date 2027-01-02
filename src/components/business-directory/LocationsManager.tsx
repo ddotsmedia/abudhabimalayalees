@@ -264,7 +264,7 @@ function LocationForm({ businessId, initial, onDone }: { businessId: string; ini
       )}
 
       <div className="flex gap-2">
-        <Button type="button" size="sm" onClick={onSubmit} disabled={saving} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button type="button" size="sm" onClick={onSubmit} disabled={saving} className="bg-gold text-gold-foreground hover:bg-gold/85">
           {saving ? 'Saving…' : initial ? 'Save changes' : 'Add location'}
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={onDone}>

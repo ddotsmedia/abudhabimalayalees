@@ -31,7 +31,7 @@ function normalizeForWa(phone: string): string {
 // live-routed hostname the visitor is on (production domain,
 // preview.abudhabimalayalees.com, or the sslip.io host — see CLAUDE.md).
 function buildListingWaLink(contactPhone: string, title: string, listingUrl: string): string {
-  const text = `Hi, I'm interested in your listing "${title}" on Abu Dhabi Malayalees Classifieds: ${listingUrl}`;
+  const text = `Hi, I'm interested in your listing "${title}" on Abudhabi Malayalees Classifieds: ${listingUrl}`;
   return `https://wa.me/${normalizeForWa(contactPhone)}?text=${encodeURIComponent(text)}`;
 }
 

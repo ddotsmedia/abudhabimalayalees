@@ -1,3 +1,6 @@
+import { stripTags } from '@/lib/strip-tags';
+import { isRefusedRoom, ROOM_REFUSED } from '@/lib/room-rules';
+import { assertMyUpload } from '@/lib/upload-owner';
 import { randomUUID, createHash } from 'node:crypto';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
@@ -171,10 +174,11 @@ const LISTING_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 // upload is deliberately a higher-volume tool for prolific sellers, not
 // meant to share the single-post budget. See BLOCKERS.md.
 const bulkRowSchema = z.object({
-  title: z.string().trim().min(2).max(200),
-  category: z.enum(CLASSIFIED_CATEGORY_VALUES).default('other'),
+  title: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)),
+  // A room needs the owner's confirmation, so it is posted one at a time.
+  category: z.enum(CLASSIFIED_CATEGORY_VALUES).exclude(['rooms']).default('other'),
   price: z.number().int().min(0).optional(),
-  description: z.string().trim().min(10).max(4000),
+  description: z.string().max(5000).transform(stripTags).pipe(z.string().trim().min(10).max(4000)),
   area: z.enum(UAE_AREA_VALUES),
   condition: z.enum(CLASSIFIED_CONDITION_VALUES).default('used'),
 });
@@ -394,7 +398,7 @@ export const classifiedsRouter = createTRPCRouter({
       // (e.g. right after clicking "Mark as sold") — everyone else only
       // sees active, not-yet-expired listings, same as `list`.
       const isOwnerOrAdmin = ctx.userId === row.classified.posterId || ctx.session?.user?.role === 'admin';
-      if (!isOwnerOrAdmin && (row.classified.status !== 'active' || row.classified.expiresAt < new Date())) {
+      if (!isOwnerOrAdmin && (row.classified.status !== 'active' || row.classified.expiresAt < new Date() || row.classified.needsReview)) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Listing not found' });
       }
 
@@ -410,6 +414,7 @@ export const classifiedsRouter = createTRPCRouter({
 
       return {
         ...toDetail(row.classified, !!ctx.session?.user),
+        waitingForApproval: row.classified.needsReview && row.classified.status === 'active',
         posterIsVerified: !!row.posterIsVerified,
         posterName: row.posterName ?? null,
         sellerScore: row.sellerScore,
@@ -663,7 +668,7 @@ export const classifiedsRouter = createTRPCRouter({
     .input(z.object({ listingId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const [current] = await ctx.db
-        .select({ category: classifieds.category, uaeArea: classifieds.uaeArea })
+        .select({ status: classifieds.status, needsReview: classifieds.needsReview, category: classifieds.category, uaeArea: classifieds.uaeArea })
         .from(classifieds)
         .where(eq(classifieds.id, input.listingId))
         .limit(1);
@@ -858,11 +863,11 @@ export const classifiedsRouter = createTRPCRouter({
   create: protectedProcedure
     .input(
       z.object({
-        title: z.string().trim().min(2).max(200),
+        title: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)),
         category: z.enum(CLASSIFIED_CATEGORY_VALUES).default('other'),
         condition: z.enum(CLASSIFIED_CONDITION_VALUES).default('used'),
         price: z.number().int().min(0).optional(),
-        description: z.string().trim().min(10).max(4000),
+        description: z.string().max(5000).transform(stripTags).pipe(z.string().trim().min(10).max(4000)),
         uaeArea: z.enum(UAE_AREA_VALUES),
         contactPhone: z.string().trim().min(6).max(30),
         photos: z
@@ -888,6 +893,7 @@ export const classifiedsRouter = createTRPCRouter({
         // Just a plain string here, not re-validated against MIME/size
         // (the upload route already enforced both).
         videoUrl: z.string().trim().min(1).optional(),
+        roomConfirmed: z.boolean().optional(),
         consent: z.literal(true, { message: 'Please accept the Privacy Policy to continue.' }),
       })
     )
@@ -903,6 +909,10 @@ export const classifiedsRouter = createTRPCRouter({
           message: `You've posted the maximum number of classifieds for now. Please try again in about ${formatRetryAfter(rateLimit.retryAfterSeconds)}.`,
         });
       }
+
+      if (input.category === 'rooms' && !input.roomConfirmed) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Please confirm the room rules.' });
+      if (isRefusedRoom(input.title, input.description) && ['rooms', 'rent'].includes(input.category)) throw new TRPCError({ code: 'BAD_REQUEST', message: ROOM_REFUSED });
+      await assertMyUpload(ctx.userId, input.videoUrl);
 
       const photoUrls: string[] = [];
       // SEO Phase 5.2 -- index-aligned with photoUrls; see classifieds.ts
@@ -946,6 +956,8 @@ export const classifiedsRouter = createTRPCRouter({
           videoUrl: input.videoUrl ?? null,
           contactPhone: input.contactPhone,
           status: 'active',
+          // Every listing is shown only after an admin approves it.
+          needsReview: true,
           expiresAt: new Date(now.getTime() + LISTING_LIFETIME_MS),
         })
         .returning({ id: classifieds.id });
@@ -1046,6 +1058,7 @@ export const classifiedsRouter = createTRPCRouter({
               uaeArea: parsed.data.area,
               contactPhone,
               status: 'active',
+              needsReview: true,
               expiresAt: new Date(now.getTime() + LISTING_LIFETIME_MS),
             })
             .returning({ id: classifieds.id });
@@ -1367,20 +1380,25 @@ export const classifiedsRouter = createTRPCRouter({
     .input(
       z.object({
         id: z.string().uuid(),
-        title: z.string().trim().min(2).max(200).optional(),
+        title: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)).optional(),
         category: z.enum(CLASSIFIED_CATEGORY_VALUES).optional(),
         condition: z.enum(CLASSIFIED_CONDITION_VALUES).optional(),
         price: z.number().int().min(0).nullable().optional(),
-        description: z.string().trim().min(10).max(4000).optional(),
+        description: z.string().max(5000).transform(stripTags).pipe(z.string().trim().min(10).max(4000)).optional(),
         uaeArea: z.enum(UAE_AREA_VALUES).optional(),
         contactPhone: z.string().trim().min(6).max(30).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       const { id, ...patch } = input;
+      const [before] = await ctx.db.select({ status: classifieds.status, needsReview: classifieds.needsReview, category: classifieds.category, title: classifieds.title, description: classifieds.description }).from(classifieds).where(and(eq(classifieds.id, id), eq(classifieds.posterId, ctx.userId))).limit(1);
+      const category = patch.category ?? before?.category;
+      if (before && category !== before.category && category === 'rooms') throw new TRPCError({ code: 'BAD_REQUEST', message: 'Please post a room as a new listing.' });
+      if ((category === 'rooms' || category === 'rent') && isRefusedRoom(patch.title ?? before?.title, patch.description ?? before?.description)) throw new TRPCError({ code: 'BAD_REQUEST', message: ROOM_REFUSED });
       const [updated] = await ctx.db
         .update(classifieds)
-        .set({ ...patch, updatedAt: new Date() })
+        // A changed listing goes back to the admin. One that was refused (closed while waiting) gets a new chance.
+        .set({ ...patch, needsReview: true, ...(before?.status === 'expired' && before.needsReview ? { status: 'active' as const } : {}), updatedAt: new Date() })
         .where(and(eq(classifieds.id, id), eq(classifieds.posterId, ctx.userId)))
         .returning();
 
@@ -1415,7 +1433,7 @@ export const classifiedsRouter = createTRPCRouter({
       for (const url of deleted.photoUrls ?? []) {
         await deleteStoredFile(url);
       }
-      if (deleted.videoUrl) await deleteStoredFile(deleted.videoUrl);
+      if (deleted.videoUrl) await deleteStoredFile(deleted.videoUrl, 'classifieds/');
 
       // Classifieds Phase 8.2 — an unbriefed but necessary third recompute
       // trigger: deleting a sold/expired listing changes its seller's
@@ -1500,11 +1518,11 @@ export const classifiedsRouter = createTRPCRouter({
     .input(
       z.object({
         id: z.string().uuid(),
-        title: z.string().trim().min(2).max(200).optional(),
+        title: z.string().max(1200).transform(stripTags).pipe(z.string().trim().min(2).max(200)).optional(),
         category: z.enum(CLASSIFIED_CATEGORY_VALUES).optional(),
         condition: z.enum(CLASSIFIED_CONDITION_VALUES).optional(),
         price: z.number().int().min(0).nullable().optional(),
-        description: z.string().trim().min(10).max(4000).optional(),
+        description: z.string().max(5000).transform(stripTags).pipe(z.string().trim().min(10).max(4000)).optional(),
         uaeArea: z.enum(UAE_AREA_VALUES).optional(),
         contactPhone: z.string().trim().min(6).max(30).optional(),
         status: z.enum(classifiedStatusEnum.enumValues).optional(),
@@ -1571,7 +1589,7 @@ export const classifiedsRouter = createTRPCRouter({
       for (const url of deleted.photoUrls ?? []) {
         await deleteStoredFile(url);
       }
-      if (deleted.videoUrl) await deleteStoredFile(deleted.videoUrl);
+      if (deleted.videoUrl) await deleteStoredFile(deleted.videoUrl, 'classifieds/');
       await invalidateListingCaches();
       return { id: deleted.id };
     }),
@@ -1612,7 +1630,7 @@ export const classifiedsRouter = createTRPCRouter({
   getSellerListings: publicProcedure
     .input(z.object({ sellerId: z.string().min(1) }))
     .query(async ({ ctx, input }) => {
-      return ctx.db
+      const rows = await ctx.db
         .select({
           id: classifieds.id,
           title: classifieds.title,
@@ -1629,6 +1647,7 @@ export const classifiedsRouter = createTRPCRouter({
         .where(and(eq(classifieds.posterId, input.sellerId), eq(classifieds.status, 'active'), notExpired, eq(classifieds.needsReview, false)))
         .orderBy(desc(classifieds.createdAt))
         .limit(50);
+      return ctx.userId ? rows : rows.map((r) => ({ ...r, contactPhone: null }));
     }),
 
   // /classifieds/seller/[id]'s reviews section — every review left

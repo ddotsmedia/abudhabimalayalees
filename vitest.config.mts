@@ -17,6 +17,8 @@ export default defineConfig({
     setupFiles: ['./vitest.setup.ts'],
     globals: true,
     css: false,
+    // Playwright suites and the old source copy are not unit tests.
+    exclude: ['**/node_modules/**', '.next/**', 'e2e*/**', 'src.backup*/**'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],

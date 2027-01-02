@@ -1,5 +1,6 @@
 'use client';
 
+import { showDate } from '@/lib/show-date';
 import { useState } from 'react';
 import { Star, Mail, Clock, X, Users } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
@@ -52,7 +53,7 @@ export function ReferencesSection() {
           <h1 className="font-heading text-xl font-semibold text-foreground sm:text-2xl">Professional References</h1>
           <p className="mt-1 text-sm text-text-secondary">Ask colleagues, managers, or clients to vouch for your work.</p>
         </div>
-        <Button className="bg-gold text-foreground hover:bg-gold/85" onClick={() => setModalOpen(true)}>
+        <Button className="bg-gold text-gold-foreground hover:bg-gold/85" onClick={() => setModalOpen(true)}>
           Request Reference
         </Button>
         <Dialog open={modalOpen} onOpenChange={setModalOpen}>
@@ -94,7 +95,7 @@ export function ReferencesSection() {
                       </button>
                     )}
                   </p>
-                  {ref.submittedAt && <p className="mt-2 text-xs text-text-secondary">Submitted {new Date(ref.submittedAt).toLocaleDateString()}</p>}
+                  {ref.submittedAt && <p className="mt-2 text-xs text-text-secondary">Submitted {showDate(new Date(ref.submittedAt))}</p>}
                 </div>
               );
             })}
@@ -115,7 +116,7 @@ export function ReferencesSection() {
                   <div className="min-w-0">
                     <p className="truncate font-medium text-foreground">{req.refereeEmail}</p>
                     <p className="flex items-center gap-1 text-xs text-text-secondary">
-                      <Clock className="size-3" /> Requested {new Date(req.requestedAt).toLocaleDateString()} · <ExpiresBadge days={req.expiresInDays} />
+                      <Clock className="size-3" /> Requested {showDate(new Date(req.requestedAt))} · <ExpiresBadge days={req.expiresInDays} />
                     </p>
                   </div>
                 </div>
@@ -152,7 +153,7 @@ function RequestReferenceDialog({ onDone }: { onDone: () => void }) {
           <p role="status" className="text-sm text-success">
             Request sent to {refereeEmail}.
           </p>
-          <Button type="button" onClick={onDone} className="w-fit bg-gold text-foreground hover:bg-gold/85">
+          <Button type="button" onClick={onDone} className="w-fit bg-gold text-gold-foreground hover:bg-gold/85">
             Done
           </Button>
         </div>
@@ -175,7 +176,7 @@ function RequestReferenceDialog({ onDone }: { onDone: () => void }) {
             type="button"
             disabled={requestReference.isPending || !refereeEmail.trim()}
             onClick={() => requestReference.mutate({ refereeEmail: refereeEmail.trim(), refereeName: refereeName.trim() || undefined })}
-            className="w-fit bg-gold text-foreground hover:bg-gold/85"
+            className="w-fit bg-gold text-gold-foreground hover:bg-gold/85"
           >
             Send Request
           </Button>

@@ -122,7 +122,7 @@ export function ConversationThread({
               const mine = m.senderId === currentUserId;
               return (
                 <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-[80%] rounded-lg px-3 py-2 text-sm ${mine ? 'bg-gold text-foreground' : 'bg-muted text-foreground'}`}>
+                  <div className={`max-w-[80%] rounded-lg px-3 py-2 text-sm ${mine ? 'bg-gold text-gold-foreground' : 'bg-muted text-foreground'}`}>
                     <p className="whitespace-pre-line">{m.content}</p>
                     <p className={`mt-1 text-[0.65rem] ${mine ? 'text-foreground/70' : 'text-text-secondary'}`}>{formatMessageTime(m.createdAt)}</p>
                   </div>
@@ -149,7 +149,7 @@ export function ConversationThread({
           type="submit"
           size="icon"
           disabled={sendMessage.isPending || !content.trim()}
-          className="shrink-0 bg-gold text-foreground hover:bg-gold/85"
+          className="shrink-0 bg-gold text-gold-foreground hover:bg-gold/85"
         >
           <Send className="size-4" />
         </Button>

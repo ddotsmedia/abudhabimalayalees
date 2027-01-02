@@ -42,7 +42,7 @@ function RecommendedSkillCard({ rec, onAdded }: { rec: SkillRecommendation; onAd
       </div>
       <div className="flex items-center gap-2">
         <Select value={proficiencyLevel} onValueChange={(v) => setProficiencyLevel(v as typeof proficiencyLevel)}>
-          <SelectTrigger className="h-8 w-32 text-xs">
+          <SelectTrigger aria-label="Level" className="h-8 w-32 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

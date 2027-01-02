@@ -40,7 +40,7 @@ export function RequestQuoteButton({ productId, productName, businessId }: { pro
 
   if (!session?.user) {
     return (
-      <Button render={<Link href={`/login?redirect=/business-directory/${businessId}/products/${productId}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+      <Button render={<Link href={`/login?redirect=/business-directory/${businessId}/products/${productId}`} />} className="bg-gold text-gold-foreground hover:bg-gold/85">
         <FileText className="size-4" />
         Request Quote
       </Button>
@@ -50,7 +50,7 @@ export function RequestQuoteButton({ productId, productName, businessId }: { pro
   return (
     <>
       <Button
-        className="bg-gold text-foreground hover:bg-gold/85"
+        className="bg-gold text-gold-foreground hover:bg-gold/85"
         onClick={() => {
           setSubmitted(false);
           setOpen(true);
@@ -90,7 +90,7 @@ export function RequestQuoteButton({ productId, productName, businessId }: { pro
               <Label className="flex flex-col items-start gap-1">
                 Urgency
                 <Select value={urgency} onValueChange={(v) => v && setUrgency(v as Urgency)}>
-                  <SelectTrigger className="h-9 w-full rounded-lg bg-background text-sm">
+                  <SelectTrigger aria-label="Urgency" className="h-9 w-full rounded-lg bg-background text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -113,7 +113,7 @@ export function RequestQuoteButton({ productId, productName, businessId }: { pro
 
               {requestQuote.error && <p className="text-sm text-error">{requestQuote.error.message}</p>}
 
-              <Button type="submit" disabled={requestQuote.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={requestQuote.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {requestQuote.isPending ? 'Sending...' : 'Send Request'}
               </Button>
             </form>

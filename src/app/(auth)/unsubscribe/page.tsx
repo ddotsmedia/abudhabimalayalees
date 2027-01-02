@@ -17,11 +17,11 @@ export default async function UnsubscribePage({ searchParams }: { searchParams: 
       title={ok ? "You're unsubscribed" : 'Unsubscribe link invalid'}
       description={
         ok
-          ? "You won't receive re-engagement emails from Abu Dhabi Malayalees anymore. You can turn them back on anytime from your profile."
+          ? "You won't receive re-engagement emails from Abudhabi Malayalees anymore. You can turn them back on anytime from your profile."
           : 'This unsubscribe link is invalid or has expired.'
       }
     >
-      <Link href="/" className="text-center text-sm text-gold-text hover:underline">
+      <Link href="/" className="inline-flex min-h-11 items-center text-center text-sm text-gold-text hover:underline">
         Back to home
       </Link>
     </AuthCard>

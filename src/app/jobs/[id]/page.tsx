@@ -1,4 +1,7 @@
 import { headers } from 'next/headers';
+import { BookmarkButton } from '@/components/bookmarks/bookmark-button';
+import { ApplyWithProfile, ReportJob } from '@/components/jobs/job-actions';
+import { similarJobs } from '@/components/v2/jobs-events-data';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -6,6 +9,7 @@ import { TRPCError } from '@trpc/server';
 import { Briefcase, Building2, Globe, Lock, Mail, MapPin, Wallet } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
+import { JobReferrals } from '@/components/network/job-referrals';
 import { Button } from '@/components/ui/button';
 import { JOB_REMOTE_LABELS, JOB_TYPE_LABELS, formatSalary } from '@/components/jobs/job-card';
 import { getServerCaller } from '@/lib/trpc/server';
@@ -70,6 +74,7 @@ export default async function JobDetailPage({
   const host = requestHeaders.get('host') ?? 'abudhabimalayalees.com';
   const shareUrl = `https://${host}/jobs/${id}`;
 
+  const similar = await similarJobs(job);
   const salary = formatSalary(job);
   // SEO Phase 7.5 -- wrapped so a generation bug skips the schema block
   // instead of crashing the whole page (SEO Phase 7.3 task 5 posture).
@@ -80,12 +85,19 @@ export default async function JobDetailPage({
       <SiteHeader />
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={toJsonLdScriptProps(jsonLd)} />}
       <main className="flex flex-1 flex-col bg-background">
+        {job.status !== 'published' && (
+          <p role="status" className="mx-auto mt-6 w-[calc(100%-2rem)] max-w-3xl rounded-xl border border-[#f2c14e] bg-[#fff8e1] p-4 text-[#4a3500]">{job.status === 'draft' ? 'Thank you. An admin will check this job before others can see it.' : 'This job is not public. You can change it in your dashboard and send it again.'}</p>
+        )}
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
-          <div className="flex items-center justify-between gap-3">
-            <Link href="/jobs" className="text-sm text-gold hover:underline">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link href="/jobs" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
               &larr; Back to jobs board
             </Link>
-            <ShareButton url={shareUrl} title={job.title} text={`${job.title} at ${job.company}`} />
+            <div className="flex flex-wrap items-center gap-2">
+              <a href={`https://wa.me/?text=${encodeURIComponent(`${job.title} at ${job.company} ${shareUrl}`)}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-xl bg-[#0b6b3a] px-4 text-sm font-semibold text-white">Share on WhatsApp</a>
+              <ShareButton url={shareUrl} title={job.title} text={`${job.title} at ${job.company}`} />
+              <BookmarkButton contentType="job" contentId={job.id} inline />
+            </div>
           </div>
 
           <div className="mt-6 flex flex-col gap-4 rounded-lg border border-border bg-card p-8 shadow-sm">
@@ -161,11 +173,24 @@ export default async function JobDetailPage({
               <p className="whitespace-pre-line text-sm text-foreground/90">{job.description}</p>
             )}
 
+            {job.expiresAt && job.status === 'published' && <p className="text-sm font-semibold">{job.expiresAt < new Date() ? 'Applications have closed.' : `Apply by ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' }).format(job.expiresAt)}`}</p>}
+
             <div className="border-t border-border pt-4">
-              {job.applyMethod === 'external_url' && job.applyUrl ? (
+              {job.status !== 'published' || (job.expiresAt && job.expiresAt < new Date()) ? (
+                <p className="text-sm text-text-secondary">This job is not taking applications.</p>
+              ) : job.applyMethod === 'phone' ? (
+                !job.contactInfoVisible ? (
+                  <Button render={<Link href={`/login?redirect=/jobs/${job.id}`} />} className="bg-gold text-gold-foreground hover:bg-gold/85"><Lock className="size-4" /> Sign in to get the number</Button>
+                ) : job.applyPhone ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button render={<ApplyTrackingLink jobId={job.id} href={`https://wa.me/${job.applyPhone.slice(1)}?text=${encodeURIComponent(`Hello, I saw your job "${job.title}" on Abudhabi Malayalees. ${shareUrl}`)}`} target="_blank" rel="noopener noreferrer" />} className="min-h-11 bg-[#0b6b3a] text-white hover:bg-[#095730]">Apply on WhatsApp</Button>
+                    <Button render={<ApplyTrackingLink jobId={job.id} href={`tel:${job.applyPhone}`} />} variant="outline" className="min-h-11">Call {job.applyPhone}</Button>
+                  </div>
+                ) : <p className="text-sm text-text-secondary">No number on file.</p>
+              ) : job.applyMethod === 'external_url' && job.applyUrl ? (
                 <Button
                   render={<ApplyTrackingLink jobId={job.id} href={job.applyUrl} target="_blank" rel="noopener noreferrer" />}
-                  className="bg-gold text-foreground hover:bg-gold/85"
+                  className="bg-gold text-gold-foreground hover:bg-gold/85"
                 >
                   <Globe className="size-4" />
                   Apply externally
@@ -173,7 +198,7 @@ export default async function JobDetailPage({
               ) : job.applyMethod === 'email' ? (
                 job.contactInfoVisible ? (
                   job.applyEmail ? (
-                    <Button render={<ApplyTrackingLink jobId={job.id} href={`mailto:${job.applyEmail}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+                    <Button render={<ApplyTrackingLink jobId={job.id} href={`mailto:${job.applyEmail}`} />} className="bg-gold text-gold-foreground hover:bg-gold/85">
                       <Mail className="size-4" />
                       {job.applyEmail}
                     </Button>
@@ -188,20 +213,31 @@ export default async function JobDetailPage({
                     </span>
                     <Button
                       render={<Link href={`/login?redirect=/jobs/${job.id}`} />}
-                      className="bg-gold text-foreground hover:bg-gold/85"
+                      className="bg-gold text-gold-foreground hover:bg-gold/85"
                     >
                       Sign in
                     </Button>
                   </div>
                 )
               ) : (
-                <p className="text-sm text-text-secondary">
-                  In-app applications aren&apos;t available yet — check back soon.
-                </p>
+                <ApplyWithProfile jobId={job.id} />
               )}
             </div>
+            {job.status === 'published' && <ReportJob jobId={job.id} />}
+            {job.isMine && job.applyMethod === 'internal' && <Link href={`/jobs/${job.id}/applicants`} className="inline-flex min-h-11 items-center font-semibold underline">See applicants</Link>}
           </div>
         </div>
+        {similar.length > 0 && (
+          <section aria-labelledby="similar-title" className="mx-auto mb-12 w-[calc(100%-2rem)] max-w-2xl">
+            <h2 id="similar-title" className="font-bold text-foreground">Similar jobs</h2>
+            <ul className="mt-2 flex flex-col gap-2">
+              {similar.map((j) => (
+                <li key={j.id}><Link href={`/jobs/${j.id}`} className="block rounded-xl border border-border bg-card p-4"><span className="font-semibold break-words underline">{j.title}</span><span className="block text-sm text-text-secondary">{j.company} · {j.area}</span></Link></li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <JobReferrals industry={job.industry} />
       </main>
       <SiteFooter />
     </>

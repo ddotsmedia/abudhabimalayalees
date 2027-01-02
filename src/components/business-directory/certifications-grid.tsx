@@ -121,7 +121,7 @@ export function CertificationsGrid({ businessId }: { businessId: string }) {
           />
         </div>
         <Select value={sortBy} onValueChange={(v) => v && setSortBy(v as typeof sortBy)}>
-          <SelectTrigger className="h-9 w-full rounded-lg bg-background text-sm sm:w-48">
+          <SelectTrigger aria-label="Sort by" className="h-9 w-full rounded-lg bg-background text-sm sm:w-48">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

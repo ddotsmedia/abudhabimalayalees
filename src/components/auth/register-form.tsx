@@ -1,14 +1,18 @@
 'use client';
 
+import { recallMember } from '@/lib/member-number';
+import { RETRY_ON_RESTART } from '@/lib/retry-on-restart';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { TRPCClientError } from '@trpc/client';
 import { Briefcase, GraduationCap, Home, PartyPopper, Store } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc/client';
-import { useUiVersion } from '@/components/v2/ui-version-context';
+import { MemberNumberCard } from '@/components/profile/membership-number';
 import { v2FontVars } from '@/components/v2/fonts';
-import { UAE_AREA_VALUES, KERALA_DISTRICT_VALUES } from '@/server/db/schema/enums';
+import { HOME_MAX } from '@/lib/home';
+import { UAE_AREA_VALUES } from '@/server/db/schema/enums';
 import { normalizeUaeMobile, MOBILE_ERROR } from '@/lib/uae-phone';
 
 const HCAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY;
@@ -21,23 +25,27 @@ const TYPES: { value: MemberType; label: string; Icon: typeof Briefcase }[] = [
   { value: 'housewife', label: 'Housewife', Icon: Home },
   { value: 'student', label: 'Student', Icon: GraduationCap },
 ];
-type Errors = Partial<Record<'name' | 'mobile' | 'email' | 'password' | 'area' | 'district' | 'type' | 'profession' | 'consent' | 'form', ReactNode>>;
+type Errors = Partial<Record<'name' | 'mobile' | 'email' | 'password' | 'area' | 'country' | 'state' | 'place' | 'type' | 'profession' | 'consent' | 'form', ReactNode>>;
 
 // Single-page registration (replaces the 6-step wizard). Account creation is unchanged:
+const Title = ({ children }: { children: React.ReactNode }) => <h1 className="v2-head text-2xl font-extrabold">{children}</h1>;
+
 // authClient.signUp.email (name/email/password + hCaptcha), then members.registerSimple saves the profile.
 export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
-  const v2 = useUiVersion() === 'v2';
   const { data: session, isPending } = authClient.useSession();
   const signedIn = !!session?.user;
   const profile = trpc.members.getOwnProfile.useQuery(undefined, { enabled: signedIn });
-  const register = trpc.members.registerSimple.useMutation();
+  const register = trpc.members.registerSimple.useMutation(RETRY_ON_RESTART);
+  const checkMobile = trpc.members.mobileTaken.useMutation();
 
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [area, setArea] = useState('');
-  const [district, setDistrict] = useState('');
+  const [country, setCountry] = useState('');
+  const [homeState, setHomeState] = useState('');
+  const [place, setPlace] = useState('');
   const [type, setType] = useState<MemberType | null>(null);
   const [profession, setProfession] = useState('');
   const [businessName, setBusinessName] = useState('');
@@ -49,27 +57,33 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
   const [captchaKey, setCaptchaKey] = useState(0);
 
   const cls = {
-    card: v2 ? `${v2FontVars} v2-card w-full max-w-xl p-6 sm:p-8 text-v2-ink` : 'w-full max-w-xl rounded-lg bg-card p-6 text-foreground shadow-sm ring-1 ring-border sm:p-8',
-    h1: v2 ? 'v2-head text-2xl font-extrabold' : 'font-heading text-xl font-medium',
-    sub: v2 ? 'text-v2-muted' : 'text-text-secondary',
-    input: `min-h-11 w-full rounded-[10px] border px-3 text-[15px] outline-none ${v2 ? 'border-[#cbd3e3] bg-white text-v2-ink focus:border-v2-brand' : 'border-input bg-background focus:border-ring'}`,
+    card: `${v2FontVars} v2-card w-full max-w-xl p-6 sm:p-8 text-v2-ink`,
+    sub: 'text-v2-muted',
+    input: `min-h-11 w-full rounded-[10px] border px-3 text-[15px] outline-none border-[#cbd3e3] bg-white text-v2-ink focus:border-v2-brand`,
     label: 'text-sm font-medium',
-    err: v2 ? 'text-sm text-[#b4421c]' : 'text-sm text-error',
-    btn: `inline-flex min-h-11 w-full items-center justify-center rounded-[10px] px-5 text-sm font-semibold disabled:opacity-50 ${v2 ? 'bg-v2-brand text-white hover:bg-v2-brand-hover' : 'bg-gold text-gold-foreground hover:bg-gold/85'}`,
-    link: v2 ? 'font-medium text-v2-brand underline' : 'font-medium text-gold-text underline',
+    err: 'text-sm text-[#b4421c]',
+    btn: `inline-flex min-h-11 w-full items-center justify-center rounded-[10px] px-5 text-sm font-semibold disabled:opacity-50 bg-v2-brand text-white hover:bg-v2-brand-hover`,
+    link: 'font-medium text-v2-brand underline',
   };
 
+  const joinUrl = register.data?.groupUrl ?? whatsappUrl;
   if (isPending) return null;
   if (done) {
     return (
       <div className={`${cls.card} flex flex-col items-center gap-4 text-center`}>
         <PartyPopper className="size-10" aria-hidden="true" />
-        <h1 className={cls.h1}>Welcome to Abu Dhabi Malayalees!</h1>
+        <Title>Welcome to Abudhabi Malayalees!</Title>
         <p className={cls.sub}>Your registration is complete.</p>
+        {register.data?.memberNo ? (
+          <MemberNumberCard memberNo={register.data.memberNo} />
+        ) : (
+          <p className={cls.sub}>This mobile number already belongs to a member with another name or account. <Link href="/profile" className={cls.link}>Add your membership number in your profile</Link>.</p>
+        )}
         <div className="flex w-full flex-col gap-2 sm:max-w-xs">
-          {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className={cls.btn}>Join our WhatsApp group</a>}
-          <Link href="/jobs" className={`${cls.btn} ${whatsappUrl ? '!bg-transparent border border-current !text-inherit' : ''}`}>Browse jobs</Link>
-          <Link href="/dashboard" className={`${cls.btn} !bg-transparent border border-current !text-inherit`}>Go to your dashboard</Link>
+          {joinUrl && <a href={joinUrl} target="_blank" rel="noopener noreferrer" className={cls.btn}>Join our WhatsApp group</a>}
+          <Link href="/jobs" className={`${cls.btn} ${joinUrl ? '!bg-transparent border border-current !text-inherit' : ''}`}>Browse jobs</Link>
+          {register.data?.memberNo && <Link href="/adm-llh-privilege-card#register" className={`${cls.btn} !bg-transparent border border-current !text-inherit`}>Apply for the LLH privilege card</Link>}
+          <Link href="/dashboard" className={`${cls.btn} !bg-transparent border border-current !text-inherit`}>Go to my page</Link>
         </div>
       </div>
     );
@@ -77,9 +91,9 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
   if (signedIn && profile.data && profile.data.registrationStep >= 6) {
     return (
       <div className={cls.card}>
-        <h1 className={cls.h1}>You&apos;re already registered</h1>
+        <Title>You&apos;re already registered</Title>
         <p className={`mt-1 ${cls.sub}`}>Your profile is already set up.</p>
-        <Link href="/dashboard" className={`mt-4 inline-block ${cls.link}`}>Go to your dashboard</Link>
+        <Link href="/dashboard" className={`mt-4 inline-block ${cls.link}`}>Go to my page</Link>
       </div>
     );
   }
@@ -95,15 +109,26 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
       if (password.length < 8) er.password = 'Password must be at least 8 characters.';
     }
     if (!area) er.area = 'Select your location in Abu Dhabi.';
-    if (!district) er.district = 'Select your district in Kerala.';
+    if (country.trim().length < 2) er.country = 'Enter your home country.';
+    if (homeState.trim().length < 2) er.state = 'Enter your home state.';
+    if (place.trim().length < 2) er.place = 'Enter your home town or village.';
     if (!type) er.type = 'Choose one option.';
     if (type === 'professional' && !profession.trim()) er.profession = 'Enter your profession.';
     if (!consent) er.consent = 'Please agree to continue.';
     setErrors(er);
     if (Object.keys(er).length) return;
 
+    const mobileTaken = <>This mobile number is already registered. <Link href="/login" className={cls.link}>Log in instead</Link>.</>;
     setSubmitting(true);
     try {
+      if ((await checkMobile.mutateAsync({ mobile })).taken) {
+        setErrors({ mobile: mobileTaken });
+        return;
+      }
+      if (!signedIn && HCAPTCHA_SITE_KEY && !captchaToken) {
+        setErrors({ form: 'Please tick the "I am human" box above.' });
+        return;
+      }
       if (!signedIn) {
         const { error } = await authClient.signUp.email({ name: name.trim(), email: email.trim(), password }, captchaToken ? { headers: { 'x-captcha-response': captchaToken } } : undefined);
         if (error) {
@@ -114,10 +139,11 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
           return;
         }
       }
-      await register.mutateAsync({ name: name.trim(), mobile, uaeArea: area as (typeof UAE_AREA_VALUES)[number], keralaDistrict: district as (typeof KERALA_DISTRICT_VALUES)[number], memberType: type as MemberType, profession: profession.trim() || undefined, businessName: businessName.trim() || undefined, consent: true });
+      await register.mutateAsync({ name: name.trim(), mobile, uaeArea: area as (typeof UAE_AREA_VALUES)[number], homeCountry: country.trim(), homeState: homeState.trim(), homePlace: place.trim(), memberType: type as MemberType, profession: profession.trim() || undefined, businessName: businessName.trim() || undefined, consent: true, editKey: recallMember()?.editToken });
       setDone(true);
     } catch (err) {
-      setErrors({ form: err instanceof Error ? err.message : 'Something went wrong. Please try again.' });
+      if (err instanceof TRPCClientError && err.data?.code === 'CONFLICT') setErrors({ mobile: mobileTaken });
+      else setErrors({ form: err instanceof Error ? err.message : 'Something went wrong. Please try again.' });
     } finally {
       setSubmitting(false);
     }
@@ -135,7 +161,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
 
   return (
     <div className={cls.card}>
-      <h1 className={cls.h1}>Join the community</h1>
+      <Title>Join the community</Title>
       <p className={`mt-1 ${cls.sub}`}>It takes a minute. Every Malayalee in Abu Dhabi is welcome.</p>
       <form onSubmit={onSubmit} noValidate className="mt-6 flex flex-col gap-4">
         {field('reg-name', 'Full name', errors.name, <input {...aria('reg-name', errors.name)} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={cls.input} />)}
@@ -143,8 +169,9 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
         {!signedIn && field('reg-email', 'Email', errors.email, <input {...aria('reg-email', errors.email)} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={cls.input} />)}
         {field('reg-area', 'Location in Abu Dhabi', errors.area,
           <select {...aria('reg-area', errors.area)} value={area} onChange={(e) => setArea(e.target.value)} className={cls.input}><option value="">Select area</option>{UAE_AREA_VALUES.map((a) => <option key={a} value={a}>{a}</option>)}</select>)}
-        {field('reg-district', 'Location in Kerala', errors.district,
-          <select {...aria('reg-district', errors.district)} value={district} onChange={(e) => setDistrict(e.target.value)} className={cls.input}><option value="">Select district</option>{KERALA_DISTRICT_VALUES.map((d) => <option key={d} value={d}>{d}</option>)}</select>)}
+        {field('reg-country', 'Home country', errors.country, <input {...aria('reg-country', errors.country)} autoComplete="off" maxLength={HOME_MAX.country} value={country} onChange={(e) => setCountry(e.target.value)} className={cls.input} />, 'Type the country shown on your passport.')}
+        {field('reg-state', 'Home state', errors.state, <input {...aria('reg-state', errors.state)} autoComplete="off" maxLength={HOME_MAX.state} value={homeState} onChange={(e) => setHomeState(e.target.value)} className={cls.input} />)}
+        {field('reg-place', 'Home town or village', errors.place, <input {...aria('reg-place', errors.place)} autoComplete="off" maxLength={HOME_MAX.place} value={place} onChange={(e) => setPlace(e.target.value)} className={cls.input} />)}
 
         <fieldset className="flex flex-col gap-2" aria-describedby={errors.type ? 'reg-type-err' : undefined}>
           <legend className={cls.label}>I am a</legend>
@@ -152,7 +179,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
             {TYPES.map(({ value, label, Icon }) => {
               const on = type === value;
               return (
-                <label key={value} className={`relative flex min-h-11 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 p-3 text-center text-sm font-medium focus-within:ring-2 ${on ? (v2 ? 'border-v2-brand bg-[#eef3ff]' : 'border-gold bg-muted') : (v2 ? 'border-v2-line bg-white' : 'border-border')}`}>
+                <label key={value} className={`relative flex min-h-11 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 p-3 text-center text-sm font-medium focus-within:ring-2 ${on ? 'border-v2-brand bg-[#eef3ff]' : 'border-v2-line bg-white'}`}>
                   <input type="radio" name="memberType" value={value} checked={on} onChange={() => setType(value)} className="absolute inset-0 cursor-pointer opacity-0" />
                   <Icon className="size-5" aria-hidden="true" />{label}
                 </label>
@@ -176,7 +203,7 @@ export function RegisterForm({ whatsappUrl }: { whatsappUrl: string | null }) {
         </div>
 
         {errors.form && <p role="alert" className={cls.err}>{errors.form}</p>}
-        <button type="submit" disabled={submitting || (!signedIn && !!HCAPTCHA_SITE_KEY && !captchaToken)} className={cls.btn}>{submitting ? 'Creating your account…' : 'Join the community'}</button>
+        <button type="submit" disabled={submitting} className={cls.btn}>{submitting ? 'Creating your account…' : 'Join the community'}</button>
       </form>
       {!signedIn && <p className={`mt-4 text-center text-sm ${cls.sub}`}>Already have an account? <Link href="/login" className={cls.link}>Log in</Link></p>}
     </div>

@@ -7,6 +7,7 @@ import { TrendingClassifieds } from '@/components/classifieds/trending-classifie
 import { SavedSearchesSidebar } from '@/components/classifieds/saved-searches-sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getPageMetadata } from '@/lib/metadata';
+import { getServerCaller } from '@/lib/trpc/server';
 
 // SEO Phase 1.1 task 2 — routed through the same centralized
 // getPageMetadata every other page in this pass uses, rather than the
@@ -61,6 +62,8 @@ export default async function ClassifiedsPage({
   );
   const browserKey = new URLSearchParams(pairs).toString();
 
+  const initial = browserKey ? undefined : await (await getServerCaller()).classifieds.list({ page: 1 });
+
   return (
     <>
       <SiteHeader />
@@ -86,7 +89,7 @@ export default async function ClassifiedsPage({
               </div>
             }
           >
-            <ClassifiedsBrowser key={browserKey} />
+            <ClassifiedsBrowser key={browserKey} initial={initial} />
           </Suspense>
           <aside className="pb-12 lg:sticky lg:top-20 lg:pt-12">
             <SavedSearchesSidebar />

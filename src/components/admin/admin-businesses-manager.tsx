@@ -1,6 +1,8 @@
 'use client';
 
+import { showDate } from '@/lib/show-date';
 import { useEffect, useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import { Search, Pencil, Trash2, Building2, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -272,23 +274,7 @@ export function AdminBusinessesManager() {
 
       <AdminDataTable columns={columns} data={data?.items ?? []} loading={isLoading} emptyMessage="No businesses match." emptyIcon={Building2} exportFilename="businesses" />
 
-      {data && data.totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-3">
-          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-            Previous
-          </Button>
-          <span className="text-sm text-text-secondary">
-            Page {data.page} of {data.totalPages}
-          </span>
-          <Button
-            variant="outline"
-            disabled={page >= data.totalPages}
-            onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
-          >
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} />}
 
       <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
         {editing && (
@@ -332,7 +318,7 @@ export function AdminBusinessesManager() {
                     value={editing.category}
                     onValueChange={(v) => v && setEditing({ ...editing, category: v as Business['category'] })}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Category" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -350,7 +336,7 @@ export function AdminBusinessesManager() {
                     value={editing.status}
                     onValueChange={(v) => v && setEditing({ ...editing, status: v as Business['status'] })}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Status" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -430,7 +416,7 @@ export function AdminBusinessesManager() {
 
               {updateBusiness.error && <p className="text-sm text-error">{updateBusiness.error.message}</p>}
 
-              <Button type="submit" disabled={updateBusiness.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+              <Button type="submit" disabled={updateBusiness.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
                 {updateBusiness.isPending ? 'Saving...' : 'Save changes'}
               </Button>
             </form>
@@ -527,7 +513,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
           {VERIFICATION_LEVEL_LABELS[business.verificationLevel]}
         </span>
         {business.verificationCheckedAt && (
-          <span className="text-xs text-text-secondary"> (checked {new Date(business.verificationCheckedAt).toLocaleDateString()})</span>
+          <span className="text-xs text-text-secondary"> (checked {showDate(new Date(business.verificationCheckedAt))})</span>
         )}
       </p>
       <p className="text-xs text-text-secondary">
@@ -539,7 +525,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
           <p className="font-medium text-foreground">Business address</p>
           <p className="text-text-secondary">
             {business.addressVerifiedAt
-              ? `Verified ${new Date(business.addressVerifiedAt).toLocaleDateString()} (site visit / ID check)`
+              ? `Verified ${showDate(new Date(business.addressVerifiedAt))} (site visit / ID check)`
               : 'Not yet verified'}
           </p>
         </div>
@@ -555,7 +541,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
         ) : (
           <Button
             size="sm"
-            className="bg-gold text-foreground hover:bg-gold/85"
+            className="bg-gold text-gold-foreground hover:bg-gold/85"
             disabled={setAddressVerification.isPending}
             onClick={() => setAddressVerification.mutate({ businessId: business.id, verified: true })}
           >
@@ -582,7 +568,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
         {business.verificationStatus === 'suspended' && (
           <Button
             disabled={setSuspension.isPending}
-            className="bg-gold text-foreground hover:bg-gold/85"
+            className="bg-gold text-gold-foreground hover:bg-gold/85"
             onClick={() => setSuspension.mutate({ businessId: business.id, suspended: false, notes: notes.trim() || undefined })}
           >
             Reactivate
@@ -599,7 +585,7 @@ function VerificationReviewPanel({ business, onDone }: { business: Business; onD
             </Button>
             <Button
               disabled={verifyBusiness.isPending}
-              className="bg-gold text-foreground hover:bg-gold/85"
+              className="bg-gold text-gold-foreground hover:bg-gold/85"
               onClick={() => verifyBusiness.mutate({ businessId: business.id, approved: true, notes: notes.trim() || undefined })}
             >
               Approve
@@ -704,7 +690,7 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
                   <p className="font-medium text-foreground">{license.licenseNumber}</p>
                   <p className="text-text-secondary">
                     {license.issuer ?? 'Issuer not provided'}
-                    {license.expiryDate ? ` · Expires ${new Date(license.expiryDate).toLocaleDateString()}` : ''}
+                    {license.expiryDate ? ` · Expires ${showDate(new Date(license.expiryDate))}` : ''}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-2">
@@ -716,7 +702,7 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
                     <Button
                       size="sm"
                       disabled={verifyLicense.isPending}
-                      className="bg-gold text-foreground hover:bg-gold/85"
+                      className="bg-gold text-gold-foreground hover:bg-gold/85"
                       onClick={() => verifyLicense.mutate({ licenseId: license.id, isVerified: true })}
                     >
                       Approve
@@ -743,7 +729,7 @@ function LicenseReviewPanel({ businessId }: { businessId: string }) {
                 <img src={doc.fileUrl} alt={`${doc.documentType} upload`} className="h-24 w-24 shrink-0 rounded object-cover" />
                 <div className="min-w-0 text-xs text-text-secondary">
                   <p className="font-medium text-foreground">
-                    {doc.documentType} · {new Date(doc.uploadDate).toLocaleDateString()}
+                    {doc.documentType} · {showDate(new Date(doc.uploadDate))}
                   </p>
                 </div>
               </li>

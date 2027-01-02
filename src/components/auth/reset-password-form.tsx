@@ -38,7 +38,7 @@ export function ResetPasswordForm() {
   if (!token) {
     return (
       <AuthCard title="Invalid reset link" description="This password reset link is missing or has expired.">
-        <Link href="/forgot-password" className="text-center text-sm font-medium text-gold hover:underline">
+        <Link href="/forgot-password" className="inline-flex min-h-11 items-center text-center text-sm font-medium text-gold hover:underline">
           Request a new link
         </Link>
       </AuthCard>
@@ -80,7 +80,7 @@ export function ResetPasswordForm() {
           {errors.confirmPassword && <p className="text-xs text-error">{errors.confirmPassword.message}</p>}
         </div>
         {formError && <p className="text-sm text-error">{formError}</p>}
-        <Button type="submit" disabled={isSubmitting} className="w-full bg-gold text-foreground hover:bg-gold/85">
+        <Button type="submit" disabled={isSubmitting} className="w-full bg-gold text-gold-foreground hover:bg-gold/85">
           {isSubmitting ? 'Resetting...' : 'Reset password'}
         </Button>
       </form>

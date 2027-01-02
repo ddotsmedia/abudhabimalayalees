@@ -1,22 +1,24 @@
 'use client';
 
 import { useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import { Newspaper } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
+import type { RouterOutputs } from '@/lib/trpc/types';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { NewsCard, NEWS_CATEGORY_LABELS } from '@/components/news/news-card';
 import { postCategoryEnum } from '@/server/db/schema/enums';
 
-export function NewsBrowser() {
+/** `initial` is page 1 from the server, so the posts are in the page itself for search engines and AI tools. */
+export function NewsBrowser({ initial }: { initial: RouterOutputs['news']['list'] }) {
   const [category, setCategory] = useState<string | undefined>(undefined);
   const [page, setPage] = useState(1);
 
   const { data, isLoading, isFetching } = trpc.news.list.useQuery({
     page,
     category: category as (typeof postCategoryEnum.enumValues)[number] | undefined,
-  });
+  }, { initialData: page === 1 && !category ? initial : undefined });
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
@@ -28,7 +30,7 @@ export function NewsBrowser() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="h-10 w-full rounded-lg bg-card">
+          <SelectTrigger aria-label="Category" className="h-10 w-full rounded-lg bg-card">
             <SelectValue placeholder="Any category" />
           </SelectTrigger>
           <SelectContent>
@@ -63,27 +65,7 @@ export function NewsBrowser() {
             ))}
           </div>
 
-          {data.totalPages > 1 && (
-            <div className="mt-8 flex items-center justify-center gap-3">
-              <Button
-                variant="outline"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-text-secondary">
-                Page {data.page} of {data.totalPages}
-              </span>
-              <Button
-                variant="outline"
-                disabled={page >= data.totalPages}
-                onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} className="mt-8" />}
         </>
       )}
     </div>

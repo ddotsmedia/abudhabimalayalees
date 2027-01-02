@@ -17,8 +17,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     if (err instanceof TRPCError && (err.code === 'NOT_FOUND' || err.code === 'BAD_REQUEST')) return null;
     throw err;
   });
-  if (!member) return { title: 'Profile not found | Abu Dhabi Malayalees' };
-  return { title: `${member.name}'s Achievements | Abu Dhabi Malayalees` };
+  if (!member) return { title: 'Profile not found | Abudhabi Malayalees' };
+  return { title: `${member.name}'s Achievements | Abudhabi Malayalees` };
 }
 
 export default async function MemberAchievementsPage({ params }: { params: Promise<{ id: string }> }) {
@@ -37,7 +37,7 @@ export default async function MemberAchievementsPage({ params }: { params: Promi
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
-          <Link href={`/directory/${id}`} className="text-sm text-gold hover:underline">
+          <Link href={`/directory/${id}`} className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
             &larr; Back to {member.name}
           </Link>
           <h1 className="mt-4 font-heading text-2xl font-semibold text-foreground sm:text-3xl">{member.name}&apos;s Achievements</h1>

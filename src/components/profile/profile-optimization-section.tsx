@@ -49,7 +49,7 @@ function SuggestionCard({ suggestion }: { suggestion: ProfileSuggestion }) {
           <Button
             type="button"
             size="sm"
-            className="self-start bg-gold text-foreground hover:bg-gold/85"
+            className="self-start bg-gold text-gold-foreground hover:bg-gold/85"
             disabled={apply.isPending || !editedText.trim()}
             onClick={() => apply.mutate({ suggestionId: suggestion.id, field: 'bio', text: editedText.trim() })}
           >
@@ -78,6 +78,9 @@ function SuggestionCard({ suggestion }: { suggestion: ProfileSuggestion }) {
 export function ProfileOptimizationSection() {
   const { data, isLoading } = trpc.profile.getProfileOptimizationSuggestions.useQuery();
 
+  // The tips need a paid AI service. Without it there is nothing useful to show.
+  if (!data?.configured) return null;
+
   return (
     <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
       <div className="flex items-center gap-2">
@@ -91,13 +94,6 @@ export function ProfileOptimizationSection() {
           analyze until the form below is saved once. */}
       {data && !data.hasProfile && (
         <p className="text-sm text-text-secondary">Save your profile below to get personalized tips.</p>
-      )}
-
-      {data?.hasProfile && !data.configured && (
-        <p className="text-sm text-text-secondary">
-          AI-powered profile suggestions aren&apos;t available yet — this feature needs an Anthropic API key that hasn&apos;t been
-          configured.
-        </p>
       )}
 
       {data?.hasProfile && data.configured && data.suggestions.length === 0 && (

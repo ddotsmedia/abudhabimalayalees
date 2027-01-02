@@ -1,18 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
-import { getUiVersion } from '@/lib/ui-version';
 import { getDoctorsBySlug } from '@/components/v2/healthcare-data';
 import { v2FontVars } from '@/components/v2/fonts';
 
-export const metadata: Metadata = { title: 'Compare doctors | Abu Dhabi Malayalees', robots: { index: false } };
+export const metadata: Metadata = { title: 'Compare doctors | Abudhabi Malayalees', robots: { index: false } };
 const LEVEL: Record<string, string> = { gp: 'General practitioner', specialist: 'Specialist', consultant: 'Consultant' };
 const dr = (n: string) => (/^dr\.?\s/i.test(n) ? n : `Dr. ${n}`);
 
 export default async function ComparePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  if ((await getUiVersion()) !== 'v2') redirect('/business-directory?category=healthcare');
   const raw = (await searchParams).d;
   const slugs = (Array.isArray(raw) ? raw.join(',') : raw ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   const docs = await getDoctorsBySlug(slugs);
@@ -64,7 +61,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
                   ))}
                   <tr>
                     <th scope="row" className="p-4"><span className="sr-only">Request</span></th>
-                    {docs.map((d) => <td key={d.id} className="p-4"><Link href={`/healthcare/doctors/${d.slug}#book`} className="inline-flex min-h-11 items-center rounded-[10px] bg-v2-teal px-4 font-semibold text-white">Request appointment</Link></td>)}
+                    {docs.map((d) => <td key={d.id} className="p-4"><Link href={`/healthcare/doctors/${d.slug}#book`} className="inline-flex min-h-11 items-center rounded-[10px] bg-v2-teal px-4 font-semibold text-white">Book appointment</Link></td>)}
                   </tr>
                 </tbody>
               </table>

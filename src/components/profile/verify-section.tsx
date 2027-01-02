@@ -1,5 +1,6 @@
 'use client';
 
+import { showDate } from '@/lib/show-date';
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, Circle, Clock, FileText, Loader2, ShieldAlert, ShieldCheck, UploadCloud, XCircle } from 'lucide-react';
@@ -167,7 +168,7 @@ export function VerifySection() {
                   <p className="text-sm font-medium text-foreground">{TYPE_LABELS[req.verificationType] ?? req.verificationType}</p>
                   <p className={`flex items-center gap-1 text-xs ${style.className}`}>
                     <StatusIcon className="size-3.5" />
-                    {req.status[0].toUpperCase() + req.status.slice(1)} · Submitted {new Date(req.createdAt).toLocaleDateString()}
+                    {req.status[0].toUpperCase() + req.status.slice(1)} · Submitted {showDate(new Date(req.createdAt))}
                   </p>
                   {req.status === 'rejected' && req.adminNotes && (
                     <p className="mt-1 flex items-start gap-1 text-xs text-error">

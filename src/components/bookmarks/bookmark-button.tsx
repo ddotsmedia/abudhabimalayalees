@@ -15,7 +15,8 @@ import { authClient } from '@/lib/auth-client';
 // Query dedupes it into one shared cache entry / one network request,
 // same sharing behavior this app's NotificationToastLayer already
 // documents for its own poll.
-export function BookmarkButton({ contentType, contentId }: { contentType: 'job' | 'event' | 'news'; contentId: string }) {
+// `inline` sits in a button row; the default floats in a card's top corner.
+export function BookmarkButton({ contentType, contentId, inline }: { contentType: 'job' | 'event' | 'news'; contentId: string; inline?: boolean }) {
   const { data: session } = authClient.useSession();
   const utils = trpc.useUtils();
   const { data: ids } = trpc.bookmarks.getMyBookmarkIds.useQuery(undefined, { enabled: !!session });
@@ -39,9 +40,9 @@ export function BookmarkButton({ contentType, contentId }: { contentType: 'job' 
         e.stopPropagation();
         toggle.mutate({ contentType, contentId });
       }}
-      className="absolute top-2 right-2 z-10 flex size-7 items-center justify-center rounded-full bg-card/90 shadow-sm disabled:opacity-50"
+      className={`${inline ? 'shrink-0' : 'absolute top-2 right-2 z-10'} flex size-11 items-center justify-center rounded-full bg-card/90 shadow-sm disabled:opacity-50`}
     >
-      <Bookmark className="size-3.5" style={bookmarked ? { color: 'var(--color-gold, #c9a13b)', fill: 'var(--color-gold, #c9a13b)' } : undefined} strokeWidth={1.75} />
+      <Bookmark className="size-5" style={bookmarked ? { color: 'var(--color-gold, #c9a13b)', fill: 'var(--color-gold, #c9a13b)' } : undefined} strokeWidth={1.75} />
     </button>
   );
 }

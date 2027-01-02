@@ -1,5 +1,6 @@
 'use client';
 
+import { showDate } from '@/lib/show-date';
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { CheckCircle2 } from 'lucide-react';
@@ -45,7 +46,7 @@ export function ComplianceSection({ onStatusChange }: { onStatusChange?: (bothAc
     <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
       <div>
         <h2 className="font-heading text-lg font-semibold text-foreground">Compliance</h2>
-        <p className="text-sm text-text-secondary">Required to use Abu Dhabi Malayalees.</p>
+        <p className="text-sm text-text-secondary">Required to use Abudhabi Malayalees.</p>
       </div>
 
       <div className="flex items-center gap-2">
@@ -54,7 +55,7 @@ export function ComplianceSection({ onStatusChange }: { onStatusChange?: (bothAc
           checked={privacyAccepted}
           onCheckedChange={(c) => update.mutate({ hasAgreedToPrivacyPolicy: c === true, hasAgreedToDataProcessing: dataProcessingAccepted })}
         />
-        <Label htmlFor="agree-privacy" className="font-normal">
+        <Label htmlFor="agree-privacy" className="block leading-relaxed font-normal">
           I agree to the{' '}
           <Link href="/privacy" target="_blank" className="text-gold-text underline">
             Privacy Policy
@@ -69,7 +70,7 @@ export function ComplianceSection({ onStatusChange }: { onStatusChange?: (bothAc
           checked={dataProcessingAccepted}
           onCheckedChange={(c) => update.mutate({ hasAgreedToPrivacyPolicy: privacyAccepted, hasAgreedToDataProcessing: c === true })}
         />
-        <Label htmlFor="agree-data-processing" className="font-normal">
+        <Label htmlFor="agree-data-processing" className="block leading-relaxed font-normal">
           I consent to data processing as described in the{' '}
           <Link href="/terms" target="_blank" className="text-gold-text underline">
             Terms of Service
@@ -83,7 +84,7 @@ export function ComplianceSection({ onStatusChange }: { onStatusChange?: (bothAc
       </p>
 
       {data?.agreedAt && (
-        <p className="text-xs text-text-secondary">Agreed on {new Date(data.agreedAt).toLocaleDateString()}</p>
+        <p className="text-xs text-text-secondary">Agreed on {showDate(new Date(data.agreedAt))}</p>
       )}
     </div>
   );

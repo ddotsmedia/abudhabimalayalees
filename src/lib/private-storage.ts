@@ -1,5 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
+import { compressImage } from '@/lib/image-processing';
 import path from 'node:path';
 
 // Private document storage: ID copies, licences, verification documents and vault files.
@@ -88,7 +89,9 @@ export async function savePrivateFile(buffer: Buffer, opts: { folder: string; ma
   const name = `${randomUUID()}.${type.ext}`;
   const dir = path.join(PRIVATE_DIR, opts.folder);
   await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, name), buffer, { mode: 0o600 });
+  // Scans and photos are stored at the same 1MB ceiling as public pictures; other documents are kept as sent.
+  const stored = type.mime === 'image/jpeg' || type.mime === 'image/png' || type.mime === 'image/webp' ? await compressImage(buffer) : buffer;
+  await writeFile(path.join(dir, name), stored, { mode: 0o600 });
   return { ref: `${PRIVATE_PREFIX}${opts.folder}/${name}`, mime: type.mime };
 }
 

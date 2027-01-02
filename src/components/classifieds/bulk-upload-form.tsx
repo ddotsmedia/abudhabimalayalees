@@ -193,7 +193,7 @@ export function BulkUploadForm() {
           {submitError && <p className="text-sm text-error">{submitError}</p>}
 
           <div className="flex flex-wrap gap-2">
-            <Button disabled={submitting} onClick={onSubmit} className="bg-gold text-foreground hover:bg-gold/85">
+            <Button disabled={submitting} onClick={onSubmit} className="bg-gold text-gold-foreground hover:bg-gold/85">
               <UploadCloud className="size-4" />
               {submitting ? 'Uploading...' : `Upload ${rows.length} listing${rows.length === 1 ? '' : 's'}`}
             </Button>
@@ -236,7 +236,7 @@ export function BulkUploadForm() {
                     </td>
                     <td className="px-3 py-2 text-text-secondary">
                       {r.status === 'success' ? (
-                        <a href={`/classifieds/${r.id}`} className="text-gold underline underline-offset-2">
+                        <a href={`/classifieds/${r.id}`} className="inline-flex min-h-11 items-center text-gold underline underline-offset-2">
                           View listing
                         </a>
                       ) : (

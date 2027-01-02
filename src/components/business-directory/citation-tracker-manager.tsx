@@ -66,11 +66,11 @@ export function CitationDirectoryChecklist({ business }: { business: MyBusiness 
                   <p className="mt-0.5 max-w-md text-xs text-text-secondary">{dir.description}</p>
                   <div className="mt-1 flex flex-wrap gap-3 text-xs">
                     {dir.searchUrl && (
-                      <a href={dir.searchUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-gold hover:underline">
+                      <a href={dir.searchUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-gold hover:underline">
                         Find your listing <ExternalLink className="size-3" />
                       </a>
                     )}
-                    <a href={dir.submitUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-gold hover:underline">
+                    <a href={dir.submitUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-gold hover:underline">
                       Add / manage your listing <ExternalLink className="size-3" />
                     </a>
                   </div>
@@ -79,7 +79,7 @@ export function CitationDirectoryChecklist({ business }: { business: MyBusiness 
                   value={dir.status}
                   onValueChange={(v) => v && update.mutate({ businessId: business.id, directoryKey: dir.key, status: v as (typeof STATUS_VALUES)[number] })}
                 >
-                  <SelectTrigger className="h-9 w-full max-w-[160px] rounded-lg bg-background text-sm">
+                  <SelectTrigger aria-label="Listing status" className="h-9 w-full max-w-[160px] rounded-lg bg-background text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -115,7 +115,7 @@ export function CitationTrackerManager() {
       <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card p-8 text-center shadow-sm">
         <ListChecks className="size-8 text-text-secondary" strokeWidth={1.5} />
         <p className="text-text-secondary">You don&apos;t have any registered businesses yet.</p>
-        <Button render={<Link href="/business-register" />} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button render={<Link href="/business-register" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
           Register a business
         </Button>
       </div>

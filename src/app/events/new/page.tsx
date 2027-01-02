@@ -1,11 +1,17 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { auth } from '@/lib/auth';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
+import { getServerCaller } from '@/lib/trpc/server';
 import { PostEventForm } from '@/components/events/post-event-form';
 
-export const metadata: Metadata = { title: 'Submit an Event | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Submit an Event | Abudhabi Malayalees' };
 
-export default function SubmitEventPage() {
+export default async function SubmitEventPage() {
+  if (!(await auth.api.getSession({ headers: await headers() }))) redirect('/login?redirect=/events/new');
+  const organisation = await (await getServerCaller()).organisations.mine();
   return (
     <>
       <SiteHeader />
@@ -15,7 +21,7 @@ export default function SubmitEventPage() {
           <p className="mt-1 mb-6 text-text-secondary">
             Share a community event. Submissions are reviewed by our team before they appear publicly.
           </p>
-          <PostEventForm />
+          <PostEventForm organisation={organisation?.status === 'approved' ? organisation.name : undefined} />
         </div>
       </main>
       <SiteFooter />

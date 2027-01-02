@@ -195,7 +195,7 @@ function ProfileFormFields({
             <UserRound className="size-10" strokeWidth={1.5} />
           )}
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <Label htmlFor="photo">Photo</Label>
           <input
             id="photo"
@@ -203,7 +203,7 @@ function ProfileFormFields({
             type="file"
             accept={ACCEPTED_TYPES.join(',')}
             onChange={(e) => onPhotoChange(e.target.files?.[0] ?? null)}
-            className="text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gold"
+            className="w-full min-w-0 text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gold"
           />
         </div>
       </div>
@@ -213,7 +213,7 @@ function ProfileFormFields({
           <div className="flex items-center gap-2">
             <Label htmlFor="name">Name</Label>
             {profile?.careerLevel && (
-              <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-foreground">
+              <span className="rounded-full bg-gold px-1.5 py-0.5 text-[0.65rem] font-medium text-gold-foreground">
                 {CAREER_LEVEL_LABELS[profile.careerLevel]}
               </span>
             )}
@@ -265,7 +265,7 @@ function ProfileFormFields({
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="keralaDistrict">Kerala district</Label>
+          <Label htmlFor="keralaDistrict">Home place, state and country</Label>
           <Input id="keralaDistrict" value={keralaDistrict} onChange={(e) => setKeralaDistrict(e.target.value)} />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -315,7 +315,7 @@ function ProfileFormFields({
         </p>
       )}
 
-      <Button type="submit" disabled={saveProfile.isPending} className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
+      <Button type="submit" disabled={saveProfile.isPending} className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
         {saveProfile.isPending ? 'Saving...' : 'Save profile'}
       </Button>
     </form>

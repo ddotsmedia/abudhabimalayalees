@@ -1,3 +1,4 @@
+import { publicMemberWhere } from '@/lib/member-privacy';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { and, desc, eq, inArray } from 'drizzle-orm';
@@ -144,7 +145,7 @@ export const feedRouter = createTRPCRouter({
       .select({ memberName: members.name, achievement: achievementMilestones.title, icon: achievementMilestones.icon, timestamp: achievementMilestones.createdAt })
       .from(achievementMilestones)
       .innerJoin(members, eq(members.id, achievementMilestones.memberId))
-      .where(eq(achievementMilestones.isFeatured, true))
+      .where(and(eq(achievementMilestones.isFeatured, true), publicMemberWhere))
       .orderBy(desc(achievementMilestones.createdAt))
       .limit(20);
 
@@ -188,7 +189,7 @@ export const feedRouter = createTRPCRouter({
         .select({ id: achievementMilestones.id, memberName: members.name, achievement: achievementMilestones.title, icon: achievementMilestones.icon, createdAt: achievementMilestones.createdAt })
         .from(achievementMilestones)
         .innerJoin(members, eq(members.id, achievementMilestones.memberId))
-        .where(eq(achievementMilestones.isFeatured, true))
+        .where(and(eq(achievementMilestones.isFeatured, true), publicMemberWhere))
         .orderBy(desc(achievementMilestones.createdAt))
         .limit(LIMIT),
     ]);

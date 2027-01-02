@@ -1,14 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
-import Image from 'next/image';
 import { Eye, Users, TrendingUp, Minus, Download, UserRound, Award } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { trpc } from '@/lib/trpc/client';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { VerificationLevelBadge } from '@/components/directory/verification-level-badge';
 
 const TIME_RANGES = [
   { key: 7 as const, label: 'This Week' },
@@ -89,7 +86,7 @@ export function AnalyticsSection() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2">
           {TIME_RANGES.map(({ key, label }) => (
-            <Button key={key} size="sm" variant={days === key ? undefined : 'outline'} className={days === key ? 'bg-gold text-foreground hover:bg-gold/85' : ''} onClick={() => setDays(key)}>
+            <Button key={key} size="sm" variant={days === key ? undefined : 'outline'} className={days === key ? 'bg-gold text-gold-foreground hover:bg-gold/85' : ''} onClick={() => setDays(key)}>
               {label}
             </Button>
           ))}
@@ -150,20 +147,10 @@ export function AnalyticsSection() {
             <>
               {viewsData.views.map((v) => (
                 <div key={v.id} className="flex items-center gap-3 rounded-lg border border-border bg-card p-3 shadow-sm">
-                  <div className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gold/10 text-gold">
-                    {v.viewerPhotoUrl ? <Image src={v.viewerPhotoUrl} alt={v.viewerName ?? 'Anonymous'} fill sizes="40px" className="object-cover" /> : <UserRound className="size-5" />}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    {v.viewerProfileLink ? (
-                      <Link href={v.viewerProfileLink} className="truncate font-medium text-foreground hover:underline">
-                        {v.viewerName ?? 'Anonymous'}
-                      </Link>
-                    ) : (
-                      <p className="truncate font-medium text-foreground">{v.viewerName ?? 'Anonymous'}</p>
-                    )}
-                    <p className="truncate text-xs text-text-secondary">{v.viewerOccupation ?? '—'}</p>
-                  </div>
-                  {v.viewerVerificationLevel != null && <VerificationLevelBadge level={v.viewerVerificationLevel} />}
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gold/10 text-gold">
+                    <UserRound className="size-5" aria-hidden="true" />
+                  </span>
+                  <p className="min-w-0 flex-1 text-sm font-medium text-foreground">Profile viewed</p>
                   <span className="shrink-0 text-xs text-text-secondary">{timeAgo(v.viewedAt)}</span>
                 </div>
               ))}

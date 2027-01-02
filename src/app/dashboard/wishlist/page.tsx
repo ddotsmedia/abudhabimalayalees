@@ -12,22 +12,22 @@ export default function WishlistPage() {
       <h1 className="text-3xl font-bold mb-8">My Wishlist</h1>
 
       {isLoading ? (
-        <p role="status" className="text-gray-500">Loading…</p>
+        <p role="status" className="text-text-secondary">Loading…</p>
       ) : !wishlists || wishlists.length === 0 ? (
         <div className="text-center py-12">
-          <p className="text-gray-500 mb-4">Your wishlist is empty</p>
-          <Link href="/business-directory" className="text-blue-600 hover:underline">
+          <p className="text-text-secondary mb-4">Your wishlist is empty</p>
+          <Link href="/business-directory" className="font-semibold text-v2-brand hover:underline">
             Browse businesses
           </Link>
         </div>
       ) : (
         <ul className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {wishlists.map((item) => (
-            <li key={item.id} className="border rounded-lg p-6 hover:shadow-lg transition">
+            <li key={item.id} className="rounded-2xl border border-border bg-card p-6">
               <h2 className="text-xl font-semibold mb-2">{item.name}</h2>
-              <p className="text-gray-600 text-sm mb-4">{item.description || "No description"}</p>
+              <p className="text-text-secondary text-sm mb-4">{item.description || "No description"}</p>
               <div className="flex items-center gap-4">
-                <Link href={"/business-directory/" + item.businessId} className="text-blue-600 hover:underline">
+                <Link href={"/business-directory/" + item.businessId} className="inline-flex min-h-11 items-center font-semibold text-v2-brand hover:underline">
                   View Details
                 </Link>
                 <button

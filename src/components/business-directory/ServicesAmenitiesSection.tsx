@@ -187,7 +187,7 @@ function AmenitiesGroupedEditor({ businessId }: { businessId: string }) {
           Saved.
         </p>
       )}
-      <Button type="button" disabled={update.isPending} onClick={onSave} className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
+      <Button type="button" disabled={update.isPending} onClick={onSave} className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
         {update.isPending ? 'Saving...' : 'Save amenities'}
       </Button>
     </div>
@@ -352,7 +352,7 @@ function ServiceAreasEditor({ businessId, latitude, longitude }: { businessId: s
           Saved.
         </p>
       )}
-      <Button type="button" disabled={update.isPending} onClick={onSave} className="w-full bg-gold text-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
+      <Button type="button" disabled={update.isPending} onClick={onSave} className="w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto sm:self-start">
         {update.isPending ? 'Saving...' : 'Save service areas'}
       </Button>
     </div>

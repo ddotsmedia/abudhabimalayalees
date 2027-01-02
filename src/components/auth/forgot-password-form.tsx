@@ -50,7 +50,7 @@ export function ForgotPasswordForm() {
   if (sent) {
     return (
       <AuthCard title="Check your email" description="If an account exists for that address, a reset link is on its way.">
-        <Link href="/login" className="text-center text-sm font-medium text-gold hover:underline">
+        <Link href="/login" className="inline-flex min-h-11 items-center text-center text-sm font-medium text-gold hover:underline">
           Back to sign in
         </Link>
       </AuthCard>
@@ -62,11 +62,11 @@ export function ForgotPasswordForm() {
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="email">Email</Label>
-          <Input id="email" type="email" autoComplete="email" {...register('email')} />
-          {errors.email && <p className="text-xs text-error">{errors.email.message}</p>}
+          <Input id="email" type="email" autoComplete="email" aria-invalid={!!errors.email} aria-describedby={errors.email ? 'email-error' : undefined} {...register('email')} />
+          {errors.email && <p id="email-error" role="alert" className="text-sm text-error">{errors.email.message}</p>}
         </div>
-        {formError && <p className="text-sm text-error">{formError}</p>}
-        <Button type="submit" disabled={isSubmitting} className="w-full bg-gold text-foreground hover:bg-gold/85">
+        {formError && <p role="alert" className="text-sm text-error">{formError}</p>}
+        <Button type="submit" disabled={isSubmitting} className="w-full bg-gold text-gold-foreground hover:bg-gold/85">
           {isSubmitting ? 'Sending...' : 'Send reset link'}
         </Button>
       </form>

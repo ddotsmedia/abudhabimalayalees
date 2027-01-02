@@ -7,7 +7,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { BusinessProductsManager } from '@/components/business-directory/business-products-manager';
 
-export const metadata: Metadata = { title: 'Business Products | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Business Products | Abudhabi Malayalees' };
 
 // Business Directory Phase 9.1 task 3's own literal
 // "/business-settings/products" — same real Server Component session
@@ -29,7 +29,7 @@ export default async function BusinessProductsSettingsPage() {
           <div>
             <h1 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Products</h1>
             <p className="mt-1 text-text-secondary">Add, edit, or remove the B2B product catalog listed on your business profile.</p>
-            <Link href="/business-settings" className="mt-1 inline-block text-sm text-gold hover:underline">
+            <Link href="/business-settings" className="inline-flex min-h-11 items-center mt-1 text-sm text-gold hover:underline">
               Back to business settings &rarr;
             </Link>
           </div>

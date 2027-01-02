@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Tag, Search, SlidersHorizontal, List, Map as MapIcon, LineChart } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
+import type { RouterOutputs } from '@/lib/trpc/types';
 import { authClient } from '@/lib/auth-client';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -49,7 +51,7 @@ const ClassifiedsMap = dynamic(() => import('@/components/classifieds/classified
 // "shareable... across browser tabs" reads as "share a URL, open it
 // elsewhere," not "two open tabs mirror each other live"). See
 // BLOCKERS.md.
-export function ClassifiedsBrowser() {
+export function ClassifiedsBrowser({ initial }: { initial?: RouterOutputs['classifieds']['list'] }) {
   const { data: session } = authClient.useSession();
   const router = useRouter();
   const pathname = usePathname();
@@ -137,7 +139,7 @@ export function ClassifiedsBrowser() {
 
   const { data, isLoading, isFetching } = trpc.classifieds.list.useQuery(
     { page, ...sharedFilters },
-    { enabled: view === 'list' }
+    { enabled: view === 'list', initialData: page === 1 && !Object.values(sharedFilters).some(Boolean) ? initial : undefined }
   );
 
   const activeFilterCount = [condition, priceMin, priceMax, minRating4Plus, verifiedOnly].filter(Boolean).length;
@@ -158,7 +160,7 @@ export function ClassifiedsBrowser() {
         </div>
         <Button
           render={<Link href={session?.user ? '/classifieds/new' : '/login?redirect=/classifieds/new'} />}
-          className="hidden shrink-0 bg-gold text-foreground hover:bg-gold/85 sm:inline-flex"
+          className="hidden shrink-0 bg-gold text-gold-foreground hover:bg-gold/85 sm:inline-flex"
         >
           Post a Listing
         </Button>
@@ -172,7 +174,7 @@ export function ClassifiedsBrowser() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="h-10 w-full rounded-lg bg-card">
+          <SelectTrigger aria-label="Category" className="h-10 w-full rounded-lg bg-card">
             <SelectValue placeholder="Any category" />
           </SelectTrigger>
           <SelectContent>
@@ -191,7 +193,7 @@ export function ClassifiedsBrowser() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="h-10 w-full rounded-lg bg-card">
+          <SelectTrigger aria-label="Area" className="h-10 w-full rounded-lg bg-card">
             <SelectValue placeholder="Any area" />
           </SelectTrigger>
           <SelectContent>
@@ -212,7 +214,7 @@ export function ClassifiedsBrowser() {
           size="sm"
           onClick={() => setView('list')}
           aria-pressed={view === 'list'}
-          className={view === 'list' ? 'flex-1 bg-gold text-foreground hover:bg-gold/85 sm:flex-none' : 'flex-1 sm:flex-none'}
+          className={view === 'list' ? 'flex-1 bg-gold text-gold-foreground hover:bg-gold/85 sm:flex-none' : 'flex-1 sm:flex-none'}
         >
           <List className="size-3.5" />
           List View
@@ -223,7 +225,7 @@ export function ClassifiedsBrowser() {
           size="sm"
           onClick={() => setView('map')}
           aria-pressed={view === 'map'}
-          className={view === 'map' ? 'flex-1 bg-gold text-foreground hover:bg-gold/85 sm:flex-none' : 'flex-1 sm:flex-none'}
+          className={view === 'map' ? 'flex-1 bg-gold text-gold-foreground hover:bg-gold/85 sm:flex-none' : 'flex-1 sm:flex-none'}
         >
           <MapIcon className="size-3.5" />
           Map View
@@ -242,7 +244,7 @@ export function ClassifiedsBrowser() {
             <SlidersHorizontal className="size-3.5" />
             Advanced filters
             {activeFilterCount > 0 && (
-              <span className="ml-1 flex size-4.5 items-center justify-center rounded-full bg-gold text-[0.65rem] font-semibold text-foreground">
+              <span className="ml-1 flex size-4.5 items-center justify-center rounded-full bg-gold text-[0.65rem] font-semibold text-gold-foreground">
                 {activeFilterCount}
               </span>
             )}
@@ -265,7 +267,7 @@ export function ClassifiedsBrowser() {
                   setPage(1);
                 }}
               >
-                <SelectTrigger className="h-10 w-full">
+                <SelectTrigger aria-label="Condition" className="h-10 w-full">
                   <SelectValue placeholder="Any condition" />
                 </SelectTrigger>
                 <SelectContent>
@@ -326,7 +328,7 @@ export function ClassifiedsBrowser() {
 
       <Button
         render={<Link href={session?.user ? '/classifieds/new' : '/login?redirect=/classifieds/new'} />}
-        className="mb-8 w-full bg-gold text-foreground hover:bg-gold/85 sm:hidden"
+        className="mb-8 w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:hidden"
       >
         Post a Listing
       </Button>
@@ -354,27 +356,7 @@ export function ClassifiedsBrowser() {
             ))}
           </div>
 
-          {data.totalPages > 1 && (
-            <div className="mt-8 flex items-center justify-center gap-3">
-              <Button
-                variant="outline"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-text-secondary">
-                Page {data.page} of {data.totalPages}
-              </span>
-              <Button
-                variant="outline"
-                disabled={page >= data.totalPages}
-                onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} className="mt-8" />}
         </>
       )}
     </div>

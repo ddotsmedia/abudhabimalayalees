@@ -37,9 +37,9 @@ const HEADING_RE = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/g;
 // independent class matching since Tailwind class order varies file to
 // file.
 const FAKE_HEADING_RE = /<(p|div|span|summary)\b[^>]*className="([^"]*)"[^>]*>/g;
-const HAS_HEADING_FONT = /\bfont-heading\b/;
-const HAS_LARGE_TEXT = /\btext-(?:lg|xl|2xl|3xl|4xl)\b/;
-const HAS_BOLD_WEIGHT = /\bfont-(?:semibold|bold)\b/;
+const HAS_HEADING_FONT = /(?:^|\s)font-heading\b/;
+const HAS_LARGE_TEXT = /(?:^|\s)text-(?:lg|xl|2xl|3xl|4xl)\b/;
+const HAS_BOLD_WEIGHT = /(?:^|\s)font-(?:semibold|bold)\b/;
 
 function stripHeadingText(raw: string): string {
   return raw

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Pager } from '@/components/ui/pager';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Package, Scale, Search } from 'lucide-react';
@@ -197,7 +198,7 @@ export function ProductsGrid({ businessId }: { businessId: string }) {
           <Input type="number" min={0} inputMode="numeric" placeholder="Max lead (days)" value={maxLeadInput} onChange={(e) => setMaxLeadInput(e.target.value)} />
         </div>
         <Select value={sortBy} onValueChange={(v) => v && setSortBy(v as typeof sortBy)}>
-          <SelectTrigger className="h-9 w-full rounded-lg bg-background text-sm sm:w-56">
+          <SelectTrigger aria-label="Sort by" className="h-9 w-full rounded-lg bg-background text-sm sm:w-56">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -234,10 +235,10 @@ export function ProductsGrid({ businessId }: { businessId: string }) {
       )}
 
       {selectedProductIds.length >= 2 && (
-        <div className="fixed inset-x-0 bottom-0 z-40 flex justify-center border-t border-border bg-card p-3 shadow-lg">
+        <div className="fixed inset-x-0 bottom-(--bottom-bar) z-40 flex justify-center border-t border-border bg-card p-3 shadow-lg">
           <Button
             onClick={() => router.push(`/products/compare?products=${selectedProductIds.join(',')}`)}
-            className="bg-gold text-foreground hover:bg-gold/85"
+            className="bg-gold text-gold-foreground hover:bg-gold/85"
           >
             <Scale className="size-4" />
             Compare Selected ({selectedProductIds.length})
@@ -245,19 +246,7 @@ export function ProductsGrid({ businessId }: { businessId: string }) {
         </div>
       )}
 
-      {data && data.totalPages > 1 && (
-        <div className="flex items-center justify-center gap-3">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            Previous
-          </Button>
-          <p className="text-xs text-text-secondary">
-            Page {data.page} of {data.totalPages}
-          </p>
-          <Button variant="outline" size="sm" disabled={page >= data.totalPages} onClick={() => setPage((p) => p + 1)}>
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager page={page} totalPages={data.totalPages} onPage={setPage} className="" />}
     </div>
   );
 }

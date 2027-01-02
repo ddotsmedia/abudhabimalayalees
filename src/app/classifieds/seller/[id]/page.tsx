@@ -13,7 +13,7 @@ import { StarRow } from '@/components/classifieds/classified-rating';
 import { TransactionHistory } from '@/components/classifieds/transaction-history';
 
 export const metadata: Metadata = {
-  title: 'Seller Profile | Abu Dhabi Malayalees',
+  title: 'Seller Profile | Abudhabi Malayalees',
   description: 'Listings, reviews, and performance for this classifieds seller.',
 };
 
@@ -44,7 +44,7 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
       <SiteHeader />
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
-          <Link href="/classifieds" className="text-sm text-gold hover:underline">
+          <Link href="/classifieds" className="inline-flex min-h-11 items-center text-sm text-gold hover:underline">
             &larr; Back to classifieds
           </Link>
 
@@ -76,7 +76,7 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
           <div className="mt-6 border-t border-border pt-6">
             {profile.contactInfoVisible ? (
               profile.contactPhone ? (
-                <Button render={<a href={`tel:${profile.contactPhone}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+                <Button render={<a href={`tel:${profile.contactPhone}`} />} className="bg-gold text-gold-foreground hover:bg-gold/85">
                   <Phone className="size-4" />
                   {profile.contactPhone}
                 </Button>
@@ -91,7 +91,7 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
                 </span>
                 <Button
                   render={<Link href={`/login?redirect=/classifieds/seller/${id}`} />}
-                  className="bg-gold text-foreground hover:bg-gold/85"
+                  className="bg-gold text-gold-foreground hover:bg-gold/85"
                 >
                   Sign in
                 </Button>

@@ -100,7 +100,7 @@ export function ReferenceSubmitForm({ token }: { token: string }) {
         type="button"
         disabled={!canSubmit || submitReference.isPending}
         onClick={() => submitReference.mutate({ token, rating, referenceText: text.trim() })}
-        className="w-fit bg-gold text-foreground hover:bg-gold/85"
+        className="w-fit bg-gold text-gold-foreground hover:bg-gold/85"
       >
         Submit Reference
       </Button>

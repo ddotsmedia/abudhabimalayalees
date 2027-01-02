@@ -166,7 +166,7 @@ function CompareDialog({ quoteIds, onClose }: { quoteIds: string[] | null; onClo
                     size="sm"
                     disabled={acceptQuote.isPending}
                     onClick={() => acceptQuote.mutate({ id: q.id })}
-                    className="mt-2 bg-gold text-foreground hover:bg-gold/85"
+                    className="mt-2 bg-gold text-gold-foreground hover:bg-gold/85"
                   >
                     Accept This Quote
                   </Button>
@@ -213,7 +213,7 @@ export function MyQuoteRequestsView() {
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <FileText className="size-10 text-text-secondary" strokeWidth={1.5} />
             <p className="text-text-secondary">No quote requests yet.</p>
-            <Button render={<Link href="/business-directory" />} className="bg-gold text-foreground hover:bg-gold/85">
+            <Button render={<Link href="/business-directory" />} className="bg-gold text-gold-foreground hover:bg-gold/85">
               Browse suppliers
             </Button>
           </div>
@@ -225,10 +225,10 @@ export function MyQuoteRequestsView() {
       </div>
 
       {selected.length >= 2 && (
-        <div className="fixed inset-x-0 bottom-0 z-40 flex justify-center border-t border-border bg-card p-3 shadow-lg">
+        <div className="fixed inset-x-0 bottom-(--bottom-bar) z-40 flex justify-center border-t border-border bg-card p-3 shadow-lg">
           <Button
             onClick={() => setCompareIds(selected)}
-            className="bg-gold text-foreground hover:bg-gold/85"
+            className="bg-gold text-gold-foreground hover:bg-gold/85"
           >
             <Scale className="size-4" />
             Compare Selected ({selected.length})

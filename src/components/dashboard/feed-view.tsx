@@ -126,7 +126,7 @@ function FeedCard({ item, onDismiss }: { item: FeedItem; onDismiss: () => void }
           </div>
         )}
 
-        <Button size="sm" render={<Link href={href} />} className="mt-1 w-fit bg-gold text-foreground hover:bg-gold/85">
+        <Button size="sm" render={<Link href={href} />} className="mt-1 w-fit bg-gold text-gold-foreground hover:bg-gold/85">
           {actionLabel}
         </Button>
       </CardContent>

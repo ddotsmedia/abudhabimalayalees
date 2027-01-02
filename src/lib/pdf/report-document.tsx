@@ -45,7 +45,7 @@ export function ReportPdfDocument({ title, subtitle, columns, rows }: { title: s
             ))}
           </View>
         ))}
-        <Text style={styles.footer} render={({ pageNumber, totalPages }) => `Abu Dhabi Malayalees — Page ${pageNumber} of ${totalPages}`} fixed />
+        <Text style={styles.footer} render={({ pageNumber, totalPages }) => `Abudhabi Malayalees — Page ${pageNumber} of ${totalPages}`} fixed />
       </Page>
     </Document>
   );

@@ -7,6 +7,10 @@ import ReactMarkdown from 'react-markdown';
 import { AlertTriangle, ExternalLink } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
+import { JsonLd } from '@/components/seo/json-ld';
+import { buildArticleSchema, buildBreadcrumbSchema } from '@/lib/schema';
+import { getSiteUrl } from '@/lib/metadata';
+import { pageMetadata } from '@/lib/page-metadata';
 import { ShareButton } from '@/components/ui/share-button';
 import { getServerCaller } from '@/lib/trpc/server';
 import { getInfoCategory } from '@/lib/info-categories';
@@ -33,11 +37,12 @@ function isHttps(value: string | null): value is string {
 export async function generateMetadata({ params }: { params: Promise<{ category: string; slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const guide = await loadGuide(slug);
-  if (!guide) return { title: 'Guide not found | Abu Dhabi Malayalees' };
-  return {
-    title: `${guide.metaTitle ?? guide.title} | Abu Dhabi Info Hub`,
-    description: guide.metaDescription ?? guide.summary ?? undefined,
-  };
+  if (!guide) return { title: 'Guide not found | Abudhabi Malayalees' };
+  return pageMetadata({
+    title: guide.metaTitle ?? guide.title,
+    description: guide.metaDescription ?? guide.summary ?? `${guide.title}: a guide for Malayalees in Abu Dhabi.`,
+    path: `/info/${guide.category}/${guide.slug}`,
+  });
 }
 
 export default async function InfoArticlePage({ params }: { params: Promise<{ category: string; slug: string }> }) {
@@ -51,14 +56,41 @@ export default async function InfoArticlePage({ params }: { params: Promise<{ ca
   const shareUrl = `https://${host}/info/${guide.category}/${guide.slug}`;
   const sourceHost = isHttps(guide.sourceUrl) ? new URL(guide.sourceUrl).hostname : null;
 
+  const path = `/info/${guide.category}/${guide.slug}`;
+  const siteUrl = getSiteUrl();
+
   return (
     <>
+      <JsonLd
+        build={() =>
+          buildArticleSchema({
+            type: 'Article',
+            headline: guide.title,
+            description: guide.summary,
+            path,
+            image: null,
+            publishedAt: guide.publishedAt,
+            modifiedAt: guide.lastVerifiedAt,
+            language: guide.language,
+            source: sourceHost && guide.sourceUrl ? { name: guide.sourceName ?? sourceHost, url: guide.sourceUrl } : null,
+          })
+        }
+      />
+      <JsonLd
+        build={() =>
+          buildBreadcrumbSchema([
+            { name: 'Info Hub', url: `${siteUrl}/info` },
+            { name: categoryInfo?.label ?? guide.category, url: `${siteUrl}/info/${guide.category}` },
+            { name: guide.title, url: `${siteUrl}${path}` },
+          ])
+        }
+      />
       <div className="print:hidden">
         <SiteHeader />
       </div>
       <main className="flex flex-1 flex-col bg-background">
         <div className="mx-auto w-full max-w-2xl px-4 py-10 sm:px-6 sm:py-14">
-          <Link href={`/info/${guide.category}`} className="text-sm text-gold hover:underline print:hidden">
+          <Link href={`/info/${guide.category}`} className="inline-flex min-h-11 items-center text-sm text-gold hover:underline print:hidden">
             &larr; {categoryInfo?.label ?? 'Info Hub'}
           </Link>
 
@@ -111,7 +143,8 @@ export default async function InfoArticlePage({ params }: { params: Promise<{ ca
                 [&_a]:text-gold [&_a]:underline
                 [&_blockquote]:border-l-2 [&_blockquote]:border-gold [&_blockquote]:pl-3 [&_blockquote]:text-text-secondary"
             >
-              <ReactMarkdown>{guide.content}</ReactMarkdown>
+              {/* the page title is the only H1 */}
+              <ReactMarkdown components={{ h1: 'h2' }}>{guide.content}</ReactMarkdown>
             </div>
 
             <div className="print:hidden">

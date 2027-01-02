@@ -189,7 +189,7 @@ export default function CommunityRegisterForm() {
             Join our community
           </h1>
           <p style={{ color: "white", fontSize: "14px", opacity: 0.9, margin: 0 }}>
-            Connect with Abu Dhabi Malayalees. Get added to our WhatsApp group.
+            Connect with Abudhabi Malayalees. Get added to our WhatsApp group.
           </p>
         </div>
       </div>

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
-const CATEGORY_VALUES = ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'other'] as const;
+const CATEGORY_VALUES = ['cultural', 'religious', 'social', 'educational', 'sports', 'charity', 'networking', 'other'] as const;
 const TYPE_VALUES = ['offline', 'online', 'hybrid'] as const;
 const TYPE_LABELS: Record<(typeof TYPE_VALUES)[number], string> = { offline: 'In person', online: 'Online', hybrid: 'Hybrid' };
 
@@ -25,11 +25,12 @@ export function validateEventDates(startDate: string, endDate: string): string |
   return null;
 }
 
-export function PostEventForm() {
+export function PostEventForm({ organisation }: { organisation?: string }) {
   const router = useRouter();
   const createEvent = trpc.events.create.useMutation();
   const [formError, setFormError] = useState<string | null>(null);
 
+  const [asOrganisation, setAsOrganisation] = useState(!!organisation);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<(typeof CATEGORY_VALUES)[number]>('other');
@@ -66,6 +67,7 @@ export function PostEventForm() {
         venue: venue.trim() || undefined,
         city: city.trim() || undefined,
         isFree,
+        asOrganisation,
         priceAmount: !isFree && priceAmount ? Number(priceAmount) : undefined,
       });
       router.push(`/events?submitted=${encodeURIComponent(result.id)}`);
@@ -82,6 +84,12 @@ export function PostEventForm() {
         </p>
       )}
 
+      {organisation && (
+        <label className="flex items-start gap-3 rounded-xl bg-[#e6eeff] p-4 font-medium">
+          <input type="checkbox" checked={asOrganisation} onChange={(e) => setAsOrganisation(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[#1f4fd8]" /> Post this event in the name of {organisation}
+        </label>
+      )}
+
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="event-title">Event title</Label>
         <Input id="event-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={255} required />
@@ -91,7 +99,7 @@ export function PostEventForm() {
         <div className="flex flex-col gap-1.5">
           <Label>Category</Label>
           <Select value={category} onValueChange={(v) => v && setCategory(v as typeof category)}>
-            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Category" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               {CATEGORY_VALUES.map((c) => (
                 <SelectItem key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</SelectItem>
@@ -102,7 +110,7 @@ export function PostEventForm() {
         <div className="flex flex-col gap-1.5">
           <Label>Format</Label>
           <Select value={eventType} onValueChange={(v) => v && setEventType(v as typeof eventType)}>
-            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Format" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               {TYPE_VALUES.map((t) => (
                 <SelectItem key={t} value={t}>{TYPE_LABELS[t]}</SelectItem>

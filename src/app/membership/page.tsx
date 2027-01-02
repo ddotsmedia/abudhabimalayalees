@@ -1,29 +1,29 @@
 import Link from 'next/link';
-import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 import { StaticPage } from '@/components/static-page';
 
-export const metadata: Metadata = {
-  title: 'Membership | Abu Dhabi Malayalees',
-  description: 'Choose between a website account, community group membership and the privilege card.',
-  alternates: { canonical: '/membership' },
-};
+export const metadata = pageMetadata({
+  title: 'Membership',
+  description: 'Three free ways to take part in Abudhabi Malayalees: a website account, group membership and the LLH Privilege Card.',
+  path: '/membership',
+});
 
 const OPTIONS = [
   {
     title: 'Website account',
-    body: 'Create an account to manage your profile and take part in the community.',
+    body: 'Create an account to manage your profile. You also get your permanent membership number, always shown in your profile.',
     href: '/register',
     cta: 'Create an account',
   },
   {
     title: 'Community group membership',
-    body: 'Join the Abu Dhabi Malayalees community group.',
+    body: 'Join the Abudhabi Malayalees community group and get your membership number, without an account.',
     href: '/adm-group-registration',
     cta: 'Join the group',
   },
   {
     title: 'Privilege card',
-    body: 'Apply for the LLH privilege card.',
+    body: 'Apply for the free LLH privilege card with your membership number.',
     href: '/adm-llh-privilege-card',
     cta: 'Apply for the card',
   },

@@ -1,37 +1,41 @@
-import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/page-metadata';
 import Image from 'next/image';
+import Link from 'next/link';
 import { Check } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
+import { v2FontVars } from '@/components/v2/fonts';
 import { SiteFooter } from '@/components/site-footer';
 import { LlhRegistrationForm } from '@/components/llh/llh-registration-form';
 import { LlhFaq } from '@/components/llh/llh-faq';
+import { LLH_FAQ } from '@/content/llh-faq';
+import { JsonLd } from '@/components/seo/json-ld';
+import { buildFaqSchema } from '@/lib/schema';
 
-export const metadata: Metadata = {
-  title: 'Abudhabi Malayalees - LLH Privilege Card Registration',
-  description: 'Exclusive healthcare benefits for Abu Dhabi Malayalees.',
-};
+export const metadata = pageMetadata({
+  title: 'LLH Privilege Card 2027',
+  description: 'Apply for the LLH Privilege Card. Free healthcare discount card for Abudhabi Malayalees members. One card covers the whole family.',
+  path: '/adm-llh-privilege-card',
+});
 
-const FACTS = ['Free to register', 'One card per family', 'Discounts as per hospital policy'] as const;
+const FACTS = ['Free for group members', 'One card per family', 'Discounts under hospital policy'] as const;
 
 // 2027 redesign: navy, gold and LLH blue are taken from the card emblem and are specific to this page.
 export default function LlhRegistrationPage() {
   return (
     <>
       <SiteHeader />
-      <main className="flex flex-1 flex-col bg-background">
+      <main className={`${v2FontVars} flex flex-1 flex-col bg-background`}>
         {/* Modern UI Redesign v2 (contact-number prompt) — a slim,
             page-local bar rather than a SiteHeader change, since that
             component is shared site-wide and this contact number is
-            specific to LLH registration. `wa.me/<digits>` matches every
-            other WhatsApp deep-link in this app (business-directory
-            contact-card.tsx, classifieds listing-qr-code.tsx, etc.). */}
+            specific to LLH registration. Calls only: the owner cannot
+            answer WhatsApp messages from everybody. */}
         <div className="border-b border-border bg-card px-4 py-2.5 sm:px-6">
-          <div className="mx-auto flex w-full max-w-5xl justify-center sm:justify-end">
+          <div className="mx-auto flex w-full max-w-5xl flex-wrap justify-center gap-x-6 sm:justify-end">
+            <Link href="/my-details" className="flex min-h-11 items-center text-sm font-semibold text-[#0b4da2] underline dark:text-[#7fb0f5]">View or edit my details</Link>
             <a
-              href={`https://wa.me/971509379212?text=${encodeURIComponent('Hi, I have a question about the LLH Privilege Card.')}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-sm font-medium text-[#0b4da2] hover:underline dark:text-[#7fb0f5]"
+              href="tel:+971509379212"
+              className="flex min-h-11 items-center gap-1.5 text-sm font-medium text-[#0b4da2] hover:underline dark:text-[#7fb0f5]"
             >
               For enquiries: 📞 +971 50 937 9212
             </a>
@@ -42,7 +46,7 @@ export default function LlhRegistrationPage() {
           <div className="mx-auto grid w-full max-w-[1080px] items-center gap-6 px-5 pt-7 pb-24 text-center md:grid-cols-[minmax(0,1fr)_300px] md:gap-12 md:px-6 md:pt-12 md:pb-32 md:text-left">
             <Image
               src="/llh-emblem-2027.jpg"
-              alt="Abu Dhabi Malayalees and LLH Hospital Privilege Card 2027"
+              alt="Abudhabi Malayalees and LLH Hospital Privilege Card 2027"
               width={300}
               height={300}
               priority
@@ -53,7 +57,7 @@ export default function LlhRegistrationPage() {
                 LLH Privilege Card 2027
               </h1>
               <p className="mx-auto mt-4 max-w-[46ch] text-[#c9d0ec] md:mx-0 md:text-lg">
-                Healthcare benefits for Abu Dhabi Malayalees. Register once and your whole family is covered by one card.
+                Health benefits for Abudhabi Malayalees. Apply with your membership number. One card covers the whole family.
               </p>
               <ul className="mt-6 flex flex-wrap justify-center gap-x-7 gap-y-2.5 text-[15px] md:justify-start">
                 {FACTS.map((fact) => (
@@ -76,8 +80,9 @@ export default function LlhRegistrationPage() {
         <section className="bg-background px-4 py-14 sm:px-6">
           <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
             <div className="text-center">
-              <h2 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Frequently Asked Questions</h2>
+              <h2 className="font-heading text-2xl font-semibold text-foreground sm:text-3xl">Common questions</h2>
             </div>
+            <JsonLd build={() => buildFaqSchema(LLH_FAQ.map((f) => ({ question: f.question, answerText: f.answer })))} />
             <LlhFaq />
           </div>
         </section>

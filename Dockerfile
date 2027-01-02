@@ -35,7 +35,7 @@ RUN DATABASE_URL=postgresql://build:build@localhost:5432/build \
     pnpm build \
  && ESB=$(ls node_modules/.pnpm/esbuild@*/node_modules/esbuild/bin/esbuild | head -1) \
  && $ESB src/server/db/migrate.ts --bundle --platform=node --format=cjs --outfile=migrate.cjs \
- && $ESB src/server/db/migrate-private-uploads.ts --bundle --platform=node --format=cjs --alias:@=./src --outfile=migrate-private.cjs \
+ && $ESB src/server/db/migrate-private-uploads.ts --bundle --platform=node --format=cjs --alias:@=./src --external:sharp --outfile=migrate-private.cjs \
  && rm -f .next/standalone/src/server/db/migrations/meta/*_snapshot.json \
  && for d in .next/standalone/node_modules/.pnpm/@img+sharp-libvips-linuxmusl-x64@*; do \
       n=$(basename "$d"); \

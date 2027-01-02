@@ -43,7 +43,7 @@ type ContactBusiness = {
 // display.tsx, listing-qr-code.tsx).
 function waLink(phone: string, businessName: string): string {
   const digits = phone.replace(/[^0-9]/g, '');
-  return `https://wa.me/${digits}?text=${encodeURIComponent(`Hi, I found ${businessName} on Abu Dhabi Malayalees.`)}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(`Hi, I found ${businessName} on Abudhabi Malayalees.`)}`;
 }
 
 // Task 3's "address with map embed (Google Maps)." The plain
@@ -194,7 +194,7 @@ export function ContactCard({ business }: { business: ContactBusiness }) {
         <div className="flex flex-col items-center gap-2 rounded-lg bg-muted/50 py-4 text-center text-sm text-text-secondary">
           <Lock className="size-4" />
           Sign in to view phone, WhatsApp, and email contact details
-          <Button render={<Link href={`/login?redirect=/business-directory/${business.id}`} />} className="bg-gold text-foreground hover:bg-gold/85">
+          <Button render={<Link href={`/login?redirect=/business-directory/${business.id}`} />} className="bg-gold text-gold-foreground hover:bg-gold/85">
             Sign in
           </Button>
         </div>
@@ -267,7 +267,7 @@ export function ContactCard({ business }: { business: ContactBusiness }) {
               href={business.gmbUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:border-gold hover:text-gold"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:border-gold hover:text-gold"
             >
               <MapPin className="size-4 text-gold" />
               View on Google Maps

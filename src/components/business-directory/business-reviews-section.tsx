@@ -42,7 +42,7 @@ function OwnerReplyForm({ reviewId }: { reviewId: string }) {
       <div className="flex items-center justify-between">
         <span className="text-xs text-text-secondary">{replyText.length}/500</span>
         {respond.error && <p className="text-xs text-error">{respond.error.message}</p>}
-        <Button type="submit" size="sm" disabled={!replyText.trim() || respond.isPending} className="bg-gold text-foreground hover:bg-gold/85">
+        <Button type="submit" size="sm" disabled={!replyText.trim() || respond.isPending} className="bg-gold text-gold-foreground hover:bg-gold/85">
           {respond.isPending ? 'Posting...' : 'Post reply'}
         </Button>
       </div>
@@ -144,7 +144,8 @@ function SubmitReviewForm({ businessId }: { businessId: string }) {
       <StarRow value={rating} size="size-6" interactive onChange={setRating} />
       <RichTextEditor value={reviewTextHtml} onChange={setReviewTextHtml} maxLength={2000} placeholder="Share your experience with this business (optional)" ariaLabel="Review text" />
       {submitReview.error && !isLikelyOfflineError(submitReview.error) && <p className="text-sm text-error">{submitReview.error.message}</p>}
-      <Button type="submit" size="sm" disabled={rating < 1 || submitReview.isPending} className="w-fit bg-gold text-foreground hover:bg-gold/85">
+      <p className="text-sm text-text-secondary">Our team checks every review before it is shown.</p>
+      <Button type="submit" size="sm" disabled={rating < 1 || submitReview.isPending} className="w-fit bg-gold text-gold-foreground hover:bg-gold/85">
         {submitReview.isPending ? 'Submitting...' : 'Submit review'}
       </Button>
     </form>
@@ -221,7 +222,7 @@ export function BusinessReviewsSection({ businessId, businessOwnerId }: { busine
       <div className="mt-6 border-t border-border pt-4">
         {isOwner ? null : !viewerId ? (
           <p className="text-sm text-text-secondary">
-            <Link href={`/login?redirect=/business-directory/${businessId}`} className="text-gold hover:underline">
+            <Link href={`/login?redirect=/business-directory/${businessId}`} className="inline-flex min-h-11 items-center text-gold hover:underline">
               Sign in
             </Link>{' '}
             to leave a review.

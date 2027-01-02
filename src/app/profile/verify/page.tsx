@@ -3,7 +3,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { VerifySection } from '@/components/profile/verify-section';
 
-export const metadata: Metadata = { title: 'Identity Verification | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Identity Verification | Abudhabi Malayalees' };
 
 export default function VerifyPage() {
   return (

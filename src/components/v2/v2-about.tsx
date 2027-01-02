@@ -1,7 +1,9 @@
 import Link from 'next/link';
-import { HandHeart, Flame, Users, Heart, LifeBuoy, Briefcase, Stethoscope, CalendarDays, Store, Plane, Check } from 'lucide-react';
+import { HandHeart, Flame, Users, Heart, LifeBuoy, Briefcase, Stethoscope, CalendarDays, Store, Plane } from 'lucide-react';
 import { getAbout } from '@/components/v2/about-data';
 import { ABOUT } from '@/content/about';
+import { JsonLd } from '@/components/seo/json-ld';
+import { buildFaqSchema } from '@/lib/schema';
 import { v2FontVars } from '@/components/v2/fonts';
 
 const VALUES = [
@@ -30,14 +32,10 @@ export async function V2About() {
   const story = ABOUT.story.filter(Boolean) as string[];
   const eyebrow = 'text-[13px] font-bold uppercase tracking-widest';
   const btn = 'inline-flex min-h-11 items-center justify-center rounded-xl px-6 py-3.5 font-bold';
-  const tiers = [
-    { tag: '', name: 'Community member', price: '', perks: ['Area WhatsApp group', 'Jobs & event updates', 'Help desk access', 'Member directory listing'], box: 'bg-white border-v2-line', tagCls: 'bg-v2-green-tint text-v2-green', tick: 'text-v2-green', cta: 'Join free', href: '/register', ctaCls: 'bg-v2-green text-white' },
-    { tag: 'Membership', name: 'ADM Group Membership', price: ABOUT.tiers.adm.price, perks: ABOUT.tiers.adm.perks, box: 'bg-v2-navy text-white border-v2-navy', tagCls: 'bg-v2-gold text-v2-navy', tick: 'text-v2-gold', cta: 'Become a member', href: '/adm-group-registration', ctaCls: 'bg-v2-gold text-v2-navy' },
-    { tag: 'Card', name: 'LLH Privilege Card', price: ABOUT.tiers.llh.price, perks: ABOUT.tiers.llh.perks, box: 'bg-[#fff8e8] border-[#f2d08a]', tagCls: 'bg-v2-gold-tint text-[#6b4600]', tick: 'text-[#8a5a00]', cta: 'Get the card', href: '/adm-llh-privilege-card', ctaCls: 'bg-v2-ink text-white' },
-  ];
 
   return (
     <main id="main-content" className={`${v2FontVars} flex-1 bg-v2-ground text-v2-ink`}>
+      <JsonLd build={() => buildFaqSchema(ABOUT.faqs.map((f) => ({ question: f.q, answerText: f.a })))} />
       <section className="relative overflow-hidden bg-v2-navy text-white">
         <div aria-hidden="true" className="absolute -right-40 -top-44 size-[560px] rounded-full border-[60px] border-[#16285a]" />
         <div aria-hidden="true" className="absolute -bottom-24 right-56 hidden size-56 rounded-full bg-v2-gold opacity-90 md:block" />
@@ -47,7 +45,7 @@ export async function V2About() {
           <h1 className="v2-head max-w-[760px] text-4xl font-extrabold leading-[1.08] md:text-[56px]">A home away from home for every Malayalee in Abu Dhabi</h1>
           <p className="max-w-[640px] text-lg leading-relaxed text-[#c7d0e6]">A community-run organization helping Malayalees settle, find work, stay healthy and celebrate together.</p>
           <div className="flex flex-wrap gap-3">
-            <Link href="#join" className={`${btn} bg-v2-gold text-v2-navy`}>Join the community</Link>
+            <Link href="/register" className={`${btn} bg-v2-gold text-v2-navy`}>Join the community</Link>
             <Link href="#programs" className={`${btn} border border-[#33456f] font-semibold text-white`}>What we do</Link>
           </div>
         </div>
@@ -98,29 +96,6 @@ export async function V2About() {
         </div>
       </section>
 
-      <section id="join" className="mt-20 scroll-mt-4 border-y border-v2-line bg-white">
-        <div className="v2-wrap py-16">
-          <div className="mb-9 flex flex-col items-center gap-2.5 text-center">
-            <span className={`${eyebrow} text-[#8a5a00]`}>Membership</span>
-            <h2 className="v2-head text-3xl font-bold md:text-4xl">Choose how you belong</h2>
-            <p className="max-w-[620px] text-[17px] text-v2-muted">Every Malayalee in Abu Dhabi is welcome. Pick the level that fits you.</p>
-          </div>
-          <div className="grid items-stretch gap-5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
-            {tiers.map((t) => (
-              <article key={t.name} className={`flex flex-col gap-4 rounded-[20px] border-2 p-7 ${t.box}`}>
-                {t.tag ? <span className={`self-start rounded-full px-2.5 py-1 text-xs font-bold ${t.tagCls}`}>{t.tag}</span> : <span aria-hidden="true" className="invisible self-start py-1 text-xs">&nbsp;</span>}
-                <h3 className="v2-head text-2xl font-bold">{t.name}</h3>
-                {t.price && <span className="v2-head text-3xl font-extrabold">{t.price}</span>}
-                <ul className="flex flex-col gap-2.5 text-[15px]">
-                  {t.perks.map((k) => <li key={k} className="flex gap-2.5"><Check className={`mt-0.5 size-4 shrink-0 ${t.tick}`} aria-hidden="true" />{k}</li>)}
-                </ul>
-                <Link href={t.href} className={`${btn} mt-auto text-center ${t.ctaCls}`}>{t.cta}</Link>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {d.gallery.length > 0 && (
         <section className="v2-wrap pt-20">
           <span className={`${eyebrow} text-[#b4421c]`}>Moments</span>
@@ -150,11 +125,11 @@ export async function V2About() {
         </div>
         <div className="flex flex-1 basis-[340px] flex-col gap-3.5 rounded-[20px] bg-v2-green p-8 text-white">
           <h2 className="v2-head text-[26px] font-bold">Talk to us</h2>
-          <p className="leading-relaxed text-[#d3efe2]">Need help settling in, a contact, or want to volunteer? Reach out and we’ll reply.</p>
-          {d.wa ? <a href={d.wa} target="_blank" rel="noopener noreferrer" className={`${btn} bg-white text-center text-v2-green`}>Message us on WhatsApp</a> : <Link href="/contact" className={`${btn} bg-white text-center text-v2-green`}>Contact us</Link>}
+          <p className="leading-relaxed text-white">Need help settling in, a contact, or want to volunteer? Reach out and we’ll reply.</p>
+          {d.wa ? <a href={d.wa} target="_blank" rel="noopener noreferrer" className={`${btn} bg-white text-center text-v2-green`}>Join our WhatsApp group</a> : <Link href="/contact" className={`${btn} bg-white text-center text-v2-green`}>Contact us</Link>}
           {(d.email || ABOUT.officeAddress) && (
-            <div className="flex flex-col gap-1.5 border-t border-[#2e9a70] pt-2.5 text-sm text-[#d3efe2]">
-              {d.email && <a href={`mailto:${d.email}`} className="text-[#d3efe2] underline">{d.email}</a>}
+            <div className="flex flex-col gap-1.5 border-t border-[#2e9a70] pt-2.5 text-sm text-white">
+              {d.email && <a href={`mailto:${d.email}`} className="text-white underline">{d.email}</a>}
               {ABOUT.officeAddress && <span>{ABOUT.officeAddress}</span>}
             </div>
           )}

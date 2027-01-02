@@ -55,7 +55,7 @@ export function AchievementsTimeline({ memberId, memberName }: { memberId: strin
   const filtered = filter === 'all' ? achievements : achievements.filter((a) => TYPE_CATEGORY[a.type] === filter);
 
   const handleShare = async (index: number, title: string) => {
-    const text = `${memberName} unlocked "${title}" on Abu Dhabi Malayalees!`;
+    const text = `${memberName} unlocked "${title}" on Abudhabi Malayalees!`;
     if (navigator.share) {
       try {
         await navigator.share({ text });

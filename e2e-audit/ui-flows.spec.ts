@@ -1,6 +1,7 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type Page } from '@playwright/test';
-import { sql, createUser, loginContext, flushRateLimits, unlabeledControls, hasHorizontalOverflow, fakeIp, BASE, CAPTCHA_OK, PASSWORD, PHONES, uniq, type TestUser } from './helpers';
+import { sql, createUser, loginContext, flushRateLimits, unlabeledControls, hasHorizontalOverflow, fakeIp, BASE, CAPTCHA_OK, PASSWORD, PHONES, uniq, type TestUser, uniqMobile } from './helpers';
 import { trpc } from './trpc';
+import { emiratesIdFields } from './emirates-id';
 
 // UI-level checks for every form page: renders at 1440 and 390, every control labelled, empty submit shows errors,
 // no overflow, consent checkbox + no Emirates ID where personal data is collected. Plus the /register account flow.
@@ -11,10 +12,10 @@ test.beforeAll(async () => { api = await pwRequest.newContext(); await flushRate
 type Form = { flow: string; path: string; login?: boolean; personalData: boolean; submit?: RegExp };
 const FORMS: Form[] = [
   { flow: 'register', path: '/register', personalData: true, submit: /create account|register|join|sign up/i },
-  { flow: 'adm-group', path: '/adm-group-registration', personalData: true, submit: /submit|register|join/i },
-  { flow: 'llh-card', path: '/adm-llh-privilege-card', personalData: true, submit: /submit|register|apply/i },
+  { flow: 'adm-group', path: '/adm-group-registration', personalData: true, submit: /^Register and get/ },
+  { flow: 'llh-card', path: '/adm-llh-privilege-card', personalData: true, submit: /^Send application$/ },
   { flow: 'business-register', path: '/business-register', login: true, personalData: true, submit: /register|submit|list/i },
-  { flow: 'job-posting', path: '/jobs/new', login: true, personalData: true, submit: /post|publish|submit/i },
+  { flow: 'job-posting', path: '/jobs/new', login: true, personalData: true, submit: /preview|post|publish|submit/i },
   { flow: 'classifieds', path: '/classifieds/new', login: true, personalData: true, submit: /post|publish|submit/i },
   { flow: 'profile-complete', path: '/complete-profile', login: true, personalData: true, submit: /save|complete|continue|submit/i },
   { flow: 'login', path: '/login', personalData: false, submit: /log in|sign in/i },
@@ -60,8 +61,7 @@ for (const f of FORMS) {
       const ctx = f.login ? await loginContext(browser, user) : await browser.newContext({ baseURL: BASE });
       const page = await ctx.newPage();
       await page.goto(BASE + f.path, { waitUntil: 'networkidle' });
-      const html = (await page.locator('form').first().innerText().catch(() => '')) + (await page.locator('form').first().innerHTML().catch(() => ''));
-      expect(/emirates\s*id/i.test(html), 'Emirates ID collected').toBe(false);
+      expect(await emiratesIdFields(page), 'Emirates ID collected').toEqual([]);
       const consent = await page.locator('input[type=checkbox]').count();
       const link = await page.locator('a[href="/privacy"]').count();
       expect(consent > 0 && link > 0, `consent checkbox=${consent}, /privacy link=${link}`).toBe(true);
@@ -71,7 +71,7 @@ for (const f of FORMS) {
 }
 
 test.describe('register (account + member profile)', () => {
-  const mobile = (p: string) => ({ name: 'Audit Member', mobile: p, uaeArea: 'Musaffah', keralaDistrict: 'Kollam', memberType: 'professional', profession: 'Engineer', consent: true });
+  const mobile = (p: string) => ({ name: 'Audit Member', mobile: p, uaeArea: 'Musaffah', homeCountry: 'India', homeState: 'Kerala', homePlace: 'Kollam', memberType: 'professional', profession: 'Engineer', consent: true });
   test('register :: k :: consent checkbox links /privacy; no Emirates ID', async ({ page }) => {
     await page.goto(BASE + '/register', { waitUntil: 'networkidle' });
     expect(await page.locator('a[href="/privacy"]').count()).toBeGreaterThan(0);
@@ -82,21 +82,23 @@ test.describe('register (account + member profile)', () => {
     const u = await createUser(api, 'reg-phone');
     const ctx = await loginContext(browser, u);
     for (const bad of PHONES.bad) expect((await trpc(ctx, 'members.registerSimple', mobile(bad))).ok, `accepted "${bad}"`).toBe(false);
-    for (const ok of ['0501234567', '+971501234567', '00971501234567']) {
+    const n = uniqMobile();
+    for (const ok of [n, `+971${n.slice(1)}`, `00971${n.slice(1)}`]) {
       const r = await trpc(ctx, 'members.registerSimple', mobile(ok));
       expect(r.ok, `rejected valid "${ok}": ${r.message}`).toBe(true);
     }
-    expect((await trpc(ctx, 'members.registerSimple', { ...mobile('0501234567'), consent: false })).ok, 'registered without consent').toBe(false);
-    expect((await trpc(ctx, 'members.registerSimple', { ...mobile('0501234567'), name: '<script>alert(1)</script>' })).ok === false || (await sql`select 1 from members where name ilike '%<script%'`).length === 0, 'script stored verbatim').toBe(true);
+    expect((await trpc(ctx, 'members.registerSimple', { ...mobile(n), consent: false })).ok, 'registered without consent').toBe(false);
+    expect((await trpc(ctx, 'members.registerSimple', { ...mobile(n), name: '<script>alert(1)</script>' })).ok === false || (await sql`select 1 from members where name ilike '%<script%'`).length === 0, 'script stored verbatim').toBe(true);
     await ctx.close();
   });
   test('register :: d :: valid account + member profile creates the DB rows with registration_type and +971 phone', async ({ browser }) => {
     const u = await createUser(api, 'reg-ok');
     const ctx = await loginContext(browser, u);
-    const r = await trpc(ctx, 'members.registerSimple', mobile('050 123 4567'));
+    const n = uniqMobile();
+    const r = await trpc(ctx, 'members.registerSimple', mobile(`${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}`));
     expect(r.ok, r.message).toBe(true);
     const [m] = await sql`select phone, registration_type, uae_area, kerala_district, registration_step from members where user_id = ${u.id}`;
-    expect(m.phone).toBe('+971501234567');
+    expect(m.phone).toBe(`+971${n.slice(1)}`);
     expect(m.registration_type).toBe('professional');
     expect(m.registration_step).toBe(6);
     const [c] = await sql`select 1 from user_compliance_status where user_id = ${u.id}`;
@@ -129,7 +131,7 @@ test.describe('register (account + member profile)', () => {
     const admin = await createUser(api, 'reg-admin', 'admin');
     const u = await createUser(api, 'reg-listed');
     const uctx = await loginContext(browser, u);
-    await trpc(uctx, 'members.registerSimple', mobile('0501234567'));
+    await trpc(uctx, 'members.registerSimple', mobile(uniqMobile()));
     const [m] = await sql`select membership_status from members where user_id = ${u.id}`;
     expect(m.membership_status).toBe('active');
     await uctx.close();

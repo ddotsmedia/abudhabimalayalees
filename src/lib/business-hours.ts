@@ -73,3 +73,10 @@ export function formatTime12h(hhmm: string): string {
   const hour12 = h % 12 === 0 ? 12 : h % 12;
   return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
 }
+
+/** Open at this moment in the UAE, from the hours the owner entered. A holiday marked closed today wins. */
+export function isOpenBusiness(hours: StructuredHours | null | undefined, holidays?: { date: string; closed: boolean }[] | null): boolean {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date());
+  if (holidays?.some((h) => h.date === today && h.closed)) return false;
+  return computeHoursStatus(hours).kind === 'open';
+}

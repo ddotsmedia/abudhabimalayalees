@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { AdminAdmGroupRegistrationsManager } from '@/components/admin/admin-adm-group-registrations-manager';
+import { RegistrationsManager } from '@/components/admin/registrations-manager';
 
-export const metadata: Metadata = { title: 'ADM Group Registrations | Abu Dhabi Malayalees' };
+export const metadata: Metadata = { title: 'Group Members | Abudhabi Malayalees' };
 
 export default function AdminAdmGroupRegistrationsPage() {
-  return <AdminAdmGroupRegistrationsManager />;
+  return <RegistrationsManager kind="group" />;
 }
