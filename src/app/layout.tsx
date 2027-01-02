@@ -8,6 +8,7 @@ import { getServerLocale, dirForLocale } from '@/lib/i18n/server';
 import { SkipToContentLink } from '@/components/skip-to-content-link';
 import { ThemeProvider } from '@/components/theme-provider';
 import { WebVitalsReporter } from '@/components/web-vitals-reporter';
+import { VisitCounter } from '@/components/visit-counter';
 import { PwaInstallTracker } from '@/components/pwa/pwa-install-tracker';
 import { getPageMetadata } from '@/lib/metadata';
 import { getSetting } from '@/lib/settings';
@@ -99,6 +100,7 @@ export default async function RootLayout({
               <Toaster position="top-center" richColors />
               {children}
               <WebVitalsReporter />
+              <VisitCounter />
               <PwaInstallTracker />
             </LocaleProvider>
           </TRPCProvider>

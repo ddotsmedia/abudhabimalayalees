@@ -97,3 +97,4 @@ export * from './notices';
 export * from './privilege-cards';
 export * from './network';
 export * from './suggestions';
+export * from './visits';
