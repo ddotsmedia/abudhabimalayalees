@@ -44,7 +44,7 @@ const SELECT = 'min-h-11 w-full rounded-lg border border-input bg-transparent px
 /** An older job saved as plain text, made safe for the editor. */
 const writePlain = (text: string) => `<p>${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>`;
 
-export function PostJobForm() {
+export function PostJobForm({ isAdmin = false }: { isAdmin?: boolean }) {
   const router = useRouter();
   const createJob = trpc.jobs.create.useMutation();
   const [formError, setFormError] = useState<string | null>(null);
@@ -426,7 +426,7 @@ export function PostJobForm() {
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button type="submit" disabled={createJob.isPending} className="min-h-11 w-full bg-gold text-gold-foreground hover:bg-gold/85 sm:w-auto">
-          {createJob.isPending ? 'Sending...' : preview ? 'Send for approval' : 'Preview'}
+          {createJob.isPending ? 'Sending...' : preview ? (isAdmin ? 'Publish job' : 'Send for approval') : 'Preview'}
         </Button>
         <Button type="button" variant="outline" onClick={saveDraft} className="min-h-11 w-full sm:w-auto">Save draft</Button>
       </div>

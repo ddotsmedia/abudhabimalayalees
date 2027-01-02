@@ -28,9 +28,10 @@ const PAGE_SIZE = 12;
 const ADMIN_PAGE_SIZE = 30;
 // Spam control on public posting (REGISTRATION-AUDIT job-posting :: f). Per user,
 // hourly. Admins are not exempt on purpose: a compromised admin account is a
-// spam vector too, and posting volume here is never legitimately high.
+// spam vector too, so theirs is only set higher.
 const CREATE_LIMIT = 5;
 const CREATE_WINDOW_SECONDS = 60 * 60;
+const ADMIN_CREATE_LIMIT = 40;
 /** A job without a closing date stops showing after this long. */
 const DEFAULT_OPEN_DAYS = 60;
 
@@ -176,7 +177,7 @@ export const jobsRouter = createTRPCRouter({
   readMessage: protectedProcedure.input(z.object({ message: z.string().trim().min(10).max(5000) })).mutation(async ({ ctx, input }) => {
     await enforceAiRateLimit('job-fill', ctx.userId);
     // The free plan is shared by everyone, so one person gets a few reads a day.
-    const day = await checkRateLimit(`ai:job-fill:day:${ctx.userId}`, 5, 24 * 60 * 60);
+    const day = await checkRateLimit(`ai:job-fill:day:${ctx.userId}`, ctx.session?.user?.role === 'admin' ? 50 : 5, 24 * 60 * 60);
     if (!day.allowed) return { job: null };
     return { job: await extractJob(input.message) };
   }),
@@ -210,7 +211,9 @@ export const jobsRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       if (input.applyMethod === 'phone' && !input.applyPhone) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Add the number applicants should contact.' });
-      const rateLimit = await checkRateLimit(`jobs:create:user:${ctx.userId}`, CREATE_LIMIT, CREATE_WINDOW_SECONDS);
+      // An admin is the approver, so their job is published at once. They still have a limit, a higher one.
+      const isAdmin = ctx.session?.user?.role === 'admin';
+      const rateLimit = await checkRateLimit(`jobs:create:user:${ctx.userId}`, isAdmin ? ADMIN_CREATE_LIMIT : CREATE_LIMIT, CREATE_WINDOW_SECONDS);
       if (!rateLimit.allowed) {
         throw new TRPCError({
           code: 'TOO_MANY_REQUESTS',
@@ -224,7 +227,7 @@ export const jobsRouter = createTRPCRouter({
         .insert(jobs)
         .values({
           posterId: ctx.userId,
-          status: 'draft', // waiting for an admin
+          status: isAdmin ? 'published' : 'draft', // others wait for an admin
           title: input.title,
           company: input.company,
           area: input.area,
